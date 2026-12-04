@@ -1,0 +1,8 @@
+# 網站只發布執行需要的檔案；兒童原始照片、設定圖、工具與測試留在本機
+assets/
+tools/
+test/
+.claude/
+character-check.png
+*.md
+__pycache__/

@@ -1,0 +1,203 @@
+/* 風格：3D 卡通、粗深色描邊、黃白圓角按鈕。間距一律 8 的倍數；字級 1.25 等比：0.8 / 1 / 1.25 / 1.563 / 1.953 / 2.441 / 3.052 / 3.815rem */
+:root {
+  --ink: #23222e; --yellow: #ffc93c; --yellow2: #ffb21e; --paper: #ffffff;
+  --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s5: 40px; --s6: 48px; --s8: 64px;
+  --edge: 0 4px 0 var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+  background: linear-gradient(#c9d4f6 0%, #e6ebfb 55%, #f3f1ea 100%);
+  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; touch-action: manipulation; }
+[hidden] { display: none !important; }
+#game { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; z-index: 0; }
+
+/* 外框字：深色粗描邊 */
+h1 span, #gameText, .pop, .pct { paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
+
+h2 { font-size: 1.953rem; font-weight: 900; margin: 0 0 var(--s2); }
+h3 { font-size: 1rem; margin: var(--s3) 0 var(--s1); padding-left: var(--s1); border-left: 8px solid var(--pc, var(--yellow2)); }
+.sub { font-size: 1rem; color: #5b5a6b; margin: 0 0 var(--s2); font-weight: 700; }
+.msg { color: #d32f2f; min-height: 24px; margin: var(--s2) 0 0; }
+
+button { font: inherit; font-weight: 900; font-size: 1.25rem; padding: var(--s1) var(--s3); min-height: 56px; border-radius: 16px;
+  border: 4px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; box-shadow: var(--edge);
+  transition: transform .08s, box-shadow .08s; }
+button:hover:not(:disabled) { transform: translateY(-4px); box-shadow: 0 8px 0 var(--ink); }
+button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 var(--ink); }
+button:focus-visible { outline: 4px solid #1e88e5; outline-offset: 4px; }
+button:disabled { opacity: .45; cursor: default; }
+button.big { background: linear-gradient(var(--yellow), var(--yellow2)); font-size: 1.563rem; min-height: 64px; }
+input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-height: 48px; border-radius: 16px; border: 4px solid var(--ink); width: 100%; }
+
+.screen { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: var(--s3); }
+.panel { background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; padding: var(--s4);
+  width: min(100%, 880px); max-height: 100%; overflow: auto; box-shadow: 0 8px 0 var(--ink); }
+.panel.narrow { width: min(100%, 544px); }
+.center { text-align: center; }
+@media (max-height: 480px), (max-width: 480px) { .screen { padding: var(--s1); } .panel { padding: var(--s2); } }
+.row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-top: var(--s3); }
+.center .row { justify-content: center; }
+.col { display: flex; flex-direction: column; gap: var(--s2); }
+/* 面板底部的主要按鈕：內容很長時黏在面板底部，不用捲到最下面才找得到「開戰」 */
+.row.actions { position: sticky; bottom: calc(-1 * var(--s4)); z-index: 1;   /* 負值：連面板的內距一起蓋住 */ margin-bottom: calc(-1 * var(--s4)); padding: var(--s2) 0 var(--s4);
+  background: linear-gradient(rgba(255,255,255,0), #fff var(--s3)); }
+@media (max-height: 480px), (max-width: 480px) { .row.actions { bottom: calc(-1 * var(--s2)); margin-bottom: calc(-1 * var(--s2)); padding-bottom: var(--s2); } }
+/* 選項按鈕組（電腦台數、難度） */
+.opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); margin-top: var(--s2); font-size: 1rem; }
+.opts > span:not(:first-child) { margin-left: var(--s2); }
+.chips { display: flex; gap: var(--s1); }
+.chip, .opts > button { min-height: 40px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+.chip.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
+.pl.cpu { cursor: pointer; }
+
+/* 標題：文字與按鈕在左三分之一，右側是 3D 角色 */
+#title { justify-content: flex-start; align-items: center; padding-left: 5vw; }
+.titleCol { width: min(100%, 384px); display: flex; flex-direction: column; gap: var(--s4); }
+.lantern { font-size: 2.441rem; display: block; line-height: 1; margin-bottom: var(--s1); filter: drop-shadow(0 4px 0 var(--ink)); }
+h1 { margin: 0; line-height: 1.15; font-weight: 900; display: flex; flex-direction: column; }
+h1 .l1 { font-size: 3.815rem; color: var(--yellow); text-shadow: 0 8px 0 var(--ink); }
+h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
+.en { margin: var(--s2) 0 0; color: #fff; font-size: .8rem; letter-spacing: 4px; font-weight: 900;
+  paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.hint { margin: 0; font-size: .8rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+@media (max-height: 480px) {
+  .titleCol { gap: var(--s2); } h1 .l1 { font-size: 2.441rem; } h1 .l2 { font-size: 1.953rem; } .lantern { display: none; }
+  button { min-height: 48px; } button.big { min-height: 48px; font-size: 1.25rem; }
+  .titleCol .col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }   /* 手機橫向：按鈕排成 2×2 */
+}
+
+/* 角色卡：104×168（≈ 1 : 1.618）；7 張一排 = 7×104＋6×8 = 776 ≤ 面板內寬 816 */
+.grid { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.card { width: 104px; height: 168px; padding: var(--s1); display: flex; flex-direction: column; align-items: center;
+  gap: var(--s1); border-radius: 16px; font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
+.card b { font-size: 1rem; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card small { font-size: .8rem; color: #6d6c7d; line-height: 1.25; }
+.card small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .spn { color: #c77700; }
+/* 選中角色的招式介紹 */
+.kit { margin: var(--s1) 0 0; font-size: .8rem; line-height: 1.5; color: #5b5a6b; min-height: 48px; }
+.kit b { color: var(--ink); } .kit i { font-style: normal; color: #c77700; }
+.card.sel { background: linear-gradient(var(--yellow), var(--yellow2)); }
+/* 手機橫向：卡片 96×152（≈1:1.58），7×96＋6×8 = 720 ≤ 面板內寬，小字降一級到 .64rem */
+@media (max-height: 480px) { .card { width: 96px; height: 152px; } .card small { font-size: .64rem; } }
+.card.sel small { color: var(--ink); }
+.head { border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, #dfe6fb); border: 4px solid var(--pc, var(--ink)); flex: none; }
+
+.nameList { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s2); }
+.nameRow { display: flex; gap: var(--s2); align-items: center; }
+
+.lobbyTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3); align-items: flex-start; }
+.lobbyTop > div:first-child { flex: 1; min-width: 0; }
+.codeLabel { font-size: 1.563rem; margin: 0 0 var(--s1); }
+#roomCode { font-size: 3.052rem; font-weight: 900; color: var(--yellow); letter-spacing: 8px; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
+.link { word-break: break-all; }
+#qr { width: 160px; height: 160px; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
+#qr svg { width: 100%; height: 100%; }
+.players { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
+.pl { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: 16px;
+  border: 4px solid var(--pc); background: #fff; font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
+
+#winner { display: flex; justify-content: center; margin-bottom: var(--s2); }
+#winner .body { display: block; }
+.rank { display: inline-block; text-align: left; font-size: 1.25rem; margin: 0; padding: 0; list-style: none; }
+
+/* 對戰 */
+#battle { padding: 0; pointer-events: none; }
+#battle button { pointer-events: auto; }
+.quit { position: absolute; top: var(--s2); left: var(--s2); min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
+/* 背景音樂開關：固定在右上角，所有畫面都在（對戰時的離開鈕在左上，左右對稱） */
+.music { position: fixed; top: var(--s2); right: var(--s2); z-index: 2; min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
+.music[aria-pressed="false"] { opacity: .5; font-size: 1rem; }
+#tags, #fxLayer { position: absolute; inset: 0; overflow: hidden; }
+.tag { position: absolute; left: 0; top: 0; padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: #fff;
+  font-size: .8rem; line-height: 16px; border: 4px solid var(--ink); white-space: nowrap; will-change: transform; }
+.pop { position: absolute; transform: translate(-50%, -50%); font-size: 3.052rem; font-weight: 900; color: var(--yellow);
+  animation: pop 1s ease-out forwards; }
+@keyframes pop { 0% { transform: translate(-50%,-50%) scale(.4); } 20% { transform: translate(-50%,-50%) scale(1.15); } 30%, 70% { opacity: 1; } 100% { transform: translate(-50%,-90%) scale(1); opacity: 0; } }
+/* 必殺技標語、數字、蓋章 */
+.pop.title { font-size: 2.441rem; color: #fff; z-index: 2; }
+.pop.laugh { font-size: 1.953rem; color: #ff8ab7; }
+.pop.num { font-size: 3.052rem; color: #fff59d; }
+.pop.n1, .pop.n2, .pop.n3 { font-size: 1.953rem; color: #b3e5fc; }
+.pop.n7, .pop.n8, .pop.n9 { font-size: 3.815rem; color: #ff5252; }
+.pop.stamp { font-size: 3.052rem; color: #e53935; -webkit-text-stroke: 0; padding: 0 var(--s2); line-height: 1.25;
+  border: 8px solid #e53935; border-radius: 16px; background: rgba(255,255,255,.88); animation: stamp 1s ease-out forwards; }
+@keyframes stamp { 0% { transform: translate(-50%,-50%) rotate(-12deg) scale(2.4); opacity: 0; } 15% { transform: translate(-50%,-50%) rotate(-12deg) scale(1); opacity: 1; }
+  80% { opacity: 1; } 100% { transform: translate(-50%,-50%) rotate(-12deg) scale(1); opacity: 0; } }
+#gameText { position: absolute; left: 50%; top: 33%; transform: translate(-50%, -50%); font-size: 4.768rem; font-weight: 900; color: var(--yellow); text-shadow: 0 8px 0 var(--ink); }
+#hud { position: absolute; left: 0; right: 0; bottom: var(--s2); display: flex; justify-content: center; gap: var(--s2); padding: 0 var(--s2); }
+.hc { display: grid; grid-template-columns: 64px 1fr auto; grid-template-rows: auto auto auto; column-gap: var(--s1); align-items: center;
+  flex: 0 1 256px; min-width: 0; padding: var(--s1) var(--s2) var(--s1) var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+.hc .head { grid-row: 1 / 4; border-color: var(--pc); }
+.hc b { grid-column: 2 / 4; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--pc); }
+.hc .pct { grid-column: 2; font-size: 1.953rem; font-weight: 900; line-height: 1; -webkit-text-stroke: 4px var(--ink); }
+.hc .stk { grid-column: 3; grid-row: 2; font-style: normal; color: var(--pc); font-size: .8rem; letter-spacing: 4px; }
+.hc .cd { grid-column: 2 / 4; font-style: normal; font-size: .8rem; color: #9a99a8; }
+.hc .cd span { margin-right: var(--s1); } .hc .cd i { font-style: normal; } .hc .cd .ok { color: #e09000; }
+.hc.out { opacity: .4; }
+#rotate { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  #rotate { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center;
+    background: rgba(35,34,46,.88); color: #fff; font-size: 1.563rem; pointer-events: auto; }
+  #touch { visibility: hidden; }
+}
+@media (max-height: 480px) {
+  .hc { flex-basis: 184px; grid-template-columns: 40px 1fr auto; padding: 0 var(--s1); }
+  .hc .cd, .hc b { font-size: .64rem; }
+  .hc .cd i { display: none; }
+  .hc .stk { font-size: .512rem; letter-spacing: 0; }   /* 1.25 等比再降一級 */
+  .hc .head { width: 40px !important; height: 40px !important; }
+  .hc .pct { font-size: 1.25rem; -webkit-text-stroke: 4px var(--ink); }
+  /* 手機：血量面板移到上方，避開下方的搖桿與按鈕；左右各留 64px 給離開鍵 */
+  #hud { top: var(--s1); bottom: auto; gap: var(--s1); padding: 0 calc(var(--s8) + var(--s1)); }
+}
+
+/* 手機虛擬按鈕 */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stick { position: absolute; left: var(--s4); bottom: var(--s4); width: 160px; height: 160px; border-radius: 50%;
+  background: rgba(255,255,255,.35); border: 4px solid var(--ink); pointer-events: auto; touch-action: none; }
+.knob { position: absolute; left: 48px; top: 48px; width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
+.pad { position: absolute; right: var(--s4); bottom: var(--s4); width: 232px; height: 232px; }
+.pad button { position: absolute; width: 72px; height: 72px; min-height: 0; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; font-size: 1.25rem; box-shadow: 0 4px 0 var(--ink); }
+.pad button.on { background: var(--yellow); transform: translateY(4px); box-shadow: none; }
+/* 技一／技二：菱形左上、右上的空角 */
+.pad .b-s1, .pad .b-s2 { width: 64px; height: 64px; font-size: 1rem; background: #fff4d6; }
+.b-s1 { left: 0; top: 0; } .b-s2 { right: 0; top: 0; }
+@media (max-height: 480px) {
+  .stick { left: var(--s2); bottom: var(--s2); width: 128px; height: 128px; }
+  .knob { left: 32px; top: 32px; }
+  .pad { right: var(--s2); bottom: var(--s2); width: 168px; height: 168px; }
+  .pad button { width: 56px; height: 56px; font-size: 1rem; }
+  .pad .b-up, .pad .b-down { left: 56px; } .pad .b-left, .pad .b-right { top: 56px; }
+  .pad .b-s1, .pad .b-s2 { width: 48px; height: 48px; font-size: .8rem; }
+}
+.b-up { left: 80px; top: 0; } .b-down { left: 80px; bottom: 0; } .b-left { left: 0; top: 80px; } .b-right { right: 0; top: 80px; }
+.pop.skn { font-size: 1.563rem; color: #fff; }
+.pop.miss { font-size: 1.953rem; color: #b0bec5; }
+
+/* 必殺技特寫（0.6 秒，短到不擋住後面的特效）：畫面暗下、斜帶從左衝入。帶子上緣在上三分線，高度＝畫面 1/φ² ≈ 38.2%；角色站在左三分線上 */
+.cutin { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: rgba(35,34,46,.5); animation: cutDim .6s both; overflow: hidden; }
+.cutin .band { position: absolute; left: -8vw; right: -8vw; top: 33.333vh; height: 38.2vh; transform: skewY(-4deg);
+  background: linear-gradient(90deg, var(--ink) 0%, var(--cc) 30%, #fff 62%, var(--cc) 100%);
+  border-top: 8px solid var(--ink); border-bottom: 8px solid var(--ink); animation: cutBand .6s cubic-bezier(.2,.9,.3,1) both; }
+.cutin .body { position: absolute; bottom: 0; left: 33.333vw; height: 150% !important; width: auto !important; transform: translateX(-50%);
+  animation: cutWho .6s cubic-bezier(.2,.9,.3,1) both; }
+.cutin .cuttxt { position: absolute; left: 48vw; top: 50%; transform: translateY(-50%) skewY(4deg); display: flex; flex-direction: column; gap: var(--s1); }
+.cutin .cuttxt small { font-size: 1.25rem; color: #fff; letter-spacing: 4px; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.cutin .cuttxt b { font-size: 3.815rem; font-weight: 900; color: #fff; line-height: 1.25; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); white-space: nowrap; }
+@keyframes cutDim { 0% { opacity: 0 } 12%, 80% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes cutBand { 0% { transform: translateX(-110%) skewY(-4deg) } 18%, 78% { transform: translateX(0) skewY(-4deg) } 100% { transform: translateX(110%) skewY(-4deg) } }
+@keyframes cutWho { 0% { transform: translate(-150%, 0) } 22% { transform: translate(-50%, 0) } 78% { transform: translate(-40%, 0) } 100% { transform: translate(-40%, 0) } }
+@media (max-height: 480px) { .cutin .cuttxt b { font-size: 2.441rem; -webkit-text-stroke: 4px var(--ink); } .cutin .cuttxt small { font-size: 1rem; } }
+
+/* 載入中／無法啟動的訊息（腳本解析完、顯示標題後就隱藏） */
+.boot { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: var(--s3);
+  text-align: center; font-size: 1.25rem; font-weight: 900; color: var(--ink); background: #e4ecfa; }
+/* 瀏海、圓角螢幕：固定在邊角的按鈕與搖桿往內縮到安全範圍 */
+@supports (padding: env(safe-area-inset-left)) {
+  .screen { padding-left: max(var(--s3), env(safe-area-inset-left)); padding-right: max(var(--s3), env(safe-area-inset-right)); }
+  .quit { left: max(var(--s2), env(safe-area-inset-left)); }
+  .music { right: max(var(--s2), env(safe-area-inset-right)); }
+  .stick { margin: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .pad { margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
+}

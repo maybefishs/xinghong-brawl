@@ -1,0 +1,856 @@
+// world3d.js — 3D 畫面（Three.js）。只讀遊戲 state，不改任何規則數值。
+window.Q = window.Q || {};
+(function (Q) {
+  const T = THREE;
+  T.ColorManagement.legacyMode = false;
+  const X = (x) => (x - 800) / 100, Y = (y) => (704 - y) / 100;   // 遊戲座標 → 3D（公尺）
+  const PI = Math.PI, S = Math.sin, Cs = Math.cos;
+
+  // ===== 材質與貼圖 =====
+  const mats = {};
+  const mat = (color, o) => {
+    const k = color + JSON.stringify(o || {});
+    return mats[k] || (mats[k] = new T.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, ...o }));
+  };
+  const canvasTex = (w, h, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
+  };
+  const radial = (stops) => canvasTex(128, 128, (g) => {
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [o, c] of stops) gr.addColorStop(o, c);
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  });
+  const blobTex = radial([[0, 'rgba(35,34,46,.55)'], [0.6, 'rgba(35,34,46,.3)'], [1, 'rgba(35,34,46,0)']]);
+
+  const mesh = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; if (parent) parent.add(o); return o; };
+  const sph = (r, ...a) => new T.SphereGeometry(r, 32, 20, ...a);
+
+  // ===== 角色：使用者提供的角色圖（去背成貼紙）放進 3D 場景 =====
+  // 一般角色：一張全身圖，用位移、傾斜、伸縮、翻面表現動作。
+  // 有完整動作組的角色（Q.POSES[c]，7 位都有；小耕另有芭蕾分身）：依狀態切換成對應動作圖。
+  const LITE = matchMedia('(pointer: coarse)').matches;   // 手機、平板：降低陰影解析度與像素密度，保 60fps
+  const CH = 1.5;                      // 角色身高（公尺）＝ 受擊框 FH 150
+  const sprTex = [], sprImg = [], poseTex = {}, faceImg = {};
+  const loadImg = (url) => new Promise((ok) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); img.src = url; });
+  const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  Q.artReady = Promise.all([
+    ...Q.SPRITES.map((s, i) => loadImg(s.url).then((img) => { if (img) { sprImg[i] = img; sprTex[i] = toTex(img); } })),
+    ...Object.entries(Q.POSES || {}).flatMap(([c, P]) => Object.entries(P).filter(([k]) => k !== 'stand').map(([k, p]) =>
+      loadImg(p.url).then((img) => { if (img) ((poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }); }))),
+    ...Object.entries(Q.FACESET || {}).flatMap(([c, F]) => Object.entries(F).map(([k, url]) =>
+      loadImg(url).then((img) => { if (img) (faceImg[c] = faceImg[c] || {})[k] = img; }))),
+  ]);
+  const hasPoses = (c) => !!poseTex[c];
+  const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
+  const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
+  const magicTex = canvasTex(512, 512, (g) => {   // 小耕必殺技腳下的羅盤法陣
+    g.translate(256, 256);
+    const gr = g.createRadialGradient(0, 0, 40, 0, 0, 256); gr.addColorStop(0, 'rgba(255,236,150,.55)'); gr.addColorStop(0.7, 'rgba(176,120,255,.35)'); gr.addColorStop(1, 'rgba(176,120,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 256, 0, 7); g.fill();
+    g.strokeStyle = '#ffd76a'; g.lineWidth = 8; for (const r of [232, 176, 96]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
+    g.lineWidth = 4; for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2; g.beginPath(); g.moveTo(Cs(a) * 184, S(a) * 184); g.lineTo(Cs(a) * 224, S(a) * 224); g.stroke(); }
+    g.fillStyle = '#ffd76a'; g.font = 'bold 40px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    '乾坎艮震巽離坤兌'.split('').forEach((ch, i) => { const a = i / 8 * PI * 2; g.fillText(ch, Cs(a) * 136, S(a) * 136); });
+    g.font = '120px serif'; g.fillText('☯', 0, 6);
+  });
+
+  // 保鮮膜：半透明藍白＋斜向反光
+  const filmTex = canvasTex(256, 256, (g) => {
+    g.fillStyle = 'rgba(214,236,255,.42)'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineCap = 'round';
+    for (const [x, w] of [[30, 10], [70, 4], [150, 14], [200, 5]]) { g.lineWidth = w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x - 90, 256); g.stroke(); }
+    g.strokeStyle = 'rgba(150,200,240,.6)'; g.lineWidth = 4; for (const y of [24, 96, 168, 236]) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 8); g.stroke(); }
+  });
+  // 文字貼圖（數字、標語）
+  const textTex = {};
+  const txtTex = (ch, color = '#ffd54f') => textTex[ch + color] || (textTex[ch + color] = canvasTex(128, 128, (g) => {
+    g.font = '900 96px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 16; g.strokeStyle = '#23222e'; g.strokeText(ch, 64, 68); g.fillStyle = color; g.fillText(ch, 64, 68);
+  }));
+  const basic = (color, o) => new T.MeshBasicMaterial({ color, ...o });
+  // 膠囊標籤（狀態、技能道具上的字）：256×96，比例 8:3
+  const lblCache = {};
+  const lblTex = (txt, bg, fg = '#ffffff') => lblCache[txt + bg] || (lblCache[txt + bg] = canvasTex(256, 96, (g) => {
+    g.fillStyle = '#23222e'; g.beginPath(); g.roundRect(4, 4, 248, 88, 44); g.fill();
+    g.fillStyle = bg; g.beginPath(); g.roundRect(12, 12, 232, 72, 36); g.fill();
+    g.font = '900 56px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fg; g.fillText(txt, 128, 52, 216);
+  }));
+  const stampTex = canvasTex(128, 128, (g) => {     // 靖雯的「星鴻」公司章
+    g.strokeStyle = g.fillStyle = '#d32f2f'; g.lineWidth = 10; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke();
+    g.font = '900 44px "Microsoft JhengHei", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('星', 64, 42); g.fillText('鴻', 64, 88);
+  });
+
+  // 一張圖 → 腳底在原點的平面
+  const planeFor = (w, h, foot, mpp) => { const g = new T.PlaneGeometry(w * mpp, h * mpp); g.translate(0, h * mpp / 2 - foot * mpp, 0); return g; };
+  const picMat = (tex, o) => new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, side: T.DoubleSide, depthWrite: false, ...o });
+
+  function buildChar(c) {
+    const root = new T.Group(), body = new T.Group(); root.add(body);
+    let pic, poses = null, clones = null, magic = null, geo;
+    if (hasPoses(c)) {
+      const mpp = CH / Q.POSES[c].stand;
+      poses = {};
+      for (const [k, { tex, p }] of Object.entries(poseTex[c])) {
+        if (/^b\d$/.test(k)) continue;         // b0~b4 是芭蕾分身，另外處理
+        const m = new T.Mesh(planeFor(p.w, p.h, p.foot, mpp), picMat(tex)); m.renderOrder = 2; m.visible = false; m.userData.face = p.face;
+        body.add(m); poses[k] = m;
+      }
+      pic = poses.idle; geo = pic.geometry;
+    }
+    if (hasPoses(c) && poseTex[c].b0) {
+      // 芭蕾分身：6 個，共用 5 種角度的圖
+      const views = Object.fromEntries(['b0', 'b1', 'b2', 'b3', 'b4'].map((k) => { const { tex, p } = poseTex[c][k]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
+      clones = Array.from({ length: 6 }, () => {
+        const m = new T.Mesh(views.b0.geo, picMat(views.b0.tex)); m.visible = false; m.renderOrder = 1; root.add(m); return m;
+      });
+      clones.views = views;
+      magic = new T.Mesh(new T.PlaneGeometry(4.2, 4.2), new T.MeshBasicMaterial({ map: magicTex, transparent: true, depthWrite: false }));
+      magic.rotation.x = -PI / 2; magic.visible = false; root.add(magic);
+    }
+    if (!hasPoses(c)) {
+      // 只有一張全身照：切成 頭／身體／左腿／右腿 四塊（同一張貼圖、不同 UV），各自繞關節轉 → 走路會跨步、出手會前傾
+      const s = Q.SPRITES[c], mpp = CH / (s.h - 2 * s.foot), m = picMat(sprTex[c]), OV = 16;
+      const [cx, cy] = s.crotch, ny = s.neck;
+      const P3 = (px, py) => [(px - s.w / 2) * mpp, (s.h - s.foot - py) * mpp];   // 圖上座標 → 腳底為原點
+      const part = (parent, x0, y0, x1, y1, pvx, pvy, ord) => {
+        const g = new T.PlaneGeometry((x1 - x0) * mpp, (y1 - y0) * mpp), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) ? x1 : x0) / s.w, 1 - (uv.getY(i) ? y0 : y1) / s.h);
+        const [ax, ay] = P3((x0 + x1) / 2, (y0 + y1) / 2), [bx, by] = P3(pvx, pvy);
+        g.translate(ax - bx, ay - by, 0);
+        const piv = new T.Group(); piv.position.set(bx, by, 0); parent.add(piv);
+        const o = new T.Mesh(g, m); o.renderOrder = ord; piv.add(o);
+        piv.userData.base = piv.position.clone(); return piv;
+      };
+      pic = new T.Group(); body.add(pic);
+      const legL = part(pic, 0, cy - OV, cx + 2, s.h, cx * 0.6, cy, 2), legR = part(pic, cx - 2, cy - OV, s.w, s.h, cx + (s.w - cx) * 0.4, cy, 2);
+      const torso = part(pic, 0, ny - OV, s.w, cy, cx, cy, 2.1);
+      // 頭掛在身體下面：身體轉，頭跟著轉（位置換成相對身體關節）
+      const head = part(pic, 0, 0, s.w, ny + OV, cx, ny, 2.2);
+      pic.remove(head); torso.add(head); head.position.sub(torso.position); head.userData.base = head.position.clone();
+      pic.userData.joints = { legL, legR, torso, head }; pic.userData.mat = m;
+    }
+    // 必殺技氣場：由下往上漸淡的光柱
+    const aura = new T.Mesh(new T.CylinderGeometry(0.62, 0.7, 2.1, 32, 1, true, PI / 2, PI), new T.MeshBasicMaterial({ map: auraTex, color: CH_COL[c], side: T.DoubleSide, ...add }));
+    aura.position.set(0, 1.05, 0); aura.visible = false; aura.renderOrder = 1; root.add(aura);
+    // 腳下圓影（貼在下方平台上）
+    const blob = new T.Mesh(new T.PlaneGeometry(0.9, 0.36), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+    blob.rotation.x = -PI / 2; root.add(blob);
+    const film = { map: filmTex, transparent: true, depthWrite: false, side: T.DoubleSide };
+    const fx = {
+      shield: mesh(sph(0.95), new T.MeshStandardMaterial({ color: '#64b5f6', transparent: true, opacity: 0.3, roughness: 0.2, depthWrite: false }), root, 0, 0.8),
+      swoosh: mesh(new T.TorusGeometry(0.55, 0.07, 6, 32, 2.4), basic(CH_COL[c], add), root, 0, 0.7, 0.3),   // 揮擊光弧（角色主色）
+      wrapped: mesh(new T.CylinderGeometry(0.52, 0.48, 1.7, 24, 1, true), basic('#ffffff', film), root, 0, 0.82, 0.15),   // 被小昕包住
+      guard: mesh(sph(0.9), basic('#ffd54f', { transparent: true, opacity: 0.28, wireframe: true }), root, 0, 0.8),          // 小耕的羅盤護盾
+      stamp: mesh(new T.PlaneGeometry(0.36, 0.36), basic('#ffffff', { map: stampTex, transparent: true, depthWrite: false }), root, 0, 0.75, 0.3),
+    };
+    fx.stamp.renderOrder = 3;   // 蓋在角色圖上面
+    const icons = Array.from({ length: 3 }, () => { const m = mesh(new T.PlaneGeometry(0.8, 0.3), basic('#ffffff', { transparent: true, depthWrite: false }), root); m.renderOrder = 4; return m; });
+    // 各角色必殺技的道具（只建自己會用到的）
+    const kind = Q.CHARS[c].sp, P = {};
+    if (kind === 'wrap') { P.film = mesh(new T.PlaneGeometry(1, 1.7), basic('#ffffff', film), root, 0, 0.85, 0.3); }
+    if (kind === 'iching') P.digits = Array.from({ length: 7 }, (_, i) => mesh(new T.PlaneGeometry(0.5, 0.5), basic('#ffffff', { map: txtTex(String(i + 2), '#ffe082'), transparent: true, depthWrite: false }), root));
+    if (kind === 'booze') {
+      const jug = P.jug = new T.Group(); root.add(jug);
+      const clay = mat('#8d5a3b', { roughness: 0.5 });
+      mesh(sph(0.2), clay, jug, 0, 0); mesh(sph(0.13), clay, jug, 0, 0.24); mesh(new T.CylinderGeometry(0.05, 0.07, 0.14, 12), clay, jug, 0, 0.38);
+      mesh(new T.CylinderGeometry(0.205, 0.205, 0.07, 24), mat('#c62828'), jug, 0, 0.02);
+      mesh(new T.PlaneGeometry(0.16, 0.16), basic('#ffffff', { map: txtTex('酒', '#ffffff'), transparent: true }), jug, 0, 0.02, 0.21);
+    }
+    if (kind === 'pei') {
+      const horn = P.horn = mesh(new T.ConeGeometry(0.2, 0.46, 20, 1, true), mat('#ffca28', { side: T.DoubleSide }), root);
+      mesh(new T.TorusGeometry(0.2, 0.025, 6, 24), mat('#e53935'), horn, 0, -0.23).rotation.x = PI / 2;
+      const P2 = Q.POSES && Q.POSES[2], who = P2 && poseTex[2] && poseTex[2].cheer;   // 冒出來的小耕
+      P.pei = who ? new T.Mesh(planeFor(who.p.w, who.p.h, who.p.foot, CH / P2.stand), picMat(who.tex))
+        : new T.Mesh(planeFor(Q.SPRITES[2].w, Q.SPRITES[2].h, Q.SPRITES[2].foot, CH / (Q.SPRITES[2].h - 2 * Q.SPRITES[2].foot)), picMat(sprTex[2]));
+      P.pei.renderOrder = 3; root.add(P.pei);
+    }
+    if (kind === 'incense') {
+      const tbl = P.table = new T.Group(); root.add(tbl);
+      const wood = mat('#8b2e1f', { roughness: 0.6 });
+      mesh(new T.BoxGeometry(1.2, 0.08, 0.7), wood, tbl, 0, 0.66);
+      for (const [x, z] of [[-0.52, -0.28], [0.52, -0.28], [-0.52, 0.28], [0.52, 0.28]]) mesh(new T.BoxGeometry(0.07, 0.62, 0.07), wood, tbl, x, 0.31, z);
+      mesh(new T.PlaneGeometry(1.1, 0.5), mat('#c62828', { side: T.DoubleSide }), tbl, 0, 0.38, 0.36);
+      mesh(new T.PlaneGeometry(0.9, 0.06), mat('#f2b632'), tbl, 0, 0.56, 0.365);
+      const pot = P.pot = new T.Group(); root.add(pot);
+      mesh(new T.CylinderGeometry(0.2, 0.14, 0.2, 20), mat('#d4a537', { metalness: 0.6, roughness: 0.35 }), pot, 0, 0);
+      for (const x of [-0.07, 0, 0.07]) { mesh(new T.CylinderGeometry(0.008, 0.008, 0.36), mat('#8d4b2a'), pot, x, 0.26); mesh(sph(0.018), basic('#ff7043'), pot, x, 0.44); }
+    }
+    for (const o of [...Object.values(fx), ...Object.values(P).flat(), ...icons]) { o.castShadow = false; o.visible = false; }
+    return { root, body, pic, poses, clones, magic, blob, fx, P, icons, aura, c, squash: 0, wasGround: true, slide: false };
+  }
+
+  // 有動作組的角色：依狀態挑動作圖
+  function poseName(r, f, t) {
+    if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
+    if (f.stun > 0) return 'hurt';
+    if (f.sp > 0) {
+      const s = Q.SP[Q.CHARS[r.c].sp], el = s.t - f.sp;
+      if (r.clones) return el < 0.12 ? 'sp0' : el < 0.28 ? 'sp1' : el < 0.5 ? 'sp2' : 'sp3';
+      // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招
+      const hit = s.fire || s.cast;
+      return el < hit * 0.35 ? 'sp0' : el < hit ? 'sp1' : el < hit + (s.t - hit) * 0.5 ? 'sp2' : 'sp3';
+    }
+    if (f.sk > 0) return f.sk === 1 ? 'block' : 'charge';
+    if (f.atk > 0) return r.slide ? 'slide' : 'attack';
+    if (f.block) return 'block';
+    if (!f.ground) return 'jump';
+    if (Math.abs(f.vx) > 40) return Math.floor(f.walk / 64) % 2 ? 'run' : 'walk';
+    return 'idle';
+  }
+
+  // 動作：f = 戰鬥中的角色狀態；null = 選單待機
+  function animate(r, f, t, dt) {
+    const d = f ? f.face : 1, kind = Q.CHARS[r.c].sp;
+    let bob = 0, lean = 0, sx = 1, sy = 1, ox = 0, red = 0, swoosh = -1, shrink = 1, lift = 0, nap = 0;
+    const breathe = () => { sy = 1 + S(t * 3) * 0.015; sx = 1 / sy; };
+    if (f) {
+      if (f.ground && !r.wasGround) r.squash = 1; r.wasGround = f.ground;
+      if (f.atk > 0 && !r.atkOn) r.slide = Math.abs(f.vx) > 260;   // 跑步中出手 → 滑鏟
+      r.atkOn = f.atk > 0;
+    }
+    r.squash = Math.max(0, r.squash - dt * 6);
+    if (!f) breathe();
+    else if (f.stun > 0) {
+      lean = -0.3 + S(t * 40) * 0.08; red = Math.floor(t * 20) % 2 ? 0.55 : 0.2; sy = 0.96;
+    } else if (f.sp > 0) {
+      const s = Q.SP[kind], el = s.t - f.sp, pre = s.fire ? Math.min(1, el / s.fire) : 1;
+      if (el < (s.fire || s.cast)) { sy = 1 - 0.06 * pre; sx = 1 + 0.04 * pre; lean = -0.12 * pre; }   // 蓄力
+      else { sy = 1.06 - Math.min(0.06, (el - (s.fire || s.cast)) * 0.3); lean = 0.15; }                // 出招
+      if (kind === 'ballet' && el > s.cast) { sy = 1 + S(t * 14) * 0.03; lean = 0; }
+      if (kind === 'iching') { bob = 0.08 + S(t * 6) * 0.05; }
+      if (kind === 'incense' && !r.poses) {   // 變小、爬上供桌（有動作圖時，圖上已畫好）
+        shrink = 1 - 0.4 * Math.min(1, el / 0.15); lift = 0.7 * Math.min(1, Math.max(0, (el - 0.15) / 0.3));
+        if (el > 0.15 && el < 0.45) { lean = S(t * 30) * 0.12; }
+      }
+    } else if (f.sk > 0) {
+      const s = Q.kitOf(r.c)['s' + f.sk], el = s.t - f.skT;
+      if (f.nap > 0) { nap = Math.min(1, el / 0.15); }
+      else if (s.fire === undefined) { const q = S(Math.min(1, el / s.t) * PI); sy = 1 + q * 0.1; sx = 1 - q * 0.05; }   // 自身增益：往上一挺
+      else if (el < s.fire) { const pre = el / s.fire; sy = 1 - 0.06 * pre; sx = 1 + 0.04 * pre; lean = -0.12 * pre; }
+      else { sy = 1.04; lean = 0.18; ox = 0.12; }
+    } else if (f.atk > 0) {
+      const at = Q.kitOf(r.c).atk.t, el = at - f.atk, e = el < 0.08 ? el / 0.08 : el < at - 0.1 ? 1 : (at - el) / 0.1;
+      ox = 0.22 * e; lean = 0.2 * e; sx = 1 + 0.06 * e; swoosh = el / at;
+    } else if (f.block) { sy = 0.93; sx = 1.04; lean = -0.06; }
+    else if (!f.ground) {
+      const up = f.vy < 0; sy = up ? 1.08 : 0.98; sx = up ? 0.94 : 1.02; lean = up ? 0 : 0.06;
+    } else if (Math.abs(f.vx) > 40) {
+      const ph = Math.abs(S(f.walk * 0.045)); bob = ph * 0.1; lean = 0.1; sy = 0.97 + ph * 0.06; sx = 2 - sy;
+    } else breathe();
+    let native = 1;
+    if (r.poses) {                         // 動作圖本身已有姿勢：傾斜減弱，不另加揮擊弧線
+      const want = r.poses[poseName(r, f, t)] || r.poses.idle;
+      if (want !== r.pic) { r.pic.visible = false; r.pic = want; }
+      r.pic.visible = true; native = want.userData.face || 1;
+      lean *= 0.35; swoosh = -1; if (f && f.stun > 0) sy = 1;
+      if (f && f.block) { sy = 1; sx = 1; }
+    }
+    const J = r.pic.userData.joints;
+    if (J) { lean *= 0.5; ox *= 0.6; limbs(r, J, f, t, dt, kind); }
+    sy *= 1 - r.squash * 0.16; sx *= 1 + r.squash * 0.12;
+    if (nap) { lean = -PI / 2 * nap; lift = 0.3 * nap; ox = 0.7 * nap; }   // 午休：往後躺平（整個人移回原位中央）
+    r.body.position.set(d * ox, bob + lift, 0.15);
+    r.body.rotation.set(0, 0, -d * lean);
+    r.body.scale.setScalar(shrink);
+    r.pic.scale.set(d * native * sx, sy, 1);
+    r.flash = Math.max(0, (r.flash || 0) - dt);
+    const wash = r.flash > 0 ? 3 : 1;             // 被打中的瞬間整個人閃白
+    (r.pic.userData.mat || r.pic.material).color.setRGB(wash, wash * (1 - red), wash * (1 - red));
+    const sw = r.fx.swoosh; sw.visible = swoosh >= 0;
+    if (swoosh >= 0) { sw.position.x = d * (0.35 + ox); sw.rotation.set(0, d > 0 ? 0 : PI, -1.2 + swoosh * 2.6); sw.material.opacity = 1 - swoosh; }
+    // 被小昕包住：保鮮膜圓筒，會抖動
+    const wr = r.fx.wrapped; wr.visible = !!f && f.wrap > 0;
+    if (wr.visible) { wr.rotation.y = t * 0.6; wr.scale.set(1 + S(t * 30) * 0.03, Math.min(1, (1.5 - f.wrap) * 8), 1); }
+    props(r, f, t, d);
+    status(r, f, t);
+    // 小耕：芭蕾分身繞圈＋羅盤法陣
+    if (r.clones) {
+      const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
+      r.magic.visible = on && el > 0.3;
+      if (r.magic.visible) { r.magic.rotation.z = t * 1.5; r.magic.position.set(0, 0.03, 0.1); r.magic.scale.setScalar(Math.min(1, (el - 0.3) * 5)); }
+      const k = on ? Math.min(1, (el - cast) * 6) * Math.min(1, f.sp * 5) : 0;
+      r.clones.forEach((m, i) => {
+        m.visible = k > 0;
+        if (!m.visible) return;
+        const a = i / 6 * PI * 2 + el * 3.2;
+        m.position.set(Cs(a) * 1.9 * k, Math.abs(S(t * 8 + i)) * 0.15, S(a) * 0.9 * k + 0.15);
+        const fr = Math.floor(t * 14 + i * 1.3) % 8, v = r.clones.views[BALLET[fr]];
+        if (m.geometry !== v.geo) { m.geometry = v.geo; m.material.map = v.tex; }
+        m.scale.set(BALLET_FLIP[fr] * k, k, 1);
+      });
+    }
+  }
+  // 四塊式角色的關節角度（面向右的座標；左右翻面交給外層 scale）。正值＝腳往前踢／身體往後仰
+  function limbs(r, J, f, t, dt, kind) {
+    let lL = 0, lR = 0, tz = 0, hz = S(t * 2.1) * 0.03, tuck = 0;
+    if (!f) { hz = S(t * 2.1) * 0.05; }
+    else if (f.nap > 0) { /* 整個人躺平，四肢不動 */ }
+    else if (f.stun > 0) { tz = 0.22 + S(t * 40) * 0.05; hz = 0.25; lL = 0.2; lR = -0.12; }
+    else if (f.sp > 0) {
+      const s = Q.SP[kind], el = s.t - f.sp, hit = s.fire || s.cast || 0.2;
+      if (el < hit) { const q = el / hit; tz = 0.18 * q; hz = 0.1 * q; lL = -0.3 * q; lR = 0.3 * q; }              // 蓄力：往後仰、馬步
+      else { tz = -0.3; hz = -0.12; lL = -0.45; lR = 0.5; }                                                         // 出招：整個人往前壓
+    } else if (f.sk > 0) {
+      const s = Q.kitOf(r.c)['s' + f.sk], el = s.t - f.skT;
+      if (s.fire === undefined) { tz = 0.1; hz = 0.15; lL = -0.2; lR = 0.2; }
+      else if (el < s.fire) { tz = 0.15; lL = -0.15; lR = 0.25; }
+      else { tz = -0.28; hz = -0.1; lL = -0.4; lR = 0.45; }
+    } else if (f.atk > 0) {
+      const at = Q.kitOf(r.c).atk.t, el = at - f.atk, e = el < 0.06 ? el / 0.06 : el < at - 0.1 ? 1 : Math.max(0, (at - el) / 0.1);
+      tz = -0.26 * e; hz = -0.08 * e; lL = -0.35 * e; lR = 0.45 * e;                                                // 弓箭步往前出手
+    } else if (f.block) { tz = 0.1; hz = 0.12; lL = -0.22; lR = 0.22; tuck = 0.06; }
+    else if (!f.ground) { const up = f.vy < 0; lL = up ? 0.5 : 0.15; lR = up ? -0.1 : -0.35; tz = up ? 0.05 : -0.06; tuck = up ? 0.1 : 0; }
+    else if (Math.abs(f.vx) > 40) {
+      const run = Math.abs(f.vx) > 300, sw = S(f.walk * (run ? 0.03 : 0.04)) * (run ? 0.6 : 0.42);
+      lL = sw; lR = -sw; tz = run ? -0.16 : -0.07; hz = Math.abs(sw) * 0.08;
+    }
+    const k = Math.min(1, dt * 22), a = r.ang || (r.ang = { lL: 0, lR: 0, tz: 0, hz: 0, tuck: 0 });
+    for (const [n, v] of Object.entries({ lL, lR, tz, hz, tuck })) a[n] += (v - a[n]) * k;
+    J.legL.rotation.z = a.lL; J.legR.rotation.z = a.lR;
+    J.torso.rotation.z = a.tz; J.head.rotation.z = a.hz;
+    J.legL.scale.y = J.legR.scale.y = 1 - a.tuck;                     // 跳躍、防禦時腿收短
+    J.torso.position.y = J.torso.userData.base.y * (1 - a.tuck);
+  }
+
+  // 身上的狀態：右側一欄標籤（最多 3 個）＋護盾、公司章
+  const STATUS = [
+    ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['guard', '護盾', '#f9a825'], ['mute', '禁技', '#757575'],
+    ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['markT', '慢半拍', '#8d6e63'], ['slow', '定', '#5e35b1'], ['dodge', '？閃避', '#26a69a'],
+  ];
+  function status(r, f, t) {
+    const on = f ? STATUS.filter(([k]) => f[k] > 0) : [];
+    r.icons.forEach((m, i) => {
+      const s = on[i]; m.visible = !!s; if (!s) return;
+      const tex = lblTex(s[1], s[2]); if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; }
+      m.position.set(0.8, 1.4 - i * 0.34 + S(t * 4 + i) * 0.02, 0.3);
+    });
+    r.fx.guard.visible = !!f && f.guard > 0;
+    if (r.fx.guard.visible) { r.fx.guard.rotation.y = t * 2; r.fx.guard.rotation.x = t * 0.7; }
+    r.fx.stamp.visible = !!f && f.stamp > 0;
+    if (r.fx.stamp.visible) r.fx.stamp.rotation.z = -0.25;
+  }
+
+  // 必殺技道具動畫（位置都相對於角色腳底）
+  function props(r, f, t, d) {
+    const P = r.P, kind = Q.CHARS[r.c].sp, s = Q.SP[kind], on = !!f && f.sp > 0, el = on ? s.t - f.sp : 0;
+    for (const o of Object.values(P).flat()) o.visible = false;
+    if (!on) return;
+    const fire = s.fire || 0, k = Math.min(1, el / Math.max(0.01, fire)), drawn = !!r.poses;   // drawn：酒壺、大聲公、供桌已畫在動作圖裡
+    if (P.film) {                         // 張開大保鮮膜往前罩
+      P.film.visible = true;
+      P.film.position.set(d * (0.45 + 0.9 * k), 0.85, 0.35); P.film.scale.set(0.3 + 2.4 * k, 0.6 + 0.4 * k, 1);
+      P.film.material.opacity = el < fire ? 1 : Math.max(0, 1 - (el - fire) / (s.t - fire));
+    }
+    if (P.digits) P.digits.forEach((m, i) => {   // 數字在身邊繞圈，越轉越大
+      const a = i / 7 * PI * 2 + el * 4, rad = 0.6 + Math.min(1, el / 0.5) * 0.9;
+      m.visible = true; m.position.set(Cs(a) * rad, 0.9 + S(a * 2 + t * 3) * 0.35, S(a) * rad * 0.5 + 0.2);
+      m.scale.setScalar(el > fire ? Math.max(0, 1 - (el - fire) / (s.t - fire)) * 1.3 : 0.6 + k * 0.6);
+    });
+    if (P.jug && !drawn) {                          // 酒壺：先舉到嘴邊自己喝，再往前灌
+      const g = P.jug; g.visible = true;
+      g.scale.setScalar(0.7 + Math.min(1, el / 0.3) * 0.9);
+      if (el < fire * 0.6) { g.position.set(d * 0.25, 1.05, 0.4); g.rotation.z = d * 2.2; }
+      else { const q = Math.min(1, (el - fire * 0.6) / (fire * 0.4)); g.position.set(d * (0.25 + 0.4 * q), 1.05 - 0.15 * q, 0.4); g.rotation.z = d * (2.2 - 4.0 * q); }
+    }
+    if (P.horn && !drawn) {                         // 大聲公
+      P.horn.visible = true; P.horn.position.set(d * 0.5, 1.12, 0.4); P.horn.rotation.set(0, 0, d > 0 ? PI / 2 : -PI / 2);   // 窄口對嘴、喇叭口朝前
+      P.horn.scale.setScalar(1 + (el > s.pop ? S(t * 40) * 0.08 : 0));
+    }
+    if (P.pei && el >= s.pop && f.px) {   // 小耕從地上冒出來
+      const u = Math.min(1, (el - s.pop) / 0.15), out = Math.min(1, f.sp * 6);
+      P.pei.visible = true;
+      P.pei.position.set(X(f.px) - X(f.x), Y(f.py) - Y(f.y) - (1 - u) * 1.2 - (1 - out) * 1.2, 0.3);
+      P.pei.scale.set(1 + S(t * 25) * 0.04, 1 + S(t * 25 + 1) * 0.06, 1); P.pei.rotation.z = S(t * 18) * 0.08;
+    }
+    if (P.table && !drawn) {                        // 供桌＋香爐
+      P.table.visible = true; P.table.position.set(d * 0.1, 0, -0.05); P.table.scale.set(1, Math.min(1, el / 0.12), 1);
+      P.pot.visible = el > 0.3; const q = Math.max(0, Math.min(1, (el - fire + 0.1) / 0.15));
+      P.pot.position.set(d * (0.3 + 0.25 * q), 0.7 + 0.55 + 0.1 * q, 0.35); P.pot.rotation.z = -d * 2.0 * q;
+    }
+  }
+
+  // ===== 技能的投射物與場地區域（每種一個物件池，只讀 st.projs / st.zones）=====
+  const BEAN = ['#8e2430', '#b39ddb', '#7cb342'];            // 紅豆、芋圓、綠豆
+  const flat = (geo) => { geo.rotateX(-PI / 2); return geo; };
+  const MAKE = {
+    spray:   () => mesh(sph(0.14), basic('#b3e5fc', { transparent: true, opacity: 0.75 })),
+    sticker: () => mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('貼', '#ff7043'), transparent: true, side: T.DoubleSide })),
+    card:    () => { const g = new T.Group(); mesh(new T.BoxGeometry(0.24, 0.34, 0.01), mat('#7e57c2'), g); mesh(new T.PlaneGeometry(0.22, 0.22), basic('#ffffff', { map: txtTex('紫', '#ffd76a'), transparent: true }), g, 0, 0, 0.01); return g; },
+    glare:   () => mesh(new T.BoxGeometry(0.6, 0.05, 0.05), basic('#ff5252')),
+    bean:    () => mesh(sph(0.09), new T.MeshStandardMaterial({ color: '#8e2430', roughness: 0.4 })),   // 各自的材質：顏色會換
+    heart:   () => mesh(new T.PlaneGeometry(0.44, 0.44), basic('#ffffff', { map: txtTex('♥', '#ff4f8b'), transparent: true, side: T.DoubleSide })),
+    taunt:   () => mesh(new T.PlaneGeometry(0.8, 0.3), basic('#ffffff', { map: lblTex('略略略', '#ffca28', '#23222e'), transparent: true })),
+    ziwei:   () => mesh(flat(new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: magicTex, transparent: true, depthWrite: false })),
+    event:   () => {
+      const g = new T.Group();
+      mesh(flat(new T.RingGeometry(0.94, 1, 48)), basic('#ffca28', { transparent: true, opacity: 0.8, side: T.DoubleSide }), g, 0, 0.04);
+      const lb = mesh(new T.PlaneGeometry(1.6, 0.6), basic('#ffffff', { map: lblTex('活動開始！', '#e53935'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4;
+      return g;
+    },
+    smoke:   () => { const g = new T.Group(); for (let i = 0; i < 6; i++) mesh(sph(0.5), basic('#90a4ae', { transparent: true, opacity: 0.55, depthWrite: false }), g); return g; },
+    cry:     () => { const g = new T.Group(); mesh(flat(new T.CircleGeometry(1, 32)), basic('#4fc3f7', { transparent: true, opacity: 0.5, depthWrite: false }), g, 0, 0.03);
+      const lb = mesh(new T.PlaneGeometry(1, 0.38), basic('#ffffff', { map: lblTex('嗚哇～', '#1e88e5'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
+    ai:      () => {
+      const g = new T.Group();
+      mesh(new T.BoxGeometry(0.9, 0.62, 0.04), basic('#eceff1'), g);
+      mesh(new T.BoxGeometry(0.9, 0.12, 0.05), basic('#1e88e5'), g, 0, 0.31);
+      mesh(new T.PlaneGeometry(0.5, 0.2), basic('#ffffff', { map: lblTex('AI', '#1e88e5'), transparent: true }), g, 0, 0.05, 0.03);
+      const sl = new T.Group(); sl.name = 'sl'; g.add(sl);
+      mesh(new T.BoxGeometry(0.16, 0.42, 0.05), mat('#6d4c41'), sl, 0, -0.21); mesh(new T.BoxGeometry(0.17, 0.05, 0.08), mat('#e53935'), sl, 0, -0.12, 0.03);
+      return g;
+    },
+  };
+  const pools = {};
+  function drawPool(list, t, place) {
+    const used = {};
+    for (const it of list) {
+      const k = it.k, pool = pools[k] || (pools[k] = []), i = used[k] = (used[k] || 0) + 1;
+      if (!pool[i - 1]) { const o = MAKE[k](); o.traverse((m) => { m.castShadow = false; }); scene.add(o); pool.push(o); }
+      const o = pool[i - 1]; o.visible = true; place(o, it, t);
+    }
+    for (const [k, pool] of Object.entries(pools)) pool.forEach((o, i) => { if (i >= (used[k] || 0)) o.visible = false; if (o.userData.halo) o.userData.halo.visible = o.visible; });
+  }
+  function placeProj(o, p, t) {
+    o.position.set(X(p.x), Y(p.y), 0.4); o.rotation.set(0, 0, 0); o.scale.setScalar(1);
+    const dir = Math.sign(p.vx) || 1, col = PROJ_COL[p.k] || '#ffffff';
+    if (!o.userData.halo) { const h = o.userData.halo = new T.Sprite(sprMat(glowTex, col)); h.renderOrder = 5; scene.add(h); o.userData.halo = h; }
+    const h = o.userData.halo; h.position.copy(o.position); h.scale.setScalar(0.8 + S(t * 25) * 0.08);
+    if (Math.random() < 0.7) glow(o.position, 1, col, 0.4, 0.28, 0.3);   // 拖尾
+    if (p.k === 'spray') o.scale.set(1.6 + S(t * 30) * 0.2, 0.8, 0.8);
+    if (p.k === 'sticker') o.rotation.z = -dir * t * 14;   // 正面朝鏡頭旋轉，不會轉成側面看不到
+    if (p.k === 'card') { o.rotation.z = -dir * t * 10; o.rotation.y = 0.4; }
+    if (p.k === 'bean') o.material.color.set(BEAN[Math.round((Math.abs(p.vx) - 600) / 120) % 3] || BEAN[0]);
+    if (p.k === 'heart') o.scale.setScalar(1 + S(t * 16) * 0.12);
+    if (p.k === 'taunt') o.rotation.z = S(t * 20) * 0.12;   // 字不翻面
+  }
+  function placeZone(o, z, t) {
+    const x = X(z.x), y = Y(z.y), r = z.r / 100, left = z.t0 ? z.life / z.t0 : 1, fade = Math.min(1, z.life * 4);
+    o.position.set(x, y + 0.02, 0.1); o.scale.setScalar(1); o.rotation.set(0, 0, 0);
+    if (z.k === 'ziwei') { o.scale.set(2 * r, 1, 2 * r); o.rotation.y = t * 1.2; o.material.opacity = fade; }
+    if (z.k === 'event') {
+      const ring = o.children[0], k = 1 + S(t * 10) * 0.04; ring.scale.set(r * k, 1, r * k);
+      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.45 + S(t * 6) * 0.05, 0.2);   // 在名牌上方 lb.material.opacity = fade;
+    }
+    if (z.k === 'smoke') o.children.forEach((m, i) => {
+      const a = i / 6 * PI * 2 + t * 0.6;
+      m.position.set(Cs(a) * r * 0.55, 0.9 + S(t * 2 + i) * 0.25, S(a) * 0.4);
+      m.scale.setScalar((0.9 + S(t * 3 + i * 2) * 0.15) * Math.min(1, (z.t0 - z.life) * 3) * fade);
+    });
+    if (z.k === 'cry') {
+      const q = 1 - left; o.children[0].scale.set(0.3 + q * r, 1, 0.3 + q * r);
+      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.4, 0.3); lb.rotation.z = S(t * 30) * 0.06;
+      if (Math.random() < 0.3) burst(new T.Vector3(x + (Math.random() - 0.5) * 0.6, y + 1.2, 0.4), 1, dropGeo, '#4fc3f7', 3, 0.5, 9);
+    }
+    if (z.k === 'ai') {                     // 視窗浮在目標頭上，最後拖鞋往下打
+      o.position.set(x, y + CH + 1.1, 0.3);   // 在名牌上方
+      const sl = o.getObjectByName('sl'), q = 1 - left;
+      sl.position.set(0.2, -0.32, 0.05); sl.rotation.z = q < 0.7 ? -1.2 * (q / 0.7) : -1.2 + 3.2 * (q - 0.7) / 0.3;
+    }
+  }
+
+  // 腳下最近的平台高度（3D y）；沒有就回傳 null
+  function groundY(x, y) {
+    let best = null;
+    for (const p of Q.STAGE) if (x >= p.x && x <= p.x + p.w && p.y >= y - 2 && (best === null || p.y < best)) best = p.y;
+    return best === null ? null : Y(best);
+  }
+  function placeBlob(r, x3, y3, gy) {
+    const b = r.blob; b.visible = gy !== null;
+    if (gy === null) return;
+    const h = y3 - gy, k = Math.max(0.35, 1 - h * 0.3);
+    b.position.set(0, gy - y3 + 0.025, 0.1); b.scale.set(k, k, 1); b.material.opacity = k;
+  }
+
+  // ===== 場景 =====
+  let renderer, scene, camera, cv;
+  const camPos = new T.Vector3(0, 3, 15), camLook = new T.Vector3(0, 1.4, 0);
+  let shake = 0;
+
+  function env() {
+    scene.add(new T.HemisphereLight('#ffffff', '#7da453', 0.85));
+    const sun = new T.DirectionalLight('#fff6e8', 1.1);
+    sun.position.set(6, 14, 9); sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(LITE ? 1024 : 2048);
+    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 12, bottom: -8, near: 1, far: 50 });
+    sun.shadow.bias = -0.0008;
+    scene.add(sun);
+    const recv = (o) => { o.receiveShadow = true; o.castShadow = false; return o; };
+    // 主擂台：沙色檯面＋粉紅邊（像參考遊戲的賽道）
+    const st0 = Q.STAGE[0], w0 = st0.w / 100, cx0 = X(st0.x + st0.w / 2);
+    recv(mesh(new T.BoxGeometry(w0, 0.5, 3.4), [mat('#f48fb1'), mat('#f48fb1'), mat('#f5d98c'), mat('#f48fb1'), mat('#f48fb1'), mat('#f48fb1')], scene, cx0, -0.25));
+    recv(mesh(new T.BoxGeometry(w0 - 0.5, 0.02, 2.9), mat('#f8e3a6'), scene, cx0, 0.005));
+    // 擂台下方：草地浮島
+    recv(mesh(new T.BoxGeometry(w0 + 0.4, 0.5, 3.8), mat('#7cc046'), scene, cx0, -0.72));
+    const rock = mesh(new T.CylinderGeometry(1, 0.25, 3.2, 8), mat('#a77b5a', { flatShading: true }), scene, cx0, -2.6);
+    rock.scale.set((w0 + 0.4) / 2, 1, 1.9); rock.rotation.y = PI / 8;
+    // 浮空平台：廟口紅木
+    for (const p of Q.STAGE.slice(1)) {
+      const x = X(p.x + p.w / 2), y = Y(p.y), w = p.w / 100;
+      recv(mesh(new T.BoxGeometry(w, 0.22, 1.4), [mat('#d84339'), mat('#d84339'), mat('#ffe08a'), mat('#b7342b'), mat('#d84339'), mat('#d84339')], scene, x, y - 0.11));
+      mesh(new T.BoxGeometry(w + 0.08, 0.05, 1.46), mat('#f2b632'), scene, x, y - 0.24);
+      mesh(sph(0.13), mat('#e53935', { emissive: '#7a0e0e' }), scene, x, y - 0.5).scale.y = 1.25;
+      mesh(new T.CylinderGeometry(0.008, 0.008, 0.22), mat('#5d4037'), scene, x, y - 0.32);
+    }
+    // 遠方草原、圓樹、雲
+    recv(mesh(new T.PlaneGeometry(400, 400), mat('#93c85a'), scene, 0, -7, -40)).rotation.x = -PI / 2;
+    const tree = (x, z, s) => {
+      mesh(new T.CylinderGeometry(0.25 * s, 0.35 * s, 2.4 * s, 10), mat('#8d6040'), scene, x, -7 + 1.2 * s, z);
+      const g = ['#5fb043', '#6cbd4b', '#57a63c'][Math.abs(Math.round(x * 7)) % 3];
+      mesh(sph(1.5 * s), mat(g, { roughness: 0.9 }), scene, x, -7 + 3.2 * s, z);
+    };
+    for (const [x, z, s] of [[-16, -14, 1.6], [-10, -20, 2], [-22, -24, 2.2], [14, -15, 1.7], [20, -22, 2.3], [9, -26, 2], [-4, -30, 2.4], [26, -12, 1.5], [-27, -11, 1.6], [3, -18, 1.3]]) tree(x, z, s);
+    for (const [x, y, z] of [[-18, 9, -38], [12, 11, -42], [30, 8, -45], [-32, 12, -50]]) {
+      const cl = new T.Group(); cl.position.set(x, y, z); scene.add(cl);
+      for (const [dx, dy, r] of [[0, 0, 2.2], [2.2, -0.4, 1.7], [-2.2, -0.5, 1.6], [0.9, 0.9, 1.5]]) mesh(sph(r), mat('#ffffff', { roughness: 1 }), cl, dx, dy).castShadow = false;
+    }
+    // 廟口牌樓
+    const gate = new T.Group(); gate.position.set(0, -7, -16); scene.add(gate);
+    const red = mat('#c62828'), green = mat('#2e8b62'), gold = mat('#f2b632');
+    for (const x of [-6, -2.2, 2.2, 6]) mesh(new T.CylinderGeometry(0.4, 0.45, 11, 16), red, gate, x, 5.5);
+    mesh(new T.BoxGeometry(13.5, 0.7, 0.9), red, gate, 0, 10.2);
+    mesh(new T.BoxGeometry(3.6, 1.4, 0.3), gold, gate, 0, 9).castShadow = false;
+    mesh(new T.PlaneGeometry(3.4, 1.2), basic('#ffffff', { map: canvasTex(512, 180, (g) => {   // 牌匾字
+      g.fillStyle = '#f2b632'; g.fillRect(0, 0, 512, 180); g.strokeStyle = '#8b2e1f'; g.lineWidth = 10; g.strokeRect(10, 10, 492, 160);
+      g.font = '900 112px "Microsoft JhengHei", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#8b2e1f'; g.fillText('星鴻彰化', 256, 96);
+    }) }), gate, 0, 9, 0.16).castShadow = false;
+    for (const [y, w] of [[11.2, 15], [12.6, 9]]) {
+      mesh(new T.BoxGeometry(w, 0.6, 2.2), green, gate, 0, y);
+      for (const s of [-1, 1]) { const e = mesh(new T.BoxGeometry(1.6, 0.5, 2.2), green, gate, s * (w / 2 + 0.5), y + 0.35); e.rotation.z = s * 0.45; }
+    }
+    for (const x of [-4.1, 4.1]) { mesh(sph(0.7), mat('#e53935', { emissive: '#5a0a0a' }), gate, x, 8.5).scale.y = 1.25; mesh(new T.CylinderGeometry(0.75, 0.75, 0.15), gold, gate, x, 9.35); }
+  }
+
+  // 粒子
+  let parts = [], rings = [];
+  const partGeo = new T.OctahedronGeometry(0.07), paperGeo = new T.PlaneGeometry(0.26, 0.34), ashGeo = new T.IcosahedronGeometry(0.06), dropGeo = new T.SphereGeometry(0.06, 8, 6);
+  const paperMat = basic('#ffffff', { side: T.DoubleSide, map: canvasTex(64, 84, (g) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 84); g.fillStyle = '#9e9e9e'; for (let y = 14; y < 70; y += 12) g.fillRect(8, y, 48, 4);
+    g.strokeStyle = '#e53935'; g.lineWidth = 4; g.beginPath(); g.arc(44, 64, 12, 0, 7); g.stroke();
+  }) });
+  const partMats = {};   // 碎片材質依顏色共用（碎片只縮放、不改透明度）
+  const partMat = (c) => partMats[c] || (partMats[c] = basic(c));
+  function burst(p, n, geo, color, speed, life, grav = 16, spread = 1) {
+    life = fxLife(life);
+    for (let i = 0; i < n; i++) {
+      const m = mesh(geo, typeof color === 'string' ? partMat(color) : color, scene, p.x, p.y, p.z); m.castShadow = false;   // 碎片不投影：省一次陰影運算
+      m.userData = { v: new T.Vector3((Math.random() - 0.5) * speed * spread, Math.random() * speed * 0.8, (Math.random() - 0.5) * speed * 0.4), l: life, l0: life, g: grav };
+      parts.push(m);
+    }
+  }
+  // ===== 發光特效：加亮混色的光點、十字閃光、衝擊波環、殘影 =====
+  const glowTex = radial([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.75)'], [0.6, 'rgba(255,255,255,.18)'], [1, 'rgba(255,255,255,0)']]);
+  const starTex = canvasTex(256, 256, (g) => {   // 四芒星閃光
+    g.translate(128, 128); g.fillStyle = '#fff';
+    for (const a of [0, PI / 2]) { g.save(); g.rotate(a); g.beginPath(); g.moveTo(-128, 0); g.quadraticCurveTo(0, -12, 128, 0); g.quadraticCurveTo(0, 12, -128, 0); g.fill(); g.restore(); }
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 72); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 72, 0, 7); g.fill();
+  });
+  const auraTex = canvasTex(64, 256, (g) => {    // 光柱：下亮上透明，帶幾條直紋
+    const gr = g.createLinearGradient(0, 256, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.45)'; for (const x of [8, 28, 44]) g.fillRect(x, 0, 8, 256);
+  });
+  const puffTex = radial([[0, 'rgba(255,255,255,.9)'], [0.55, 'rgba(255,255,255,.5)'], [1, 'rgba(255,255,255,0)']]);
+  const add = { blending: T.AdditiveBlending, depthWrite: false, transparent: true };
+  const sprMats = {};
+  const sprMat = (tex, color, additive = true) => {
+    const k = tex.uuid + color + additive;
+    return sprMats[k] || (sprMats[k] = new T.SpriteMaterial({ map: tex, color, ...(additive ? add : { transparent: true, depthWrite: false }) }));
+  };
+  // 每個角色的招式主色（光暈、殘影、必殺氣場）
+  const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28'];
+  const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28' };
+  function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
+    life = fxLife(life);
+    for (let i = 0; i < n; i++) {
+      const m = new T.Sprite(sprMat(tex, color, additive)); m.position.copy(p); m.scale.setScalar(size); m.renderOrder = 5; scene.add(m);
+      m.userData = { v: new T.Vector3((Math.random() - 0.5) * speed * 2, (Math.random() - 0.5 + rise * 0.5) * speed * 2, (Math.random() - 0.5) * speed * 0.3), l: life, l0: life, g: grav, s: size, spr: true };
+      parts.push(m);
+    }
+  }
+  function flash(p, color, size, life = 0.14) {
+    life = fxLife(life);
+    const m = new T.Sprite(sprMat(starTex, color)); m.position.copy(p); m.material.rotation = 0; m.renderOrder = 6; scene.add(m);
+    m.userData = { v: new T.Vector3(), l: life, l0: life, g: 0, s: size, spr: true, grow: true }; parts.push(m);
+  }
+  const ringGeo = new T.RingGeometry(0.82, 1, 48);
+  function shock(p, color, size, life = 0.3, flat = false) {   // 衝擊波：面向鏡頭的光環（flat = 貼地）
+    life = fxLife(life);
+    const m = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color, side: T.DoubleSide, ...add }));   // 形狀共用，材質各自（各環透明度不同）
+    m.position.copy(p); if (flat) m.rotation.x = -PI / 2; m.renderOrder = 5; scene.add(m);
+    m.userData = { l: life, l0: life, s: size, mat: true }; rings.push(m);
+  }
+  // 殘影：把角色現在的樣子複製一份，用角色主色慢慢淡出
+  let ghosts = [];
+  function ghost(r) {
+    const g = r.pic.clone(true), m = new T.MeshBasicMaterial({ map: (r.pic.userData.mat || r.pic.material).map, color: CH_COL[r.c], transparent: true, opacity: 0.55, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
+    g.traverse((o) => { if (o.isMesh) { o.material = m; o.renderOrder = 1; } });
+    r.pic.updateMatrixWorld(true); r.pic.matrixWorld.decompose(g.position, g.quaternion, g.scale);
+    g.userData = { l: 0.28, m }; scene.add(g); ghosts.push(g);
+  }
+  function nearestRig(p) {
+    let best = null, bd = 1.2;
+    for (const [k, r] of rigs) if (k[0] === 'f' && r.root.visible) { const d = Math.hypot(r.root.position.x - p.x, r.root.position.y + 0.8 - p.y); if (d < bd) { bd = d; best = r; } }
+    return best;
+  }
+  let punch = 0;   // 重擊時鏡頭往前頓一下
+  // 必殺技特寫：全螢幕暗下來，角色從左邊衝進一條斜帶，大字招式名
+  function cutIn(c) {
+    if (document.querySelector('.cutin')) return;   // 同時多人放必殺只播一個，免得畫面一直變暗
+    const C = Q.CHARS[c], box = document.createElement('div'); box.className = 'cutin'; box.style.setProperty('--cc', CH_COL[c]);
+    const band = document.createElement('div'); band.className = 'band';
+    const who = Q.bodyEl(c, 'cheer', 256);
+    const txt = document.createElement('div'); txt.className = 'cuttxt';
+    const sm = document.createElement('small'), bb = document.createElement('b');   // 名字可由玩家自訂：用 textContent，不插 HTML
+    sm.textContent = Q.nameOf(c) + '・必殺'; bb.textContent = C.spName; txt.append(sm, bb);
+    band.append(who, txt); box.append(band);
+    document.getElementById('fxLayer').append(box); setTimeout(() => box.remove(), 600);
+  }
+
+  // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
+  const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff']);
+  let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
+  const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
+  Q.fx = (e) => {
+    if (!scene) return;
+    lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
+    const p = new T.Vector3(X(e.x), Y(e.y), 0.4);
+    if (e.k === 'hit') {
+      const kb = e.n | 0, big = kb > 900, r = nearestRig(p);
+      if (r) r.flash = 0.09;
+      flash(p, '#fff6c8', big ? 2.4 : 1.6);
+      shock(p, big ? '#ffd54f' : '#ffffff', big ? 2.2 : 1.3, 0.25);
+      glow(p, 10 + Math.min(14, kb / 60), '#ffcc40', 6, 0.35, 0.3, 4);
+      burst(p, 4, partGeo, '#ffffff', 9, 0.3);
+      shake = Math.max(shake, Math.min(0.3, kb / 3000)); if (big) punch = 0.6;
+    }
+    if (e.k === 'block') { flash(p, '#90caf9', 1.2, 0.1); shock(p, '#64b5f6', 1.1, 0.2); glow(p, 6, '#90caf9', 4, 0.25, 0.22); }
+    if (e.k === 'swing') { const r = nearestRig(new T.Vector3(p.x, p.y, 0)); if (r) ghost(r); }
+    if (e.k === 'jump') glow(new T.Vector3(p.x, p.y + 0.05, 0.3), 5, '#d7ccc8', 1.2, 0.35, 0.4, -1, puffTex, false, 0.3);
+    if (e.k === 'land') { glow(new T.Vector3(p.x, p.y + 0.08, 0.3), 8, '#d7ccc8', 2.2, 0.4, 0.45, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, 0.2), '#ffffff', 0.9, 0.25, true); }
+    if (e.k === 'sk') {
+      const C = Q.CHARS.findIndex((x) => e.n && e.n.startsWith(x.id));
+      if (C >= 0) { popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn'); glow(p, 14, CH_COL[C], 3.5, 0.45, 0.34, -2); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[C], 1.4, 0.35, true); }
+    }
+    if (e.k === 'sp') {
+      const c = Q.CHARS.findIndex((x) => x.sp === e.n);
+      if (c >= 0) { cutIn(c); flash(p, CH_COL[c], 2, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.2); }
+    }
+    if (e.k === 'num') popText(String(e.n), e.x, e.y, 'num n' + e.n);
+    if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 18, paperGeo, paperMat, 8, 1.1, 6); popText('退件', e.x, e.y - 60, 'stamp'); shake = Math.max(shake, 0.15); }
+    if (e.k === 'booze') { burst(p, 22, dropGeo, '#ffb300', 7, 0.6, 14, 1.6); glow(p, 10, '#ffb300', 4, 0.4, 0.4, 6); }
+    if (e.k === 'pei') burst(p, 12, ashGeo, '#ffffff', 5, 0.5, 2);
+    if (e.k === 'laugh') { popText('哈哈哈', e.x, e.y - 120, 'laugh'); glow(p, 16, '#ff8ab7', 5, 0.5, 0.32, 3); shock(p, '#ff80ab', 1.6, 0.3); }
+    if (e.k === 'ash') { const q = p.clone(); for (let i = 0; i < 4; i++) { q.x = p.x + (i - 1.5) * 0.4; burst(q, 10, ashGeo, '#9e9e9e', 3, 1.0, 9, 0.6); } shake = Math.max(shake, 0.12); }
+    if (e.k === 'ko') {
+      const r = mesh(new T.TorusGeometry(1, 0.12, 8, 48), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true }), scene, p.x, p.y, 0);
+      r.userData = { l: 0.7, l0: 0.7, s: 5.9, own: true }; rings.push(r); shake = 0.5; punch = 1; flash(p, '#ffffff', 3.5, 0.25); glow(p, 30, '#ffd54f', 9, 0.6, 0.4, 2);
+      popText('KO!', e.x, e.y);
+    }
+    if (e.k === 'leave') popText(`P${e.n + 1} 離線`, 800, 400);
+    if (e.k === 'zzz') popText('Zzz', e.x, e.y, 'skn');
+    if (e.k === 'guard') { flash(p, '#ffd54f', 1.8, 0.15); shock(p, '#ffd54f', 1.6, 0.3); glow(p, 10, '#ffd54f', 4, 0.4, 0.28); popText('擋下！', e.x, e.y - 40, 'skn'); }
+    if (e.k === 'miss') popText('MISS', e.x, e.y, 'miss');
+    if (e.k === 'whiff') popText('沒人？', e.x, e.y, 'miss');
+    if (e.k === 'blink') { glow(p, 16, '#b3e5fc', 4, 0.4, 0.34); shock(p, '#4fc3f7', 1.4, 0.25); }
+    if (e.k === 'slipper') { flash(p, '#ffffff', 1.8, 0.12); burst(p, 10, partGeo, '#8d6e63', 8, 0.5); popText('啪！', e.x, e.y, 'stamp'); shake = Math.max(shake, 0.15); }
+    if (e.k === 'tears') { burst(p, 30, dropGeo, '#4fc3f7', 9, 0.7, 14, 1.6); shake = Math.max(shake, 0.12); }
+    if (e.k === 'mark') glow(p, 10, '#bcaaa4', 2.5, 0.4, 0.26);
+    if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); popText('碰！', e.x, e.y - 40, 'stamp'); shake = Math.max(shake, 0.2); }
+    if (e.k === 'stampSwing') burst(p, 8, partGeo, '#e53935', 5, 0.35);
+    lifeK = 1;
+    Q.sfx && Q.sfx(e.k, e);
+  };
+  function popText(s, x, y, cls) {
+    const el = document.createElement('div'); el.className = 'pop' + (cls ? ' ' + cls : ''); el.textContent = s;
+    const v = new T.Vector3(X(Math.max(80, Math.min(1520, x))), Y(Math.max(-200, Math.min(900, y))), 0).project(camera);
+    el.style.left = ((v.x + 1) / 2 * 100) + '%'; el.style.top = ((1 - v.y) / 2 * 100) + '%';
+    const ms = fxLife(1) * 1000; el.style.animationDuration = ms + 'ms';
+    document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), ms);
+  }
+
+  // ===== 初始化 =====
+  Q.init3D = (canvas) => {
+    cv = canvas;
+    renderer = new T.WebGLRenderer({ canvas, antialias: !LITE, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 1.75));
+    renderer.outputEncoding = T.sRGBEncoding;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = LITE ? T.PCFShadowMap : T.PCFSoftShadowMap;
+    scene = new T.Scene();
+    scene.fog = new T.Fog('#e4ecfa', 35, 90);
+    camera = new T.PerspectiveCamera(38, 16 / 9, 0.1, 200);
+    env();
+    const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+    addEventListener('resize', fit); fit();
+  };
+
+  // ===== 角色同步 =====
+  const rigs = new Map(); Q._rigs = rigs; Q._cam = () => camera; // 測試用
+  // 角色模型快取：每個「位置＋角色」只建一次，用不到就藏起來（最多 7 + 4×7 組），
+  // 不再「移除 → 重建」，切換選單／對戰不會一直吃掉顯示記憶體
+  let artOK = false; Q.artReady.then(() => { artOK = true; });   // 全部動作圖解碼完才建角色，避免缺圖
+  function rigFor(key, c) {
+    if (!artOK || !sprTex[c]) return null;
+    const id = key + ':' + c;
+    let r = rigs.get(id);
+    if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
+    r.used = true; return r;
+  }
+  const sweep = () => { for (const r of rigs.values()) { if (!r.used) r.root.visible = false; r.used = false; } };
+  const tmpV = new T.Vector3();   // 每格重複使用，不在迴圈裡 new
+  function moveCam(px, py, dist, dt) {
+    camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
+    camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
+    camera.position.copy(camPos);
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
+    camera.lookAt(camLook);
+  }
+  function tickFx(dt) {
+    parts = parts.filter((m) => {
+      const u = m.userData; u.l -= dt; if (u.l <= 0) { scene.remove(m); if (u.own) m.material.dispose(); return false; }
+      const q = u.l / (u.l0 || 0.45);
+      if (u.spr) {                                   // 光點：越來越小；閃光：先放大再消失
+        u.v.y -= u.g * dt; u.v.multiplyScalar(1 - dt * 3); m.position.addScaledVector(u.v, dt);
+        m.scale.setScalar(u.grow ? u.s * (0.4 + 0.6 * Math.sin(q * PI)) : u.s * Math.min(1, q * 1.6));
+        if (u.grow) m.material.rotation = q * 0.6;
+        return true;
+      }
+      u.v.y -= (u.g || 16) * dt; m.position.addScaledVector(u.v, dt); m.rotation.x += dt * 10; m.rotation.y += dt * 6; m.scale.setScalar(Math.min(1, q * 1.5)); return true;
+    });
+    rings = rings.filter((m) => {
+      const u = m.userData; u.l -= dt; if (u.l <= 0) { scene.remove(m); if (u.own) m.geometry.dispose(); if (u.own || u.mat) m.material.dispose(); return false; }
+      const q = 1 - u.l / u.l0; m.scale.setScalar(0.15 + (u.s - 0.15) * (1 - (1 - q) ** 3)); m.material.opacity = 1 - q; return true;
+    });
+    ghosts = ghosts.filter((g) => {
+      const u = g.userData; u.l -= dt; if (u.l <= 0) { scene.remove(g); u.m.dispose(); return false; }
+      u.m.opacity = 0.55 * u.l / 0.28; return true;
+    });
+  }
+
+  // 跑步揚塵、高速殘影、必殺技氣場
+  function trails(r, f, x3, y3, dt) {
+    const fast = Math.abs(f.vx) > 520 || (f.atk > 0 && r.slide) || (f.sp > 0 && Math.abs(f.vx) > 300);
+    r.gT = (r.gT || 0) - dt;
+    if (fast && r.gT <= 0) { ghost(r); r.gT = 0.05; }
+    if (f.ground && Math.abs(f.vx) > 300 && Math.random() < dt * 14) glow(new T.Vector3(x3 - Math.sign(f.vx) * 0.25, y3 + 0.08, 0.3), 1, '#d7ccc8', 1, 0.35, 0.35, -1, puffTex, false, 0.3);
+    const au = r.aura, on = f.sp > 0;
+    if (!au) return;
+    au.visible = on;
+    if (on) {
+      const el = Q.SP[Q.CHARS[r.c].sp].t - f.sp, k = Math.min(1, el * 6) * Math.min(1, f.sp * 6);
+      au.scale.set(k * (1 + S(el * 30) * 0.06), k, k); au.material.opacity = 0.7 * k;
+      if (Math.random() < dt * 40) glow(new T.Vector3(x3 + (Math.random() - 0.5) * 0.9, y3 + Math.random() * 0.4, 0.3), 1, CH_COL[r.c], 1.2, 0.6, 0.22, -4);
+    }
+  }
+
+  // 選單背景：七個人站在擂台上，輪流蹦跳
+  Q.renderMenu = (t, dt) => {
+    if (!renderer) return;
+    for (let c = 0; c < 7; c++) {
+      const r = rigFor('menu' + c, c); if (!r) continue;
+      r.root.position.set(0.2 + c * 0.76, 0, 1.1 - (c % 2) * 0.35);   // 站在浮空平台前面，不會被擋到
+      r.root.scale.setScalar(1.25); r.root.visible = true;
+      animate(r, null, t + c, dt);
+      const hop = Math.max(0, S(t * 1.6 - c * 0.7)) ** 12;
+      r.body.position.y = hop * 0.35;
+      placeBlob(r, 0, 0, 0); r.blob.scale.multiplyScalar(1 - hop * 0.35);
+      for (const o of Object.values(r.fx)) o.visible = false;
+    }
+    sweep();
+    drawPool([], t);
+    tickFx(dt);
+    const wide = innerWidth / innerHeight > 1.2;
+    moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
+    renderer.render(scene, camera);
+    document.getElementById('tags').replaceChildren();
+  };
+
+  // 對戰畫面
+  const tagEls = new Map();
+  Q.render3d = (st, t, dt) => {
+    if (!renderer) return;
+    const alive = [];
+    for (const f of st.fighters) {
+      const r = rigFor('f' + f.slot, f.c);
+      const show = !f.out && f.dead <= 0;
+      if (show) alive.push(f);
+      if (!r) continue;
+      r.root.visible = show;
+      if (!show) continue;
+      r.body.visible = !(f.inv > 0 && Math.floor(t * 16) % 2);
+      const x3 = X(f.x), y3 = Y(f.y);
+      r.root.position.set(x3, y3, 0);
+      animate(r, f, t, dt);
+      placeBlob(r, x3, y3, groundY(f.x, f.y));
+      trails(r, f, x3, y3, dt);
+      r.fx.shield.visible = f.block && !r.poses;
+    }
+    sweep();
+    drawPool([...(st.projs || []), ...(st.zones || [])], t, (o, it, tt) => (it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
+    tickFx(dt);
+    // 鏡頭：跟著場上的人縮放
+    let cx = 0, cy = 1.2, dist = 13;
+    if (alive.length) {
+      const xs = alive.map((f) => X(f.x)), ys = alive.map((f) => Y(f.y));
+      const spread = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 1.8);
+      cx = Math.max(-2.5, Math.min(2.5, xs.reduce((a, b) => a + b) / xs.length));
+      cy = Math.max(1.0, Math.min(3.2, ys.reduce((a, b) => a + b) / ys.length + 1));
+      dist = Math.max(6.5, Math.min(14, 5.2 + spread * 0.8));   // 拉近一點，角色更明顯
+    }
+    moveCam(cx, cy, dist, dt);
+    renderer.render(scene, camera);
+    // 名牌
+    const layer = document.getElementById('tags'), seen = new Set();
+    for (const f of alive) {
+      const key = f.slot + ':' + f.c; seen.add(key);
+      let el = tagEls.get(key);
+      if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', Q.PCOLORS[f.slot]); tagEls.set(key, el); layer.append(el); }
+      const txt = `${Q.label(f)} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
+      const v = tmpV.set(X(f.x), Y(f.y) + CH + 0.3, 0).project(camera);
+      el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
+    }
+    for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
+  };
+
+  // ===== 大頭像（選單卡片、血量面板、結算）=====
+  // 有表情組的角色（小耕）用表情圖，並依戰況換表情；其他角色從全身圖裁頭部
+  const drawHead = (el, c, key) => {
+    const g = el.getContext('2d'), n = el.width, F = faceImg[c];
+    g.clearRect(0, 0, n, n);
+    if (F && F[key || 'smile']) g.drawImage(F[key || 'smile'], 0, 0, n, n);
+    else if (sprImg[c]) { const [hx, hy, hs] = Q.SPRITES[c].head; g.drawImage(sprImg[c], hx, hy, hs, hs, 0, 0, n, n); }
+    el.dataset.face = key || 'smile';
+  };
+  Q.headEl = (c, size, key) => {
+    const el = document.createElement('canvas'); el.className = 'head';
+    el.width = el.height = size * 2; el.style.width = el.style.height = size + 'px';
+    Q.artReady.then(() => drawHead(el, c, key));
+    return el;
+  };
+  // 戰況 → 表情（只有有表情組的角色會變）
+  Q.faceKey = (f, st) => {
+    if (st.over && st.winner === f.slot) return 'laugh';
+    if (f.out) return 'cry';
+    if (f.stun > 0) return f.dmg > 80 ? 'cry' : 'shock';
+    if (f.sp > 0) return 'smug';
+    if (f.atk > 0) return 'angry';
+    if (f.block) return 'annoyed';
+    if (f.dmg >= 100) return 'scared';
+    if (f.dmg >= 50) return 'pout';
+    return 'smile';
+  };
+  Q.setFace = (el, c, key) => { if (faceImg[c] && el.dataset.face !== key) drawHead(el, c, key); };
+  // 結算畫面的全身圖（有動作組就用歡呼動作）
+  Q.bodyEl = (c, pose, h) => {
+    const el = document.createElement('canvas'); el.className = 'body';
+    Q.artReady.then(() => {
+      const P = poseTex[c] && poseTex[c][pose], img = P ? P.img : sprImg[c];
+      if (!img) return;
+      el.height = h * 2; el.width = Math.round(img.width * h * 2 / img.height);
+      el.style.height = h + 'px'; el.style.width = (el.width / 2) + 'px';
+      el.getContext('2d').drawImage(img, 0, 0, el.width, el.height);
+    });
+    return el;
+  };
+})(window.Q);

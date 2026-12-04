@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
+<title>星鴻彰化大亂鬥</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="boot" class="boot" role="status">載入中…（第一次約需幾秒）</div>
+
+<section id="title" class="screen" hidden>
+  <div class="titleCol">
+    <div class="logo">
+      <span class="lantern" aria-hidden="true">🏮</span>
+      <h1><span class="l1">星鴻彰化</span><span class="l2">大亂鬥</span></h1>
+      <p class="en">XINGHONG CHANGHUA BRAWL</p>
+    </div>
+    <div class="col">
+      <button id="btnCpu" class="big">對戰電腦</button>
+      <button id="btnLocal" class="big">本機雙人</button>
+      <button id="btnOnline">線上對戰</button>
+      <button id="btnNames">角色名稱</button>
+    </div>
+    <p class="hint">把對手打出場外！每人 3 條命，最後留在場上的人獲勝</p>
+  </div>
+</section>
+
+<section id="names" class="screen" hidden>
+  <div class="panel">
+    <h2>角色名稱</h2>
+    <p class="sub">最多 8 個字，清空會還原預設名稱。自動儲存在這台裝置。</p>
+    <div id="nameList" class="nameList"></div>
+    <div class="row">
+      <button id="btnResetNames">全部還原預設</button>
+      <button data-back>完成</button>
+    </div>
+  </div>
+</section>
+
+<section id="select" class="screen" hidden>
+  <div class="panel">
+    <h2>選擇角色</h2>
+    <h3 style="--pc:#e53935">P1　WASD 移動／跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</h3>
+    <div id="pick1" class="grid"></div>
+    <p id="kit1" class="kit"></p>
+    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動／跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦</h3>
+    <div id="pick2" class="grid"></div>
+    <p id="kit2" class="kit"></p>
+    <div class="opts">
+      <span id="optNLabel">加入電腦</span><div id="optN" class="chips"></div>
+      <span>難度</span><div id="optLv" class="chips"></div>
+    </div>
+    <p class="sub">往下（S／↓）可穿過浮空平台；在空中可以再跳一次</p>
+    <div class="row actions">
+      <button data-back>返回</button>
+      <button id="btnFight" class="big">開戰！</button>
+    </div>
+  </div>
+</section>
+
+<section id="online" class="screen" hidden>
+  <div class="panel narrow">
+    <h2>線上對戰</h2>
+    <div class="col">
+      <button id="btnHost2" class="big">建立房間：1v1</button>
+      <button id="btnHost4" class="big">建立房間：大亂鬥（最多 4 人）</button>
+    </div>
+    <h3>加入朋友的房間</h3>
+    <div class="row">
+      <input id="codeInput" inputmode="numeric" maxlength="4" placeholder="4 位數房號" autocomplete="off" aria-label="房號">
+      <button id="btnJoin">加入</button>
+    </div>
+    <p id="onlineMsg" class="msg" role="status"></p>
+    <div class="row"><button data-back>返回</button></div>
+  </div>
+</section>
+
+<section id="lobby" class="screen" hidden>
+  <div class="panel">
+    <div class="lobbyTop">
+      <div>
+        <p class="sub" id="roomMode"></p>
+        <p class="codeLabel">房號 <span id="roomCode">----</span></p>
+        <p class="sub link" id="roomLink"></p>
+      </div>
+      <div id="qr" hidden></div>
+    </div>
+    <div id="players" class="players"></div>
+    <h3>選擇你的角色</h3>
+    <div id="lobbyPick" class="grid"></div>
+    <p id="kitL" class="kit"></p>
+    <p class="sub">鍵盤：WASD 或方向鍵移動／跳　F 或 K 攻擊　R／T 技能　G 必殺　H 防禦</p>
+    <div id="cpuCtl" class="opts">
+      <button id="btnAddCpu">＋電腦</button><button id="btnDelCpu">－電腦</button>
+      <span>難度</span><div id="optLvL" class="chips"></div>
+    </div>
+    <p id="lobbyWait" class="sub"></p>
+    <div class="row actions">
+      <button id="btnLeave">離開房間</button>
+      <button id="btnStart" class="big">開始對戰</button>
+    </div>
+  </div>
+</section>
+
+<button id="btnMusic" class="music" aria-label="背景音樂開關" aria-pressed="true">♪</button>
+
+<section id="battle" class="screen" hidden>
+  <div id="tags"></div>
+  <div id="fxLayer"></div>
+  <div id="gameText" hidden>GAME!</div>
+  <div id="hud"></div>
+  <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
+  <div id="rotate">請把手機轉成橫向</div>
+</section>
+
+<section id="result" class="screen" hidden>
+  <div class="panel narrow center">
+    <div id="winner"></div>
+    <h2 id="winText"></h2>
+    <ol id="rankList" class="rank"></ol>
+    <div id="resLocal" class="row">
+      <button id="btnAgain" class="big">再來一局</button>
+      <button id="btnRepick">重新選角</button>
+      <button data-back>回標題</button>
+    </div>
+    <div id="resHost" class="row">
+      <button id="btnHostAgain" class="big">再來一局</button>
+      <button id="btnHostLobby">回大廳換角</button>
+      <button data-back>離開房間</button>
+    </div>
+    <div id="resClient" class="row">
+      <p class="sub">等待房主決定下一局…</p>
+      <button data-back>離開房間</button>
+    </div>
+  </div>
+</section>
+
+<div id="touch" hidden>
+  <div class="stick"><div class="knob"></div></div>
+  <div class="pad">
+    <button data-k="Q" class="b-s1">技一</button>
+    <button data-k="E" class="b-s2">技二</button>
+    <button data-k="U" class="b-up">跳</button>
+    <button data-k="B" class="b-left">防</button>
+    <button data-k="S" class="b-right">必</button>
+    <button data-k="A" class="b-down">攻</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/poses_xiaogeng.js"></script>
+<script src="js/poses.js"></script>
+<script src="js/world3d.js"></script>
+<script src="js/io.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
