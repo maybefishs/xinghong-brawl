@@ -40,7 +40,7 @@ window.Q = window.Q || {};
     ...Object.entries(Q.FACESET || {}).flatMap(([c, F]) => Object.entries(F).map(([k, url]) =>
       loadImg(url).then((img) => { if (img) (faceImg[c] = faceImg[c] || {})[k] = img; }))),
   ]);
-  const hasPoses = (c) => !!poseTex[c];
+  const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
   const magicTex = canvasTex(512, 512, (g) => {   // 小耕必殺技腳下的羅盤法陣
@@ -98,7 +98,7 @@ window.Q = window.Q || {};
       }
       pic = poses.idle; geo = pic.geometry;
     }
-    if (hasPoses(c) && poseTex[c].b0) {
+    if (hasPoses(c) && ['b0', 'b1', 'b2', 'b3', 'b4'].every((k) => poseTex[c][k])) {
       // 芭蕾分身：6 個，共用 5 種角度的圖
       const views = Object.fromEntries(['b0', 'b1', 'b2', 'b3', 'b4'].map((k) => { const { tex, p } = poseTex[c][k]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
       clones = Array.from({ length: 6 }, () => {
@@ -530,8 +530,9 @@ window.Q = window.Q || {};
   }) });
   const partMats = {};   // 碎片材質依顏色共用（碎片只縮放、不改透明度）
   const partMat = (c) => partMats[c] || (partMats[c] = basic(c));
+  const CAP = LITE ? 300 : 600;   // ponytail: 特效粒子上限，超過就每次只補少量，手機不會越堆越卡
   function burst(p, n, geo, color, speed, life, grav = 16, spread = 1) {
-    life = fxLife(life);
+    life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
     for (let i = 0; i < n; i++) {
       const m = mesh(geo, typeof color === 'string' ? partMat(color) : color, scene, p.x, p.y, p.z); m.castShadow = false;   // 碎片不投影：省一次陰影運算
       m.userData = { v: new T.Vector3((Math.random() - 0.5) * speed * spread, Math.random() * speed * 0.8, (Math.random() - 0.5) * speed * 0.4), l: life, l0: life, g: grav };
@@ -562,7 +563,7 @@ window.Q = window.Q || {};
   const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28'];
   const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
-    life = fxLife(life);
+    life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
     for (let i = 0; i < n; i++) {
       const m = new T.Sprite(sprMat(tex, color, additive)); m.position.copy(p); m.scale.setScalar(size); m.renderOrder = 5; scene.add(m);
       m.userData = { v: new T.Vector3((Math.random() - 0.5) * speed * 2, (Math.random() - 0.5 + rise * 0.5) * speed * 2, (Math.random() - 0.5) * speed * 0.3), l: life, l0: life, g: grav, s: size, spr: true };
@@ -651,6 +652,7 @@ window.Q = window.Q || {};
     if (e.k === 'leave') popText(`P${e.n + 1} 離線`, 800, 400);
     if (e.k === 'zzz') popText('Zzz', e.x, e.y, 'skn');
     if (e.k === 'guard') { flash(p, '#ffd54f', 1.8, 0.15); shock(p, '#ffd54f', 1.6, 0.3); glow(p, 10, '#ffd54f', 4, 0.4, 0.28); popText('擋下！', e.x, e.y - 40, 'skn'); }
+    if (e.k === 'gbreak') { flash(p, '#ff8a80', 2, 0.15); shock(p, '#ff5252', 1.8, 0.3); popText('破防！', e.x, e.y - 40, 'stamp'); shake = Math.max(shake, 0.12); }
     if (e.k === 'miss') popText('MISS', e.x, e.y, 'miss');
     if (e.k === 'whiff') popText('沒人？', e.x, e.y, 'miss');
     if (e.k === 'blink') { glow(p, 16, '#b3e5fc', 4, 0.4, 0.34); shock(p, '#4fc3f7', 1.4, 0.25); }
@@ -728,6 +730,13 @@ window.Q = window.Q || {};
     });
   }
 
+  // 離開對戰／新的一局開始：清掉還在飄的特效、跳字與鏡頭震動
+  Q.clearFx = () => {
+    for (const a of [parts, rings, ghosts]) for (const m of a) m.userData.l = 0;
+    tickFx(0); shake = punch = 0;
+    document.getElementById('fxLayer').replaceChildren();
+  };
+
   // 跑步揚塵、高速殘影、必殺技氣場
   function trails(r, f, x3, y3, dt) {
     const fast = Math.abs(f.vx) > 520 || (f.atk > 0 && r.slide) || (f.sp > 0 && Math.abs(f.vx) > 300);
@@ -749,7 +758,7 @@ window.Q = window.Q || {};
     if (!renderer) return;
     for (let c = 0; c < 7; c++) {
       const r = rigFor('menu' + c, c); if (!r) continue;
-      r.root.position.set(0.2 + c * 0.76, 0, 1.1 - (c % 2) * 0.35);   // 站在浮空平台前面，不會被擋到
+      r.root.position.set(1.0 + c * 0.6, 0, 1.1 - (c % 2) * 0.35);   // 站在浮空平台前面；整排放在右側 2/3，不被左側選單擋住
       r.root.scale.setScalar(1.25); r.root.visible = true;
       animate(r, null, t + c, dt);
       const hop = Math.max(0, S(t * 1.6 - c * 0.7)) ** 12;

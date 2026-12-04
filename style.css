@@ -127,7 +127,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 #gameText { position: absolute; left: 50%; top: 33%; transform: translate(-50%, -50%); font-size: 4.768rem; font-weight: 900; color: var(--yellow); text-shadow: 0 8px 0 var(--ink); }
 #hud { position: absolute; left: 0; right: 0; bottom: var(--s2); display: flex; justify-content: center; gap: var(--s2); padding: 0 var(--s2); }
 .hc { display: grid; grid-template-columns: 64px 1fr auto; grid-template-rows: auto auto auto; column-gap: var(--s1); align-items: center;
-  flex: 0 1 256px; min-width: 0; padding: var(--s1) var(--s2) var(--s1) var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+  flex: 0 1 256px; min-width: 0; overflow: hidden; padding: var(--s1) var(--s2) var(--s1) var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .hc .head { grid-row: 1 / 4; border-color: var(--pc); }
 .hc b { grid-column: 2 / 4; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--pc); }
 .hc .pct { grid-column: 2; font-size: 1.953rem; font-weight: 900; line-height: 1; -webkit-text-stroke: 4px var(--ink); }

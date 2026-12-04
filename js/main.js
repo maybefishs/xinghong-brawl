@@ -15,6 +15,7 @@
   let snaps = [], pendingEv = [], lastBits = -1, lastSend = 0;
 
   function show(id) {
+    if (id === 'battle' || screen === 'battle') Q.clearFx();   // 上一局的特效、跳字不帶到下一個畫面
     screen = id;
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
@@ -22,6 +23,10 @@
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
     Q.music.play(id === 'battle' ? 'battle' : 'menu');
     if (id === 'battle') Q.sfx('start');
+    else {   // 鍵盤使用者：焦點直接落在這個畫面的主要按鈕
+      const b = [...document.querySelectorAll(`#${id} button.big`)].find((x) => x.offsetParent);
+      if (b) b.focus({ preventScroll: true });
+    }
   }
   const msg = (t) => { $('#onlineMsg').textContent = t || ''; };
 
@@ -125,7 +130,7 @@ ${C.spDesc}`;
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
-        if (m.t === 'pick' && room.phase === 'lobby' && Q.CHARS[m.c]) { p.c = m.c; pushLobby(); renderLobby(); }
+        if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c < Q.CHARS.length) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
         if (!room) return;
@@ -238,9 +243,12 @@ ${C.spDesc}`;
     Q.music.play('menu'); Q.sfx('win');
     $('#winner').replaceChildren(s.winner >= 0 ? Q.bodyEl(w.c, 'cheer', 192) : Q.headEl(w.c, 128, 'cry'));
     $('#winText').textContent = s.winner >= 0 ? `${Q.label(w)} ${Q.nameOf(w.c)} 獲勝！` : '平手！';
+    let no = 0;   // 同一格被打出場（平手）的人名次相同
     $('#rankList').replaceChildren(...rank.map((f, i) => {
+      const p = rank[i - 1];
+      if (!(p && f.slot !== s.winner && p.slot !== s.winner && p.out && f.out && p.outT === f.outT)) no = i + 1;
       const li = document.createElement('li'); li.style.color = Q.PCOLORS[f.slot];
-      li.textContent = `第 ${i + 1} 名　${Q.label(f)} ${Q.nameOf(f.c)}`; return li;
+      li.textContent = `第 ${no} 名　${Q.label(f)} ${Q.nameOf(f.c)}`; return li;
     }));
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
@@ -334,6 +342,12 @@ ${C.spDesc}`;
   document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('#touch')) Q.sfx('ui'); });
   const musicBtn = () => { $('#btnMusic').setAttribute('aria-pressed', Q.music.on); $('#btnMusic').textContent = Q.music.on ? '♪' : '✕♪'; };
   $('#btnMusic').onclick = () => { Q.music.toggle(); musicBtn(); }; musicBtn();
+  // Esc：對戰中離開，其他畫面按「返回／離開」
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || screen === 'title') return;
+    const b = screen === 'battle' ? $('#btnQuit') : [...document.querySelectorAll(`#${screen} [data-back], #${screen} #btnLeave`)].find((x) => x.offsetParent);
+    if (b) b.click();
+  });
   const on = (id, f) => { $(id).onclick = f; };
   on('#btnLocal', () => { cfg.vsCpu = false; cfg.n = 0; show('select'); renderSelect(); });
   on('#btnCpu', () => { cfg.vsCpu = true; cfg.n = 1; show('select'); renderSelect(); });
@@ -367,7 +381,7 @@ ${C.spDesc}`;
     show('online'); $('#codeInput').value = h; joinRoom(h); return true;
   };
   addEventListener('hashchange', joinFromHash);
-  if (!joinFromHash()) show('title');
+  Q.artReady.then(() => { if (!joinFromHash()) show('title'); });   // 角色圖都到了才進標題，避免空場地、隱形角色
 
   Q._debug = () => ({ screen, mode, st, room, snaps }); // 測試用
 })(window.Q);

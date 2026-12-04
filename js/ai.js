@@ -35,7 +35,8 @@ window.Q = window.Q || {};
     }
     const foes = st.fighters.filter((t) => t.slot !== slot && !t.out && t.dead <= 0);
     if (!foes.length) return (m.move = 0);
-    const t = foes.reduce((a, b) => (Math.hypot(b.x - f.x, b.y - f.y) < Math.hypot(a.x - f.x, a.y - f.y) ? b : a));
+    const hittable = foes.filter((e) => e.inv <= 0), pool = hittable.length ? hittable : foes;   // 剛復活無敵的對手先不浪費招
+    const t = pool.reduce((a, b) => (Math.hypot(b.x - f.x, b.y - f.y) < Math.hypot(a.x - f.x, a.y - f.y) ? b : a));
     const dx = t.x - f.x, dy = t.y - f.y, dist = Math.abs(dx), kit = Q.kitOf(f.c), rnd = Math.random;
 
     // 防守：附近有人正在出招朝向我

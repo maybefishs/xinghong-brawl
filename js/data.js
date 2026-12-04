@@ -48,7 +48,7 @@ window.Q = window.Q || {};
   Q.allNames = () => Q.CHARS.map((_, i) => Q.nameOf(i));
   Q.setName = (i, v) => { saved[i] = Q.clean(v, i); Q.store.set(KEY, JSON.stringify(saved)); };
   Q.resetNames = () => { saved = []; Q.store.del(KEY); };
-  Q.label = (f) => (f.cpu ? '電腦' : 'P' + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
+  Q.label = (f) => (f.cpu ? '電腦' : 'P') + (f.slot + 1);   // 名牌、血量、結算共用的玩家標示
   Q.setOverride = (names) => { override = names ? names.map((n, i) => Q.clean(n, i)) : null; };
 
 })(window.Q);

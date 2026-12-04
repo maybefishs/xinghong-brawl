@@ -73,7 +73,7 @@ window.Q = window.Q || {};
     fighters: picks.map((p, i) => {
       const [x, y] = SPAWNS[i % 4];
       const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, x, y, vx: 0, vy: 0, face: x < 800 ? 1 : -1, dmg: 0, stocks: 3,
-        jumps: 2, ground: false, pi: -1, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false,
+        jumps: 2, ground: false, pi: -1, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
         dead: 0, out: false, outT: 0, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, markT: 0, markBy: -1, smoked: false };
       for (const k of TIMERS) f[k] = 0;
       f.inv = 1;
@@ -92,13 +92,13 @@ window.Q = window.Q || {};
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
 
   // 命中處理：o = 攻擊者 slot。回傳 false = 沒碰到、1 = 碰到但沒受傷（防禦／護盾／閃避／午休）、2 = 真的打中
-  function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0) {
+  function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false) {   // pierce：必殺技破防
     if (!alive(t) || t.inv > 0) return false;
     const a = bySlot(st, o);
     if (t.nap > 0) { ev(st, 'zzz', t.x, t.y - 120); return 1; }
     if (t.guard > 0) { t.guard = 0; ev(st, 'guard', t.x, t.y - 80); return 1; }
     if ((t.dodge > 0 || (a && a.smoked)) && Math.random() < 0.25) { ev(st, 'miss', t.x, t.y - 150); return 1; }
-    if (t.block) {
+    if (t.block && !pierce) {
       t.dmg += Math.round(dmg * 0.2); t.vx = dirX * 160;
       ev(st, 'block', t.x, t.y - 80); return 1;
     }
@@ -133,13 +133,13 @@ window.Q = window.Q || {};
   // ===== 開始動作 =====
   function startSkill(st, f, n) {
     const s = kitOf(f.c)['s' + n];
-    f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd;
+    f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
     ev(st, 'sk', f.x, f.y - 80, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
-    f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0;
+    f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0;
     ev(st, 'sp', f.x, f.y - 80, kind);
     if (kind === 'booze') f.dmg += s.self;   // 自己先灌一口
   }
@@ -223,7 +223,7 @@ window.Q = window.Q || {};
     if (f.dead > 0) {
       f.dead -= Q.DT;
       if (f.dead <= 0) {
-        Object.assign(f, { x: 800, y: 200, vx: 0, vy: 0, dmg: 0, jumps: 1, stun: 0, atk: 0, sp: 0, sk: 0, skT: 0, ground: false, markT: 0 });
+        Object.assign(f, { x: 800, y: 200, vx: 0, vy: 0, dmg: 0, jumps: 1, stun: 0, atk: 0, sp: 0, sk: 0, skT: 0, ground: false, markT: 0, bt: 0 });
         for (const k of TIMERS) if (!/^cd/.test(k)) f[k] = 0;
         f.inv = 2;
       }
@@ -242,6 +242,8 @@ window.Q = window.Q || {};
       f.vx *= f.ground ? 1 - 8 * DT : 1 - 0.6 * DT;
     } else {
       f.block = !!(inp & K.B) && f.ground && f.atk <= 0 && !busy;
+      f.bt = f.block ? f.bt + DT : Math.max(0, f.bt - DT);   // 連續防禦超過 2 秒會被破防，避免一直龜著
+      if (f.bt > 2) { f.block = false; f.bt = 0; f.stun = 1; ev(st, 'gbreak', f.x, f.y - 120); }
       let dir = (inp & K.R ? 1 : 0) - (inp & K.L ? 1 : 0);
       if (f.block || busy || (f.atk > 0 && f.ground)) dir = 0;
       if (dir) f.face = dir;
@@ -252,7 +254,7 @@ window.Q = window.Q || {};
       }
       const free = f.atk <= 0 && !busy && !f.block, canSkill = free && f.mute <= 0;
       if (pressed & K.A && free) {
-        const a = kitOf(f.c).atk; f.atk = a.t; f.hit = []; f.stage = 0; ev(st, 'swing', f.x, f.y - 80);
+        const a = kitOf(f.c).atk; f.atk = a.t; f.hit = []; f.stage = 0; f.inv = 0; ev(st, 'swing', f.x, f.y - 80);
         if (a.buff) for (const [k, v] of Object.entries(a.buff)) f[k] = v;
       } else if (pressed & K.Q && canSkill && f.cd1 <= 0) startSkill(st, f, 1);
       else if (pressed & K.E && canSkill && f.cd2 <= 0) startSkill(st, f, 2);
@@ -284,12 +286,13 @@ window.Q = window.Q || {};
     }
   }
 
+  const hitP = (st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0) => hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus, true);   // 必殺技：防禦擋不住
   // ===== 必殺技每格的判定。單次生效的招式用 f.stage 記錄進度，只觸發一次 =====
   function specialHits(st, f, others) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind], el = s.t - f.sp, dirTo = (t, x = f.x) => Math.sign(t.x - x) || f.face;
     if (kind === 'ballet') {
       if (el > s.cast) for (const t of others) {
-        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, s.r, t) && hit(st, t, f.slot, 12, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
+        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, s.r, t) && hitP(st, t, f.slot, 12, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
       }
       return;
     }
@@ -302,29 +305,29 @@ window.Q = window.Q || {};
     if (f.stage === 2 || el < s.fire || (kind === 'pei' && f.stage !== 1)) return;
     f.stage = 2;
     if (kind === 'wrap') for (const t of others) {
-      if (overlap(front(f, s.w), box(t)) && hit(st, t, f.slot, 8, 90, 2, 15, f.face, 1.3) === 2 && t.tough <= 0) t.wrap = 1.5;
+      if (overlap(front(f, s.w), box(t)) && hitP(st, t, f.slot, 8, 90, 2, 15, f.face, 1.3) === 2 && t.tough <= 0) t.wrap = 1.5;
     }
     if (kind === 'iching') for (const t of others) {
       if (!circleHits(f.x, f.y - 80, s.r, t)) continue;
       const n = 1 + Math.floor(Math.random() * 9);
       ev(st, 'num', t.x, t.y - 170, n);
-      hit(st, t, f.slot, 2 + n * 2, 100 + n * 28, 7, 62, dirTo(t));
+      hitP(st, t, f.slot, 2 + n * 2, 100 + n * 28, 7, 62, dirTo(t));
     }
     if (kind === 'reject') {
       const t = nearest(f, others, s.r);
-      if (t) { ev(st, 'paper', t.x, t.y - 80); hit(st, t, f.slot, 12, 300, 9, 72, dirTo(t)); }
+      if (t) { ev(st, 'paper', t.x, t.y - 80); hitP(st, t, f.slot, 12, 300, 9, 72, dirTo(t)); }
     }
     if (kind === 'booze') {
       ev(st, 'booze', f.x + f.face * 110, f.y - 100);
-      for (const t of others) if (overlap(front(f, s.w), box(t))) hit(st, t, f.slot, 6 + Math.round(Math.max(0, 100 - t.dmg) * 0.12), 240, 8, 40, f.face);
+      for (const t of others) if (overlap(front(f, s.w), box(t))) hitP(st, t, f.slot, 6 + Math.round(Math.max(0, 100 - t.dmg) * 0.12), 240, 8, 40, f.face);
     }
     if (kind === 'pei') {
       ev(st, 'laugh', f.px, f.py - 80);
-      for (const t of others) if (circleHits(f.px, f.py - 75, s.r, t)) hit(st, t, f.slot, 11, 250, 9, 82, dirTo(t, f.px), 0.25);
+      for (const t of others) if (circleHits(f.px, f.py - 75, s.r, t)) hitP(st, t, f.slot, 11, 250, 9, 82, dirTo(t, f.px), 0.25);
     }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210);
-      for (const t of others) if (overlap(front(f, s.w, 280, -20), box(t))) hit(st, t, f.slot, 12, 270, 9, 45, f.face);
+      for (const t of others) if (overlap(front(f, s.w, 280, -20), box(t))) hitP(st, t, f.slot, 12, 270, 9, 45, f.face);
     }
   }
 

@@ -106,6 +106,7 @@ window.Q = window.Q || {};
     ash: () => { hiss(1.2, 0.35, 900, 200, 'lowpass'); hiss(1.0, 0.1, 4000, 2000, 'highpass', 0.1); },                              // 香灰嘩啦啦落下
     num: (e) => tone(300 + (e && e.n || 1) * 90, 300 + (e && e.n || 1) * 90, 0.15, 'square', 0.08 + (e && e.n || 1) * 0.01),       // 數字越大音越高
     blink: () => { tone(2200, 300, 0.18, 'sine', 0.15); chime([96, 100], 0.05, 'sine', 0.06, 0.12); },                             // 瞬移
+    gbreak: () => { tone(500, 120, 0.35, 'sawtooth', 0.14); hiss(0.25, 0.3, 3000, 600, 'bandpass', 0, 1.5); },                       // 破防
     guard: () => { tone(900, 900, 0.3, 'triangle', 0.14); tone(1350, 1350, 0.3, 'sine', 0.08); },                                  // 護盾擋下
     miss: () => hiss(0.15, 0.15, 3000, 800, 'bandpass', 0, 2),
     whiff: () => { hiss(0.15, 0.12, 2500, 900, 'bandpass', 0, 2); tone(300, 220, 0.2, 'triangle', 0.08, 0.1); },
@@ -121,7 +122,13 @@ window.Q = window.Q || {};
     start: () => { chime([72, 76, 79], 0.1, 'square', 0.07, 0.15); chime([84], 0, 'square', 0.09, 0.5); hiss(0.6, 0.15, 500, 6000, 'bandpass', 0.3); },   // 開戰
     win: () => chime([72, 76, 79, 84, 79, 84, 88], 0.12, 'square', 0.08, 0.3),                                                    // 勝利小號
   };
-  Q.sfx = (k, e) => { if (ac && comp && SFX[k]) SFX[k](e); };
+  const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音
+  Q.sfx = (k, e) => {
+    if (!ac || !comp || !SFX[k]) return;
+    const t = ac.currentTime;
+    if (k !== 'num' && t - (lastSfx[k] ?? -1) < 0.045) return;
+    lastSfx[k] = t; SFX[k](e);
+  };
 
   // ===== 背景配樂：Web Audio 即時合成，不用音檔 =====
   // 同一首曲子（C 大調，16 小節，每格 = 八分音符）兩種編制：
@@ -174,6 +181,7 @@ window.Q = window.Q || {};
   }
   function tick() {   // 每 25ms 預排接下來 0.15 秒的音，節拍不受畫面卡頓影響
     if (!track) return;
+    if (nextT < ac.currentTime) nextT = ac.currentTime + 0.02;   // 畫面卡住超過 0.15 秒：跳過錯過的音，不要一次全部擠出來
     while (nextT < ac.currentTime + 0.15) { play8(step, nextT); nextT += 60 / ARR[track].bpm / 2; step = (step + 1) % MEL.length; }
   }
   function startMusic() {
