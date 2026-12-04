@@ -317,6 +317,9 @@ ${C.spDesc}`;
       const b = Q.inputAny();
       if (b !== lastBits || now - lastSend > 150) { Q.net.send({ t: 'in', b }); lastBits = b; lastSend = now; }
       view = clientState(now);
+      // 房主把遊戲切到背景時，房主那邊整局會暫停：超過 1.5 秒沒收到畫面就提示，不要讓人以為當機
+      const lag = snaps.length && now - snaps[snaps.length - 1].t > 1500;
+      if ($('#waitHost').hidden === !!lag) $('#waitHost').hidden = !lag;
     }
     if (!view) { Q.renderMenu(now / 1000, dt); return; }
     Q.render3d(view, now / 1000, dt);

@@ -201,3 +201,15 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
   .stick { margin: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .pad { margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
 }
+/* 手機橫拿（矮螢幕）：結算改成左圖右文（1 : φ），按鈕不用捲動就看得到 */
+@media (max-height: 480px) {
+  #result .panel { width: min(100%, 640px); display: grid; grid-template-columns: 1fr 1.618fr; column-gap: var(--s3); align-items: center; }
+  #result #winner { grid-row: 1 / span 4; margin: 0; }
+  #result #winner .body { height: 184px !important; width: auto !important; }
+  #result h2 { margin-bottom: var(--s1); }
+}
+/* 操作說明：觸控裝置顯示搖桿說明，其他顯示鍵盤說明 */
+.tkeys { display: none; }
+@media (pointer: coarse) { .keys { display: none; } .tkeys { display: inline; } p.tkeys { display: block; } }
+.waitHost { position: absolute; left: 50%; top: 33.333%; transform: translate(-50%, -50%); padding: var(--s1) var(--s3); border-radius: 16px;
+  background: rgba(35,34,46,.8); color: #fff; font-size: 1.25rem; font-weight: 900; white-space: nowrap; }

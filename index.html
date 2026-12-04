@@ -43,7 +43,7 @@
 <section id="select" class="screen" hidden>
   <div class="panel">
     <h2>選擇角色</h2>
-    <h3 style="--pc:#e53935">P1　WASD 移動／跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</h3>
+    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動／跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</span><span class="tkeys">左下搖桿移動，右下按鈕跳、攻、防、技、必</span></h3>
     <div id="pick1" class="grid"></div>
     <p id="kit1" class="kit"></p>
     <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動／跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦</h3>
@@ -92,7 +92,8 @@
     <h3>選擇你的角色</h3>
     <div id="lobbyPick" class="grid"></div>
     <p id="kitL" class="kit"></p>
-    <p class="sub">鍵盤：WASD 或方向鍵移動／跳　F 或 K 攻擊　R／T 技能　G 必殺　H 防禦</p>
+    <p class="sub keys">鍵盤：WASD 或方向鍵移動／跳　F 或 K 攻擊　R／T 技能　G 必殺　H 防禦</p>
+    <p class="sub tkeys">左下搖桿移動，右下按鈕跳、攻、防、技、必</p>
     <div id="cpuCtl" class="opts">
       <button id="btnAddCpu">＋電腦</button><button id="btnDelCpu">－電腦</button>
       <span>難度</span><div id="optLvL" class="chips"></div>
@@ -111,6 +112,7 @@
   <div id="tags"></div>
   <div id="fxLayer"></div>
   <div id="gameText" hidden>GAME!</div>
+  <div id="waitHost" class="waitHost" role="status" hidden>等待房主…（房主可能切到別的畫面了）</div>
   <div id="hud"></div>
   <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
   <div id="rotate">請把手機轉成橫向</div>
