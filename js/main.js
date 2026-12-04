@@ -3,6 +3,7 @@
   const $ = (s) => document.querySelector(s);
   // 3D 引擎（CDN）或 WebGL 不能用時，給明確訊息，不要整頁空白
   try { Q.init3D($('#game')); } catch (e) {
+    $('#boot').dataset.err = 1;   // 錯誤訊息不要被載入進度蓋掉
     $('#boot').textContent = '無法載入 3D 畫面：請確認網路連線後重新整理，或改用支援 WebGL 的瀏覽器（Chrome、Safari、Edge）。';
     return;
   }
@@ -103,6 +104,7 @@ ${C.spDesc}`;
   }
   function begin(state) {
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
+    hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     show('battle');
     if (Q.isTouch) try { document.documentElement.requestFullscreen().then(() => window.screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* 不支援 */ }
   }
@@ -130,7 +132,7 @@ ${C.spDesc}`;
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
-        if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c < Q.CHARS.length) { p.c = m.c; pushLobby(); renderLobby(); }
+        if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c < Q.CHARS.length && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
         if (!room) return;
@@ -146,7 +148,7 @@ ${C.spDesc}`;
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
-    Q.net.broadcast({ t: 'start' });
+    Q.net.broadcast({ t: 'start', names: Q.allNames() });   // 名字跟著開戰訊息送：剛加入就開打的人也拿得到
     cpus = Object.fromEntries(room.players.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu }))));
   }
@@ -175,13 +177,13 @@ ${C.spDesc}`;
         if (!room) return;
         if (m.t === 'you') room.you = m.slot;
         if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
-        if (m.t === 'lobby') {
+        if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max });
           Q.setOverride(m.names); mode = null; st = null; msg('');
           show('lobby'); renderLobby();
         }
-        if (m.t === 'start') { room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
-        if (m.t === 's' && mode === 'client') {
+        if (m.t === 'start') { if (Array.isArray(m.names)) Q.setOverride(m.names); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
+        if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           for (const e of m.ev) Q.fx(e);
         }
@@ -247,7 +249,7 @@ ${C.spDesc}`;
     $('#rankList').replaceChildren(...rank.map((f, i) => {
       const p = rank[i - 1];
       if (!(p && f.slot !== s.winner && p.slot !== s.winner && p.out && f.out && p.outT === f.outT)) no = i + 1;
-      const li = document.createElement('li'); li.style.color = Q.PCOLORS[f.slot];
+      const li = document.createElement('li'); li.style.setProperty('--pc', Q.PCOLORS[f.slot]);
       li.textContent = `第 ${no} 名　${Q.label(f)} ${Q.nameOf(f.c)}`; return li;
     }));
     $('#resLocal').hidden = mode !== 'local';

@@ -28,6 +28,7 @@ window.Q = window.Q || {};
       atk: { n: '嘲諷', d: '「略略略」音波' }, s1: { n: '教學', d: '前方的人 1 秒內不能用技能和必殺' }, s2: { n: '發起活動', d: '3 秒內把周圍的人往她身邊拉' } },
   ];
   Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825'];
+  Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e'];   // 名牌底色上的字色：P4 黃底用深字
 
   const KEY = 'qsj.names';
   let saved = [];
@@ -49,6 +50,6 @@ window.Q = window.Q || {};
   Q.setName = (i, v) => { saved[i] = Q.clean(v, i); Q.store.set(KEY, JSON.stringify(saved)); };
   Q.resetNames = () => { saved = []; Q.store.del(KEY); };
   Q.label = (f) => (f.cpu ? '電腦' : 'P') + (f.slot + 1);   // 名牌、血量、結算共用的玩家標示
-  Q.setOverride = (names) => { override = names ? names.map((n, i) => Q.clean(n, i)) : null; };
+  Q.setOverride = (names) => { override = names ? names.slice(0, Q.CHARS.length).map((n, i) => Q.clean(n, i)) : null; };
 
 })(window.Q);

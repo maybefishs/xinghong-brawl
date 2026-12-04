@@ -41,7 +41,7 @@ window.Q = window.Q || {};
           c.last = performance.now();
           if (c.slot == null) return;
           let m; try { m = JSON.parse(d); } catch (e) { return; }
-          h.data(c.slot, m);
+          if (m && typeof m === 'object') h.data(c.slot, m);
         });
         c.on('close', () => drop(c));
       });
@@ -60,7 +60,7 @@ window.Q = window.Q || {};
       peer.on('open', () => {
         hostConn = peer.connect(PREFIX + code, { reliable: true });
         hostConn.on('open', () => { opened = true; last = performance.now(); });
-        hostConn.on('data', (d) => { last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m.t !== 'p') h.data(m); });
+        hostConn.on('data', (d) => { last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object' && m.t !== 'p') h.data(m); });
         hostConn.on('close', () => { if (peer) h.close(); });
       });
       peer.on('error', (e) => { if (opened && SOFT.includes(e.type)) return; h.error(errText(e)); });   // 已連上房主後，配對伺服器的錯誤不影響對戰

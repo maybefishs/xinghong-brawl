@@ -28,10 +28,17 @@ window.Q = window.Q || {};
   // ===== 角色：使用者提供的角色圖（去背成貼紙）放進 3D 場景 =====
   // 一般角色：一張全身圖，用位移、傾斜、伸縮、翻面表現動作。
   // 有完整動作組的角色（Q.POSES[c]，7 位都有；小耕另有芭蕾分身）：依狀態切換成對應動作圖。
-  const LITE = matchMedia('(pointer: coarse)').matches;   // 手機、平板：降低陰影解析度與像素密度，保 60fps
+  const LITE = matchMedia('(pointer: coarse)').matches;
+  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // 系統設定減少動態：不晃鏡頭   // 手機、平板：降低陰影解析度與像素密度，保 60fps
   const CH = 1.5;                      // 角色身高（公尺）＝ 受擊框 FH 150
   const sprTex = [], sprImg = [], poseTex = {}, faceImg = {};
-  const loadImg = (url) => new Promise((ok) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); img.src = url; });
+  let artN = 0, artDone = 0;   // 載入進度顯示在開機畫面（手機網路第一次載入要幾秒）
+  const bootEl = document.getElementById('boot');
+  const loadImg = (url) => new Promise((ok) => {
+    artN++;
+    const img = new Image(), end = (v) => { if (bootEl && !bootEl.dataset.err) bootEl.textContent = `載入中… ${Math.round(++artDone / artN * 100)}%`; ok(v); };
+    img.onload = () => end(img); img.onerror = () => end(null); img.src = url;
+  });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
   Q.artReady = Promise.all([
     ...Q.SPRITES.map((s, i) => loadImg(s.url).then((img) => { if (img) { sprImg[i] = img; sprTex[i] = toTex(img); } })),
@@ -430,7 +437,7 @@ window.Q = window.Q || {};
     if (z.k === 'ziwei') { o.scale.set(2 * r, 1, 2 * r); o.rotation.y = t * 1.2; o.material.opacity = fade; }
     if (z.k === 'event') {
       const ring = o.children[0], k = 1 + S(t * 10) * 0.04; ring.scale.set(r * k, 1, r * k);
-      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.45 + S(t * 6) * 0.05, 0.2);   // 在名牌上方 lb.material.opacity = fade;
+      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.45 + S(t * 6) * 0.05, 0.2); lb.material.opacity = fade;   // 在名牌上方
     }
     if (z.k === 'smoke') o.children.forEach((m, i) => {
       const a = i / 6 * PI * 2 + t * 0.6;
@@ -683,7 +690,7 @@ window.Q = window.Q || {};
     scene.fog = new T.Fog('#e4ecfa', 35, 90);
     camera = new T.PerspectiveCamera(38, 16 / 9, 0.1, 200);
     env();
-    const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+    const fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 1.75)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
     addEventListener('resize', fit); fit();
   };
 
@@ -705,6 +712,7 @@ window.Q = window.Q || {};
     camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
     camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
     camera.position.copy(camPos);
+    if (CALM) shake = punch = 0;
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
     camera.lookAt(camLook);
   }
@@ -814,7 +822,7 @@ window.Q = window.Q || {};
     for (const f of alive) {
       const key = f.slot + ':' + f.c; seen.add(key);
       let el = tagEls.get(key);
-      if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', Q.PCOLORS[f.slot]); tagEls.set(key, el); layer.append(el); }
+      if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', Q.PCOLORS[f.slot]); el.style.setProperty('--pt', Q.PTEXT[f.slot]); tagEls.set(key, el); layer.append(el); }
       const txt = `${Q.label(f)} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
       const v = tmpV.set(X(f.x), Y(f.y) + CH + 0.3, 0).project(camera);
       el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-100%)`;

@@ -46,7 +46,7 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); margin-top: var(--s2); font-size: 1rem; }
 .opts > span:not(:first-child) { margin-left: var(--s2); }
 .chips { display: flex; gap: var(--s1); }
-.chip, .opts > button { min-height: 40px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+.chip, .opts > button { min-height: 48px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .chip.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
 .pl.cpu { cursor: pointer; }
 
@@ -73,10 +73,10 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .card b { font-size: 1rem; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card small { font-size: .8rem; color: #6d6c7d; line-height: 1.25; }
 .card small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .spn { color: #c77700; }
+.card .spn { color: #9a5a00; }
 /* 選中角色的招式介紹 */
 .kit { margin: var(--s1) 0 0; font-size: .8rem; line-height: 1.5; color: #5b5a6b; min-height: 48px; }
-.kit b { color: var(--ink); } .kit i { font-style: normal; color: #c77700; }
+.kit b { color: var(--ink); } .kit i { font-style: normal; color: #9a5a00; }
 .card.sel { background: linear-gradient(var(--yellow), var(--yellow2)); }
 /* 手機橫向：卡片 96×152（≈1:1.58），7×96＋6×8 = 720 ≤ 面板內寬，小字降一級到 .64rem */
 @media (max-height: 480px) { .card { width: 96px; height: 152px; } .card small { font-size: .64rem; } }
@@ -99,6 +99,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 
 #winner { display: flex; justify-content: center; margin-bottom: var(--s2); }
 #winner .body { display: block; }
+.rank li { border-left: 8px solid var(--pc); padding-left: var(--s1); margin-bottom: var(--s1); }
 .rank { display: inline-block; text-align: left; font-size: 1.25rem; margin: 0; padding: 0; list-style: none; }
 
 /* 對戰 */
@@ -109,7 +110,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .music { position: fixed; top: var(--s2); right: var(--s2); z-index: 2; min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
 .music[aria-pressed="false"] { opacity: .5; font-size: 1rem; }
 #tags, #fxLayer { position: absolute; inset: 0; overflow: hidden; }
-.tag { position: absolute; left: 0; top: 0; padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: #fff;
+.tag { position: absolute; left: 0; top: 0; padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: var(--pt, #fff);
   font-size: .8rem; line-height: 16px; border: 4px solid var(--ink); white-space: nowrap; will-change: transform; }
 .pop { position: absolute; transform: translate(-50%, -50%); font-size: 3.052rem; font-weight: 900; color: var(--yellow);
   animation: pop 1s ease-out forwards; }
@@ -129,11 +130,11 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .hc { display: grid; grid-template-columns: 64px 1fr auto; grid-template-rows: auto auto auto; column-gap: var(--s1); align-items: center;
   flex: 0 1 256px; min-width: 0; overflow: hidden; padding: var(--s1) var(--s2) var(--s1) var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .hc .head { grid-row: 1 / 4; border-color: var(--pc); }
-.hc b { grid-column: 2 / 4; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--pc); }
+.hc b { grid-column: 2 / 4; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }   /* 名字用深色才看得清楚（P4 黃色對白底對比不足），玩家色留在頭像框 */
 .hc .pct { grid-column: 2; font-size: 1.953rem; font-weight: 900; line-height: 1; -webkit-text-stroke: 4px var(--ink); }
 .hc .stk { grid-column: 3; grid-row: 2; font-style: normal; color: var(--pc); font-size: .8rem; letter-spacing: 4px; }
-.hc .cd { grid-column: 2 / 4; font-style: normal; font-size: .8rem; color: #9a99a8; }
-.hc .cd span { margin-right: var(--s1); } .hc .cd i { font-style: normal; } .hc .cd .ok { color: #e09000; }
+.hc .cd { grid-column: 2 / 4; font-style: normal; font-size: .8rem; color: #6d6c7d; }
+.hc .cd span { margin-right: var(--s1); } .hc .cd i { font-style: normal; } .hc .cd .ok { color: #9a5a00; }
 .hc.out { opacity: .4; }
 #rotate { display: none; }
 @media (pointer: coarse) and (orientation: portrait) {
@@ -213,3 +214,10 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 @media (pointer: coarse) { .keys { display: none; } .tkeys { display: inline; } p.tkeys { display: block; } }
 .waitHost { position: absolute; left: 50%; top: 33.333%; transform: translate(-50%, -50%); padding: var(--s1) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.8); color: #fff; font-size: 1.25rem; font-weight: 900; white-space: nowrap; }
+
+/* 對動態敏感的使用者：不閃必殺過場、不跳字縮放 */
+@media (prefers-reduced-motion: reduce) {
+  .cutin { display: none; }
+  .pop, .pop.stamp { animation-duration: .01s; animation-delay: 0s; }
+  button { transition: none; }
+}

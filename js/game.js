@@ -107,7 +107,7 @@ window.Q = window.Q || {};
     const kb = (base + t.dmg * growth) / Q.CHARS[t.c].wt, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * kb * dirX; t.vy = -Math.sin(rad) * kb;
     t.ground = false; t.atk = 0; t.sp = 0; t.sk = 0; t.skT = 0; t.face = -dirX || t.face;
-    t.stun = 0.1 + kb * 0.00035 + stunPlus;
+    t.stun = Math.max(t.stun, 0.1 + kb * 0.00035 + stunPlus);   // 小招不會把包膜／貼紙的長暈眩蓋短
     ev(st, 'hit', t.x, t.y - 80, Math.round(kb)); return 2;
   }
   // 命中後的附加效果（聽不到期間不吃負面狀態）
@@ -332,6 +332,7 @@ window.Q = window.Q || {};
   }
 
   Q.step = (st, inputs) => {
+    if (st.over) return;   // GAME! 之後凍結：勝者不會在結算前又掉下去
     st.t += DT;
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0);
