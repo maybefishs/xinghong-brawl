@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   Q.newGame = (picks) => ({
@@ -38,7 +38,7 @@ window.Q = window.Q || {};
       const [x, z] = SPAWNS[i % 4];
       const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, x, y: GY, z, vx: 0, vy: 0, vz: 0, face: x < 800 ? 1 : -1, dmg: 0,
         ground: true, down: 0, kd: 0, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
-        out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, cb: 0, cbBy: -1, cbD: 0, cbT: 0, gHP: 0, slowF: 1, cc: 0, jn: 0, pg: 0 };
+        out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, cb: 0, cbBy: -1, cbD: 0, cbT: 0, slowF: 1, cc: 0, jn: 0, pg: 0 };
       for (const k of TIMERS) f[k] = 0;
       f.inv = 1;
       f.cd = SP[Q.CHARS[p.c].sp].cd * TU.spStart;   // 必殺能量：開場已充一部分
@@ -60,7 +60,7 @@ window.Q = window.Q || {};
   const alive = (f) => !f.out;
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
 
-  // 命中處理：o = 攻擊者 slot。回傳 false = 沒碰到、1 = 碰到但沒受傷（防禦／護盾／閃避／午休）、2 = 真的打中
+  // 命中處理：o = 攻擊者 slot。回傳 false = 沒碰到、1 = 碰到但沒受傷（防禦／閃避／午休）、2 = 真的打中
   // pierce：必殺技破防；kd：打飛後落地倒地
   function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false, kd = false) {
     if (!alive(t) || t.inv > 0 || t.down > 0) return false;   // 倒地中打不到（不能一直追打躺著的人）
@@ -68,11 +68,6 @@ window.Q = window.Q || {};
     const a = bySlot(st, o);
     if (t.nap > 0) { ev(st, 'zzz', t.x, t.y - 120, t.z); return 1; }
     if (a && a.weak > 0) dmg = Math.round(dmg * (1 - TU.weakCut));   // 被煙嗆到：輸出變低
-    if (t.guard > 0) {                       // 羅盤護盾：先吃掉傷害，吃完就破
-      const take = Math.min(t.gHP, dmg); t.gHP -= take; dmg -= take;
-      if (t.gHP <= 0) { t.guard = 0; ev(st, 'gbreak', t.x, t.y - 120, t.z); }
-      if (dmg <= 0) { ev(st, 'guard', t.x, t.y - 80, t.z); return 1; }
-    }
     if (t.block && !pierce) {
       t.vx = dirX * 160; hurt(st, t, Math.round(dmg * 0.2));
       ev(st, 'block', t.x, t.y - 80, t.z); return 1;
@@ -139,7 +134,6 @@ window.Q = window.Q || {};
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
     ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
-    if (s.shield) f.gHP = s.shield;
   }
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
@@ -360,9 +354,9 @@ window.Q = window.Q || {};
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
       for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hs(t, s.d, 250, 9, 82, dirTo(t, f.px));
     }
-    if (kind === 'strip') {   // 脫掉：鎖定最近一人，先扒掉護盾、聽不到、午休再打
+    if (kind === 'strip') {   // 脫掉：鎖定最近一人，先扒掉聽不到、午休再打
       const t = nearest(f, others, s.r);
-      if (t) { Object.assign(t, { guard: 0, gHP: 0, tough: 0, nap: 0 }); ev(st, 'strip', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
+      if (t) { Object.assign(t, { tough: 0, nap: 0 }); ev(st, 'strip', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
     }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210, f.z);
@@ -425,7 +419,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'gHP', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
+  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

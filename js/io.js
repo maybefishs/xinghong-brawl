@@ -122,7 +122,6 @@ window.Q = window.Q || {};
     sp3: () => { boom(0.3, 0.5); chime([84, 88, 91, 96], 0.06, 'triangle', 0.12, 0.5); },   // 收招亮相
     armor: () => { tone(260, 180, 0.12, 'square', 0.12); hiss(0.1, 0.25, 2500, 800, 'bandpass'); },                 // 霸體硬吃一下
     gbreak: () => { tone(500, 120, 0.35, 'sawtooth', 0.14); hiss(0.25, 0.3, 3000, 600, 'bandpass', 0, 1.5); },                       // 破防
-    guard: () => { tone(900, 900, 0.3, 'triangle', 0.14); tone(1350, 1350, 0.3, 'sine', 0.08); },                                  // 護盾擋下
     miss: () => hiss(0.15, 0.15, 3000, 800, 'bandpass', 0, 2),
     whiff: () => { hiss(0.15, 0.12, 2500, 900, 'bandpass', 0, 2); tone(300, 220, 0.2, 'triangle', 0.08, 0.1); },
     slipper: () => { hiss(0.06, 0.8, 1800, 1200, 'bandpass', 0, 0.8); tone(250, 120, 0.06, 'square', 0.2); },                     // 拖鞋「啪」

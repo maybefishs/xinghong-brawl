@@ -43,6 +43,10 @@ window.Q = window.Q || {};
     }
     const face = dx > 0 ? K.R : K.L, facing = Math.sign(dx) === f.face || dist < 8;
     const lined = Math.abs(dz) < 24 + rnd() * ((m.lv.za || 24) - 24);   // 每次想都重骰誤差：偶爾沒對準就出手揮空，但不會一直卡在打不到的位置
+    if (kit.atk.p && dist < 16 && lined) {   // 遠程角色疊在對手身上（前後 10px 內）：投射物從身前 40px 生出、第一格先飛再判定，會打不到，先拉開（背後是牆就往另一邊穿過去）
+      const left = dx > 0, wall = left ? f.x - Q.FLOOR.x0 < 80 : Q.FLOOR.x1 - f.x < 80;
+      return (m.move = left !== wall ? K.L : K.R);
+    }
     if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < m.lv.skill * 0.6) act = K.S;
     else {
       const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });

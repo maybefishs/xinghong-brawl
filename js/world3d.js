@@ -164,7 +164,6 @@ window.Q = window.Q || {};
       shield: mesh(sph(0.95), new T.MeshStandardMaterial({ color: '#64b5f6', transparent: true, opacity: 0.3, roughness: 0.2, depthWrite: false }), root, 0, 0.8),
       swoosh: mesh(new T.TorusGeometry(0.55, 0.07, 6, 32, 2.4), basic(CH_COL[c], add), root, 0, 0.7, 0.3),   // 揮擊光弧（角色主色）
       wrapped: mesh(new T.CylinderGeometry(0.52, 0.48, 1.7, 24, 1, true), basic('#ffffff', film), root, 0, 0.82, 0.15),   // 被小昕包住
-      guard: mesh(sph(0.9), basic('#ffd54f', { transparent: true, opacity: 0.28, wireframe: true }), root, 0, 0.8),          // 小耕的羅盤護盾
       stamp: mesh(new T.PlaneGeometry(0.36, 0.36), basic('#ffffff', { map: stampTex, transparent: true, depthWrite: false }), root, 0, 0.75, 0.3),
     };
     fx.stamp.renderOrder = 3;   // 蓋在角色圖上面
@@ -353,9 +352,9 @@ window.Q = window.Q || {};
     J.torso.position.y = J.torso.userData.base.y * (1 - a.tuck);
   }
 
-  // 身上的狀態：右側一欄標籤（最多 3 個）＋護盾、公司章
+  // 身上的狀態：右側一欄標籤（最多 3 個）＋公司章
   const STATUS = [
-    ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['guard', '護盾', '#f9a825'], ['mute', '禁技', '#757575'],
+    ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['mute', '禁技', '#757575'],
     ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'], ['pose', '定格', '#ec407a'], ['peid', '沛董', '#ab47bc'],
   ];
   function status(r, f, t) {
@@ -365,8 +364,6 @@ window.Q = window.Q || {};
       const tex = lblTex(s[1], s[2]); if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; }
       m.position.set(0.8, 1.4 - i * 0.34 + S(t * 4 + i) * 0.02, 0.3);
     });
-    r.fx.guard.visible = !!f && f.guard > 0;
-    if (r.fx.guard.visible) { r.fx.guard.rotation.y = t * 2; r.fx.guard.rotation.x = t * 0.7; }
     r.fx.stamp.visible = !!f && f.stamp > 0;
     if (r.fx.stamp.visible) r.fx.stamp.rotation.z = -0.25;
   }
@@ -739,7 +736,6 @@ window.Q = window.Q || {};
     }
     if (e.k === 'leave') popText(`P${e.n + 1} 離線`, 800, 400);
     if (e.k === 'zzz') popText('Zzz', e.x, e.y, 'skn', e.z);
-    if (e.k === 'guard') { flash(p, '#ffd54f', 1.8, 0.15); shock(p, '#ffd54f', 1.6, 0.3); glow(p, 10, '#ffd54f', 4, 0.4, 0.28); popText('擋下！', e.x, e.y - 40, 'skn', e.z); }
     if (e.k === 'gbreak') { flash(p, '#ff8a80', 2, 0.15); shock(p, '#ff5252', 1.8, 0.3); popText('破防！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.12); }
     if (e.k === 'miss') popText('MISS', e.x, e.y, 'miss', e.z);
     if (e.k === 'slide') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.4, 0.35, 0.45, -1, puffTex, false, 0.15); const r = nearestRig(new T.Vector3(p.x, p.y + 0.8, z0 + 0.4)); if (r) ghost(r); }
