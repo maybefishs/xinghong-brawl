@@ -407,7 +407,7 @@ console.log('qi ok');
   for (const f of s.fighters) f.inv = 0;
   B.x = s.fighters[0].x + 200; B.z = s.fighters[0].z; s.fighters[0].face = 1;
   run(s, 60, (i) => ({ 0: i === 0 ? K.E : 0 }));   // 小昕技二貼紙：平常會暈 1 秒
-  assert(B.dmg > 0 && B.stun === 0 && !(B.stick > 0) && B.y === Q.GY, 'boss takes damage but no knockback / stun');
+  assert(B.dmg > 0 && !(B.stun > 0) && B.poise > 0 && !(B.stick > 0) && B.y === Q.GY, 'boss takes damage but no knockback, only a short flinch');
   const d0 = B.dmg; Q._hurt(s, B, 120); assert(!B.out && B.dmg === d0 + 120, 'boss survives 120 (normal max is 100)');
   assert.strictEqual(Q.label({ slot: 4, boss: 1 }), '魔王');
   console.log('team ok');
