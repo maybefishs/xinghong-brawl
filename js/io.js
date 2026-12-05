@@ -1,11 +1,11 @@
 // io.js — 鍵盤、觸控、音效
 window.Q = window.Q || {};
 (function (Q) {
-  const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512 };   // 與 game.js 相同；U／D = 往裡／往外走、J = 跳
+  const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512, V: 1024 };   // 與 game.js 相同；U／D = 往裡／往外走、J = 跳、V = 滑鏟閃避
   // P1 與 P2 各自一組按鍵，互不共用 → 不會互相卡鍵（實體鍵盤本身的同按上限除外）
   const MAP = {
-    KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B], Space: [0, K.J],
-    ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B], KeyJ: [1, K.J],
+    KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B], Space: [0, K.J], ShiftLeft: [0, K.V],
+    ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B], KeyJ: [1, K.J], KeyI: [1, K.V],
   };
   const kb = [0, 0];
   addEventListener('keydown', (e) => {
@@ -100,6 +100,8 @@ window.Q = window.Q || {};
     block: () => { tone(1400, 1300, 0.12, 'triangle', 0.14); tone(2100, 2000, 0.1, 'sine', 0.08); hiss(0.05, 0.2, 6000, 6000, 'highpass'); },
     swing: () => hiss(0.13, 0.22, 700, 3200, 'bandpass', 0, 1.5),
     jump: () => tone(280, 640, 0.14, 'triangle', 0.1),
+    slide: () => hiss(0.22, 0.25, 400, 1600, 'bandpass', 0, 1.2),                                                                  // 滑鏟擦地
+    dodge: () => tone(1600, 2400, 0.1, 'sine', 0.1),                                                                                // 閃過
     spcine: () => { boom(0.6, 1.1); tone(220, 55, 0.9, 'sawtooth', 0.14); tone(880, 1760, 0.4, 'triangle', 0.08, 0.05); hiss(1.2, 0.35, 6000, 300, 'lowpass', 0.1); boom(0.5, 0.8); },   // 必殺命中動畫
     spmiss: () => { tone(500, 200, 0.25, 'triangle', 0.12); },
     cbend: (e) => { const n = Math.min(12, (e && e.n && e.n.n) || 2); for (let i = 0; i < Math.min(4, 1 + (n >> 2)); i++) tone(660 + i * 220, 880 + i * 220, 0.12, 'square', 0.06, i * 0.07); },   // 連擊結束：段數越多音階越長

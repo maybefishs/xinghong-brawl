@@ -43,10 +43,10 @@
 <section id="select" class="screen" hidden>
   <div class="panel">
     <h2>選擇角色</h2>
-    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動（W／S 往裡／往外）　空白鍵 跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</span><span class="tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</span></h3>
+    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動（W／S 往裡／往外）　空白鍵 跳（空中再按二段跳）　F 攻擊　R 技一　T 技二　G 必殺　H 防禦　左 Shift 閃避</span><span class="tkeys">左下搖桿上下左右走，右下按鈕跳、閃、攻、防、技、必</span></h3>
     <div id="pick1" class="grid"></div>
     <p id="kit1" class="kit"></p>
-    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦</h3>
+    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦　I 閃避</h3>
     <div id="pick2" class="grid"></div>
     <p id="kit2" class="kit"></p>
     <div class="opts">
@@ -93,7 +93,7 @@
     <h3>選擇你的角色</h3>
     <div id="lobbyPick" class="grid"></div>
     <p id="kitL" class="kit"></p>
-    <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦</p>
+    <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
     <p class="sub tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</p>
     <div id="cpuCtl" class="opts">
       <button id="btnAddCpu">＋電腦</button><button id="btnDelCpu">－電腦</button>
@@ -153,8 +153,9 @@
     <button data-k="Q" class="b-in" style="--a: 180deg">技一</button>
     <button data-k="E" class="b-in" style="--a: 135deg">技二</button>
     <button data-k="S" class="b-in b-sp" style="--a: 90deg">必殺</button>
-    <button data-k="J" class="b-out" style="--a: 157.5deg">跳</button>
-    <button data-k="B" class="b-out" style="--a: 112.5deg">防</button>
+    <button data-k="J" class="b-out" style="--a: 180deg">跳</button>
+    <button data-k="V" class="b-out" style="--a: 135deg">閃</button>
+    <button data-k="B" class="b-out" style="--a: 90deg">防</button>
   </div>
 </div>
 

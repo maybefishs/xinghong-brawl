@@ -211,6 +211,7 @@ window.Q = window.Q || {};
       return 'sp' + Q.spPhase(s, s.t - f.sp);   // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招（各格長度由規則 SP.ph 決定）
     }
     if (f.sk > 0) return f.sk === 1 ? 'block' : 'charge';
+    if (f.slide > 0) return 'slide';           // 滑鏟閃避
     if (f.atk > 0) return r.slide ? 'slide' : 'attack';
     if (f.block) return 'block';
     if (!f.ground) return 'jump';
@@ -338,7 +339,7 @@ window.Q = window.Q || {};
   // 身上的狀態：右側一欄標籤（最多 3 個）＋護盾、公司章
   const STATUS = [
     ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['guard', '護盾', '#f9a825'], ['mute', '禁技', '#757575'],
-    ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['markT', '慢半拍', '#8d6e63'], ['slow', '定', '#5e35b1'], ['dodge', '？閃避', '#26a69a'],
+    ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'],
   ];
   function status(r, f, t) {
     const on = f ? STATUS.filter(([k]) => f[k] > 0) : [];
@@ -411,8 +412,11 @@ window.Q = window.Q || {};
       return g;
     },
     smoke:   () => { const g = new T.Group(); for (let i = 0; i < 6; i++) mesh(sph(0.5), basic('#90a4ae', { transparent: true, opacity: 0.55, depthWrite: false }), g); return g; },
-    cry:     () => { const g = new T.Group(); mesh(flat(new T.CircleGeometry(1, 32)), basic('#4fc3f7', { transparent: true, opacity: 0.5, depthWrite: false }), g, 0, 0.03);
-      const lb = mesh(new T.PlaneGeometry(1, 0.38), basic('#ffffff', { map: lblTex('嗚哇～', '#1e88e5'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
+    qmark:   () => mesh(new T.PlaneGeometry(0.42, 0.42), basic('#ffffff', { map: txtTex('？', '#26a69a'), transparent: true, side: T.DoubleSide })),
+    late:    () => { const g = new T.Group();   // 小閑慢半拍：地上的預警圈（越接近爆炸閃越快），中間一圈慢慢長滿
+      mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
+      mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
+      const lb = mesh(new T.PlaneGeometry(1.2, 0.42), basic('#ffffff', { map: lblTex('慢半拍', '#8d6e63'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
     ai:      () => {
       const g = new T.Group();
       mesh(new T.BoxGeometry(0.9, 0.62, 0.04), basic('#eceff1'), g);
@@ -445,6 +449,7 @@ window.Q = window.Q || {};
     if (p.k === 'bean') o.material.color.set(BEAN[Math.round((Math.abs(p.vx) - 600) / 120) % 3] || BEAN[0]);
     if (p.k === 'heart') o.scale.setScalar(1 + S(t * 16) * 0.12);
     if (p.k === 'taunt') o.rotation.z = S(t * 20) * 0.12;   // 字不翻面
+    if (p.k === 'qmark') { o.rotation.z = S(t * 18) * 0.3; o.scale.setScalar(1 + S(t * 12) * 0.1); }
   }
   function placeZone(o, z, t) {
     const x = X(z.x), y = Y(z.y), zz = Z(z.z), r = z.r / 100, left = z.t0 ? z.life / z.t0 : 1, fade = Math.min(1, z.life * 4);
@@ -459,10 +464,11 @@ window.Q = window.Q || {};
       m.position.set(Cs(a) * r * 0.55, 0.9 + S(t * 2 + i) * 0.25, S(a) * 0.4);
       m.scale.setScalar((0.9 + S(t * 3 + i * 2) * 0.15) * Math.min(1, (z.t0 - z.life) * 3) * fade);
     });
-    if (z.k === 'cry') {
-      const q = 1 - left; o.children[0].scale.set(0.3 + q * r, 1, (0.3 + q * r) / 2);
-      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.4, 0.3); lb.rotation.z = S(t * 30) * 0.06;
-      if (Math.random() < 0.3) burst(new T.Vector3(x + (Math.random() - 0.5) * 0.6, y + 1.2, zz + 0.4), 1, dropGeo, '#4fc3f7', 3, 0.5, 9);
+    if (z.k === 'late') {
+      const q = 1 - left, [ring, fill, lb] = o.children;
+      ring.scale.set(r, 1, r / 2); ring.material.opacity = 0.5 + 0.5 * Math.abs(S(t * (8 + q * 24)));   // 地上範圍是橢圓（縱深算一半）
+      fill.scale.set(r * q, 1, r * q / 2);
+      lb.position.set(0, 0.6, 0.2); lb.rotation.z = S(t * 30) * 0.06;
     }
     if (z.k === 'ai') {                     // 視窗浮在目標頭上，最後拖鞋往下打
       o.position.set(x, y + CH + 1.1, zz + 0.3);   // 在名牌上方
@@ -553,7 +559,7 @@ window.Q = window.Q || {};
   };
   // 每個角色的招式主色（光暈、殘影、必殺氣場）
   const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28'];
-  const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28' };
+  const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
     for (let i = 0; i < n; i++) {
@@ -604,7 +610,7 @@ window.Q = window.Q || {};
   }
 
   // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
-  const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff']);
+  const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff', 'slide', 'dodge']);
   let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
   const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
   // 必殺命中動畫（遊戲同時全場靜止 CINE 秒）：整個畫面只剩必殺技的演出。
@@ -717,11 +723,12 @@ window.Q = window.Q || {};
     if (e.k === 'guard') { flash(p, '#ffd54f', 1.8, 0.15); shock(p, '#ffd54f', 1.6, 0.3); glow(p, 10, '#ffd54f', 4, 0.4, 0.28); popText('擋下！', e.x, e.y - 40, 'skn', e.z); }
     if (e.k === 'gbreak') { flash(p, '#ff8a80', 2, 0.15); shock(p, '#ff5252', 1.8, 0.3); popText('破防！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.12); }
     if (e.k === 'miss') popText('MISS', e.x, e.y, 'miss', e.z);
+    if (e.k === 'slide') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.4, 0.35, 0.45, -1, puffTex, false, 0.15); const r = nearestRig(new T.Vector3(p.x, p.y + 0.8, z0 + 0.4)); if (r) ghost(r); }
+    if (e.k === 'dodge') popText('閃！', e.x, e.y, 'skn', e.z);
     if (e.k === 'whiff') popText('沒人？', e.x, e.y, 'miss', e.z);
     if (e.k === 'blink') { flash(p, '#4fc3f7', 1.8, 0.16); glow(p, 22, '#b3e5fc', 5, 0.4, 0.34); glow(p, 8, '#ffffff', 4, 0.35, 0.3, 0, starTex); shock(p, '#4fc3f7', 1.8, 0.3); burst(p, 8, partGeo, '#81d4fa', 7, 0.4); }
     if (e.k === 'slipper') { flash(p, '#ffffff', 2.4, 0.14); flash(p, '#9ccc65', 1.8, 0.2); shock(p, '#9ccc65', 2, 0.3); burst(p, 16, partGeo, '#8d6e63', 9, 0.5); glow(p, 8, '#ffffff', 5, 0.35, 0.3, 0, starTex); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.18); }
     if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
-    if (e.k === 'mark') { glow(p, 14, '#bcaaa4', 3, 0.4, 0.28); shock(p, '#ff80ab', 1.2, 0.3); flash(p, '#ff80ab', 1.2, 0.14); }
     if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;

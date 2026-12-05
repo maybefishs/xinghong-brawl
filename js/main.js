@@ -53,7 +53,7 @@ ${C.spDesc}`;
     const C = Q.CHARS[i], n = (t) => Object.assign(document.createElement('i'), { textContent: t });
     el.replaceChildren(Object.assign(document.createElement('b'), { textContent: Q.nameOf(i) }),
       '｜攻擊 ', n(C.atk.n), '・技一 ', n(C.s1.n), '・技二 ', n(C.s2.n), '・必殺 ', n(C.spName),
-      document.createElement('br'), `技一：${C.s1.d}。技二：${C.s2.d}。必殺：${C.spDesc}。`);
+      document.createElement('br'), `${C.role}。技一：${C.s1.d}。技二：${C.s2.d}。必殺：${C.spDesc}。弱點：${C.weak}。`);
   }
 
   // ===== 角色名稱 =====

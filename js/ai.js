@@ -10,10 +10,10 @@ window.Q = window.Q || {};
     3: { think: 0.08, hit: 0.9, skill: 0.8, block: 0.6 },    // 困難
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
-  const SP_RANGE = { wrap: 260, iching: 420, ballet: 220, reject: 560, booze: 220, pei: 900, incense: 280 };
+  const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
   const reach = (a) => a.p ? a.p.v * a.p.life * 0.8 : a.box ? a.box[0] + a.box[1] / 2 : 0;
   // 技能適合出手的距離；0 = 自身增益技（被逼近時才用）
-  const skillRange = (s) => s.p ? reach(s) : s.box ? s.box[1] : s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0;
+  const skillRange = (s) => s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
 
   Q.aiNew = (level) => ({ lv: LV[level] || LV[2], next: 0, move: 0 });
 
@@ -36,11 +36,12 @@ window.Q = window.Q || {};
     if (threat) {
       const buff = [1, 2].find((n) => !kit['s' + n].fire && f['cd' + n] <= 0);
       if (buff && f.ground && rnd() < m.lv.skill) return (m.move = 0) | (buff === 1 ? K.Q : K.E);
+      if (f.ground && f.dg <= 0 && rnd() < m.lv.block * 0.5) return (m.move = 0) | K.V;   // 滑鏟躲開
       if (f.ground && rnd() < m.lv.block) return (m.move = K.B);
     }
     const face = dx > 0 ? K.R : K.L, facing = Math.sign(dx) === f.face || dist < 8;
     const lined = Math.abs(dz) < ZA;
-    if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < SP_RANGE[Q.CHARS[f.c].sp] && rnd() < m.lv.skill * 0.6) act = K.S;
+    if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < m.lv.skill * 0.6) act = K.S;
     else {
       const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
       if (n && rnd() < m.lv.skill * 0.4) act = n === 1 ? K.Q : K.E;
