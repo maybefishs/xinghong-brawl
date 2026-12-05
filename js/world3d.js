@@ -910,13 +910,25 @@ window.Q = window.Q || {};
   }
 
   // 選單背景：七個人站在擂台上，輪流蹦跳
+  // 選單角色排在左側選單右邊的空位：每格量選單右緣，換算成角色那排深度上的 3D x；空位太窄就整排縮小
+  const rayV = new T.Vector3(), MENU_Z = 0.93;
+  const screenX = (px) => {
+    rayV.set(px / innerWidth * 2 - 1, -0.35, 0.5).unproject(camera).sub(camera.position);
+    return camera.position.x + rayV.x * (MENU_Z - camera.position.z) / rayV.z;
+  };
   Q.renderMenu = (t, dt) => {
     if (!renderer) return;
     if (cv.style.transform) cv.style.transform = '';   // 對戰中途離開時可能還在震
-    for (let c = 0; c < 7; c++) {
+    const wide = innerWidth / innerHeight > 1.2;
+    moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
+    camera.updateMatrixWorld();
+    const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel)');   // 首頁的左側選單或其他畫面的面板
+    const left = box ? box.getBoundingClientRect().right + 24 : innerWidth * 0.382, room = innerWidth - 24 - left;
+    const x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / 7, k = Math.min(1.25, 1.25 * w / 0.6);
+    for (let c = 0; c < 7 && room >= innerWidth * 0.3; c++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
       const r = rigFor('menu' + c, c); if (!r) continue;
-      r.root.position.set(1.0 + c * 0.6, 0, 1.1 - (c % 2) * 0.35);   // 站在浮空平台前面；整排放在右側 2/3，不被左側選單擋住
-      r.root.scale.setScalar(1.25); r.root.visible = true;
+      r.root.position.set(x0 + w * (c + 0.5), 0, 1.1 - (c % 2) * 0.35);   // 前後交錯站
+      r.root.scale.setScalar(k); r.root.visible = true;
       animate(r, null, t + c, dt);
       const hop = Math.max(0, S(t * 1.6 - c * 0.7)) ** 12;
       r.body.position.y = hop * 0.35;
@@ -926,8 +938,6 @@ window.Q = window.Q || {};
     sweep();
     drawPool([], t);
     tickFx(dt);
-    const wide = innerWidth / innerHeight > 1.2;
-    moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
     renderer.render(scene, camera);
     document.getElementById('tags').replaceChildren();
   };
