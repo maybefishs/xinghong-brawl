@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg'];
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid'];
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   Q.newGame = (picks) => ({
@@ -117,9 +117,10 @@ window.Q = window.Q || {};
     if (eff.charm && t.cc) t.charm = eff.charm;
     if (eff.mute) t.mute = eff.mute;
     if (eff.stamp) t.stamp = eff.stamp;
+    if (eff.pose && t.cc) t.pose = Math.min(TU.stunMax, eff.pose);   // 定格標籤跟暈眩一樣長
   }
   const hitD = (st, t, f, d, dir, eff) => {
-    const r = hit(st, t, f.slot, d[0], d[1], d[2], d[3], dir, eff ? Math.min(TU.stunMax, eff.stick || eff.charm || 0) : 0);
+    const r = hit(st, t, f.slot, d[0], d[1], d[2], d[3], dir, eff ? Math.min(TU.stunMax, eff.stick || eff.charm || eff.pose || 0) : 0);
     if (r === 2) applyEff(st, t, f, eff);
     return r;
   };
@@ -139,6 +140,7 @@ window.Q = window.Q || {};
     ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
     if (s.shield) f.gHP = s.shield;
+    if (s.near && !st.fighters.some((t) => t !== f && !t.out && Q.CHARS[t.c].id === s.near)) ev(st, 'nopei', f.x, f.y - 160, f.z);   // 場上沒有小耕：放了也沒用
   }
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
@@ -175,9 +177,9 @@ window.Q = window.Q || {};
       hitD(st, t, f, (HP_MAX - t.dmg) / HP_MAX < s.low ? [s.dLow, ...s.d.slice(1)] : s.d, f.face);   // 殘血補刀加重
       return;
     }
-    if (s.ring) {                              // 以自己為中心爆開（牛牛爆哭）
-      ev(st, 'tears', f.x, f.y - 60, f.z);
-      for (const t of others) if (circleHits(f.x, f.y - 75, f.z, s.ring, t)) hitD(st, t, f, s.d, Math.sign(t.x - f.x) || f.face);
+    if (s.ring) {                              // 以自己為中心爆開（牛牛爆哭、琪琪網紅Pose）
+      ev(st, s.fx || 'tears', f.x, f.y - 60, f.z);
+      for (const t of others) if (circleHits(f.x, f.y - 75, f.z, s.ring, t)) hitD(st, t, f, s.d, Math.sign(t.x - f.x) || f.face, s.eff);
     }
     if (s.p) shoot(st, f, s.p);
     if (s.box) {
@@ -224,6 +226,19 @@ window.Q = window.Q || {};
       }
       return z.life > 0;
     });
+  }
+
+  // 琪琪「沛董你不懂」：效果期間靠近小耕（s2.near）就吸他的血補自己；其他人沒事
+  function stepDrain(st) {
+    for (const f of st.fighters) {
+      if (!(f.peid > 0) || f.out) continue;
+      const s = kitOf(f.c).s2;
+      for (const t of st.fighters) {
+        if (t === f || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
+        hurt(st, t, s.dps * DT); f.dmg = Math.max(0, f.dmg - s.dps * DT);
+        if ((f.peT = (f.peT || 0) - DT) <= 0) { f.peT = 0.3; ev(st, 'peiname', t.x + (Math.random() - 0.5) * 180, t.y - 110 - Math.random() * 90, t.z); }   // 小耕身邊此起彼落跳出名字
+      }
+    }
   }
 
   function stepFighter(st, f, inp) {
@@ -341,6 +356,10 @@ window.Q = window.Q || {};
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
       for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hs(t, s.d, 250, 9, 82, dirTo(t, f.px));
     }
+    if (kind === 'strip') {   // 脫掉：鎖定最近一人，先扒掉護盾、聽不到、午休再打
+      const t = nearest(f, others, s.r);
+      if (t) { Object.assign(t, { guard: 0, gHP: 0, tough: 0, nap: 0 }); ev(st, 'strip', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
+    }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210, f.z);
       for (const t of others) if (near(front(f, s.w, 280, -20), f, t, ZW) && hs(t, s.d, 270, 9, 45, f.face) === 2) slowT(t, s.slow, s.slowF);
@@ -363,6 +382,7 @@ window.Q = window.Q || {};
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0); else { f.vx *= f.ground ? 1 - 8 * DT : 1; move(st, f); }   // KO 的人倒地滑停
     stepZones(st);
+    stepDrain(st);
 
     for (const f of fs) {
       if (!alive(f)) continue;
@@ -401,7 +421,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'gHP', 'cc', 'jn', 'dodged', 'sf', 'pull']);
+  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'gHP', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

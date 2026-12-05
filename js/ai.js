@@ -36,11 +36,13 @@ window.Q = window.Q || {};
     // 防守：同一條線附近有人正在出招朝向我
     const threat = foes.some((e) => (e.atk > 0 || e.sp > 0 || e.sk > 0) && Math.abs(e.x - f.x) < 200 && Math.abs(e.z - f.z) < 64 && Math.sign(f.x - e.x) === e.face);
     if (threat) {
-      const buff = [1, 2].find((n) => !kit['s' + n].fire && f['cd' + n] <= 0);
+      const buff = [1, 2].find((n) => kit['s' + n].fire === undefined && !kit['s' + n].near && f['cd' + n] <= 0);   // near：只對特定角色有用的技能，不拿來擋
       if (buff && f.ground && rnd() < m.lv.skill) return (m.move = 0) | (buff === 1 ? K.Q : K.E);
       if (f.ground && f.dg <= 0 && rnd() < m.lv.block * 0.5) return (m.move = 0) | K.V;   // 滑鏟躲開
       if (f.ground && rnd() < m.lv.block) return (m.move = K.B);
     }
+    const s2 = kit.s2;   // 琪琪：小耕在旁邊才開「沛董你不懂」
+    if (s2.near && f.cd2 <= 0 && f.ground && foes.some((e) => Q.CHARS[e.c].id === s2.near && Math.abs(e.x - f.x) < s2.r * 0.8 && Math.abs(e.z - f.z) < s2.r / 2) && rnd() < m.lv.skill) return (m.move = 0) | K.E;
     const face = dx > 0 ? K.R : K.L, facing = Math.sign(dx) === f.face || dist < 8;
     const lined = Math.abs(dz) < 24 + rnd() * ((m.lv.za || 24) - 24);   // 每次想都重骰誤差：偶爾沒對準就出手揮空，但不會一直卡在打不到的位置
     if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < m.lv.skill * 0.6) act = K.S;

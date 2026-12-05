@@ -51,6 +51,12 @@ window.Q = window.Q || {};
       s2: `<path d="M10 4v38"/><path d="M10 6h26l-6 8 6 8H10" fill="${R}"/><path d="M44 36H22M27 31l-5 5 5 5" stroke="${B}"/>`,
       sp: `<path d="M6 18h8l18-10v30L14 28H6z" fill="${Y}"/><path d="M12 28l2 12h6l-2-12"/><path d="M37 16q5 7 0 14M42 11q8 12 0 24" stroke="${R}"/>`,
     },
+    qi: {
+      atk: `<g transform="rotate(35 24 24)"><rect x="18" y="24" width="12" height="18" rx="2" fill="${Y}"/><rect x="19" y="10" width="10" height="15" fill="${P}"/><path d="M19 10l10-6v6z" fill="${R}"/></g><path d="M38 10l4-4M40 18h6" stroke="${P}"/>`,
+      s1: `<rect x="10" y="4" width="22" height="40" rx="4" fill="#37474f"/><rect x="13" y="9" width="16" height="28" fill="${LB}"/><circle cx="21" cy="20" r="4" fill="${SK}"/><path d="M15 33q6-8 12 0" fill="${SK}"/>${star(38, 12, 8, 3.5, Y)}`,
+      s2: `<path d="M24 42C11 33 6 25 6 18a9 9 0 0 1 18-3a9 9 0 0 1 18 3c0 7-5 15-18 24z" fill="${P}"/><path d="M24 16v14M17 23h14" stroke="${W}" stroke-width="4"/>`,
+      sp: `<path d="M8 14l8-6h16l8 6-5 7-4-3v24H17V18l-4 3z" fill="#f48fb1" transform="rotate(-15 24 24)"/><path d="M38 34l6 6M40 28h6M6 36l4 4" stroke="${Y}"/>`,
+    },
   };
   const COMMON = {
     jump: '<path d="M10 26l14-12 14 12M10 40l14-12 14 12" stroke-width="5"/>',

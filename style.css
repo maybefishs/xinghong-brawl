@@ -33,8 +33,8 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .panel { background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; padding: var(--s4);
   width: min(100%, 880px); max-height: 100%; overflow: auto; box-shadow: 0 8px 0 var(--ink); }
 .panel.narrow { width: min(100%, 544px); }
-/* 選角、大廳：角色卡 8 張（7 位＋「？」）一排 = 8×104＋7×8 = 888；面板 984 − 邊框 8 − 內距 64 − 捲軸最多 24 ≥ 888 */
-#select .panel, #lobby .panel { width: min(100%, 984px); scrollbar-gutter: stable; }
+/* 選角、大廳：角色卡 9 張（8 位＋「？」）一排 = 9×104＋8×8 = 1000；面板 1096 − 邊框 8 − 內距 64 − 捲軸最多 24 ≥ 1000 */
+#select .panel, #lobby .panel { width: min(100%, 1096px); scrollbar-gutter: stable; }
 .center { text-align: center; }
 @media (max-height: 480px), (max-width: 480px) { .screen { padding: var(--s1); } .panel { padding: var(--s2); } }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-top: var(--s3); }

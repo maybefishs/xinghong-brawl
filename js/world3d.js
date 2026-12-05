@@ -28,7 +28,7 @@ window.Q = window.Q || {};
 
   // ===== 角色：使用者提供的角色圖（去背成貼紙）放進 3D 場景 =====
   // 一般角色：一張全身圖，用位移、傾斜、伸縮、翻面表現動作。
-  // 有完整動作組的角色（Q.POSES[c]，7 位都有；小耕另有芭蕾分身）：依狀態切換成對應動作圖。
+  // 有完整動作組的角色（Q.POSES[c]，每位都有；小耕另有芭蕾分身）：依狀態切換成對應動作圖。
   const LITE = matchMedia('(pointer: coarse)').matches;
   const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // 系統設定減少動態：不晃鏡頭   // 手機、平板：降低陰影解析度與像素密度，保 60fps
   const CH = 1.5;                      // 角色身高（公尺）＝ 受擊框 FH 150
@@ -339,7 +339,7 @@ window.Q = window.Q || {};
   // 身上的狀態：右側一欄標籤（最多 3 個）＋護盾、公司章
   const STATUS = [
     ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['guard', '護盾', '#f9a825'], ['mute', '禁技', '#757575'],
-    ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'],
+    ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'], ['pose', '定格', '#ec407a'], ['peid', '沛董', '#ab47bc'],
   ];
   function status(r, f, t) {
     const on = f ? STATUS.filter(([k]) => f[k] > 0) : [];
@@ -413,6 +413,7 @@ window.Q = window.Q || {};
     },
     smoke:   () => { const g = new T.Group(); for (let i = 0; i < 6; i++) mesh(sph(0.5), basic('#90a4ae', { transparent: true, opacity: 0.55, depthWrite: false }), g); return g; },
     qmark:   () => mesh(new T.PlaneGeometry(0.42, 0.42), basic('#ffffff', { map: txtTex('？', '#26a69a'), transparent: true, side: T.DoubleSide })),
+    makeup:  () => { const g = new T.Group(); mesh(new T.CylinderGeometry(0.06, 0.06, 0.2, 12), mat('#d4a537', { metalness: 0.6, roughness: 0.3 }), g, 0, -0.06); mesh(new T.CylinderGeometry(0.045, 0.05, 0.14, 12), mat('#e91e63'), g, 0, 0.1); return g; },   // 琪琪的口紅
     late:    () => { const g = new T.Group();   // 小闲慢半拍：地上的預警圈（越接近爆炸閃越快），中間一圈慢慢長滿
       mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
       mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
@@ -449,6 +450,7 @@ window.Q = window.Q || {};
     if (p.k === 'bean') o.material.color.set(BEAN[Math.round((Math.abs(p.vx) - 600) / 120) % 3] || BEAN[0]);
     if (p.k === 'heart') o.scale.setScalar(1 + S(t * 16) * 0.12);
     if (p.k === 'taunt') o.rotation.z = S(t * 20) * 0.12;   // 字不翻面
+    if (p.k === 'makeup') o.rotation.z = -dir * t * 12;
     if (p.k === 'qmark') { o.rotation.z = S(t * 18) * 0.3; o.scale.setScalar(1 + S(t * 12) * 0.1); }
   }
   function placeZone(o, z, t) {
@@ -558,8 +560,8 @@ window.Q = window.Q || {};
     return sprMats[k] || (sprMats[k] = new T.SpriteMaterial({ map: tex, color, ...(additive ? add : { transparent: true, depthWrite: false }) }));
   };
   // 每個角色的招式主色（光暈、殘影、必殺氣場）
-  const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28'];
-  const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a' };
+  const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65'];
+  const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a', makeup: '#ff4081' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
     for (let i = 0; i < n; i++) {
@@ -730,6 +732,10 @@ window.Q = window.Q || {};
     if (e.k === 'slipper') { flash(p, '#ffffff', 2.4, 0.14); flash(p, '#9ccc65', 1.8, 0.2); shock(p, '#9ccc65', 2, 0.3); burst(p, 16, partGeo, '#8d6e63', 9, 0.5); glow(p, 8, '#ffffff', 5, 0.35, 0.3, 0, starTex); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.18); }
     if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
     if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
+    if (e.k === 'pose') { flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.6, 0.4); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#ffffff', 2.4, 0.4, true); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
+    if (e.k === 'peiname') popText('陳翔沛', e.x, e.y, 'laugh', e.z);
+    if (e.k === 'nopei') popText('沛董不在', e.x, e.y, 'miss', e.z);
+    if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;
     Q.sfx && Q.sfx(e.k, e);
@@ -814,7 +820,7 @@ window.Q = window.Q || {};
   // 不再「移除 → 重建」，切換選單／對戰不會一直吃掉顯示記憶體
   let artOK = false; Q.artReady.then(() => { artOK = true; });   // 全部動作圖解碼完才建角色，避免缺圖
   function rigFor(key, c) {
-    if (!artOK || !sprTex[c]) return null;
+    if (!artOK || !(sprTex[c] || hasPoses(c))) return null;   // 有動作組就不需要單張全身照（琪琪只有動作組）
     const id = key + ':' + c;
     let r = rigs.get(id);
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
@@ -924,8 +930,8 @@ window.Q = window.Q || {};
     camera.updateMatrixWorld();
     const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel)');   // 首頁的左側選單或其他畫面的面板
     const left = box ? box.getBoundingClientRect().right + 24 : innerWidth * 0.382, room = innerWidth - 24 - left;
-    const x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / 7, k = Math.min(1.25, 1.25 * w / 0.6);
-    for (let c = 0; c < 7 && room >= innerWidth * 0.3; c++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
+    const n = Q.CHARS.length, x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);
+    for (let c = 0; c < n && room >= innerWidth * 0.3; c++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
       const r = rigFor('menu' + c, c); if (!r) continue;
       r.root.position.set(x0 + w * (c + 0.5), 0, 1.1 - (c % 2) * 0.35);   // 前後交錯站
       r.root.scale.setScalar(k); r.root.visible = true;
