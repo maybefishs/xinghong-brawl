@@ -34,7 +34,9 @@ window.Q = window.Q || {};
   //   圖片：{ img: 'cine/xin.webp' }（png／webp／gif；動圖會自己動）
   //   t：播放秒數（選填，沒填用 Q.CINE_T = 2.4 秒；遊戲在這段時間全場靜止）
   // 沒放素材的角色用內建的暫用動畫（招式立繪＋被打的人＋爆光）
-  Q.CINE = {};
+  Q.CINE = {
+    geng: { img: 'cine/geng.webp' },   // 小耕・芭蕾論命
+  };
   // 地圖：只換背景，場地與規則都一樣。map_01 為預設
   // g = 圖中地面（可走的地板）從多高開始（0 = 頂、1 = 底），world3d.js 用它把地面接到場地上
   Q.MAPS = [
