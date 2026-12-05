@@ -37,8 +37,8 @@ window.Q = window.Q || {};
       atk: { n: '嘲諷', d: '「略略略」音波' }, s1: { n: '教學', d: '前方的人 8 傷害，1 秒內不能用技能和必殺' }, s2: { n: '發起活動', d: '0.8 秒內把周圍的人拉到她身邊' } },
   ];
   // 共用數值：血量、控制上限、必殺能量、滑鏟、跳躍
-  // 線上對戰的中繼通行證網址（turn-worker/worker.js 部署到 Cloudflare 後的網址）；空白＝只試直連
-  Q.NET = { turn: '' };
+  // 線上對戰中繼（relay-worker 部署到 Cloudflare 後的 wss:// 網址）；空白＝只用兩台直連
+  Q.NET = { relay: '' };
   Q.TUNE = {
     hp: 100,                     // 每個人的血量
     stunMax: 1, rootMax: 1.2,    // 暈眩、束縛最長秒數
