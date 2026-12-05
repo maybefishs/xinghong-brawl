@@ -607,6 +607,38 @@ window.Q = window.Q || {};
   const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff']);
   let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
   const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
+  // 必殺命中動畫（遊戲同時全場靜止 CINE 秒）：整個畫面只剩必殺技的演出。
+  // 角色有素材（data.js 的 Q.CINE）就全螢幕播影片／圖；沒有就用暫用版：左 1/3 出招立繪、右 1/3 被打的人、爆光與招式名
+  let cineEl = null; const cineMedia = {};
+  const cineAsset = (id) => {   // 素材先建好元素：影片提早下載，命中當下不會卡
+    const A = Q.CINE && Q.CINE[id]; if (!A) return null;
+    if (!cineMedia[id]) {
+      const m = document.createElement(A.video ? 'video' : 'img');
+      if (A.video) Object.assign(m, { muted: true, playsInline: true, preload: 'auto' });
+      m.src = A.video || A.img; m.className = 'cmedia'; cineMedia[id] = m;
+    }
+    return cineMedia[id];
+  };
+  Q.artReady.then(() => Q.CHARS.forEach((C) => cineAsset(C.id)));
+  function cine(n) {
+    if (!n || (cineEl && cineEl.isConnected)) return;
+    const C = Q.CHARS[n.c], A = Q.CINE && Q.CINE[C.id], box = document.createElement('div');
+    box.className = 'cine'; box.style.setProperty('--cc', CH_COL[n.c]); box.style.setProperty('--d', ((A && A.t) || Q.CINE_T) + 's');
+    const m = cineAsset(C.id);
+    if (m) {
+      box.classList.add('asset'); box.append(m);
+      if (m.tagName === 'VIDEO') { m.currentTime = 0; m.play().catch(() => {}); }
+    } else {
+      const atk = Q.bodyEl(n.c, 'sp3', 512), vic = Q.bodyEl(n.v, 'hurt', 512), boom = document.createElement('i');
+      atk.classList.add('catk'); vic.classList.add('cvic'); boom.className = 'cboom';
+      box.append(atk, boom, vic);
+    }
+    const txt = document.createElement('div'); txt.className = 'ctxt';
+    const bb = document.createElement('b'), sm = document.createElement('small');   // 名字可自訂：只用 textContent
+    bb.textContent = C.spName; sm.textContent = '命中！'; txt.append(bb, sm);
+    box.append(txt);
+    document.getElementById('fxLayer').append(box); cineEl = box;   // 規則的靜止時間結束才收（render3d）
+  }
   Q.fx = (e) => {
     if (!scene) return;
     lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
@@ -629,6 +661,8 @@ window.Q = window.Q || {};
       if (C >= 0) { popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn', e.z); glow(p, 14, CH_COL[C], 3.5, 0.45, 0.34, -2); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), CH_COL[C], 1.4, 0.35, true); }
     }
     if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
+    if (e.k === 'spcine') cine(e.n);
+    if (e.k === 'spmiss') popText('沒打中！', e.x, e.y, 'miss', e.z);
     if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
       if (c >= 0) { flash(p, CH_COL[c], 2.4, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.25); punch = 0.6; }
@@ -744,6 +778,7 @@ window.Q = window.Q || {};
 
   // 離開對戰／新的一局開始：清掉還在飄的特效、跳字與鏡頭震動
   Q.clearFx = () => {
+    if (cineEl) { cineEl.remove(); cineEl = null; }
     for (const a of [parts, rings, ghosts]) for (const m of a) m.userData.l = 0;
     tickFx(0); shake = punch = 0;
     document.getElementById('fxLayer').replaceChildren();
@@ -825,7 +860,10 @@ window.Q = window.Q || {};
   const KO_SHOW = 1.6;
   Q.render3d = (st, t, dt) => {
     if (!renderer) return;
-    if (st.frz > 0) { t = liveT; dt = 0; } else { liveT = t; if (cutEl) { cutEl.remove(); cutEl = null; } }   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
+    if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
+    // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）
+    if (cutEl && !(st.frz > 0 && st.frzK !== 'hit')) { cutEl.remove(); cutEl = null; }
+    if (cineEl && !(st.frz > 0 && st.frzK === 'hit')) { const v = cineEl.querySelector('video'); if (v) v.pause(); cineEl.remove(); cineEl = null; }   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
     const alive = [];
     for (const f of st.fighters) {
       const r = rigFor('f' + f.slot, f.c);

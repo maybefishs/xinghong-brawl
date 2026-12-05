@@ -368,7 +368,7 @@ ${C.spDesc}`;
     if (!view) { Q.renderMenu(now / 1000, dt); return; }
     Q.render3d(view, now / 1000, dt);
     hud(view);
-    if (view.over && !resultTimer) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
+    if (view.over && !(view.frz > 0) && !resultTimer) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
   }
   requestAnimationFrame(frame);
 

@@ -82,7 +82,7 @@ window.Q = window.Q || {};
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
   const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'wrap', 'mute', 'tough', 'nap', 'guard', 'dodge', 'slow', 'charm', 'stick', 'stamp'];
-  Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900, SUPER: 1.4 });   // SUPER：必殺過場全場靜止秒數
+  Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   Q.newGame = (picks) => ({
     t: 0, over: false, winner: -1, events: [], projs: [], zones: [],
@@ -173,9 +173,9 @@ window.Q = window.Q || {};
   }
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
-    f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0;
+    f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0; f.cine = 0;
     ev(st, 'sp', f.x, f.y - 80, f.z, kind);
-    if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; }   // 全場靜止播過場（同一格兩人放只播第一個）
+    if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; st.frzK = 'sp'; }   // 全場靜止播過場（同一格兩人放只播第一個）
     if (kind === 'booze') f.dmg = Math.min(HP_MAX - 1, f.dmg + s.self);   // 自己先灌一口（不會把自己喝到 KO）
   }
 
@@ -317,11 +317,21 @@ window.Q = window.Q || {};
   // ===== 必殺技每格的判定。單次生效的招式用 f.stage 記錄進度，只觸發一次 =====
   function specialHits(st, f, others) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind], el = s.t - f.sp, dirTo = (t, x = f.x) => Math.sign(t.x - x) || f.face;
+    // 命中判定：必殺真的打中人（第一下）→ 全場靜止，播全螢幕命中動畫；每次必殺只播一次
+    const hs = (t, ...a) => {
+      const r = hitP(st, t, f.slot, ...a);
+      if (r === 2 && !f.cine) {
+        f.cine = 1;
+        const C = Q.CINE && Q.CINE[Q.CHARS[f.c].id], T = (C && C.t) || Q.CINE_T;
+        if (T > 0 && !(st.frz > 0)) { st.frz = T; st.frzBy = f.slot; st.frzK = 'hit'; ev(st, 'spcine', t.x, t.y - 80, t.z, { k: kind, c: f.c, v: t.c }); }
+      }
+      return r;
+    };
     const b3 = s.t - s.ph[3];
     if (el >= b3 && el - DT < b3) ev(st, 'sp3', f.x, f.y - 80, f.z, kind);   // 進入第 4 格收招：畫面特別強調
     if (kind === 'ballet') {
       if (el > s.cast) for (const t of others) {
-        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, f.z, s.r, t) && hitP(st, t, f.slot, s.d, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
+        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, f.z, s.r, t) && hs(t, s.d, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
       }
       return;
     }
@@ -334,43 +344,44 @@ window.Q = window.Q || {};
     if (f.stage === 2 || el < s.fire || (kind === 'pei' && f.stage !== 1)) return;
     f.stage = 2;
     if (kind === 'wrap') for (const t of others) {
-      if (near(front(f, s.w), f, t, ZW) && hitP(st, t, f.slot, s.d, 90, 2, 15, f.face, 1.3, false) === 2 && t.tough <= 0) t.wrap = 1.5;
+      if (near(front(f, s.w), f, t, ZW) && hs(t, s.d, 90, 2, 15, f.face, 1.3, false) === 2 && t.tough <= 0) t.wrap = 1.5;
     }
     if (kind === 'iching') for (const t of others) {
       if (!circleHits(f.x, f.y - 80, f.z, s.r, t)) continue;
       const n = 1 + Math.floor(Math.random() * 9);
       ev(st, 'num', t.x, t.y - 170, t.z, n);
-      hitP(st, t, f.slot, s.d + n * s.dn, 100 + n * 28, 7, 62, dirTo(t));
+      hs(t, s.d + n * s.dn, 100 + n * 28, 7, 62, dirTo(t));
     }
     if (kind === 'reject') {
       const t = nearest(f, others, s.r);
-      if (t) { ev(st, 'paper', t.x, t.y - 80, t.z); hitP(st, t, f.slot, s.d, 300, 9, 72, dirTo(t)); }
+      if (t) { ev(st, 'paper', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
     }
     if (kind === 'booze') {
       ev(st, 'booze', f.x + f.face * 110, f.y - 100, f.z);
-      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hitP(st, t, f.slot, s.d + Math.round((1 - t.dmg / HP_MAX) * s.dh), 240, 8, 40, f.face);   // 越健康的人被灌越多
+      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hs(t, s.d + Math.round((1 - t.dmg / HP_MAX) * s.dh), 240, 8, 40, f.face);   // 越健康的人被灌越多
     }
     if (kind === 'pei') {
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
-      for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hitP(st, t, f.slot, s.d, 250, 9, 82, dirTo(t, f.px), 0.25);
+      for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hs(t, s.d, 250, 9, 82, dirTo(t, f.px), 0.25);
     }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210, f.z);
-      for (const t of others) if (near(front(f, s.w, 280, -20), f, t, ZW)) hitP(st, t, f.slot, s.d, 270, 9, 45, f.face);
+      for (const t of others) if (near(front(f, s.w, 280, -20), f, t, ZW)) hs(t, s.d, 270, 9, 45, f.face);
     }
+    if (!f.cine) ev(st, 'spmiss', f.x, f.y - 160, f.z);   // 必殺沒打中任何人
   }
 
   Q.step = (st, inputs) => {
-    if (st.over) { st.t += DT; for (const f of st.fighters) move(st, f); return; }   // GAME! 之後：只讓被打飛的人落地，不再收按鍵
-    if (st.frz > 0) {      // 必殺過場：所有人、飛行物、計時都停住
+    if (st.frz > 0) {      // 必殺過場／命中動畫：所有人、飛行物、計時都停住（最後一擊的命中動畫也先播完才 GAME!）
       for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 過場中按的鍵不算「剛按下」，結束後不會誤出招
       if ((st.frz -= DT) <= 1e-6) {
         st.frz = 0;
         const f = bySlot(st, st.frzBy);
-        if (f) ev(st, 'spgo', f.x, f.y - 80, f.z, Q.CHARS[f.c].sp);
+        if (f && st.frzK === 'sp') ev(st, 'spgo', f.x, f.y - 80, f.z, Q.CHARS[f.c].sp);
       }
       return;
     }
+    if (st.over) { st.t += DT; for (const f of st.fighters) move(st, f); return; }   // GAME! 之後：只讓被打飛的人落地，不再收按鍵
     st.t += DT;
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0); else { f.vx *= f.ground ? 1 - 8 * DT : 1; move(st, f); }   // KO 的人倒地滑停
