@@ -275,31 +275,49 @@ ${C.spDesc}`;
     show('result');
   }
 
-  // ===== 血量面板（DOM） =====
+  // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
+  // 血條 = 1 - 傷害% / Q.HP_PCT；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
   let hudKey = '';
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+  const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
+  const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   function hud(s) {
     const box = $('#hud'), key = s.fighters.map((f) => f.slot + ':' + f.c).join(',') + Q.allNames().join();
     if (key !== hudKey) {
       hudKey = key;
-      box.replaceChildren(...s.fighters.map((f) => {
-        const d = document.createElement('div'); d.className = 'hc'; d.style.setProperty('--pc', Q.PCOLORS[f.slot]);
-        const n = document.createElement('b'); n.textContent = `${Q.label(f)} ${Q.nameOf(f.c)}`;
-        d.append(Q.headEl(f.c, 64), n, Object.assign(document.createElement('span'), { className: 'pct' }),
-          Object.assign(document.createElement('i'), { className: 'stk' }), Object.assign(document.createElement('em'), { className: 'cd' }));
-        return d;
+      box.classList.toggle('many', s.fighters.length > 2);
+      box.replaceChildren(...s.fighters.map((f, i) => {
+        const skill = (n, lab) => el('span', 'sk sk' + n, el('em', '', lab));
+        const card = el('div', 'hc' + (s.fighters.length <= 2 && i % 2 ? ' R' : ''),
+          Q.headEl(f.c, 64),
+          el('div', 'hb',
+            el('div', 'hn', el('b', '', `${Q.label(f)} ${Q.nameOf(f.c)}`), el('i', 'stk')),
+            el('div', 'bar', el('i', 'trail'), el('i', 'hp'), el('span', 'pct')),
+            el('div', 'sks', skill(1, '技一'), skill(2, '技二'), el('span', 'sa', el('i', ''), el('em', '', '必殺')))));
+        card.style.setProperty('--pc', Q.PCOLORS[f.slot]);
+        return card;
       }));
     }
     s.fighters.forEach((f, i) => {
       const d = box.children[i]; if (!d) return;
-      const pct = f.out ? 'OUT' : Math.round(f.dmg) + '%', h = Math.max(0, 1 - f.dmg / 150);
-      const e = d.querySelector('.pct'); if (e.textContent !== pct) { e.textContent = pct; e.style.color = `rgb(255,${Math.round(220 * h + 35)},${Math.round(200 * h + 20)})`; }
-      const stk = '●'.repeat(Math.max(0, f.stocks)); const k = d.querySelector('.stk'); if (k.textContent !== stk) k.textContent = stk;
-      // 冷卻：好了就亮橘色，沒好顯示剩幾秒（內容固定，不含玩家輸入）
-      const seg = (lab, t) => t > 0 ? `<span>${lab}${Math.ceil(t)}</span>` : `<span class="ok">${lab}</span>`;
-      // <i> 包住的字在手機上隱藏 → 「一 二 必」，跟手機按鈕上的字一樣
-      const cd = seg('<i>技</i>一', f.cd1) + seg('<i>技</i>二', f.cd2) + seg('必<i>殺</i>', f.cd), c = d.querySelector('.cd');
-      if (c.dataset.v !== cd) { c.dataset.v = cd; c.innerHTML = cd; }
+      const hp = f.out ? 0 : Math.max(0, 1 - f.dmg / Q.HP_PCT);
+      setVar(d, 'hp', hp.toFixed(3));
+      d.classList.toggle('low', !f.out && hp < 0.25);
       d.classList.toggle('out', f.out);
+      setTxt(d.querySelector('.pct'), f.out ? 'OUT' : hp > 0 ? Math.round(f.dmg) + '%' : Math.round(f.dmg) + '% 危險');
+      setTxt(d.querySelector('.stk'), '●'.repeat(Math.max(0, f.stocks)) + '○'.repeat(Math.max(0, 3 - f.stocks)));
+      // 技能：剩餘冷卻比例畫成轉圈遮罩，沒好時顯示剩幾秒；必殺：量表從 0 充到滿，滿了閃光
+      const kit = Q.kitOf(f.c);
+      for (const n of [1, 2]) {
+        const e = d.querySelector('.sk' + n), left = f['cd' + n];
+        setVar(e, 'p', (left > 0 ? Math.min(1, left / kit['s' + n].cd) : 0).toFixed(2));
+        e.classList.toggle('ok', !(left > 0));
+        setTxt(e.firstChild, left > 0 ? String(Math.ceil(left)) : n === 1 ? '技一' : '技二');
+      }
+      const sa = d.querySelector('.sa'), full = !(f.cd > 0);
+      setVar(sa, 'p', (full ? 1 : 1 - Math.min(1, f.cd / Q.SP[Q.CHARS[f.c].sp].cd)).toFixed(2));
+      sa.classList.toggle('ok', full);
+      setTxt(sa.lastChild, full ? '必殺 OK' : '必殺');
       Q.setFace(d.querySelector('.head'), f.c, Q.faceKey(f, s));   // 有表情組的角色依戰況換表情
     });
     $('#gameText').hidden = !s.over;
