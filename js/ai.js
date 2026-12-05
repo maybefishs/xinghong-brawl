@@ -26,7 +26,7 @@ window.Q = window.Q || {};
     let move = 0, act = 0;
     const foes = st.fighters.filter((t) => t.slot !== slot && !t.out);
     if (!foes.length) return (m.move = 0);
-    const hittable = foes.filter((e) => e.inv <= 0), pool = hittable.length ? hittable : foes;   // 開場無敵的對手先不浪費招
+    const hittable = foes.filter((e) => e.inv <= 0 && !(e.down > 0)), pool = hittable.length ? hittable : foes;   // 開場／起身無敵、倒地中的對手先不浪費招
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;
     const t = pool.reduce((a, b) => (d(b) < d(a) ? b : a));
     const dx = t.x - f.x, dz = t.z - f.z, dist = Math.abs(dx), kit = Q.kitOf(f.c), rnd = Math.random;

@@ -205,7 +205,7 @@ window.Q = window.Q || {};
   // 有動作組的角色：依狀態挑動作圖
   function poseName(r, f, t) {
     if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
-    if (f.stun > 0 || f.out) return 'hurt';
+    if (f.stun > 0 || f.out || f.down > 0) return 'hurt';
     if (f.sp > 0) {
       const s = Q.SP[Q.CHARS[r.c].sp];
       return 'sp' + Q.spPhase(s, s.t - f.sp);   // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招（各格長度由規則 SP.ph 決定）
@@ -604,7 +604,7 @@ window.Q = window.Q || {};
   }
 
   // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
-  const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff']);
+  const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff']);
   let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
   const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
   Q.fx = (e) => {
@@ -637,6 +637,16 @@ window.Q = window.Q || {};
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
       if (c >= 0) { flash(p, '#ffffff', 3, 0.25); shock(p, CH_COL[c], 3.4, 0.5); shock(p, '#ffffff', 2.2, 0.35); glow(p, 28, CH_COL[c], 7, 0.6, 0.4, 2); glow(p, 14, '#ffe082', 4, 0.6, 0.3, -2); punch = Math.max(punch, 0.8); shake = Math.max(shake, 0.15); }
     }
+    if (e.k === 'sphit') {   // 被必殺打中：攻擊者顏色的大爆光＋雙層衝擊波＋星星碎片，身體閃白
+      const col = CH_COL[e.n] || '#ffd54f', r = nearestRig(p);
+      if (r) r.flash = 0.22;
+      flash(p, '#ffffff', 2.6, 0.16); flash(p, col, 2.2, 0.24);
+      shock(p, col, 2.6, 0.35); shock(p, '#ffffff', 1.6, 0.25);
+      glow(p, 26, col, 8, 0.55, 0.38, 3); burst(p, 12, partGeo, '#ffe082', 11, 0.5);
+      popText('重擊！', e.x, e.y - 60, 'stamp', e.z);
+      shake = Math.max(shake, 0.35); punch = Math.max(punch, 0.8);
+    }
+    if (e.k === 'down') { glow(new T.Vector3(p.x, p.y + 0.1, z0 + 0.3), 12, '#d7ccc8', 2.6, 0.5, 0.5, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 1.4, 0.3, true); shake = Math.max(shake, 0.18); }
     if (e.k === 'armor') { flash(p, '#ffffff', 1.2, 0.1); shock(p, '#ffd54f', 1.2, 0.2); }   // 霸體：被打中但不中斷
     if (e.k === 'num') popText(String(e.n), e.x, e.y, 'num n' + e.n, e.z);
     if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 18, paperGeo, paperMat, 8, 1.1, 6); popText('退件', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.15); }
@@ -827,7 +837,8 @@ window.Q = window.Q || {};
       if (!show) continue;
       r.body.visible = !((f.inv > 0 || ko > KO_SHOW - 0.5) && Math.floor(t * 16) % 2);
       const x3 = X(f.x), y3 = Y(f.y);
-      const fall = f.out ? Math.min(1, ko * 5) : 0;
+      // 倒地角度：KO 躺著不起來；被必殺打飛時在空中往後仰，落地躺平，最後 0.2 秒爬起來
+      const fall = f.out ? Math.min(1, ko * 5) : f.down > 0 ? Math.min(1, (Q.DOWN - f.down) * 8, f.down * 5) : f.kd ? 0.45 : 0;
       r.root.position.set(x3, y3 + fall * 0.25, Z(f.z));       // 躺下時抬高一點，身體不會陷進地板
       r.root.rotation.z = f.face * PI / 2 * fall;                // 往後倒（面向的反方向）
       animate(r, f, t, dt);
@@ -871,7 +882,7 @@ window.Q = window.Q || {};
   // 戰況 → 表情（只有有表情組的角色會變）
   Q.faceKey = (f, st) => {
     if (st.over && st.winner === f.slot) return 'laugh';
-    if (f.out) return 'cry';
+    if (f.out || f.down > 0) return 'cry';
     const hurt = f.dmg / Q.HP_MAX;   // 被扣掉的血量比例
     if (f.stun > 0) return hurt > 0.5 ? 'cry' : 'shock';
     if (f.sp > 0) return 'smug';

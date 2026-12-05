@@ -8,62 +8,64 @@ window.Q = window.Q || {};
   const FLOOR = { x0: 288, x1: 1312, z0: 0, z1: 384 };    // 可走範圍（碰到邊就停住）
   const ZC = (FLOOR.z0 + FLOOR.z1) / 2;
   const ZR = 40, ZW = 64;          // 縱深要對齊多少才打得到：普攻／飛行物 ZR，技能範圍與前方必殺 ZW
-  const HP_MAX = 450;              // 血量：被扣到 0 = KO 出局（電腦對電腦模擬一局約 1 分多鐘，與舊的 3 命制相近）
+  const HP_MAX = 250;              // 血量：被扣到 0 = KO 出局（電腦對電腦模擬一局約 30 秒，原本 450 血約 80 秒）
+  const DOWN = 0.9;                // 被必殺打飛落地後躺幾秒（躺著打不到），起身有 0.5 秒無敵
   const SPAWNS = [[480, ZC], [1120, ZC], [800, 64], [800, 320]];   // [x, z]
   const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512 };   // U／D = 往裡／往外走、J = 跳、Q = 技能一、E = 技能二
 
   // ===== 角色招式數值（名稱與說明在 data.js）=====
-  // d = [傷害%, 基礎擊飛, 擊飛成長, 角度]；t = 動作全長（技能施放中原地不動）；fire = 生效時間點
+  // d = [傷害（扣血）, 基礎擊退, 擊退成長, 角度]。血量 HP_MAX 見下方；普攻約 3%、技能約 6～8%、必殺約 10%；t = 動作全長（技能施放中原地不動）；fire = 生效時間點
   // 普攻：box = 近戰判定 [前方距離, 寬, 高]、from~to 判定時間；p = 投射物
   // 技能：buff = 立刻給自己的狀態（秒）；p = 投射物；box = 前方範圍；z = 場上區域
   // eff = 命中附加：stick 貼紙暈 / charm 愛心暈（秒）、mute 禁技、stamp 蓋章、mark 延遲爆
   const KIT = {
     xin: {   // 小昕
-      atk: { t: 0.3, fire: 0.1, p: { k: 'spray', v: 900, life: 0.25, r: 24, d: [5, 150, 6, 30] } },
-      s1: { cd: 6, t: 0.35, fire: 0.12, r: 600, d: [9, 260, 9, 35] },          // 偷補一槍：閃到最近對手背後補一槍
-      s2: { cd: 7, t: 0.35, fire: 0.15, p: { k: 'sticker', v: 800, life: 0.6, r: 20, d: [3, 60, 1, 10], eff: { stick: 1 } } },
+      atk: { t: 0.3, fire: 0.1, p: { k: 'spray', v: 900, life: 0.25, r: 24, d: [7, 150, 6, 30] } },
+      s1: { cd: 6, t: 0.35, fire: 0.12, r: 600, d: [14, 260, 9, 35] },          // 偷補一槍：閃到最近對手背後補一槍
+      s2: { cd: 7, t: 0.35, fire: 0.15, p: { k: 'sticker', v: 800, life: 0.6, r: 20, d: [5, 60, 1, 10], eff: { stick: 1 } } },
     },
     niu: {   // 牛牛
-      atk: { t: 0.4, from: 0.12, to: 0.26, box: [64, 128, 80], d: [9, 230, 9, 40] },   // 保麗龍棒：慢但長
+      atk: { t: 0.4, from: 0.12, to: 0.26, box: [64, 128, 80], d: [12, 230, 9, 40] },   // 保麗龍棒：慢但長
       s1: { cd: 8, t: 0.2, buff: { tough: 1.5 } },                               // 聽不到：1.5 秒免疫負面狀態
-      s2: { cd: 7, t: 0.4, fire: 0.2, z: { k: 'cry', r: 220, life: 1, d: [11, 280, 9, 60] } },   // 爆哭：1 秒後淚水爆開
+      s2: { cd: 7, t: 0.4, fire: 0.2, z: { k: 'cry', r: 220, life: 1, d: [18, 280, 9, 60] } },   // 爆哭：1 秒後淚水爆開
     },
     geng: {  // 小耕
-      atk: { t: 0.3, fire: 0.1, p: { k: 'card', v: 950, life: 0.5, r: 18, d: [6, 170, 7, 30] } },
+      atk: { t: 0.3, fire: 0.1, p: { k: 'card', v: 950, life: 0.5, r: 18, d: [8, 170, 7, 30] } },
       s1: { cd: 8, t: 0.25, buff: { guard: 3 } },                                // 羅盤護盾：3 秒內擋下一次攻擊
       s2: { cd: 9, t: 0.45, fire: 0.3, z: { k: 'ziwei', r: 260, life: 2.5 } },   // 命盤法陣：範圍內變慢、不能跳
     },
     jing: {  // 靖雯
-      atk: { t: 0.3, fire: 0.1, p: { k: 'glare', v: 1300, life: 0.32, r: 16, d: [6, 170, 7, 25] } },
+      atk: { t: 0.3, fire: 0.1, p: { k: 'glare', v: 1300, life: 0.32, r: 16, d: [8, 170, 7, 25] } },
       s1: { cd: 9, t: 1.5, buff: { nap: 1.5 } },                                 // 午休：睡 1.5 秒，打不到
-      s2: { cd: 6, t: 0.4, fire: 0.2, box: [0, 110, 120], d: [10, 250, 9, 70], eff: { stamp: 2 } },   // 公司章
+      s2: { cd: 6, t: 0.4, fire: 0.2, box: [0, 110, 120], d: [15, 250, 9, 70], eff: { stamp: 2 } },   // 公司章
     },
     ami: {   // 阿米
-      atk: { t: 0.3, from: 0.08, to: 0.2, box: [48, 80, 64], d: [6, 190, 8, 40], buff: { dodge: 2 } },  // 裝傻：出手後 2 秒閃避 +25%
-      s1: { cd: 7, t: 0.3, fire: 0.15, r: 700, z: { k: 'ai', r: 0, life: 0.5, d: [10, 240, 9, 70] } }, // AI 拖鞋：0.5 秒後拖鞋打頭
+      atk: { t: 0.3, from: 0.08, to: 0.2, box: [48, 80, 64], d: [8, 190, 8, 40], buff: { dodge: 2 } },  // 裝傻：出手後 2 秒閃避 +25%
+      s1: { cd: 7, t: 0.3, fire: 0.15, r: 700, z: { k: 'ai', r: 0, life: 0.5, d: [15, 240, 9, 70] } }, // AI 拖鞋：0.5 秒後拖鞋打頭
       s2: { cd: 9, t: 0.4, fire: 0.25, z: { k: 'smoke', r: 200, life: 3, ahead: 200 } },              // 吐菸：煙裡的人命中率 -25%
     },
     xian: {  // 小閑
-      atk: { t: 0.3, fire: 0.1, n: 3, p: { k: 'bean', v: 600, vy: -380, g: 1800, life: 0.8, r: 14, d: [3, 120, 4, 35] } },
-      s1: { cd: 7, t: 0.35, fire: 0.15, p: { k: 'heart', v: 700, life: 0.8, r: 22, d: [2, 40, 1, 10], eff: { charm: 1 } } },
-      s2: { cd: 7, t: 0.35, fire: 0.15, box: [0, 260, 150], eff: { mark: 1 }, d: [14, 290, 9, 55] },  // 慢半拍：1 秒後才爆
+      atk: { t: 0.3, fire: 0.1, n: 3, p: { k: 'bean', v: 600, vy: -380, g: 1800, life: 0.8, r: 14, d: [4, 120, 4, 35] } },
+      s1: { cd: 7, t: 0.35, fire: 0.15, p: { k: 'heart', v: 700, life: 0.8, r: 22, d: [4, 40, 1, 10], eff: { charm: 1 } } },
+      s2: { cd: 7, t: 0.35, fire: 0.15, box: [0, 260, 150], eff: { mark: 1 }, d: [20, 290, 9, 55] },  // 慢半拍：1 秒後才爆
     },
     wen: {   // 雯雯
-      atk: { t: 0.3, fire: 0.1, p: { k: 'taunt', v: 650, life: 0.55, r: 26, d: [6, 180, 8, 35] } },
-      s1: { cd: 8, t: 0.35, fire: 0.15, box: [0, 240, 160], d: [4, 120, 4, 30], eff: { mute: 1 } },   // 教學：1 秒禁技
+      atk: { t: 0.3, fire: 0.1, p: { k: 'taunt', v: 650, life: 0.55, r: 26, d: [8, 180, 8, 35] } },
+      s1: { cd: 8, t: 0.35, fire: 0.15, box: [0, 240, 160], d: [6, 120, 4, 30], eff: { mute: 1 } },   // 教學：1 秒禁技
       s2: { cd: 10, t: 0.4, fire: 0.2, z: { k: 'event', r: 360, life: 3 } },                         // 發起活動：3 秒把人拉過來
     },
   };
   // 必殺技數值：cd 冷卻、t 全長（施放中原地不能動）、fire 生效時間點（秒）
   const SP = {
     // 冷卻約 8～10 秒：每次必殺都有全場靜止的過場，太頻繁會一直被打斷
-    wrap:    { cd: 8, t: 0.9, fire: 0.3, w: 260 },            // 小昕：前方 260px 包膜
-    iching:  { cd: 9, t: 1.1, fire: 0.6, r: 420 },            // 小閑：420px 內每人隨機 1～9
-    ballet:  { cd: 8, t: 1.3, cast: 0.5, r: 220 },            // 小耕：前 0.5 秒開羅盤抽牌，之後芭蕾分身繞圈
-    reject:  { cd: 8, t: 0.9, fire: 0.35, r: 560 },           // 靖雯：最近一人
-    booze:   { cd: 8, t: 0.8, fire: 0.4, w: 220, self: 4 },   // 牛牛：先自傷 4%
-    pei:     { cd: 10, t: 1.2, pop: 0.3, fire: 0.65, r: 210 },// 雯雯：小耕在對手旁冒出來
-    incense: { cd: 9, t: 1.3, fire: 0.65, w: 280 },           // 阿米：前方倒香灰
+    // d = 傷害（扣血）；必殺命中一定把人打飛倒地（包膜除外：被包住原地動不了）
+    wrap:    { cd: 8, t: 0.9, fire: 0.3, w: 260, d: 16 },             // 小昕：前方 260px 包膜
+    iching:  { cd: 9, t: 1.1, fire: 0.6, r: 420, d: 6, dn: 3 },       // 小閑：420px 內每人隨機 1～9，傷害 d + 數字 × dn（9～33）
+    ballet:  { cd: 8, t: 1.3, cast: 0.5, r: 220, d: 24 },             // 小耕：前 0.5 秒開羅盤抽牌，之後芭蕾分身繞圈
+    reject:  { cd: 8, t: 0.9, fire: 0.35, r: 560, d: 26 },            // 靖雯：最近一人
+    booze:   { cd: 8, t: 0.8, fire: 0.4, w: 220, self: 6, d: 12, dh: 16 },   // 牛牛：先自傷；對方越健康多加越多（最多 + dh）
+    pei:     { cd: 10, t: 1.2, pop: 0.3, fire: 0.65, r: 210, d: 24 }, // 雯雯：小耕在對手旁冒出來
+    incense: { cd: 9, t: 1.3, fire: 0.65, w: 280, d: 26 },            // 阿米：前方倒香灰
   };
   // 必殺 4 格動作（準備 → 蓄力 → 出手 → 收招）：各格多停 0.5 秒，第 4 格收招多停 1 秒。
   // 上表是原本的節奏；這裡把各格長度 ph 算好，生效時間點跟著往後移，全長 t 一起加長
@@ -80,14 +82,14 @@ window.Q = window.Q || {};
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
   const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'wrap', 'mute', 'tough', 'nap', 'guard', 'dodge', 'slow', 'charm', 'stick', 'stamp'];
-  Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900, SUPER: 1.4 });   // SUPER：必殺過場全場靜止秒數
+  Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900, SUPER: 1.4 });   // SUPER：必殺過場全場靜止秒數
 
   Q.newGame = (picks) => ({
     t: 0, over: false, winner: -1, events: [], projs: [], zones: [],
     fighters: picks.map((p, i) => {
       const [x, z] = SPAWNS[i % 4];
       const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, x, y: GY, z, vx: 0, vy: 0, vz: 0, face: x < 800 ? 1 : -1, dmg: 0,
-        ground: true, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
+        ground: true, down: 0, kd: 0, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
         out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, markT: 0, markBy: -1, smoked: false };
       for (const k of TIMERS) f[k] = 0;
       f.inv = 1;
@@ -110,8 +112,9 @@ window.Q = window.Q || {};
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
 
   // 命中處理：o = 攻擊者 slot。回傳 false = 沒碰到、1 = 碰到但沒受傷（防禦／護盾／閃避／午休）、2 = 真的打中
-  function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false) {   // pierce：必殺技破防
-    if (!alive(t) || t.inv > 0) return false;
+  // pierce：必殺技破防；kd：打飛後落地倒地
+  function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false, kd = false) {
+    if (!alive(t) || t.inv > 0 || t.down > 0) return false;   // 倒地中打不到（不能一直追打躺著的人）
     const a = bySlot(st, o);
     if (t.nap > 0) { ev(st, 'zzz', t.x, t.y - 120, t.z); return 1; }
     if (t.guard > 0) { t.guard = 0; ev(st, 'guard', t.x, t.y - 80, t.z); return 1; }
@@ -122,13 +125,15 @@ window.Q = window.Q || {};
     }
     if (t.tough > 0) stunPlus = 0;           // 聽不到：不吃暈眩類效果
     hurt(st, t, dmg);
+    if (pierce) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1);   // 被必殺打中：攻擊者顏色的大爆光
     if (t.out) { t.vx = dirX * 420; t.vy = -520; t.ground = false; return 2; }   // 這一下打到沒血：往後倒飛
     if (t.sp > 0) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中霸體：照樣扣 %，但不會被打飛、打斷（動作變長，避免一直被中斷）
-    // 擊退：血越少飛越遠（上限 100 傷害），整體縮成 0.6 倍；場地有邊界，飛到邊就停
-    const kb = (base + Math.min(100, t.dmg) * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
+    // 擊退：血越少飛越遠，整體縮成 0.6 倍；場地有邊界，飛到邊就停
+    const kb = (base + Math.min(1, t.dmg / HP_MAX) * 100 * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * v * dirX; t.vy = -Math.sin(rad) * v; t.vz = 0;
     t.ground = false; t.atk = 0; t.sp = 0; t.sk = 0; t.skT = 0; t.face = -dirX || t.face;
-    t.stun = Math.max(t.stun, 0.1 + kb * 0.00035 + stunPlus);   // 小招不會把包膜／貼紙的長暈眩蓋短
+    t.stun = Math.max(t.stun, 0.22 + kb * 0.0003 + stunPlus);   // 受擊硬直；小招不會把包膜／貼紙的長暈眩蓋短
+    if (kd) { t.kd = 1; t.vy = Math.min(t.vy, -420); t.stun = Math.max(t.stun, 0.5); }   // 必殺：一定被打飛、落地倒下
     ev(st, 'hit', t.x, t.y - 80, t.z, Math.round(kb)); return 2;
   }
   // 扣血；血量歸零 = KO 出局（全平面場地，這是唯一的出局方式）
@@ -261,7 +266,10 @@ window.Q = window.Q || {};
     }
     const busy = f.sp > 0 || f.sk > 0;          // 必殺技、技能施放中原地不動（被打會中斷）
 
-    if (f.stun > 0) {
+    if (f.down > 0) {                            // 倒地：不能動，時間到起身（短暫無敵）
+      f.block = false; f.vx *= 1 - 8 * DT; f.vz = 0;
+      if ((f.down -= DT) <= 0) { f.down = 0; f.inv = 0.5; ev(st, 'getup', f.x, f.y, f.z); }
+    } else if (f.stun > 0) {
       f.stun -= DT; f.block = false;
       f.vx *= f.ground ? 1 - 8 * DT : 1 - 0.6 * DT; f.vz *= 1 - 8 * DT;
     } else {
@@ -300,11 +308,12 @@ window.Q = window.Q || {};
     if (z !== f.z) { f.z = z; f.vz = 0; }
     if (f.y >= GY) {
       if (!f.ground && f.vy > 200) ev(st, 'land', f.x, GY, f.z);
+      if (!f.ground && f.kd && !f.out) { f.kd = 0; f.down = DOWN; f.stun = 0; f.vx *= 0.3; ev(st, 'down', f.x, GY, f.z); }
       f.y = GY; f.vy = 0; f.ground = true;
     } else f.ground = false;
   }
 
-  const hitP = (st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0) => hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus, true);   // 必殺技：防禦擋不住
+  const hitP = (st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, kd = true) => hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus, true, kd);   // 必殺技：防禦擋不住、打飛倒地
   // ===== 必殺技每格的判定。單次生效的招式用 f.stage 記錄進度，只觸發一次 =====
   function specialHits(st, f, others) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind], el = s.t - f.sp, dirTo = (t, x = f.x) => Math.sign(t.x - x) || f.face;
@@ -312,7 +321,7 @@ window.Q = window.Q || {};
     if (el >= b3 && el - DT < b3) ev(st, 'sp3', f.x, f.y - 80, f.z, kind);   // 進入第 4 格收招：畫面特別強調
     if (kind === 'ballet') {
       if (el > s.cast) for (const t of others) {
-        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, f.z, s.r, t) && hitP(st, t, f.slot, 12, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
+        if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, f.z, s.r, t) && hitP(st, t, f.slot, s.d, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);
       }
       return;
     }
@@ -325,29 +334,29 @@ window.Q = window.Q || {};
     if (f.stage === 2 || el < s.fire || (kind === 'pei' && f.stage !== 1)) return;
     f.stage = 2;
     if (kind === 'wrap') for (const t of others) {
-      if (near(front(f, s.w), f, t, ZW) && hitP(st, t, f.slot, 8, 90, 2, 15, f.face, 1.3) === 2 && t.tough <= 0) t.wrap = 1.5;
+      if (near(front(f, s.w), f, t, ZW) && hitP(st, t, f.slot, s.d, 90, 2, 15, f.face, 1.3, false) === 2 && t.tough <= 0) t.wrap = 1.5;
     }
     if (kind === 'iching') for (const t of others) {
       if (!circleHits(f.x, f.y - 80, f.z, s.r, t)) continue;
       const n = 1 + Math.floor(Math.random() * 9);
       ev(st, 'num', t.x, t.y - 170, t.z, n);
-      hitP(st, t, f.slot, 2 + n * 2, 100 + n * 28, 7, 62, dirTo(t));
+      hitP(st, t, f.slot, s.d + n * s.dn, 100 + n * 28, 7, 62, dirTo(t));
     }
     if (kind === 'reject') {
       const t = nearest(f, others, s.r);
-      if (t) { ev(st, 'paper', t.x, t.y - 80, t.z); hitP(st, t, f.slot, 12, 300, 9, 72, dirTo(t)); }
+      if (t) { ev(st, 'paper', t.x, t.y - 80, t.z); hitP(st, t, f.slot, s.d, 300, 9, 72, dirTo(t)); }
     }
     if (kind === 'booze') {
       ev(st, 'booze', f.x + f.face * 110, f.y - 100, f.z);
-      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hitP(st, t, f.slot, 6 + Math.round((1 - t.dmg / HP_MAX) * 12), 240, 8, 40, f.face);   // 越健康的人被灌越多
+      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hitP(st, t, f.slot, s.d + Math.round((1 - t.dmg / HP_MAX) * s.dh), 240, 8, 40, f.face);   // 越健康的人被灌越多
     }
     if (kind === 'pei') {
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
-      for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hitP(st, t, f.slot, 11, 250, 9, 82, dirTo(t, f.px), 0.25);
+      for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hitP(st, t, f.slot, s.d, 250, 9, 82, dirTo(t, f.px), 0.25);
     }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210, f.z);
-      for (const t of others) if (near(front(f, s.w, 280, -20), f, t, ZW)) hitP(st, t, f.slot, 12, 270, 9, 45, f.face);
+      for (const t of others) if (near(front(f, s.w, 280, -20), f, t, ZW)) hitP(st, t, f.slot, s.d, 270, 9, 45, f.face);
     }
   }
 
