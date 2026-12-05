@@ -2,7 +2,7 @@
 window.Q = window.Q || {};
 (function (Q) {
   // 角色設定來自 Manus 企劃（星鴻彰化大亂鬥）。索引 = 角色圖順序（tools/make_sprites.py 的 SRC）
-  // 對應依使用者給的原圖順序 B→G（B_01 = 小昕）：綠衣眼鏡＝E 牛牛、口罩＝F 靖雯、男生＝G 阿米、比 YA＝D 小閑、條紋外套＝C 雯雯
+  // 對應依使用者給的原圖順序 B→G（B_01 = 小昕）：綠衣眼鏡＝E 牛牛、口罩＝F 靖雯、男生＝G 阿米、比 YA＝D 小闲、條紋外套＝C 雯雯
   // spd 移動速度 / jmp 跳躍力 / wt 重量（越重越難被打飛）；atk/s1/s2/sp 的數值在 game.js 的 KIT、SP
   // ===== 角色設定檔：名字、速度、血量、傷害、冷卻、射程、控制時間全部在這裡調，遊戲程式（game.js）只讀不寫死 =====
   // spd 移動速度、jmp 跳躍力、wt 重量（越重越難打飛）、dodgeCd 滑鏟冷卻倍率（阿米 0.8 = 短 20%）
@@ -27,7 +27,7 @@ window.Q = window.Q || {};
       weak: '沒有護盾、無敵或硬控，靠走位生存',
       sp: 'incense', spName: '倒香爐', spDesc: '變小爬上供桌往前倒香灰，32 傷害並減速 35%（1.5 秒）',
       atk: { n: '裝傻', d: '頭上冒問號並射出去；跑最快、滑鏟冷卻短 20%' }, s1: { n: 'AI 拖鞋', d: '電腦視窗伸手，拿拖鞋打最近對手的頭 16' }, s2: { n: '吐菸', d: '往前吐煙，被嗆到的人 2 秒內傷害 -25%' } },
-    { id: 'xian', def: '小閑', title: '豆花西施', role: '延遲爆發型', spd: 440, jmp: 1000, wt: .95,
+    { id: 'xian', def: '小闲', title: '豆花西施', role: '延遲爆發型', spd: 440, jmp: 1000, wt: .95,
       weak: '高傷害招式有延遲，會被看穿閃掉',
       sp: 'iching',  spName: '數字易經', spDesc: '附近的人身上跳出 1～9，傷害 26～42（平均 34）',
       atk: { n: '紅豆芋圓綠豆', d: '一次撒出三顆拋物線豆子' }, s1: { n: '媚眼', d: '射出愛心，6 傷害並暈 1 秒' }, s2: { n: '慢半拍', d: '前方地上出現提示圈，1 秒後爆炸 20 傷害（看到可以躲）' } },
@@ -124,27 +124,15 @@ window.Q = window.Q || {};
   ];
   Q.okMap = (i) => Number.isInteger(i) && i >= 0 && i < Q.MAPS.length;   // 線上收到的地圖編號也走這裡檢查
 
-  const KEY = 'qsj.names';
-  let saved = [];
   // 本機儲存：瀏覽器封鎖（無痕、內嵌框架）時會丟錯，一律包起來，存不了就只在這次遊玩有效
   Q.store = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 存不了就算了 */ } },
     del: (k) => { try { localStorage.removeItem(k); } catch (e) { /* 同上 */ } },
   };
-  try { saved = JSON.parse(Q.store.get(KEY)) || []; } catch (e) { saved = []; }
+  Q.store.del('qsj.names');   // 角色名稱已固定：清掉以前自訂名稱留下的資料
   Q.MAP0 = Q.okMap(+Q.store.get('qsj.map')) ? +Q.store.get('qsj.map') : 0;   // 上次選的地圖（沒有就 map_01）
-  let override = null; // 線上模式時 = 房主的名稱
-
-  Q.clean = (v, i) => {
-    const s = Array.from(String(v || '').trim()).slice(0, 8).join('');
-    return s || Q.CHARS[i].def;
-  };
-  Q.nameOf = (i) => override ? override[i] : Q.clean(saved[i], i);
-  Q.allNames = () => Q.CHARS.map((_, i) => Q.nameOf(i));
-  Q.setName = (i, v) => { saved[i] = Q.clean(v, i); Q.store.set(KEY, JSON.stringify(saved)); };
-  Q.resetNames = () => { saved = []; Q.store.del(KEY); };
+  Q.nameOf = (i) => Q.CHARS[i].def;   // 角色名稱固定，不能自訂
   Q.label = (f) => (f.cpu ? '電腦' : 'P') + (f.slot + 1);   // 名牌、血量、結算共用的玩家標示
-  Q.setOverride = (names) => { override = names ? names.slice(0, Q.CHARS.length).map((n, i) => Q.clean(n, i)) : null; };
 
 })(window.Q);

@@ -22,21 +22,21 @@
       <button id="btnCpu" class="big">對戰電腦</button>
       <button id="btnLocal" class="big">本機雙人</button>
       <button id="btnOnline">線上對戰</button>
-      <button id="btnNames">角色名稱</button>
+      <button id="btnSettings">設定</button>
     </div>
     <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
   </div>
 </section>
 
-<section id="names" class="screen" hidden>
-  <div class="panel">
-    <h2>角色名稱</h2>
-    <p class="sub">最多 8 個字，清空會還原預設名稱。自動儲存在這台裝置。</p>
-    <div id="nameList" class="nameList"></div>
-    <div class="row">
-      <button id="btnResetNames">全部還原預設</button>
-      <button data-back>完成</button>
+<section id="settings" class="screen" hidden>
+  <div class="panel narrow">
+    <h2>設定</h2>
+    <div class="vols">
+      <label for="volMusic">背景音樂</label><input id="volMusic" type="range" min="0" max="100" step="5"><output for="volMusic"></output>
+      <label for="volSfx">音效</label><input id="volSfx" type="range" min="0" max="100" step="5"><output for="volSfx"></output>
     </div>
+    <p class="sub">自動儲存在這台裝置。</p>
+    <div class="row"><button data-back>完成</button></div>
   </div>
 </section>
 
@@ -108,11 +108,6 @@
   </div>
 </section>
 
-<button id="btnMusic" class="music" aria-label="音量設定" popovertarget="vol">♪</button>
-<div id="vol" class="vol" popover>
-  <label for="volMusic">背景音樂</label><input id="volMusic" type="range" min="0" max="100" step="5"><output for="volMusic"></output>
-  <label for="volSfx">音效</label><input id="volSfx" type="range" min="0" max="100" step="5"><output for="volSfx"></output>
-</div>
 
 <section id="battle" class="screen" hidden>
   <div id="tags"></div>

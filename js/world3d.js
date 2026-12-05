@@ -413,7 +413,7 @@ window.Q = window.Q || {};
     },
     smoke:   () => { const g = new T.Group(); for (let i = 0; i < 6; i++) mesh(sph(0.5), basic('#90a4ae', { transparent: true, opacity: 0.55, depthWrite: false }), g); return g; },
     qmark:   () => mesh(new T.PlaneGeometry(0.42, 0.42), basic('#ffffff', { map: txtTex('？', '#26a69a'), transparent: true, side: T.DoubleSide })),
-    late:    () => { const g = new T.Group();   // 小閑慢半拍：地上的預警圈（越接近爆炸閃越快），中間一圈慢慢長滿
+    late:    () => { const g = new T.Group();   // 小闲慢半拍：地上的預警圈（越接近爆炸閃越快），中間一圈慢慢長滿
       mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
       mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
       const lb = mesh(new T.PlaneGeometry(1.2, 0.42), basic('#ffffff', { map: lblTex('慢半拍', '#8d6e63'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },

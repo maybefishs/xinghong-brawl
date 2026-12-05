@@ -90,8 +90,6 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .card.sel small { color: var(--ink); }
 .head { border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, #dfe6fb); border: 4px solid var(--pc, var(--ink)); flex: none; }
 
-.nameList { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s2); }
-.nameRow { display: flex; gap: var(--s2); align-items: center; }
 
 .lobbyTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3); align-items: flex-start; }
 .lobbyTop > div:first-child { flex: 1; min-width: 0; }
@@ -113,17 +111,11 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 #battle { padding: 0; pointer-events: none; }
 #battle button { pointer-events: auto; }
 .quit { position: absolute; top: var(--s2); left: var(--s2); min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
-/* 背景音樂開關：固定在右上角，所有畫面都在（對戰時的離開鈕在左上，左右對稱） */
-.music { position: fixed; top: var(--s2); right: var(--s2); z-index: 2; min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
-.music.off { opacity: .5; font-size: 1rem; }
-/* 音量面板：♪ 下方、靠右對齊；寬 256 = 8pt × 32；滑桿高 48 方便手指拖 */
-.vol { position: fixed; inset: auto; top: calc(var(--s2) + 56px + var(--s1)); right: var(--s2); margin: 0; width: 256px; padding: var(--s2);
-  border: 4px solid var(--ink); border-radius: 16px; background: rgba(255,255,255,.96); box-shadow: 0 4px 0 var(--ink);
-  display: none; grid-template-columns: 1fr 40px; align-items: center; gap: 0 var(--s1); font-size: 1rem; }
-.vol:popover-open { display: grid; }
-.vol label { grid-column: 1 / -1; font-weight: 900; }
-.vol input { width: 100%; height: 48px; margin: 0; accent-color: var(--yellow2); }
-.vol output { text-align: right; font-weight: 900; }
+/* 設定：音量滑桿（名稱｜滑桿｜數字），滑桿高 48 方便手指拖 */
+.vols { display: grid; grid-template-columns: auto 1fr 48px; align-items: center; gap: var(--s1) var(--s2); margin: var(--s2) 0; font-size: 1rem; }
+.vols label { font-weight: 900; }
+.vols input { width: 100%; height: 48px; margin: 0; accent-color: var(--yellow2); }
+.vols output { text-align: right; font-weight: 900; }
 #tags, #fxLayer { position: absolute; inset: 0; overflow: hidden; }
 .tag { position: absolute; left: 0; top: 0; padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: var(--pt, #fff);
   font-size: .8rem; line-height: 16px; border: 4px solid var(--ink); white-space: nowrap; will-change: transform; }
@@ -286,7 +278,6 @@ body:has(.cutin) #touch, body:has(.cutin) #hud, body:has(.cutin) #tags { opacity
 @supports (padding: env(safe-area-inset-left)) {
   .screen { padding-left: max(var(--s3), env(safe-area-inset-left)); padding-right: max(var(--s3), env(safe-area-inset-right)); }
   .quit { left: max(var(--s2), env(safe-area-inset-left)); }
-  .music { right: max(var(--s2), env(safe-area-inset-right)); }
   .stick { margin: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .pad { margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
 }

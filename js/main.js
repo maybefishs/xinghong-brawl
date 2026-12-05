@@ -56,18 +56,6 @@ ${C.spDesc}`;
       document.createElement('br'), `${C.role}。技一：${C.s1.d}。技二：${C.s2.d}。必殺：${C.spDesc}。弱點：${C.weak}。`);
   }
 
-  // ===== 角色名稱 =====
-  function renderNames() {
-    $('#nameList').replaceChildren(...Q.CHARS.map((C, i) => {
-      const row = document.createElement('label'); row.className = 'nameRow';
-      const inp = document.createElement('input');
-      inp.value = Q.nameOf(i); inp.placeholder = C.def; inp.maxLength = 8; inp.setAttribute('aria-label', `${C.def} 的顯示名稱`);
-      inp.oninput = () => Q.setName(i, inp.value);
-      inp.onblur = () => { Q.setName(i, inp.value); inp.value = Q.nameOf(i); };
-      row.append(Q.headEl(i, 64), inp);
-      return row;
-    }));
-  }
 
   // 選項按鈕組（電腦台數、難度）
   function chips(el, opts, cur, onPick) {
@@ -110,7 +98,7 @@ ${C.spDesc}`;
     return (left.length ? left : Q.CHARS.map((_, i) => i))[Math.floor(Math.random() * (left.length || Q.CHARS.length))];
   };
   function startLocal() {
-    mode = 'local'; Q.setOverride(null);
+    mode = 'local';
     const list = (cfg.vsCpu ? [picks[0]] : picks).map((c, slot) => ({ slot, c }));
     for (let i = 0; i < cfg.n; i++) list.push({ slot: list.length, c: cfg.vsCpu && i === 0 ? picks[1] : freeChar(list), cpu: true });
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
@@ -125,7 +113,7 @@ ${C.spDesc}`;
 
   // ===== 線上：房主 =====
   function hostRoom(max) {
-    leaveRoom(); Q.setOverride(null);
+    leaveRoom();
     room = { host: true, max, you: 0, phase: 'lobby', players: [{ slot: 0, c: 0, inp: 0 }] };
     msg('建立房間中…');
     Q.net.host({
@@ -157,12 +145,13 @@ ${C.spDesc}`;
       error(t) { leaveRoom(); show('online'); msg(t); },
     });
   }
-  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: Q.allNames(), map: cfg.map, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
+  const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
+  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
-    Q.net.broadcast({ t: 'start', names: Q.allNames(), map: cfg.map });   // 名字跟著開戰訊息送：剛加入就開打的人也拿得到
+    Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map });
     cpus = Object.fromEntries(room.players.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu }))));
   }
@@ -193,11 +182,11 @@ ${C.spDesc}`;
         if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max });
-          Q.setOverride(m.names); mode = null; st = null; msg('');
+          mode = null; st = null; msg('');
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
         }
-        if (m.t === 'start') { if (Array.isArray(m.names)) Q.setOverride(m.names); if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
+        if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           for (const e of m.ev) Q.fx(e);
@@ -210,7 +199,7 @@ ${C.spDesc}`;
   }
   function leaveRoom() {
     Q.net.close(); room = null; mode = null; st = null; snaps = [];
-    clearTimeout(resultTimer); resultTimer = null; Q.setOverride(null); Q.setMap(cfg.map);   // 離開別人的房間：換回自己的地圖
+    clearTimeout(resultTimer); resultTimer = null; Q.setMap(cfg.map);   // 離開別人的房間：換回自己的地圖
   }
 
   function renderLobby() {
@@ -282,7 +271,7 @@ ${C.spDesc}`;
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   function hud(s) {
-    const box = $('#hud'), key = s.fighters.map((f) => f.slot + ':' + f.c).join(',') + Q.allNames().join();
+    const box = $('#hud'), key = s.fighters.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
       hudKey = key;
       box.classList.toggle('many', s.fighters.length > 2);
@@ -401,15 +390,13 @@ ${C.spDesc}`;
   document.addEventListener('pointerdown', Q.unlockAudio);
   document.addEventListener('keydown', Q.unlockAudio);
   document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('#touch')) Q.sfx('ui'); });
-  // 音量面板（♪ 打開；點外面或 Esc 收起）：拖動即時生效、存本機；音效拉完響一聲試聽
-  const musicBtn = () => { $('#btnMusic').textContent = Q.music.on ? '♪' : '✕♪'; $('#btnMusic').classList.toggle('off', !Q.music.on); };
+  // 設定：音量拖動即時生效、存本機；音效拉完響一聲試聽
   for (const [id, k] of [['#volMusic', 'music'], ['#volSfx', 'sfx']]) {
     const r = $(id), out = r.nextElementSibling, show = () => { out.textContent = r.value; r.style.setProperty('--v', r.value + '%'); };
     r.value = Q.vol(k); show();
-    r.oninput = () => { Q.unlockAudio(); Q.vol(k, r.value); show(); musicBtn(); };
+    r.oninput = () => { Q.unlockAudio(); Q.vol(k, r.value); show(); };
     if (k === 'sfx') r.onchange = () => Q.sfx('hit', { n: 300 });
   }
-  musicBtn();
   // Esc：對戰中離開，其他畫面按「返回／離開」
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || screen === 'title') return;
@@ -422,8 +409,7 @@ ${C.spDesc}`;
   on('#btnAddCpu', addCpu);
   on('#btnDelCpu', delCpu);
   on('#btnOnline', () => { show('online'); msg(''); });
-  on('#btnNames', () => { show('names'); renderNames(); });
-  on('#btnResetNames', () => { Q.resetNames(); renderNames(); });
+  on('#btnSettings', () => show('settings'));
   on('#btnFight', startLocal);
   on('#btnHost2', () => hostRoom(2));
   on('#btnHost4', () => hostRoom(4));
