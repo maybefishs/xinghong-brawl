@@ -43,10 +43,10 @@
 <section id="select" class="screen" hidden>
   <div class="panel">
     <h2>選擇角色</h2>
-    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動／跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</span><span class="tkeys">左下搖桿移動，右下按鈕跳、攻、防、技、必</span></h3>
+    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動（W／S 往裡／往外）　空白鍵 跳　F 攻擊　R 技一　T 技二　G 必殺　H 防禦</span><span class="tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</span></h3>
     <div id="pick1" class="grid"></div>
     <p id="kit1" class="kit"></p>
-    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動／跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦</h3>
+    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦</h3>
     <div id="pick2" class="grid"></div>
     <p id="kit2" class="kit"></p>
     <div class="opts">
@@ -54,7 +54,7 @@
       <span>難度</span><div id="optLv" class="chips"></div>
     </div>
     <div class="mapRow"><span>地圖</span><div id="optMap" class="maps"></div></div>
-    <p class="sub">往下（S／↓）可穿過浮空平台；在空中可以再跳一次</p>
+    <p class="sub">平面場地可以上下左右走：要跟對手站在同一條線上才打得到；血條歸零就出局</p>
     <div class="row actions">
       <button data-back>返回</button>
       <button id="btnFight" class="big">開戰！</button>
@@ -93,8 +93,8 @@
     <h3>選擇你的角色</h3>
     <div id="lobbyPick" class="grid"></div>
     <p id="kitL" class="kit"></p>
-    <p class="sub keys">鍵盤：WASD 或方向鍵移動／跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦</p>
-    <p class="sub tkeys">左下搖桿移動，右下按鈕跳、攻、防、技、必</p>
+    <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦</p>
+    <p class="sub tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</p>
     <div id="cpuCtl" class="opts">
       <button id="btnAddCpu">＋電腦</button><button id="btnDelCpu">－電腦</button>
       <span>難度</span><div id="optLvL" class="chips"></div>
@@ -147,7 +147,7 @@
   <div class="pad">
     <button data-k="Q" class="b-s1">技一</button>
     <button data-k="E" class="b-s2">技二</button>
-    <button data-k="U" class="b-up">跳</button>
+    <button data-k="J" class="b-up">跳</button>
     <button data-k="B" class="b-left">防</button>
     <button data-k="S" class="b-right">必</button>
     <button data-k="A" class="b-down">攻</button>

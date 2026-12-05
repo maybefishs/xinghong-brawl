@@ -97,7 +97,7 @@ ${C.spDesc}`;
     grid($('#pick1'), picks[0], (i) => { picks[0] = i; renderSelect(); });
     grid($('#pick2'), picks[1], (i) => { picks[1] = i; renderSelect(); });
     kitInfo($('#kit1'), picks[0]); kitInfo($('#kit2'), picks[1]);
-    $('#p2Head').textContent = cfg.vsCpu ? '電腦對手的角色（第 2 台起隨機）' : 'P2　方向鍵 移動／跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦';
+    $('#p2Head').textContent = cfg.vsCpu ? '電腦對手的角色（第 2 台起隨機）' : 'P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦';
     $('#p2Head').style.setProperty('--pc', cfg.vsCpu ? '#757575' : '#1e88e5');
     $('#optNLabel').textContent = cfg.vsCpu ? '電腦台數' : '加入電腦';
     const nOpts = []; for (let n = nMin; n <= nMax; n++) nOpts.push([n, n ? n + ' 台' : '不要']);
@@ -276,7 +276,7 @@ ${C.spDesc}`;
   }
 
   // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
-  // 血條 = 1 - 傷害% / Q.HP_PCT；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
+  // 血條 = 剩餘血量 / Q.HP_MAX（規則在 game.js）；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
   let hudKey = '';
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
@@ -291,7 +291,7 @@ ${C.spDesc}`;
         const card = el('div', 'hc' + (s.fighters.length <= 2 && i % 2 ? ' R' : ''),
           Q.headEl(f.c, 64),
           el('div', 'hb',
-            el('div', 'hn', el('b', '', `${Q.label(f)} ${Q.nameOf(f.c)}`), el('i', 'stk')),
+            el('div', 'hn', el('b', '', `${Q.label(f)} ${Q.nameOf(f.c)}`)),
             el('div', 'bar', el('i', 'trail'), el('i', 'hp'), el('span', 'pct')),
             el('div', 'sks', skill(1, '技一'), skill(2, '技二'), el('span', 'sa', el('i', ''), el('em', '', '必殺')))));
         card.style.setProperty('--pc', Q.PCOLORS[f.slot]);
@@ -300,12 +300,11 @@ ${C.spDesc}`;
     }
     s.fighters.forEach((f, i) => {
       const d = box.children[i]; if (!d) return;
-      const hp = f.out ? 0 : Math.max(0, 1 - f.dmg / Q.HP_PCT);
+      const left = f.out ? 0 : Math.max(0, Q.HP_MAX - f.dmg), hp = left / Q.HP_MAX;
       setVar(d, 'hp', hp.toFixed(3));
       d.classList.toggle('low', !f.out && hp < 0.25);
       d.classList.toggle('out', f.out);
-      setTxt(d.querySelector('.pct'), f.out ? 'OUT' : hp > 0 ? Math.round(f.dmg) + '%' : Math.round(f.dmg) + '% 危險');
-      setTxt(d.querySelector('.stk'), '●'.repeat(Math.max(0, f.stocks)) + '○'.repeat(Math.max(0, 3 - f.stocks)));
+      setTxt(d.querySelector('.pct'), f.out ? 'KO' : String(Math.ceil(left)));
       // 技能：剩餘冷卻比例畫成轉圈遮罩，沒好時顯示剩幾秒；必殺：量表從 0 充到滿，滿了閃光
       const kit = Q.kitOf(f.c);
       for (const n of [1, 2]) {
@@ -331,7 +330,7 @@ ${C.spDesc}`;
     const a = snaps[0], k = Math.min(1, (now - b.t) / Math.max(16, b.t - a.t));
     return { ...b.st, fighters: b.st.fighters.map((f) => {
       const o = a.st.fighters.find((x) => x.slot === f.slot);
-      return o && !o.dead && !f.dead ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k } : f;
+      return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k } : f;
     }) };
   }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件

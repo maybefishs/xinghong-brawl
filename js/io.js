@@ -1,11 +1,11 @@
 // io.js — 鍵盤、觸控、音效
 window.Q = window.Q || {};
 (function (Q) {
-  const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256 };
+  const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512 };   // 與 game.js 相同；U／D = 往裡／往外走、J = 跳
   // P1 與 P2 各自一組按鍵，互不共用 → 不會互相卡鍵（實體鍵盤本身的同按上限除外）
   const MAP = {
-    KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B],
-    ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B],
+    KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B], Space: [0, K.J],
+    ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B], KeyJ: [1, K.J],
   };
   const kb = [0, 0];
   addEventListener('keydown', (e) => {
@@ -29,7 +29,7 @@ window.Q = window.Q || {};
     const move = (e) => {
       const dx = e.clientX - ox, dy = e.clientY - oy, r = Math.min(48, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
       knob.style.transform = `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px)`;
-      stick = (dx < -24 ? K.L : 0) | (dx > 24 ? K.R : 0) | (dy > 32 ? K.D : 0) | (dy < -40 ? K.U : 0);
+      stick = (dx < -24 ? K.L : 0) | (dx > 24 ? K.R : 0) | (dy > 24 ? K.D : 0) | (dy < -24 ? K.U : 0);   // 上下 = 往裡／往外走
     };
     zone.addEventListener('pointerdown', (e) => {
       id = e.pointerId; capture(zone, id);
