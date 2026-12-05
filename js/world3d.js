@@ -70,6 +70,7 @@ window.Q = window.Q || {};
   Q.battleArt = Q.artReady.then(() => Promise.all([...posesWhere((k) => !MENU_POSES.includes(k)),
     loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })])).then(() => { Q.battleReady = true; });
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
+  const DARK_TINT = [0.42, 0.28, 0.58];
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
   const magicTex = canvasTex(512, 512, (g) => {   // 小耕必殺技腳下的羅盤法陣
@@ -216,6 +217,7 @@ window.Q = window.Q || {};
   // 有動作組的角色：依狀態挑動作圖
   function poseName(r, f, t) {
     if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
+    if (f.sofa > 0 && r.poses && r.poses.sit) return 'sit';   // 最終魔王：從容不迫
     if (f.stun > 0 || f.out || f.down > 0) return 'hurt';
     if (f.sp > 0) {
       const s = Q.SP[Q.CHARS[r.c].sp];
@@ -289,7 +291,8 @@ window.Q = window.Q || {};
     r.pic.scale.set(d * native * sx, sy, 1);
     r.flash = Math.max(0, (r.flash || 0) - dt);
     const wash = r.flash > 0 ? 3 : 1;             // 被打中的瞬間整個人閃白
-    (r.pic.userData.mat || r.pic.material).color.setRGB(wash, wash * (1 - red), wash * (1 - red));
+    const dk = f && f.of !== undefined ? DARK_TINT : null;   // 黑化分身：整個人染成暗紫
+    (r.pic.userData.mat || r.pic.material).color.setRGB(wash * (dk ? dk[0] : 1), wash * (1 - red) * (dk ? dk[1] : 1), wash * (1 - red) * (dk ? dk[2] : 1));
     const sw = r.fx.swoosh; sw.visible = swoosh >= 0;
     if (swoosh >= 0) { sw.position.x = d * (0.35 + ox); sw.rotation.set(0, d > 0 ? 0 : PI, -1.2 + swoosh * 2.6); sw.material.opacity = 1 - swoosh; }
     // 被小昕包住：保鮮膜圓筒，會抖動
@@ -362,6 +365,7 @@ window.Q = window.Q || {};
   const STATUS = [
     ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['mute', '禁技', '#757575'],
     ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'], ['pose', '定格', '#ec407a'], ['peid', '沛董', '#ab47bc'],
+    ['moved', '自我感動', '#8d6e63'], ['expo', '破綻', '#f9a825'], ['shield', '護盾', '#1e88e5'],
   ];
   function status(r, f, t) {
     const on = f ? STATUS.filter(([k]) => f[k] > 0) : [];
@@ -438,6 +442,11 @@ window.Q = window.Q || {};
       mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
       mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
       const lb = mesh(new T.PlaneGeometry(1.2, 0.42), basic('#ffffff', { map: lblTex('慢半拍', '#8d6e63'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
+    coin:    () => { const g = new T.Group();   // 自我感動的解藥：金幣（只有中招的人撿得到）
+      mesh(new T.CylinderGeometry(0.24, 0.24, 0.05, 32).rotateX(PI / 2), mat('#ffca28', { metalness: 0.7, roughness: 0.25, emissive: '#7a5200' }), g);
+      mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('星', '#fff8e1'), transparent: true, depthWrite: false }), g, 0, 0, 0.03); return g; },
+    gateA:   () => gateMesh('#e53935', 'A 扣 30% 血'),
+    gateB:   () => gateMesh('#1e88e5', 'B 封技 10 秒'),
     ai:      () => {
       const g = new T.Group();
       mesh(new T.BoxGeometry(0.9, 0.62, 0.04), basic('#eceff1'), g);
@@ -448,6 +457,25 @@ window.Q = window.Q || {};
       return g;
     },
   };
+  function gateMesh(col, txt) {   // 給你選擇：站上去的光門（地上一圈＋直立光幕＋說明牌）
+    const g = new T.Group();
+    mesh(flat(new T.RingGeometry(0.88, 1, 48)), basic(col, { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
+    const wall = mesh(new T.PlaneGeometry(1.9, 2.6), basic(col, { transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), g, 0, 1.3); wall.name = 'wall';
+    const lb = mesh(new T.PlaneGeometry(1.6, 0.6), basic('#ffffff', { map: lblTex(txt, col), transparent: true, depthWrite: false }), g, 0, 2.9); lb.renderOrder = 4;
+    const n = mesh(new T.PlaneGeometry(0.6, 0.6), basic('#ffffff', { transparent: true, depthWrite: false }), g, 0, 3.6); n.name = 'n'; n.renderOrder = 4;
+    return g;
+  }
+  function placeBoss(o, it, t) {   // 金幣、門（座標是遊戲座標）
+    if (it.k === 'coin') {
+      o.position.set(X(it.x), Y(Q.GY) + 0.45 + S(t * 5 + it.x) * 0.06, Z(it.z) + 0.2); o.rotation.set(0, t * 4, 0);
+      o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;   // 快消失時閃爍
+      return;
+    }
+    o.position.set(X(it.x), Y(Q.GY), Z(Q.ZC));
+    o.getObjectByName('wall').material.opacity = 0.22 + Math.abs(S(t * 4)) * 0.14;
+    const n = o.getObjectByName('n'), sec = String(Math.ceil(it.t));
+    if (n.userData.sec !== sec) { n.userData.sec = sec; n.material.map = txtTex(sec, '#ffffff'); n.material.needsUpdate = true; }
+  }
   const pools = {};
   function drawPool(list, t, place) {
     const used = {};
@@ -580,7 +608,7 @@ window.Q = window.Q || {};
     return sprMats[k] || (sprMats[k] = new T.SpriteMaterial({ map: tex, color, ...(additive ? add : { transparent: true, depthWrite: false }) }));
   };
   // 每個角色的招式主色（光暈、殘影、必殺氣場）
-  const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65'];
+  const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65', '#9c4dcc'];
   const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a', makeup: '#ff4081' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
@@ -755,10 +783,35 @@ window.Q = window.Q || {};
     if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
     if (e.k === 'peiname') popText('陳翔沛', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
+    // ===== 最終魔王、寶物 =====
+    if (e.k === 'line') bossLine(Q.STORY[e.n]);
+    if (e.k === 'sofa') { popText('從容不迫', e.x, e.y - 80, 'stamp', e.z); glow(p, 12, '#ce93d8', 4, 0.5, 0.36, 0, puffTex, false); }
+    if (e.k === 'wave') { shock(new T.Vector3(p.x, Y(Q.GY) + 0.05, z0 + 0.2), '#ce93d8', Q.BOSS.sofa.r / 100, 0.45, true); flash(p, '#e1bee7', 1.6, 0.12); }
+    if (e.k === 'awe') { popText('自我感動', e.x, e.y - 60, 'stamp', e.z); glow(p, 24, '#ffd54f', 6, 0.6, 0.34, 0, starTex); }
+    if (e.k === 'moved') popText('打了沒用…', e.x, e.y, 'miss', e.z);
+    if (e.k === 'nope') popText('沒用', e.x, e.y, 'miss', e.z);
+    if (e.k === 'immune') popText('免疫', e.x, e.y, 'miss', e.z);
+    if (e.k === 'coin') { flash(p, '#ffd54f', 2, 0.16); glow(p, 14, '#ffe082', 5, 0.4, 0.3, 0, starTex); popText('清醒了！', e.x, e.y - 120, 'skn', e.z); }
+    if (e.k === 'gate') popText('給你選擇', e.x, e.y, 'stamp', e.z);
+    if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); }
+    if (e.k === 'reflect') { flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
+    if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
+    if (e.k === 'clone') { glow(p, 20, '#4a148c', 5, 0.6, 0.5, 0, puffTex, false); flash(p, '#6a1b9a', 2.4, 0.2); }
+    if (e.k === 'revive') { flash(p, '#fff59d', 3, 0.25); glow(p, 20, '#ffe082', 6, 0.6, 0.36, -2, starTex); popText('復活！', e.x, e.y - 60, 'stamp', e.z); }
+    if (e.k === 'feather') popText('羽毛發動', e.x, e.y, 'skn', e.z);
+    if (e.k === 'potion') { flash(p, '#ef5350', 2, 0.16); popText('喝下藥水 +40%', e.x, e.y, 'skn', e.z); }
+    if (e.k === 'shieldOff') popText('護盾破了', e.x, e.y, 'miss', e.z);
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;
     Q.sfx && Q.sfx(e.k, e);
   };
+  let lineEl = null;
+  function bossLine(s) {   // 魔王台詞：畫面上三分線的橫幅（背景圖不印字）
+    if (!s) return;
+    if (lineEl) lineEl.remove();
+    lineEl = document.createElement('div'); lineEl.className = 'bossLine'; lineEl.textContent = s;
+    const el = lineEl; document.getElementById('fxLayer').append(el); setTimeout(() => { el.remove(); if (lineEl === el) lineEl = null; }, 3200);
+  }
   function popText(s, x, y, cls, z) {
     const el = document.createElement('div'); el.className = 'pop' + (cls ? ' ' + cls : ''); el.textContent = s;
     const v = new T.Vector3(X(Math.max(80, Math.min(1520, x))), Y(Math.max(-200, Math.min(900, y))), Z(z)).project(camera);
@@ -950,13 +1003,14 @@ window.Q = window.Q || {};
     camera.updateMatrixWorld();
     const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
     const left = box ? box.getBoundingClientRect().right + 24 : innerWidth * 0.382, room = innerWidth - 24 - left;
-    const n = Q.CHARS.length, x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);
-    for (let c = 0; c < n && room >= innerWidth * 0.3; c++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
-      const r = rigFor('menu' + c, c); if (!r) continue;
-      r.root.position.set(x0 + w * (c + 0.5), 0, 1.1 - (c % 2) * 0.35);   // 前後交錯站
+    const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
+    document.body.classList.remove('bossDark', 'bossRage');
+    for (let i = 0; i < n && room >= innerWidth * 0.3; i++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
+      const c = L[i], r = rigFor('menu' + c, c); if (!r) continue;
+      r.root.position.set(x0 + w * (i + 0.5), 0, 1.1 - (i % 2) * 0.35);   // 前後交錯站
       r.root.scale.setScalar(k); r.root.visible = true;
       animate(r, null, t + c, dt);
-      const hop = Math.max(0, S(t * 1.6 - c * 0.7)) ** 12;
+      const hop = Math.max(0, S(t * 1.6 - i * 0.7)) ** 12;
       r.body.position.y = hop * 0.35;
       placeBlob(r, 0, 0, 0); r.blob.scale.multiplyScalar(1 - hop * 0.35);
       for (const o of Object.values(r.fx)) o.visible = false;
@@ -967,6 +1021,29 @@ window.Q = window.Q || {};
     renderer.render(scene, camera);
     document.getElementById('tags').replaceChildren();
   };
+
+  // 最終魔王：沙發、反射法陣（場上只有一位魔王）
+  let bossFx = null;
+  function bossProps(st, t) {
+    const B = st.fighters.find((f) => f.boss && !f.out);
+    if (!bossFx) {
+      bossFx = { sofa: new T.Group(), refl: mesh(new T.IcosahedronGeometry(1, 1), basic('#ce93d8', { wireframe: true, transparent: true, opacity: 0.7, ...add })) };
+      mesh(new T.BoxGeometry(1.6, 0.36, 0.7), mat('#4a148c', { roughness: 0.7 }), bossFx.sofa, 0, 0.18, 0);          // 座墊
+      mesh(new T.BoxGeometry(1.6, 0.6, 0.18), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, 0, 0.6, -0.3);       // 椅背
+      for (const x of [-0.8, 0.8]) mesh(new T.BoxGeometry(0.18, 0.5, 0.7), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, x, 0.3, 0);   // 扶手
+      scene.add(bossFx.sofa, bossFx.refl);
+    }
+    const k = Q.BOSS.scale;
+    bossFx.sofa.visible = !!B && B.sofa > 0;
+    if (bossFx.sofa.visible) { bossFx.sofa.position.set(X(B.x), Y(Q.GY), Z(B.z) - 0.2); bossFx.sofa.scale.setScalar(k); }
+    bossFx.refl.visible = !!B && B.refl > 0;
+    if (bossFx.refl.visible) {
+      bossFx.refl.position.set(X(B.x), Y(B.y) + CH * k * 0.55, Z(B.z) + 0.2); bossFx.refl.scale.setScalar(CH * k * 0.75 * (1 + S(t * 8) * 0.03));
+      bossFx.refl.rotation.set(t * 0.4, t * 0.9, 0);
+    }
+    document.body.classList.toggle('bossDark', !!st.dark);    // 戰勝自己：全場變暗
+    document.body.classList.toggle('bossRage', !!st.rage);    // 凱哥認真了：換色調
+  }
 
   // 對戰畫面
   const tagEls = new Map();
@@ -993,6 +1070,7 @@ window.Q = window.Q || {};
       // 倒地角度：KO 躺著不起來；被必殺打飛時在空中往後仰，落地躺平，最後 0.2 秒爬起來
       const fall = f.out ? Math.min(1, ko * 5) : f.down > 0 ? Math.min(1, (Q.DOWN - f.down) * 8, f.down * 5) : f.kd ? 0.45 : 0;
       r.root.position.set(x3, y3 + fall * 0.25, Z(f.z));       // 躺下時抬高一點，身體不會陷進地板
+      r.root.scale.setScalar(f.boss ? Q.BOSS.scale : 1);         // 魔王放大
       r.root.rotation.z = f.face * PI / 2 * fall;                // 往後倒（面向的反方向）
       animate(r, f, t, dt);
       placeBlob(r, x3, y3, 0);   // 全平面：影子一律在地上
@@ -1000,7 +1078,10 @@ window.Q = window.Q || {};
       r.fx.shield.visible = f.block && !r.poses;
     }
     sweep();
-    drawPool([...(st.projs || []), ...(st.zones || [])], t, (o, it, tt) => (it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
+    const g = st.gate, bossItems = [...(st.coins || []).map((c) => ({ ...c, k: 'coin', bz: 1 })),
+      ...(g ? [{ k: 'gateA', x: g.ax, t: g.t, bz: 1 }, { k: 'gateB', x: g.bx, t: g.t, bz: 1 }] : [])];
+    drawPool([...(st.projs || []), ...(st.zones || []), ...bossItems], t, (o, it, tt) => (it.bz ? placeBoss : it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
+    bossProps(st, t);
     tickFx(dt);
     fixedCam(dt);
     renderer.render(scene, camera);
@@ -1041,7 +1122,7 @@ window.Q = window.Q || {};
   Q.faceKey = (f, st) => {
     if (st.over && st.winner === f.slot) return 'laugh';
     if (f.out || f.down > 0) return 'cry';
-    const hurt = f.dmg / Q.HP_MAX;   // 被扣掉的血量比例
+    const hurt = f.dmg / Q.hpMax(f);   // 被扣掉的血量比例
     if (f.stun > 0) return hurt > 0.5 ? 'cry' : 'shock';
     if (f.sp > 0) return 'smug';
     if (f.atk > 0) return 'angry';

@@ -475,3 +475,11 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 @keyframes cfxRing { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 @keyframes cfxSpark { from { transform: rotate(var(--a)) translateX(8px) scale(1.2); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--d, 48px)) scale(.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .clickfx { display: none; } .slot.act { animation: none; } }
+/* ===== 最終魔王：台詞橫幅（上三分線）、戰勝自己變暗、認真了換色調 ===== */
+.bossLine { position: absolute; left: 50%; top: 33.333%; transform: translate(-50%, -50%); max-width: 80%; padding: var(--s2) var(--s4);
+  background: rgba(35, 14, 56, .88); color: #fff; border: 4px solid #ce93d8; border-radius: 16px; font-size: 1.953rem; font-weight: 900;
+  line-height: 1.25; text-align: center; animation: bossLine 3.2s ease-out forwards; pointer-events: none; }
+@keyframes bossLine { 0% { opacity: 0; transform: translate(-50%, -40%); } 8%, 85% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; } }
+body.bossDark #game { filter: brightness(.45) saturate(.6); transition: filter .6s; }
+body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); transition: filter .6s; }
+@media (max-width: 760px) { .bossLine { font-size: 1.25rem; padding: var(--s1) var(--s2); } }
