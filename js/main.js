@@ -376,8 +376,15 @@ ${C.spDesc}`;
   document.addEventListener('pointerdown', Q.unlockAudio);
   document.addEventListener('keydown', Q.unlockAudio);
   document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('#touch')) Q.sfx('ui'); });
-  const musicBtn = () => { $('#btnMusic').setAttribute('aria-pressed', Q.music.on); $('#btnMusic').textContent = Q.music.on ? '♪' : '✕♪'; };
-  $('#btnMusic').onclick = () => { Q.music.toggle(); musicBtn(); }; musicBtn();
+  // 音量面板（♪ 打開；點外面或 Esc 收起）：拖動即時生效、存本機；音效拉完響一聲試聽
+  const musicBtn = () => { $('#btnMusic').textContent = Q.music.on ? '♪' : '✕♪'; $('#btnMusic').classList.toggle('off', !Q.music.on); };
+  for (const [id, k] of [['#volMusic', 'music'], ['#volSfx', 'sfx']]) {
+    const r = $(id), out = r.nextElementSibling, show = () => { out.textContent = r.value; r.style.setProperty('--v', r.value + '%'); };
+    r.value = Q.vol(k); show();
+    r.oninput = () => { Q.unlockAudio(); Q.vol(k, r.value); show(); musicBtn(); };
+    if (k === 'sfx') r.onchange = () => Q.sfx('hit', { n: 300 });
+  }
+  musicBtn();
   // Esc：對戰中離開，其他畫面按「返回／離開」
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || screen === 'title') return;

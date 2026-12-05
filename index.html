@@ -24,7 +24,7 @@
       <button id="btnOnline">線上對戰</button>
       <button id="btnNames">角色名稱</button>
     </div>
-    <p class="hint">把對手打出場外！每人 3 條命，最後留在場上的人獲勝</p>
+    <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
   </div>
 </section>
 
@@ -108,7 +108,11 @@
   </div>
 </section>
 
-<button id="btnMusic" class="music" aria-label="背景音樂開關" aria-pressed="true">♪</button>
+<button id="btnMusic" class="music" aria-label="音量設定" popovertarget="vol">♪</button>
+<div id="vol" class="vol" popover>
+  <label for="volMusic">背景音樂</label><input id="volMusic" type="range" min="0" max="100" step="5"><output for="volMusic"></output>
+  <label for="volSfx">音效</label><input id="volSfx" type="range" min="0" max="100" step="5"><output for="volSfx"></output>
+</div>
 
 <section id="battle" class="screen" hidden>
   <div id="tags"></div>
@@ -144,13 +148,13 @@
 
 <div id="touch" hidden>
   <div class="stick"><div class="knob"></div></div>
-  <div class="pad">
-    <button data-k="Q" class="b-s1">技一</button>
-    <button data-k="E" class="b-s2">技二</button>
-    <button data-k="J" class="b-up">跳</button>
-    <button data-k="B" class="b-left">防</button>
-    <button data-k="S" class="b-right">必</button>
-    <button data-k="A" class="b-down">攻</button>
+  <div class="pad">   <!-- 圓弧排列：大顆普攻在角落，技能沿內圈、跳／防沿外圈（--a 角度：180° = 正左、90° = 正上） -->
+    <button data-k="A" class="b-atk">攻</button>
+    <button data-k="Q" class="b-in" style="--a: 180deg">技一</button>
+    <button data-k="E" class="b-in" style="--a: 135deg">技二</button>
+    <button data-k="S" class="b-in b-sp" style="--a: 90deg">必殺</button>
+    <button data-k="J" class="b-out" style="--a: 157.5deg">跳</button>
+    <button data-k="B" class="b-out" style="--a: 112.5deg">防</button>
   </div>
 </div>
 

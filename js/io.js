@@ -54,12 +54,16 @@ window.Q = window.Q || {};
 
   // ===== 音效：Web Audio 即時合成（不用音檔）=====
   // 音效與配樂各走一條音量線，最後經過壓縮器：四人同時出招也不會爆音
-  let ac = null, comp = null, sfxBus = null, noise = null;
+  let ac = null, comp = null, sfxBus = null, musBus = null, noise = null;
+  // 音量 0～100（存在本機）：音樂、音效各一條；舊版把音樂關掉的人，音樂音量從 0 開始
+  const pct = (k, d) => { const v = +Q.store.get(k); return Q.store.get(k) !== null && v >= 0 && v <= 100 ? v : d; };
+  const vol = { music: pct('vol.music', Q.store.get('musicOn') === '0' ? 0 : 100), sfx: pct('vol.sfx', 100) };
   Q.unlockAudio = () => { try { ac = ac || new AudioContext(); ac.resume(); ensure(); startMusic(); } catch (e) { /* 無音效也能玩 */ } };
   function ensure() {
     if (comp) return;
     comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; comp.connect(ac.destination);
-    sfxBus = ac.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(comp);
+    sfxBus = ac.createGain(); sfxBus.gain.value = 0.9 * vol.sfx / 100; sfxBus.connect(comp);
+    musBus = ac.createGain(); musBus.gain.value = vol.music / 100; musBus.connect(comp);
     noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -153,7 +157,6 @@ window.Q = window.Q || {};
   const ARR = { menu: { bpm: 104, vol: 0.16 }, battle: { bpm: 144, vol: 0.2 } };
   const hz = (m) => 440 * 2 ** ((m - 69) / 12);
   let bus = null, want = null, track = null, step = 0, nextT = 0, timer = 0;
-  let musicOn = Q.store.get('musicOn') !== '0';
   const note = (m, t, dur, type, vol) => {
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.value = hz(m);
@@ -194,9 +197,9 @@ window.Q = window.Q || {};
     while (nextT < ac.currentTime + 0.15) { play8(step, nextT); nextT += 60 / ARR[track].bpm / 2; step = (step + 1) % MEL.length; }
   }
   function startMusic() {
-    if (!ac || !musicOn || !want || track === want) return;
+    if (!ac || !vol.music || !want || track === want) return;
     ensure();
-    if (!bus) { bus = ac.createGain(); bus.connect(comp); }
+    if (!bus) { bus = ac.createGain(); bus.connect(musBus); }
     track = want; step = 0; nextT = ac.currentTime + 0.05;
     bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(ARR[track].vol, ac.currentTime + 0.4);
     clearInterval(timer); timer = setInterval(tick, 25);
@@ -207,9 +210,16 @@ window.Q = window.Q || {};
   }
   Q.music = {
     play(k) { want = k; startMusic(); },   // 'menu' | 'battle'；瀏覽器要求第一次點擊後才會出聲
-    get on() { return musicOn; },
-    toggle() { musicOn = !musicOn; Q.store.set('musicOn', musicOn ? '1' : '0'); if (musicOn) startMusic(); else stopMusic(); return musicOn; },
+    get on() { return vol.music > 0; },
     get track() { return track; },          // 測試用
+  };
+  // 音量：k = 'music' | 'sfx'，v = 0～100。音樂調到 0 就停掉排程（不白算），調回來接著播
+  Q.vol = (k, v) => {
+    if (v === undefined) return vol[k];
+    vol[k] = Math.max(0, Math.min(100, Math.round(+v) || 0)); Q.store.set('vol.' + k, String(vol[k]));
+    if (k === 'sfx' && sfxBus) sfxBus.gain.setTargetAtTime(0.9 * vol.sfx / 100, ac.currentTime, 0.02);
+    if (k === 'music') { if (musBus) musBus.gain.setTargetAtTime(vol.music / 100, ac.currentTime, 0.02); if (vol.music) startMusic(); else if (track) stopMusic(); }
+    return vol[k];
   };
   // 切到背景就暫停，回來再接著播（背景分頁的計時器會被降速，硬播會斷斷續續）
   document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });

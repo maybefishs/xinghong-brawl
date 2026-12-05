@@ -115,7 +115,15 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .quit { position: absolute; top: var(--s2); left: var(--s2); min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
 /* 背景音樂開關：固定在右上角，所有畫面都在（對戰時的離開鈕在左上，左右對稱） */
 .music { position: fixed; top: var(--s2); right: var(--s2); z-index: 2; min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
-.music[aria-pressed="false"] { opacity: .5; font-size: 1rem; }
+.music.off { opacity: .5; font-size: 1rem; }
+/* 音量面板：♪ 下方、靠右對齊；寬 256 = 8pt × 32；滑桿高 48 方便手指拖 */
+.vol { position: fixed; inset: auto; top: calc(var(--s2) + 56px + var(--s1)); right: var(--s2); margin: 0; width: 256px; padding: var(--s2);
+  border: 4px solid var(--ink); border-radius: 16px; background: rgba(255,255,255,.96); box-shadow: 0 4px 0 var(--ink);
+  display: none; grid-template-columns: 1fr 40px; align-items: center; gap: 0 var(--s1); font-size: 1rem; }
+.vol:popover-open { display: grid; }
+.vol label { grid-column: 1 / -1; font-weight: 900; }
+.vol input { width: 100%; height: 48px; margin: 0; accent-color: var(--yellow2); }
+.vol output { text-align: right; font-weight: 900; }
 #tags, #fxLayer { position: absolute; inset: 0; overflow: hidden; }
 .tag { position: absolute; left: 0; top: 0; padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: var(--pt, #fff);
   font-size: .8rem; line-height: 16px; border: 4px solid var(--ink); white-space: nowrap; will-change: transform; }
@@ -204,21 +212,24 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .stick { position: absolute; left: var(--s4); bottom: var(--s4); width: 160px; height: 160px; border-radius: 50%;
   background: rgba(255,255,255,.35); border: 4px solid var(--ink); pointer-events: auto; touch-action: none; }
 .knob { position: absolute; left: 48px; top: 48px; width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
-.pad { position: absolute; right: var(--s4); bottom: var(--s4); width: 232px; height: 232px; }
-.pad button { position: absolute; width: 72px; height: 72px; min-height: 0; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; font-size: 1.25rem; box-shadow: 0 4px 0 var(--ink); }
+.pad { --atk: 112px; --in: 72px; --out: 64px; --r1: 128px; --r2: 224px;   /* 普攻圓心定在角落；技能內圈、跳防外圈，半徑都是 8 的倍數 */
+  position: absolute; right: calc(var(--s3) + var(--atk) / 2); bottom: calc(var(--s3) + var(--atk) / 2); width: 0; height: 0; }
+.pad::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--r1) * 2 + var(--in)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.35); pointer-events: none; }   /* 技能內圈的導引圓環 */
+.pad button { position: absolute; left: 0; top: 0; width: var(--out); height: var(--out); min-height: 0; padding: 0; translate: -50% -50%; border-radius: 50%;
+  pointer-events: auto; touch-action: none; font-size: 1rem; line-height: 1.25; background: rgba(255,255,255,.88); box-shadow: 0 4px 0 var(--ink); }
+.pad .b-atk { width: var(--atk); height: var(--atk); font-size: 1.953rem; background: radial-gradient(circle at 50% 35%, #fff6b0, var(--yellow) 61.8%, var(--yellow2)); }
+.pad .b-in { width: var(--in); height: var(--in); left: calc(cos(var(--a)) * var(--r1)); top: calc(sin(var(--a)) * var(--r1) * -1); background: #fff4d6; }
+.pad .b-out { left: calc(cos(var(--a)) * var(--r2)); top: calc(sin(var(--a)) * var(--r2) * -1); }
+.pad .b-sp { color: #fff; background: radial-gradient(circle at 50% 35%, #ff8a80, #e53935); paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .pad button.on { background: var(--yellow); transform: translateY(4px); box-shadow: none; }
-/* 技一／技二：菱形左上、右上的空角 */
-.pad .b-s1, .pad .b-s2 { width: 64px; height: 64px; font-size: 1rem; background: #fff4d6; }
-.b-s1 { left: 0; top: 0; } .b-s2 { right: 0; top: 0; }
 @media (max-height: 480px) {
   .stick { left: var(--s2); bottom: var(--s2); width: 128px; height: 128px; }
   .knob { left: 32px; top: 32px; }
-  .pad { right: var(--s2); bottom: var(--s2); width: 168px; height: 168px; }
-  .pad button { width: 56px; height: 56px; font-size: 1rem; }
-  .pad .b-up, .pad .b-down { left: 56px; } .pad .b-left, .pad .b-right { top: 56px; }
-  .pad .b-s1, .pad .b-s2 { width: 48px; height: 48px; font-size: .8rem; }
+  .pad { --atk: 88px; --in: 56px; --out: 48px; --r1: 96px; --r2: 168px; right: calc(var(--s2) + var(--atk) / 2); bottom: calc(var(--s2) + var(--atk) / 2); }
+  .pad button { font-size: .8rem; }
+  .pad .b-atk { font-size: 1.563rem; }
 }
-.b-up { left: 80px; top: 0; } .b-down { left: 80px; bottom: 0; } .b-left { left: 0; top: 80px; } .b-right { right: 0; top: 80px; }
 .pop.skn { font-size: 1.563rem; color: #fff; }
 .pop.miss { font-size: 1.953rem; color: #b0bec5; }
 
