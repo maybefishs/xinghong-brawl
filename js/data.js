@@ -38,7 +38,7 @@ window.Q = window.Q || {};
   ];
   // 共用數值：血量、控制上限、必殺能量、滑鏟、跳躍
   // 線上對戰中繼（relay-worker 部署到 Cloudflare 後的 wss:// 網址）；空白＝只用兩台直連
-  Q.NET = { relay: '' };
+  Q.NET = { relay: 'wss://xinghong-relay.xinghong-brawl.workers.dev' };
   Q.TUNE = {
     hp: 100,                     // 每個人的血量
     stunMax: 1, rootMax: 1.2,    // 暈眩、束縛最長秒數
