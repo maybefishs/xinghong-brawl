@@ -1,0 +1,24 @@
+name: test
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node test/sim.test.js
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: 所有 ?v= 必須一樣
+        run: test "$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | wc -l)" = 1
+      - name: 改了 js 或 css 就要換 ?v=
+        run: |
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|style\.css)'; then
+            git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "js/css 有改但 index.html 的 ?v= 沒換"; exit 1; }
+          fi

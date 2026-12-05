@@ -1,7 +1,10 @@
-# 網站只發布執行需要的檔案；兒童原始照片、設定圖、工具與測試留在本機
+# 網站只發布執行需要的檔案；兒童原始照片、設定圖、工具留在本機。test/ 只放行 CI 要跑的檔（白名單，新檔預設不進 repo）
 assets/
 tools/
-test/
+test/*
+!test/sim.test.js
+!test/harness.js
+!test/balance.js
 .claude/
 character-check.png
 *.md

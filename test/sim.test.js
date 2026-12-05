@@ -1,0 +1,385 @@
+// 規則自我檢查：node test/sim.test.js
+const assert = require('assert');
+global.window = global; global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+require('../js/data.js'); require('../js/game.js'); require('../js/ai.js');
+const { K } = Q;
+Q.TUNE.spStart = 0;   // 規則測試：開場必殺就能放（實戰開場只充一半，另有測試）
+const run = (st, n, inp) => { for (let i = 0; i < n; i++) { Q.step(st, inp(i)); st.events = []; } };
+
+// 0. 必殺過場：全場靜止 Q.SUPER 秒，期間誰都不動、按鍵不算；結束發 spgo 後招式才照常進行
+{
+  const s = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]);
+  run(s, 60, () => ({}));
+  s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 970;
+  Q.step(s, { 0: K.S, 1: K.S }); s.events = [];
+  assert(s.frz > 0 && s.frzBy === 0, 'special starts freeze (only the first caster)');
+  const x1 = s.fighters[1].x, sp = s.fighters[0].sp, n = Math.round(Q.SUPER / Q.DT);
+  let go = 0;
+  for (let i = 0; i < n; i++) { Q.step(s, { 1: i % 2 ? K.L | K.A : K.U }); go += s.events.filter((e) => e.k === 'spgo').length; s.events = []; }
+  assert.strictEqual(go, 1, 'spgo fires once when freeze ends');
+  assert(!(s.frz > 0) && s.fighters[1].x === x1 && s.fighters[0].sp === sp && s.fighters[1].dmg === 0, 'everything frozen during cut-in');
+  run(s, 120, () => ({}));
+  assert(s.fighters[1].dmg >= 12, 'special lands after freeze');
+}
+// 0b. 必殺命中判定：打中才全場靜止播命中動畫（spcine，只播一次）；沒打中顯示 spmiss、不靜止；最後一擊先播完動畫才 GAME!
+{
+  Q.SUPER = 0;
+  const go = (tx, hp) => {
+    const s = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]); run(s, 60, () => ({}));   // 靖雯：退件（最近一人）
+    s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = tx; if (hp) s.fighters[1].dmg = Q.HP_MAX - hp;
+    const ev = []; let frzHit = 0;
+    for (let i = 0; i < 260; i++) { Q.step(s, { 0: i === 0 ? K.S : 0, 1: K.L }); ev.push(...s.events.map((e) => e.k)); frzHit += s.frz > 0 && s.frzK === 'hit'; s.events = []; }
+    return { s, ev, frzHit };
+  };
+  const h = go(970);
+  assert(h.ev.filter((k) => k === 'spcine').length === 1 && !h.ev.includes('spmiss'), 'hit plays cinematic once');
+  assert(Math.abs(h.frzHit - Math.round(Q.CINE_T / Q.DT)) <= 1, 'frozen for CINE_T: ' + h.frzHit);
+  const far = Q.newGame([{ slot: 0, c: Q.CHARS.findIndex((C) => C.sp === 'incense') }, { slot: 1, c: 2 }]); run(far, 60, () => ({}));
+  far.fighters[0].x = 400; far.fighters[0].face = 1; far.fighters[1].x = 1200; const fe = [];
+  for (let i = 0; i < 260; i++) { Q.step(far, { 0: i === 0 ? K.S : 0 }); fe.push(...far.events.map((e) => e.k)); assert(!(far.frz > 0)); far.events = []; }
+  assert(fe.includes('spmiss') && !fe.includes('spcine'), 'miss: no cinematic');
+  const k = go(970, 5);
+  assert(k.s.over && k.ev.includes('spcine') && k.ev.indexOf('ko') >= 0, 'finishing special still plays cinematic');
+  const s2 = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]); run(s2, 60, () => ({}));
+  s2.fighters[0].x = 900; s2.fighters[0].face = 1; s2.fighters[1].x = 970; s2.fighters[1].dmg = Q.HP_MAX - 5;
+  let i = 0; for (; i < 200 && !s2.over; i++) Q.step(s2, { 0: i === 0 ? K.S : 0 });
+  assert(s2.over && s2.frz > 1, 'over is set but cinematic still running');
+  const x = s2.fighters[1].x; Q.step(s2, {}); assert.strictEqual(s2.fighters[1].x, x, 'KO body frozen during cinematic');
+}
+Q.SUPER = 0; Q.CINE_T = 0;   // 其他規則測試不含過場時間
+
+// 0c. 連擊：連續普攻在對手恢復前接上 → 段數累加；停手讓對手恢復 → cbend 報總段數與總傷害，計數歸零；換人打重算
+{
+  const s = Q.newGame([{ slot: 0, c: 1 }, { slot: 1, c: 2 }, { slot: 2, c: 4 }]); run(s, 60, () => ({}));
+  const [a, t, b] = s.fighters; a.x = 700; a.face = 1; t.x = 760; t.z = a.z; b.x = 1200;
+  let max = 0; const ends = [];
+  for (let i = 0; i < 90; i++) { Q.step(s, { 0: i % 2 ? 0 : K.A }); t.x = Math.min(t.x, 770); max = Math.max(max, t.cb); ends.push(...s.events.filter((e) => e.k === 'cbend')); s.events = []; }
+  assert(max >= 3 && t.cbBy === 0, 'mashing chains a combo: ' + max);
+  for (let i = 0; i < 120; i++) { Q.step(s, {}); ends.push(...s.events.filter((e) => e.k === 'cbend')); s.events = []; }
+  assert.strictEqual(t.cb, 0, 'combo resets after the victim recovers');
+  const e = ends[ends.length - 1];
+  assert(e && e.n.n >= 3 && e.n.o === 0 && e.n.d > 0, 'cbend reports hits/damage/attacker');
+  b.x = 830; b.z = t.z; b.face = -1; t.cb = 2; t.cbBy = 0; t.cbT = 0.3; t.inv = 0;
+  for (let i = 0; i < 40 && t.cbBy !== 2; i++) { Q.step(s, { 2: i % 2 ? 0 : K.A }); s.events = []; }
+  assert(t.cbBy === 2 && t.cb === 1, 'another attacker starts a new combo');
+  assert(!('cbT' in JSON.parse(Q.snapshot(s)).fighters[1]) && 'cb' in JSON.parse(Q.snapshot(s)).fighters[1], 'snapshot sends cb only');
+}
+
+// 1. 全平面場地：站在地上；J 跳會落回地面；U／D 走縱深；碰到邊界停住（不會出場）
+let st = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 2 }]);
+run(st, 60, () => ({}));
+assert(st.fighters.every((f) => f.ground && f.y === Q.GY), 'both stand on the floor');
+{
+  const s = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 2 }]), f = s.fighters[0];
+  run(s, 1, () => ({ 0: K.J })); run(s, 10, () => ({}));
+  assert(!f.ground && f.y < Q.GY - 50, 'jump goes up');
+  run(s, 60, () => ({})); assert(f.ground && f.y === Q.GY, 'lands back on the floor');
+  const z0 = f.z; run(s, 30, () => ({ 0: K.U })); assert(f.z > z0 + 60, 'U walks into depth: ' + f.z);
+  run(s, 200, () => ({ 0: K.U | K.L })); assert(f.z === Q.FLOOR.z1 && f.x === Q.FLOOR.x0 + Q.FW / 2, 'stops at back-left corner');
+  run(s, 300, () => ({ 0: K.D | K.R })); assert(f.z === Q.FLOOR.z0 && f.x === Q.FLOOR.x1 - Q.FW / 2, 'stops at front-right corner');
+  f.x = 5000; f.z = -999; run(s, 1, () => ({})); assert(f.x <= Q.FLOOR.x1 && f.z === Q.FLOOR.z0 && !f.out, 'clamped, never out');
+}
+
+// 1b. 縱深沒對齊就打不到：普攻、飛行物、前方必殺
+{
+  const s = Q.newGame([{ slot: 0, c: 1 }, { slot: 1, c: 2 }]); run(s, 60, () => ({}));   // 牛牛近戰
+  s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 970; s.fighters[1].z = s.fighters[0].z + 60;
+  run(s, 40, (i) => ({ 0: i === 0 ? K.A : 0 })); assert.strictEqual(s.fighters[1].dmg, 0, 'melee misses other lane');
+  s.fighters[1].z = s.fighters[0].z + 24; run(s, 40, (i) => ({ 0: i === 0 ? K.A : 0 })); assert(s.fighters[1].dmg > 0, 'melee hits within lane');
+  const p = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]); run(p, 60, () => ({}));    // 靖雯：瞪人光束
+  p.fighters[0].x = 700; p.fighters[0].face = 1; p.fighters[1].x = 900; p.fighters[1].z = p.fighters[0].z - 80;
+  run(p, 40, (i) => ({ 0: i === 0 ? K.A : 0 })); assert.strictEqual(p.fighters[1].dmg, 0, 'projectile misses other lane');
+  const w = Q.newGame([{ slot: 0, c: Q.CHARS.findIndex((C) => C.sp === 'incense') }, { slot: 1, c: 2 }]); run(w, 60, () => ({}));
+  w.fighters[0].x = 900; w.fighters[0].face = 1; w.fighters[1].x = 1000; w.fighters[1].z = w.fighters[0].z + 120;
+  run(w, 150, (i) => ({ 0: i === 0 ? K.S : 0 })); assert.strictEqual(w.fighters[1].dmg, 0, 'front special misses other lane');
+}
+
+// 2. P1 走到 P2 旁邊連續普攻 → 傷害累積
+st.fighters[0].x = 640; st.fighters[1].x = 710; st.fighters[0].face = 1;
+run(st, 300, (i) => ({ 0: i % 20 < 2 ? K.A : 0 }));
+assert(st.fighters[1].dmg >= 14, 'damage accumulates: ' + st.fighters[1].dmg);
+assert.strictEqual(st.fighters[0].dmg, 0);
+
+// 3. 防禦大幅減傷
+
+let st2 = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 2 }]);
+run(st2, 60, () => ({}));
+st2.fighters[0].x = 1040; st2.fighters[1].x = 1100;
+run(st2, 120, (i) => ({ 0: i % 20 < 2 ? K.A : 0, 1: K.B }));
+assert(st2.fighters[1].dmg <= 6 && st2.fighters[1].stun <= 0, 'block reduces damage: ' + st2.fighters[1].dmg);
+
+// 3b. 一直防禦超過 2 秒會被破防；必殺技打穿防禦；出手會結束復活無敵
+let broke = false;
+for (let i = 0; i < 90 && !broke; i++) { Q.step(st2, { 1: K.B }); broke = st2.events.some((e) => e.k === 'gbreak'); st2.events = []; }
+assert(broke && st2.fighters[1].stun > 0 && !st2.fighters[1].block, 'guard breaks after 2s of blocking');
+let st3 = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]);   // 靖雯：退件（打最近的人）
+run(st3, 60, () => ({}));
+st3.fighters[0].x = 900; st3.fighters[0].face = 1; st3.fighters[1].x = 970;
+run(st3, 150, (i) => ({ 0: i === 0 ? K.S : 0, 1: K.B }));
+assert(st3.fighters[1].dmg >= 12, 'special pierces block: ' + st3.fighters[1].dmg);
+st3 = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 2 }]);
+assert(st3.fighters[0].inv > 0);
+run(st3, 1, () => ({ 0: K.A }));
+assert.strictEqual(st3.fighters[0].inv, 0, 'attacking ends spawn invincibility');
+
+// 4. 真正血量制：被扣到 Q.HP_MAX 就 KO 出局、倒在場上；最後一人獲勝
+st = Q.newGame([{ slot: 0, c: 1 }, { slot: 1, c: 1 }]);
+run(st, 60, () => ({}));
+st.fighters[0].x = 900; st.fighters[0].face = 1; st.fighters[1].x = 970; st.fighters[1].dmg = Q.HP_MAX - 3;
+let kos = 0;
+for (let i = 0; i < 40; i++) { Q.step(st, { 0: i === 0 ? K.A : 0 }); kos += st.events.filter((e) => e.k === 'ko').length; st.events = []; }
+assert(st.fighters[1].out && st.fighters[1].dmg === Q.HP_MAX && kos === 1, 'KO when HP runs out');
+assert(st.over && st.winner === 0, 'game over, P1 wins');
+assert.strictEqual(Q.ranking(st)[0].slot, 0);
+run(st, 120, () => ({ 0: K.R }));
+const ko = st.fighters[1];
+assert(ko.ground && ko.y === Q.GY && ko.x <= Q.FLOOR.x1 && !st.fighters[0].out, 'KO body lands inside the arena; winner stays');
+{ // 牛牛灌酒的自傷不會把自己喝到 KO
+  const s = Q.newGame([{ slot: 0, c: Q.CHARS.findIndex((C) => C.sp === 'booze') }, { slot: 1, c: 2 }]); run(s, 60, () => ({}));
+  s.fighters[0].dmg = Q.HP_MAX - 2; run(s, 1, () => ({ 0: K.S }));
+  assert(!s.fighters[0].out && s.fighters[0].dmg === Q.HP_MAX - 1, 'booze self-damage never KOs');
+}
+
+// 5. 每招必殺都能發動且命中
+for (let c = 0; c < Q.CHARS.length; c++) {
+  const s = Q.newGame([{ slot: 0, c }, { slot: 1, c: 2 }]);
+  run(s, 60, () => ({}));
+  s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 970;
+  run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(s.fighters[1].dmg > 0, `special of char ${c} (${Q.CHARS[c].sp}) hits`);
+  assert(s.fighters[0].cd > 0, 'cooldown set');
+}
+
+// 5b. 小耕的芭蕾分身陣：施法前 0.5 秒不會打到人、施法中不能移動，之後才命中
+{
+  const s = Q.newGame([{ slot: 0, c: 2 }, { slot: 1, c: 0 }]);
+  run(s, 60, () => ({}));
+  s.fighters[0].x = 900; s.fighters[1].x = 1080;
+  run(s, 1, () => ({ 0: K.S }));
+  run(s, 20, () => ({ 0: K.R }));
+  assert.strictEqual(s.fighters[1].dmg, 0, 'no hit during cast');
+  assert(Math.abs(s.fighters[0].x - 900) < 2, 'rooted while casting');
+  run(s, 130, () => ({}));
+  assert(s.fighters[1].dmg >= 12, 'ballet clones hit after cast: ' + s.fighters[1].dmg);
+  const far = Q.newGame([{ slot: 0, c: 2 }, { slot: 1, c: 0 }]);
+  run(far, 60, () => ({})); far.fighters[0].x = 500; far.fighters[1].x = 1100;
+  run(far, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(far.fighters[1].dmg, 0, 'out of range is safe');
+}
+
+// 5c. 其他必殺技的特色
+const duel = (c, tx, face = 1) => {
+  const s = Q.newGame([{ slot: 0, c }, { slot: 1, c: 2 }]);
+  run(s, 60, () => ({}));
+  s.fighters[0].x = 900; s.fighters[0].face = face; s.fighters[1].x = tx;
+  return s;
+};
+const cOf = (k) => Q.CHARS.findIndex((C) => C.sp === k);
+{ // 小昕包膜：命中後被包住、長時間動彈不得
+  const s = duel(cOf('wrap'), 1000); run(s, 90, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(s.fighters[1].wrap > 0.8 && s.fighters[1].stun > 0.8, 'wrapped & stunned');
+  const b = duel(cOf('wrap'), 800); run(b, 120, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(b.fighters[1].dmg, 0, 'wrap only hits in front');
+}
+{ // 小闲數字易經：傷害 d + 數字 × dn（數字 1～9）
+  const I = Q.SP.iching, s = duel(cOf('iching'), 1200); run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(s.fighters[1].dmg >= I.d + I.dn && s.fighters[1].dmg <= I.d + 9 * I.dn, 'iching dmg ' + s.fighters[1].dmg);
+}
+{ // 牛牛灌酒：自己先扣血；對方越健康傷害越高
+  const B = Q.SP.booze, s = duel(cOf('booze'), 1000); run(s, 120, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(s.fighters[0].dmg, B.self); assert.strictEqual(s.fighters[1].dmg, B.d + Math.round(B.pct * Q.HP_MAX));
+  const h = duel(cOf('booze'), 1000); h.fighters[1].dmg = 50; run(h, 120, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(h.fighters[1].dmg, 50 + B.d + Math.round(B.pct * 50));
+}
+{ // 雯雯：幻影小耕在雯雯前方冒出來（不是全圖），打得到附近、打不到遠處；真小耕不受影響
+  const s = duel(cOf('pei'), 1100); run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(s.fighters[1].dmg, Q.SP.pei.d, 'pei hits near target');
+  const f = duel(cOf('pei'), 1250); f.fighters[0].x = 400; run(f, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(f.fighters[1].dmg, 0, 'pei is not map-wide');
+}
+{ // 阿米倒香爐：只打前方
+  const s = duel(cOf('incense'), 1100); run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(s.fighters[1].dmg >= Q.SP.incense.d);
+  const b = duel(cOf('incense'), 700); run(b, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert.strictEqual(b.fighters[1].dmg, 0, 'incense misses behind');
+}
+{ // 施放中霸體：被打照樣扣 %，但不會被打飛或打斷，招式照常生效
+  const s = duel(cOf('reject'), 960); s.fighters[1].face = -1;
+  run(s, 1, () => ({ 0: K.S, 1: K.A })); run(s, 30, () => ({}));
+  assert(s.fighters[0].dmg > 0 && s.fighters[0].sp > 0 && Math.abs(s.fighters[0].x - 900) < 2, 'armored: damaged but not interrupted');
+  run(s, 120, () => ({}));
+  assert(s.fighters[1].dmg >= 12, 'armored special still fires');
+}
+{ // 必殺命中：打飛 → 落地倒地（躺著打不到）→ 起身短暫無敵；一般命中有受擊硬直
+  const s = duel(cOf('incense'), 1100), t = s.fighters[1];
+  let sph = 0, dn = 0, up = 0, poked = false;
+  for (let i = 0; i < 400 && !up; i++) {
+    const a = s.fighters[0];
+    if (dn && !poked) { poked = true; assert(t.down > 0 && t.ground, 'lying on the floor'); a.x = t.x - 60; a.z = t.z; a.face = 1; a.atk = 0; a.sp = 0; }
+    const d = t.dmg;
+    Q.step(s, { 0: i === 0 ? K.S : poked && t.down > 0.3 ? (i % 2 ? K.A : 0) : 0 });
+    if (t.down > 0 && poked) assert.strictEqual(t.dmg, d, 'cannot be hit while down');
+    for (const e of s.events) { sph += e.k === 'sphit'; dn += e.k === 'down'; up += e.k === 'getup'; }
+    s.events = [];
+  }
+  assert(sph === 1 && dn === 1 && up === 1 && t.inv > 0.3 && t.down === 0, `special knocks down then gets up: ${sph} ${dn} ${up}`);
+  const n = duel(cOf('booze'), 980); n.fighters[0].c = 1; run(n, 1, () => ({ 0: K.A })); run(n, 12, () => ({}));
+  assert(n.fighters[1].dmg > 0 && n.fighters[1].kd === 0 && n.fighters[1].down === 0, 'normal hit does not knock down');
+  const w = duel(cOf('wrap'), 1000); run(w, 120, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(w.fighters[1].wrap > 0 && w.fighters[1].down === 0, 'wrap holds the target standing');
+}
+{ // 必殺 4 格動作：各格多 0.5 秒、第 4 格多 1 秒；進第 4 格時發 sp3
+  const W = Q.SP.wrap;
+  assert(Math.abs(W.ph[3] - 1.3) < 1e-9 && Math.abs(W.t - 3.4) < 1e-9 && Math.abs(W.fire - 1.3) < 1e-9, 'wrap phases');
+  assert.deepStrictEqual([0, 0.59, 0.61, 1.29, 1.31, 2.09, 2.11, 3.39].map((e) => Q.spPhase(W, e)), [0, 0, 1, 1, 2, 2, 3, 3]);
+  const s = duel(cOf('wrap'), 1500); let at = -1;
+  for (let i = 0; i < 240 && at < 0; i++) { Q.step(s, { 0: i === 0 ? K.S : 0 }); if (s.events.some((e) => e.k === 'sp3')) at = i; s.events = []; }
+  assert(Math.abs(at * Q.DT - (W.t - W.ph[3])) < 0.05, 'sp3 event at start of 4th pose: ' + at);
+}
+
+// 5d. 普攻與技能（每人 3 招）
+const idOf = (id) => Q.CHARS.findIndex((C) => C.id === id);
+const pair = (id, oppId, tx) => duel(idOf(id), tx), press = (s, bits, n = 1) => run(s, n, (i) => ({ 0: i === 0 ? bits : 0 }));
+for (const C of Q.CHARS) {   // 每個人的普攻都打得到 80px 外的人
+  const s = duel(Q.CHARS.indexOf(C), 980); press(s, K.A, 40);
+  assert(s.fighters[1].dmg > 0, C.id + ' attack hits');
+}
+{ const s = pair('xin', 0, 1200); press(s, K.Q, 30);                  // 偷補一槍：閃到背後
+  assert(s.fighters[0].x > 1200 && s.fighters[1].dmg === Q.KIT.xin.s1.d[0], 'xin blink ' + s.fighters[0].x); }
+{ const s = pair('xin', 0, 1150); press(s, K.E, 30);                  // 貼紙：暈 1 秒
+  assert(s.fighters[1].stick > 0.5 && s.fighters[1].stun > 0.8, 'sticker stun'); }
+{ const s = pair('xin', 0, 1150); s.fighters[1].tough = 1.5; press(s, K.E, 30);   // 聽不到：不吃暈
+  assert(s.fighters[1].stick === 0 && s.fighters[1].stun < 0.5 && s.fighters[1].dmg > 0, 'tough ignores sticker'); }
+{ const s = pair('niu', 0, 1100); press(s, K.E, 30);                  // 爆哭：以自己為中心立刻爆開、擊退
+  assert.strictEqual(s.fighters[1].dmg, Q.KIT.niu.s2.d[0]); assert(s.fighters[1].x > 1100, 'knockback');
+  const b = pair('niu', 0, 820); press(b, K.E, 30); assert.strictEqual(b.fighters[1].dmg, Q.KIT.niu.s2.d[0], 'hits behind too'); }
+{ const b = Q.KIT.geng.s1.belle, s = pair('geng', 0, 1100); s.fighters[0].dmg = 50; press(s, K.Q, 30);   // 沛董佳麗團：回 20%、身邊減速 20% 3 秒、不傷人
+  const [g, t] = s.fighters;
+  assert.strictEqual(g.dmg, 50 - Q.HP_MAX * b.heal, 'belle heals: ' + g.dmg); assert(g.belle > 0, 'belles shown');
+  assert(t.dmg === 0 && t.slow > 2 && t.slow <= b.slow && Math.abs(t.slowF - b.slowF) < 1e-9, 'belle slows near foe');
+  const far = pair('geng', 0, 1500); press(far, K.Q, 30); assert(!(far.fighters[1].slow > 0), 'no slow out of range');
+  const low = pair('geng', 0, 1100); low.fighters[0].dmg = 5; press(low, K.Q, 30); assert.strictEqual(low.fighters[0].dmg, 0, 'heal floors at full hp');
+  const tg = pair('geng', 0, 1100); tg.fighters[1].tough = 1.5; press(tg, K.Q, 30); assert(!(tg.fighters[1].slow > 0), 'tough ignores belle slow'); }
+{ const s = pair('geng', 0, 1100); press(s, K.E, 40); const t = s.fighters[1];   // 命盤法陣：8 傷 + 減速 40%
+  assert.strictEqual(t.dmg, Q.KIT.geng.s2.z.d0[0]); assert(t.slow > 0 && Math.abs(t.slowF - Q.KIT.geng.s2.z.slow) < 1e-9, 'ziwei slows'); }
+{ const s = pair('jing', 0, 1000); press(s, K.Q, 5); s.fighters[1].face = -1;    // 午休：打不到
+  run(s, 30, (i) => ({ 1: i === 0 ? K.A : 0 })); assert.strictEqual(s.fighters[0].dmg, 0, 'nap invulnerable'); }
+{ const s = pair('jing', 0, 1000); press(s, K.E, 30);                 // 公司章
+  assert(s.fighters[1].dmg === Q.KIT.jing.s2.d[0] && s.fighters[1].stamp > 0, 'stamp'); }
+{ const s = pair('ami', 0, 1280); press(s, K.Q, 50);                  // AI 拖鞋：遠處也打得到
+  assert.strictEqual(s.fighters[1].dmg, Q.KIT.ami.s1.z.d[0]); }
+{ const s = pair('ami', 0, 1100); press(s, K.E, 30);                  // 吐菸：煙裡的人輸出 -25%
+  const t = s.fighters[1]; assert(t.weak > 0 && s.zones.length === 1, 'smoke weak');
+  t.x = 960; t.face = -1; t.c = idOf('niu'); run(s, 30, (i) => ({ 1: i === 0 ? K.A : 0 }));
+  assert.strictEqual(s.fighters[0].dmg, Math.round(Q.KIT.niu.atk.d[0] * (1 - Q.TUNE.weakCut)), 'weakened hit ' + s.fighters[0].dmg); }
+{ const s = pair('xian', 0, 1150); press(s, K.A, 8); assert.strictEqual(s.projs.length, 3, 'three beans');
+  run(s, 60, () => ({})); assert.strictEqual(s.fighters[1].dmg, Q.KIT.xian.atk.p.d[0], 'only one bean per target'); }
+{ const s = pair('xian', 0, 1150); press(s, K.Q, 30); assert(s.fighters[1].charm > 0.5, 'charm'); }
+{ const s = pair('xian', 0, 1050); press(s, K.E, 30);                 // 慢半拍：1 秒後才爆
+  assert(s.fighters[1].dmg === 0 && s.zones.some((z) => z.k === 'late')); run(s, 60, () => ({})); assert.strictEqual(s.fighters[1].dmg, Q.KIT.xian.s2.z.d[0]);
+  const e = pair('xian', 0, 1050); press(e, K.E, 20); e.fighters[1].x = 700; run(e, 60, () => ({})); assert.strictEqual(e.fighters[1].dmg, 0, 'late is dodgeable'); }
+{ const s = pair('wen', 0, 1050); press(s, K.Q, 30);                  // 教學：禁技
+  run(s, 1, () => ({ 1: K.Q })); run(s, 1, () => ({ 1: K.S }));
+  assert(s.fighters[1].mute > 0 && s.fighters[1].sk === 0 && s.fighters[1].sp === 0, 'muted'); }
+{ const s = pair('wen', 0, 1150); press(s, K.E, 90);                  // 發起活動：拉過來
+  assert(s.fighters[1].x < 1100, 'event pulls ' + s.fighters[1].x); }
+{ const s = pair('niu', 0, 1100); s.fighters[0].cd1 = 3; press(s, K.Q, 2); assert.strictEqual(s.fighters[0].sk, 0, 'cooldown blocks skill'); }
+
+// 5e. 平衡版新規則
+{ const s = pair('geng', 0, 1000); press(s, K.S, 200);                 // 芭蕾分身：6 隻 × 7，上限 35
+  assert.strictEqual(s.fighters[1].dmg, Q.SP.ballet.cap, 'ballet cap ' + s.fighters[1].dmg); }
+{ const s = pair('xin', 0, 1150), t = s.fighters[1]; press(s, K.E, 30);   // 硬控結束後 1.5 秒免控，不能連控
+  assert(t.stun > 0.5 && t.stun <= Q.TUNE.stunMax); run(s, 60, () => ({})); assert(t.stun <= 0 && t.cimm > 1, 'cc immunity after stun');
+  s.fighters[0].cd2 = 0; s.fighters[0].x = 900; t.x = 1150; press(s, K.E, 30); assert(t.dmg > 6 && t.stun < 0.5, 'no chain stun'); }
+{ const s = pair('xin', 0, 1250), f = s.fighters[0]; run(s, 1, () => ({ 0: K.J })); run(s, 12, () => ({}));   // 二段跳
+  const y1 = f.y; run(s, 1, () => ({ 0: K.J })); run(s, 8, () => ({})); assert(f.y < y1 - 40 && f.jn === 2, 'double jump');
+  run(s, 1, () => ({ 0: K.J })); assert.strictEqual(f.jn, 2, 'no triple jump'); run(s, 120, () => ({})); assert(f.ground && f.jn === 0); }
+{ const s = pair('niu', 0, 970), f = s.fighters[0], t = s.fighters[1]; t.face = -1; t.c = idOf('niu');   // 滑鏟：閃避無敵、有冷卻
+  run(s, 1, () => ({ 0: K.V, 1: K.A })); run(s, 60, () => ({})); assert(f.dmg === 0 && f.dg > 0, 'slide i-frames');
+  const x = f.x; run(s, 1, () => ({ 0: K.V })); run(s, 10, () => ({})); assert(Math.abs(f.x - x) < 1, 'slide on cooldown'); }
+{ const s = pair('niu', 0, 970); let n = 0;                            // 普攻有冷卻：狂按也只照攻速出手
+  for (let i = 0; i < 60; i++) { Q.step(s, { 0: K.A }); n += s.fighters[0].atk > 0 && s.fighters[0].prevAtk !== true; s.fighters[0].prevAtk = s.fighters[0].atk > 0; s.events = []; }
+  assert(n <= Math.ceil(1 / Q.KIT.niu.atk.cd) + 1, 'attack cooldown: ' + n); }
+{ const s = pair('jing', 0, 1000), t = s.fighters[1]; press(s, K.E, 40); const d = t.dmg;   // 公司章印記 → 退件 38 並消耗印記
+  t.x = 980; t.stun = 0; press(s, K.S, 200); assert(t.dmg - d === Q.SP.reject.dMark && !(t.stamp > 0), 'reject mark ' + (t.dmg - d)); }
+{ const s = pair('xin', 0, 1200), t = s.fighters[1]; t.dmg = 75; press(s, K.Q, 30);   // 偷補一槍：對手低於 30% 補 20
+  assert.strictEqual(t.dmg, 75 + Q.KIT.xin.s1.dLow, 'low hp bonus'); }
+{ Q.TUNE.spStart = 0.5; const s = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 2 }]); Q.TUNE.spStart = 0;   // 開場必殺充一半
+  assert(Math.abs(s.fighters[0].cd - Q.SP[Q.CHARS[0].sp].cd / 2) < 1e-9 && Q.CHARS.every((C) => Q.SP[C.sp].cd === Q.TUNE.spCharge)); }
+
+// 6. 斷線退場；快照可解析
+st = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 3 }]);
+Q.removeSlot(st, 2); run(st, 1, () => ({}));
+assert(st.fighters[2].out && !st.over);
+const snap = JSON.parse(Q.snapshot(st));
+assert(!('hit' in snap.fighters[0]) && snap.fighters.length === 3);
+
+// 7. 名稱固定、不能自訂
+assert.strictEqual(Q.nameOf(2), '小耕'); assert.strictEqual(Q.nameOf(Q.CHARS.findIndex((C) => C.id === 'xian')), '小闲');
+assert(!Q.setName && !Q.setOverride, 'no custom names');
+// 8. 電腦對手
+const cpuRun = (st, cpus, n, extra = () => ({})) => {
+  for (let i = 0; i < n && !st.over; i++) {
+    const inp = extra(i); for (const s in cpus) inp[s] = Q.ai(st, +s, cpus[s]);
+    Q.step(st, inp); st.events = [];
+  }
+};
+// 8a. 每個角色、每種難度打不還手的木頭人（站在另一條縱深線上）：電腦會走過去對齊，一定打得到人
+for (let c = 0; c < Q.CHARS.length; c++) for (const lv of [1, 2, 3]) {
+  const s = Q.newGame([{ slot: 0, c: (c + 1) % Q.CHARS.length }, { slot: 1, c, cpu: true }]);
+  s.fighters[0].z = Q.FLOOR.z1 - 16; s.fighters[1].z = Q.FLOOR.z0 + 16;
+  cpuRun(s, { 1: Q.aiNew(lv) }, 60 * 60);
+  const [dummy, cpu] = s.fighters;
+  assert(!cpu.out && cpu.x >= Q.FLOOR.x0 && cpu.x <= Q.FLOOR.x1, `cpu ${Q.CHARS[c].id} lv${lv} stays in arena`);
+  assert(dummy.out || dummy.dmg > (lv === 1 ? 15 : 40),`cpu ${Q.CHARS[c].id} lv${lv} makes progress: dmg ${dummy.dmg}`);
+}
+// 8b. 電腦打電腦：4 人大亂鬥會分出勝負（不會卡死）
+for (const lv of [1, 2, 3]) {
+  const s = Q.newGame([0, 3, 5, 6].map((c, i) => ({ slot: i, c, cpu: true })));
+  cpuRun(s, { 0: Q.aiNew(lv), 1: Q.aiNew(lv), 2: Q.aiNew(lv), 3: Q.aiNew(lv) }, 60 * 600);
+  assert(s.over, `lv${lv} 4-cpu match ends`);
+}
+assert.strictEqual(Q.label({ slot: 1, cpu: true }), '電腦2');
+assert.strictEqual(Q.label({ slot: 2, cpu: false }), 'P3');
+console.log('all ok');
+// 9. 瀏覽器封鎖本機儲存（無痕、內嵌框架）時，改名不會丟錯，名字仍在這次遊玩有效
+{
+  const real = global.localStorage, boom = () => { throw new Error('SecurityError'); };
+  global.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
+  Q.store.set('x', '1'); Q.store.del('x'); assert.strictEqual(Q.store.get('x'), null);
+  global.localStorage = real;
+}
+console.log('storage ok');
+// 10. 電腦難度要有高低：困難打簡單 40 場要贏 8 成以上（防止調參數時把順序弄反）
+{
+  Q.TUNE.spStart = 0.5; let w = 0;
+  for (let i = 0; i < 40; i++) {
+    const st = Q.newGame([{ slot: 0, c: i % Q.CHARS.length, cpu: true }, { slot: 1, c: (i + 3) % Q.CHARS.length, cpu: true }]), m = [Q.aiNew(3), Q.aiNew(1)];
+    for (let k = 0; k < 60 * 180 && !st.over; k++) { Q.step(st, { 0: Q.ai(st, 0, m[0]), 1: Q.ai(st, 1, m[1]) }); st.events = []; }
+    w += st.winner === 0;
+  }
+  assert(w >= 32, 'hard beats easy: ' + w + '/40');
+}
+console.log('ai levels ok');
+// 11. 琪琪：網紅Pose 定格 2 秒（特例上限 poseMax、不擊退）、沛董你不懂是被動只吸小耕、脫掉先扒護盾
+{
+  const QI = Q.CHARS.findIndex((C) => C.id === 'qi'), GENG = Q.CHARS.findIndex((C) => C.id === 'geng'), XIN = 0;
+  const duel = (foe) => { const s = Q.newGame([{ slot: 0, c: QI }, { slot: 1, c: foe }]); run(s, 70, () => ({})); s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 1000; s.fighters[1].z = s.fighters[0].z; return s; };
+  let s = duel(XIN), x0 = s.fighters[1].x, maxStun = 0, frozen = 0;
+  for (let i = 0; i < 200; i++) { Q.step(s, { 0: i === 0 ? K.Q : 0 }); maxStun = Math.max(maxStun, s.fighters[1].stun); frozen += s.fighters[1].stun > 0; s.events = []; if (i === 20) assert(s.fighters[1].pose > 0, 'pose label'); }
+  assert(Math.abs(maxStun - Q.TUNE.poseMax) < 0.05 && Math.abs(frozen / 60 - Q.TUNE.poseMax) < 0.1, 'pose freezes 2s: ' + maxStun + ' ' + frozen);
+  assert(Math.abs(s.fighters[1].x - x0) < 20 && s.fighters[1].dmg === 3, 'pose: no knockback, 3 dmg');
+  const drain = (foe) => { const s = duel(foe); s.fighters[0].dmg = 40; const d1 = s.fighters[1].dmg; const ev = []; let lit = 0; for (let i = 0; i < 120; i++) { Q.step(s, { 0: K.E }); ev.push(...s.events.map((e) => e.k)); lit += s.fighters[0].peid > 0; s.events = []; } return { qi: s.fighters[0].dmg, foe: s.fighters[1].dmg - d1, ev, sk: s.fighters[0].sk, cd2: s.fighters[0].cd2, lit }; };
+  const g = drain(GENG), x = drain(XIN);
+  assert(Math.abs(g.foe - 6) < 0.5 && Math.abs(g.qi - 34) < 0.5 && g.ev.includes('peiname') && g.lit > 100, 'passive drains geng 3/s and heals: ' + JSON.stringify([g.foe, g.qi]));
+  assert(x.foe === 0 && x.qi === 40 && !x.ev.includes('peiname') && x.lit === 0, 'no effect on others');
+  assert(g.sk === 0 && g.cd2 === 0 && x.sk === 0, 'skill-two button does nothing (passive)');
+  s = duel(GENG); s.fighters[1].x = 1400; run(s, 120, () => ({})); assert(s.fighters[1].dmg === 0, 'far from geng: no drain');
+  s = duel(GENG); s.fighters[0].cd = 0; s.fighters[1].tough = 1.5;
+  run(s, 200, (i) => ({ 0: i === 0 ? K.S : 0 }));
+  assert(s.fighters[1].dmg >= 30 && !(s.fighters[1].tough > 0), 'strip removes tough then hits: ' + s.fighters[1].dmg);
+}
+// 12. 羅盤護盾已移除：沒有技能帶 shield，fighter 也沒有 guard 欄位
+for (const [id, k] of Object.entries(Q.KIT)) for (const n of ['s1', 's2']) assert(!k[n].shield && !(k[n].buff && 'guard' in k[n].buff), id + ' ' + n + ' has no shield');
+assert(!('guard' in Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }]).fighters[0]), 'no guard field');
+console.log('qi ok');
