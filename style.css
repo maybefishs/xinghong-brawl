@@ -386,7 +386,7 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
    版面由上而下：標題列 → 角色格 → 招式說明 → 玩家卡（下三分線附近，視線焦點）→ 開戰列 */
 #select { align-items: flex-start; padding: var(--s2); }
 .selPage { width: min(100%, 1096px); margin: auto; display: flex; flex-direction: column; gap: var(--s2); }
-.selTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.selTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding-right: var(--s8); }   /* 右上角留給聊天按鈕 */
 .selTop .back { min-height: 48px; font-size: 1rem; }
 .selTop h2 { margin: 0; font-size: 1.953rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
 .selHint { margin: 0 0 0 auto; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.86); color: #fff; font-weight: 900; font-size: 1rem; }
@@ -579,3 +579,32 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
   .kaicut .kcTxt small { font-size: .8rem; } .kaicut .kcTxt b { font-size: 1.953rem; } .kaicut .say { font-size: 1.25rem; } .kaicut .mean { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .kaicut .body, .kaicut .kcTxt, .kaicut .say, .kaicut .mean, .kaicut .kcArt::before { animation: none; } }
+
+/* 全站聊天室：右上角按鈕跟左上角離開鍵對稱（48px、距邊 16px），預設收合。
+   面板 z-index 4 在觸控按鈕（5）底下：展開時按鈕照樣能按；輸入框在最上面，下半被蓋到也不影響打字 */
+.chat { position: fixed; top: var(--s2); right: max(var(--s2), env(safe-area-inset-right)); z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
+.chat > * { pointer-events: auto; }
+body:has(#boot:not([hidden])) .chat { display: none; }
+.chatBtn { position: relative; width: 48px; min-height: 48px; padding: 0; font-size: 1.25rem; }
+.chatBtn.off { opacity: .6; }
+.chatBtn .badge { position: absolute; top: calc(-1 * var(--s1)); right: calc(-1 * var(--s1)); min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px;
+  background: #e53935; color: #fff; font-size: .8rem; line-height: 24px; box-shadow: 0 0 0 4px var(--ink); }
+.chatPanel { width: min(320px, 38.2vw); max-height: 61.8vh; display: flex; flex-direction: column; gap: var(--s1); padding: var(--s2);
+  border-radius: 16px; border: 4px solid var(--ink); background: rgba(35, 34, 46, .8); color: #fff; }
+.chatPanel[hidden] { display: none; }
+.chatPanel header { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s1); font-size: .8rem; }
+.chatPanel header b { font-size: 1rem; }
+.chatNick { margin-left: auto; min-height: 24px; padding: 0; border: 0; background: none; color: var(--yellow); font-size: .8rem; text-decoration: underline; }
+.chatPanel form { display: flex; gap: var(--s1); }
+.chatPanel input { min-width: 0; flex: 1; min-height: 40px; padding: 0 var(--s1); font-size: 1rem; border-radius: 8px; }
+.chatPanel form button { min-height: 40px; padding: 0 var(--s2); font-size: 1rem; border-radius: 8px; }
+.chatPanel ol { margin: 0; padding: 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.chatPanel ol b { color: var(--yellow); }
+/* 對戰觸控：面板開在右手按鈕圈左邊，不壓任何按鈕。圈最外緣距右 = 邊距＋普攻半徑＋外圈半徑＋外圈按鈕半徑（24+56+224+32=336），
+   左邊不碰搖桿（右緣 32+160=192，再留 8） */
+body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 344px; width: min(320px, 38.2vw, 100vw - 544px); }
+@media (max-height: 480px) {
+  .chat { top: var(--s1); } .chatPanel { padding: var(--s1); }
+  body:has(#touch:not([hidden])) .chatPanel { top: 64px; right: 256px; width: min(320px, 38.2vw, 100vw - 416px); }   /* 16+44+168+24=252；搖桿右緣 16+128=144 */
+}
+

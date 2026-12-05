@@ -26,7 +26,6 @@
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
     if (id !== 'twist') Q.music.play(id === 'battle' ? 'battle' : 'menu');   // 反轉過場：音樂已經斷掉，保持安靜
     if (id === 'battle') Q.sfx('start');
-    if (id === 'title') stats();
     else {   // 鍵盤使用者：焦點直接落在這個畫面的主要按鈕
       const b = [...document.querySelectorAll(`#${id} button.big`)].find((x) => x.offsetParent);
       if (b) b.focus({ preventScroll: true });
@@ -152,7 +151,7 @@
     begin(Q.newGame(list));
   }
   function begin(state, coop) {
-    if (!Q.store.get('qsj.played')) { Q.store.set('qsj.played', '1'); stat('hit', 'players'); }   // 累計玩過的人：每台裝置第一次開打 +1
+    if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     show('battle');
@@ -161,27 +160,18 @@
     if (Q.isTouch) try { document.documentElement.requestFullscreen().then(() => window.screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* 不支援 */ }
   }
 
-  // ===== 首頁人數：免註冊計數服務 Abacus（命名空間是不具名代號，不送任何個人資料）；服務掛掉就整行不顯示 =====
-  // 線上 = 近 2 分鐘有開著遊戲的裝置：頁面在前景時每 2 分鐘的時段報到一次，取這段和上一段的較大值
-  // ponytail: 時段計數是近似值、任何人都能灰刷；要即時準確再換有 onDisconnect 的服務（例如 Firebase）
-  const STAT = 'https://abacus.jasoncameron.dev', SLOT = 120000;
-  const NS = location.hostname.endsWith('github.io') ? 'qsj7b-k4v9t2' : 'qsj7b-dev';   // 本機測試不灌正式數字
-  const stat = (op, key) => fetch(`${STAT}/${op}/${NS}/${key}`).then((r) => (r.ok ? r.json() : r.status === 404 ? { value: 0 } : null))   // 404 = 還沒人計過
-    .then((j) => (j && Number.isFinite(j.value) ? j.value : null)).catch(() => null);
-  let pinged = -1;
-  async function stats() {
-    if (document.hidden) return;
-    const b = Math.floor(Date.now() / SLOT), ping = b !== pinged;
-    if (ping) pinged = b;
-    const cur = await stat(ping ? 'hit' : 'get', 'on' + b);
-    if (screen !== 'title') return;   // 不在首頁：只報到，不讀其他數字
-    const [prev, all] = await Promise.all([stat('get', 'on' + (b - 1)), stat('get', 'players')]);
-    const on = Math.max(cur || 0, prev || 0);
-    $('#stats').hidden = !on || all === null;   // 讀不到就不顯示，不顯示假數字
-    $('#statOn').textContent = on; $('#statAll').textContent = all;
+  // 設定頁：版本 = 網址上的 ?v=（每次部署都換，CI 檢查）；最後更新 = 首頁檔案的 Last-Modified（GitHub Pages 部署時間），都不用手動維護
+  {
+    const v = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1], d = new Date(document.lastModified);
+    const p2 = (n) => String(n).padStart(2, '0');
+    $('#buildInfo').textContent = `版本 ${v || '—'}　最後更新 ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   }
-  setInterval(stats, SLOT / 2);
-  document.addEventListener('visibilitychange', stats);
+
+  // ===== 首頁人數：聊天室伺服器即時回報（線上連線數、累計玩過人數）；連不上就整行不顯示，不顯示假數字 =====
+  Q.chat.onStat((o) => {
+    $('#stats').hidden = !o;
+    if (o) { $('#statOn').textContent = o.on; $('#statAll').textContent = o.all; }
+  });
 
   // ===== 線上：房主 =====
   function hostRoom(max) {
