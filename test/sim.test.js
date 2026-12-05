@@ -385,6 +385,33 @@ console.log('ai levels ok');
 for (const [id, k] of Object.entries(Q.KIT)) for (const n of ['s1', 's2']) assert(!k[n].shield && !(k[n].buff && 'guard' in k[n].buff), id + ' ' + n + ' has no shield');
 assert(!('guard' in Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }]).fighters[0]), 'no guard field');
 console.log('qi ok');
+// 14. 隊伍：同隊打不到、飛行物穿過隊友；整隊倒下才結束；魔王血量另計、打不飛、不吃控制
+{
+  const T3 = () => Q.newGame([{ slot: 0, c: 1, team: 0 }, { slot: 1, c: 1, team: 0 }, { slot: 2, c: 1, team: 1 }]);
+  let s = T3(); for (const f of s.fighters) f.inv = 0;
+  const [a, b] = s.fighters; b.x = a.x + 60; b.z = a.z; a.face = 1; s.fighters[2].x = 1200;
+  run(s, 30, (i) => ({ 0: i % 2 ? 0 : K.A }));
+  assert.strictEqual(b.dmg, 0, 'teammate not hurt by melee');
+  s = Q.newGame([{ slot: 0, c: 0, team: 0 }, { slot: 1, c: 1, team: 0 }, { slot: 2, c: 1, team: 1 }]);
+  for (const f of s.fighters) f.inv = 0;
+  const [p, m, e] = s.fighters; p.face = 1; m.x = p.x + 80; m.z = p.z; e.x = p.x + 160; e.z = p.z;
+  run(s, 20, (i) => ({ 0: i === 0 ? K.A : 0 }));
+  assert.strictEqual(m.dmg, 0, 'projectile passes teammate');
+  assert(e.dmg > 0, 'projectile hits enemy behind teammate');
+  s = T3(); s.fighters[0].out = true; run(s, 1, () => ({}));
+  assert(!s.over, 'team with one alive is not beaten');
+  s.fighters[1].out = true; run(s, 1, () => ({}));
+  assert(s.over && s.winTeam === 1 && s.winner === 2, 'other team wins');
+  s = Q.newGame([{ slot: 0, c: 0 }, { slot: 4, c: 1, team: 9, hpMax: 500, boss: { dmgX: 1 } }]);
+  const B = s.fighters[1]; assert.strictEqual(Q.hpMax(B), 500, 'boss hp max');
+  for (const f of s.fighters) f.inv = 0;
+  B.x = s.fighters[0].x + 200; B.z = s.fighters[0].z; s.fighters[0].face = 1;
+  run(s, 60, (i) => ({ 0: i === 0 ? K.E : 0 }));   // 小昕技二貼紙：平常會暈 1 秒
+  assert(B.dmg > 0 && B.stun === 0 && !(B.stick > 0) && B.y === Q.GY, 'boss takes damage but no knockback / stun');
+  const d0 = B.dmg; Q._hurt(s, B, 120); assert(!B.out && B.dmg === d0 + 120, 'boss survives 120 (normal max is 100)');
+  assert.strictEqual(Q.label({ slot: 4, boss: 1 }), '魔王');
+  console.log('team ok');
+}
 // 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));

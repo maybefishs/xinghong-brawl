@@ -32,19 +32,24 @@ window.Q = window.Q || {};
   const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
-  Q.newGame = (picks) => ({
-    t: 0, over: false, winner: -1, events: [], projs: [], zones: [],
-    fighters: picks.map((p, i) => {
-      const [x, z] = SPAWNS[i % 4];
-      const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, x, y: GY, z, vx: 0, vy: 0, vz: 0, face: x < 800 ? 1 : -1, dmg: 0,
-        ground: true, down: 0, kd: 0, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
-        out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, cb: 0, cbBy: -1, cbD: 0, cbT: 0, slowF: 1, cc: 0, jn: 0, pg: 0 };
-      for (const k of TIMERS) f[k] = 0;
-      f.inv = 1;
-      f.cd = SP[Q.CHARS[p.c].sp].cd * TU.spStart;   // 必殺能量：開場已充一部分
-      return f;
-    }),
-  });
+  // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
+  const mkFighter = (p, i) => {
+    const [x, z] = p.spawn || SPAWNS[i % 4];
+    const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team ?? p.slot, x, y: GY, z, vx: 0, vy: 0, vz: 0, face: x < 800 ? 1 : -1, dmg: 0,
+      ground: true, down: 0, kd: 0, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
+      out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, cb: 0, cbBy: -1, cbD: 0, cbT: 0, slowF: 1, cc: 0, jn: 0, pg: 0 };
+    for (const k of TIMERS) f[k] = 0;
+    f.inv = 1;
+    f.cd = SP[Q.CHARS[p.c].sp].cd * TU.spStart;   // 必殺能量：開場已充一部分
+    if (p.hpMax) f.hpMax = p.hpMax;
+    if (p.boss) { f.boss = 1; f.dmgX = p.boss.dmgX; }   // 魔王：霸體（不會被打飛、不吃控制）、傷害倍率
+    if (p.item) f.item = p.item;
+    return f;
+  };
+  Q.newGame = (picks) => {
+    const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], fighters: picks.map(mkFighter) };
+    return st;
+  };
 
   const ev = (st, k, x, y, z = ZC, n) => st.events.push({ k, x: Math.round(x), y: Math.round(y), z: Math.round(z), n });
   const clampX = (x) => Math.max(FLOOR.x0 + FW / 2, Math.min(FLOOR.x1 - FW / 2, x));
@@ -59,6 +64,9 @@ window.Q = window.Q || {};
   };
   const alive = (f) => !f.out;
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
+  const hpMax = (f) => f.hpMax || HP_MAX;   // 血量上限：一般角色 = TUNE.hp，魔王另外給
+  const foe = (a, b) => a.team !== b.team;   // 大亂鬥每人一隊（team = slot）；合作關卡玩家同隊
+  Q.hpMax = hpMax;
 
   // 命中處理：o = 攻擊者 slot。回傳 false = 沒碰到、1 = 碰到但沒受傷（防禦／閃避／午休）、2 = 真的打中
   // pierce：必殺技破防；kd：打飛後落地倒地
@@ -68,6 +76,7 @@ window.Q = window.Q || {};
     const a = bySlot(st, o);
     if (t.nap > 0) { ev(st, 'zzz', t.x, t.y - 120, t.z); return 1; }
     if (a && a.weak > 0) dmg = Math.round(dmg * (1 - TU.weakCut));   // 被煙嗆到：輸出變低
+    if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器
     if (t.block && !pierce) {
       t.vx = dirX * 160; hurt(st, t, Math.round(dmg * 0.2));
       ev(st, 'block', t.x, t.y - 80, t.z); return 1;
@@ -83,9 +92,9 @@ window.Q = window.Q || {};
     if (t.out) endCombo(st, t);
     if (pierce && (kd || stunPlus)) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1);   // 被必殺打中：攻擊者顏色的大爆光（芭蕾分身的小下不爆）
     if (t.out) { t.vx = dirX * 420; t.vy = -520; t.ground = false; return 2; }   // 這一下打到沒血：往後倒飛
-    if (t.sp > 0) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中霸體：照樣扣 %，但不會被打飛、打斷（動作變長，避免一直被中斷）
+    if (t.sp > 0 || t.boss) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中、魔王：霸體，照樣扣血但不會被打飛、打斷
     // 擊退：血越少飛越遠，整體縮成 0.6 倍；場地有邊界，飛到邊就停
-    const kb = (base + Math.min(1, t.dmg / HP_MAX) * 100 * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
+    const kb = (base + Math.min(1, t.dmg / hpMax(t)) * 100 * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * v * dirX; t.vy = -Math.sin(rad) * v; t.vz = 0;
     t.ground = false; t.atk = 0; t.sp = 0; t.sk = 0; t.skT = 0; t.face = -dirX || t.face;
     t.stun = Math.max(t.stun, 0.22 + kb * 0.0003);   // 受擊硬直；不會把包膜／貼紙的長暈眩蓋短
@@ -100,14 +109,15 @@ window.Q = window.Q || {};
   }
   // 扣血；血量歸零 = KO 出局（全平面場地，這是唯一的出局方式）
   function hurt(st, t, n) {
-    t.dmg = Math.min(HP_MAX, t.dmg + n);
-    if (t.dmg < HP_MAX || t.out) return;
+    t.dmg = Math.min(hpMax(t), t.dmg + n);
+    if (t.dmg < hpMax(t) || t.out) return;
     Object.assign(t, { out: true, outT: st.t, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, vz: 0, slide: 0 });
     ev(st, 'ko', t.x, t.y - 80, t.z, t.slot);
   }
+  Q._hurt = hurt;   // 測試用
   // 命中後的附加效果（聽不到期間不吃負面狀態）
   function applyEff(st, t, f, eff) {
-    if (!eff || t.tough > 0) return;
+    if (!eff || t.tough > 0 || t.boss) return;
     if (eff.stick && t.cc) t.stick = eff.stick;   // 暈眩標籤只在真的被控時顯示（剛解控免控就不掛）
     if (eff.charm && t.cc) t.charm = eff.charm;
     if (eff.mute) t.mute = eff.mute;
@@ -124,9 +134,9 @@ window.Q = window.Q || {};
   const near = (hb, f, t, zr) => overlap(hb, box(t)) && zIn(f.z, t, zr);   // 前方判定框＋縱深對齊
   const nearest = (f, others, r) => others.filter((t) => Math.abs(t.x - f.x) < r && zIn(f.z, t, Math.max(ZW, r / 2)))
     .sort((a, b) => Math.abs(a.x - f.x) + Math.abs(a.z - f.z) - Math.abs(b.x - f.x) - Math.abs(b.z - f.z))[0];
-  const shoot = (st, f, p, dv = 0, grp = 0) => st.projs.push({ o: f.slot, k: p.k, x: f.x + f.face * 40, y: f.y - 90, z: f.z,
+  const shoot = (st, f, p, dv = 0, grp = 0) => st.projs.push({ o: f.slot, tm: f.team, k: p.k, x: f.x + f.face * 40, y: f.y - 90, z: f.z,
     vx: f.face * (p.v + dv), vy: p.vy || 0, g: p.g || 0, life: p.life, r: p.r, d: p.d, eff: p.eff, grp });
-  const slowT = (t, dur, k) => { if (t.tough > 0) return; if (!(t.slow > 0) || k < t.slowF) t.slowF = k; t.slow = Math.max(t.slow, dur); };   // 減速：同時多個取最慢
+  const slowT = (t, dur, k) => { if (t.tough > 0 || t.boss) return; if (!(t.slow > 0) || k < t.slowF) t.slowF = k; t.slow = Math.max(t.slow, dur); };   // 減速：同時多個取最慢
 
   // ===== 開始動作 =====
   function startSkill(st, f, n) {
@@ -140,7 +150,7 @@ window.Q = window.Q || {};
     f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0; f.cine = 0;
     ev(st, 'sp', f.x, f.y - 80, f.z, kind);
     if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; st.frzK = 'sp'; }   // 全場靜止播過場（同一格兩人放只播第一個）
-    if (kind === 'booze') f.dmg = Math.min(HP_MAX - 1, f.dmg + s.self);   // 自己先灌一口（不會把自己喝到 KO）
+    if (kind === 'booze') f.dmg = Math.min(hpMax(f) - 1, f.dmg + s.self);   // 自己先灌一口（不會把自己喝到 KO）
   }
 
   // ===== 普攻、技能每格的判定 =====
@@ -167,11 +177,11 @@ window.Q = window.Q || {};
       f.x = clampX(t.x - t.face * 80); f.y = GY; f.z = t.z; f.vx = f.vy = f.vz = 0;   // 閃到對手背後、同一條縱深
       f.face = Math.sign(t.x - f.x) || 1;
       ev(st, 'blink', f.x, f.y - 80, f.z);
-      hitD(st, t, f, (HP_MAX - t.dmg) / HP_MAX < s.low ? [s.dLow, ...s.d.slice(1)] : s.d, f.face);   // 殘血補刀加重
+      hitD(st, t, f, (hpMax(t) - t.dmg) / hpMax(t) < s.low ? [s.dLow, ...s.d.slice(1)] : s.d, f.face);   // 殘血補刀加重
       return;
     }
     if (s.belle) {                             // 小耕沛董佳麗團：自己回血，身邊對手減速
-      const b = s.belle; f.dmg = Math.max(0, f.dmg - HP_MAX * b.heal); f.belle = b.show;
+      const b = s.belle; f.dmg = Math.max(0, f.dmg - hpMax(f) * b.heal); f.belle = b.show;
       ev(st, 'belle', f.x, f.y - 80, f.z);
       for (const t of others) if (circleHits(f.x, f.y - 75, f.z, b.r, t)) slowT(t, b.slow, b.slowF);
     }
@@ -186,7 +196,7 @@ window.Q = window.Q || {};
       if (id === 'jing') ev(st, 'stampSwing', f.x + f.face * 60, f.y - 80, f.z);
     }
     if (s.z) {
-      const z = { o: f.slot, k: s.z.k, x: clampX(f.x + f.face * (s.z.ahead || 0)), y: GY, z: f.z, r: s.z.r, life: s.z.life, t0: s.z.life, d: s.z.d, tg: -1,
+      const z = { o: f.slot, tm: f.team, k: s.z.k, x: clampX(f.x + f.face * (s.z.ahead || 0)), y: GY, z: f.z, r: s.z.r, life: s.z.life, t0: s.z.life, d: s.z.d, tg: -1,
         sf: s.z.slow, weak: s.z.weak, pull: s.z.pull };
       if (s.z.d0) for (const t of others) if (circleHits(z.x, GY - 75, z.z, z.r, t)) hitD(st, t, f, s.z.d0, Math.sign(t.x - z.x) || f.face);   // 展開當下的傷害
       if (z.k === 'ai') {
@@ -202,7 +212,7 @@ window.Q = window.Q || {};
   function stepZones(st) {
     st.zones = st.zones.filter((z) => {
       z.life -= DT;
-      const foes = st.fighters.filter((t) => t.slot !== z.o && alive(t)), o = bySlot(st, z.o) || { slot: z.o };
+      const foes = st.fighters.filter((t) => t.slot !== z.o && t.team !== z.tm && alive(t)), o = bySlot(st, z.o) || { slot: z.o };
       const inside = (t) => Math.abs(t.x - z.x) < z.r && zIn(z.z, t, Math.max(ZW, z.r / 2)) && Math.abs(t.y - z.y) < 200;
       if (z.k === 'ai') {                     // 跟著目標，時間到拖鞋打頭
         const t = bySlot(st, z.tg);
@@ -216,11 +226,11 @@ window.Q = window.Q || {};
       for (const t of foes) {
         if (!inside(t)) continue;
         if (z.k === 'ziwei') slowT(t, 0.1, z.sf);
-        if (z.k === 'event' && t.tough <= 0) {   // 把人往活動中心拉（左右、縱深都拉）
+        if (z.k === 'event' && t.tough <= 0 && !t.boss) {   // 把人往活動中心拉（左右、縱深都拉）
           if (Math.abs(t.x - z.x) > 40) t.x = clampX(t.x + Math.sign(z.x - t.x) * z.pull * DT);
           if (Math.abs(t.z - z.z) > 16) t.z = clampZ(t.z + Math.sign(z.z - t.z) * z.pull * 0.7 * DT);
         }
-        if (z.k === 'smoke' && t.tough <= 0) t.weak = Math.max(t.weak, z.weak);
+        if (z.k === 'smoke' && t.tough <= 0 && !t.boss) t.weak = Math.max(t.weak, z.weak);
       }
       return z.life > 0;
     });
@@ -232,7 +242,7 @@ window.Q = window.Q || {};
       const s = kitOf(f.c).s2;
       if (!s.passive || f.out) continue;
       for (const t of st.fighters) {
-        if (t === f || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
+        if (t === f || !foe(f, t) || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
         hurt(st, t, s.dps * DT); f.dmg = Math.max(0, f.dmg - s.dps * DT); f.peid = 0.2;   // peid：頭上顯示「沛董」標籤
         if ((f.peT = (f.peT || 0) - DT) <= 0) { f.peT = 0.3; ev(st, 'peiname', t.x + (Math.random() - 0.5) * 180, t.y - 110 - Math.random() * 90, t.z); }   // 小耕身邊此起彼落跳出名字
       }
@@ -348,7 +358,7 @@ window.Q = window.Q || {};
     }
     if (kind === 'booze') {
       ev(st, 'booze', f.x + f.face * 110, f.y - 100, f.z);
-      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hs(t, s.d + Math.round(s.pct * (HP_MAX - t.dmg)), 240, 8, 40, f.face);   // 對手剩越多血被灌越多
+      for (const t of others) if (near(front(f, s.w), f, t, ZW)) hs(t, s.d + Math.round(s.pct * Math.min(HP_MAX, hpMax(t) - t.dmg)), 240, 8, 40, f.face);   // 對手剩越多血被灌越多
     }
     if (kind === 'pei') {
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
@@ -384,7 +394,7 @@ window.Q = window.Q || {};
 
     for (const f of fs) {
       if (!alive(f)) continue;
-      const others = fs.filter((t) => t !== f && alive(t));
+      const others = fs.filter((t) => t !== f && alive(t) && foe(f, t));
       if (f.atk > 0) attackHits(st, f, others);
       if (f.sk > 0) skillHits(st, f, others);
       if (f.sp > 0) specialHits(st, f, others);
@@ -395,16 +405,17 @@ window.Q = window.Q || {};
       if (p.life <= 0 || p.y > GY) return false;   // 落地就消失
       const o = bySlot(st, p.o) || { slot: p.o };
       for (const t of fs) {
-        if (t.slot === p.o || !alive(t) || !circleHits(p.x, p.y, p.z, p.r, t)) continue;
+        if (t.slot === p.o || t.team === p.tm || !alive(t) || !circleHits(p.x, p.y, p.z, p.r, t)) continue;
         if (p.grp && t.pg === p.grp) return false;   // 同一把豆子已經打中這個人：其他顆碰到就消失
         if (hitD(st, t, o, p.d, Math.sign(p.vx) || 1, p.eff)) { if (p.grp) t.pg = p.grp; return false; }
       }
       return true;
     });
 
-    const left = fs.filter((f) => !f.out);
-    if (!st.over && fs.length > 1 && left.length <= 1) {
-      st.over = true; st.winner = left[0] ? left[0].slot : -1;
+    const up = new Set(fs.filter((f) => !f.out).map((f) => f.team));
+    if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
+      const w = fs.find((f) => !f.out);
+      st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
     }
   };
 
@@ -419,7 +430,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

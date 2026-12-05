@@ -115,8 +115,8 @@ window.Q = window.Q || {};
     incense: { cd: 36, t: 1.3, fire: 0.65, w: 280, d: 32, slow: 1.5, slowF: 0.65 },
     strip:   { cd: 36, t: 1.1, fire: 0.45, r: 560, d: 30 },   // 最近一人；先清掉聽不到、午休再打
   };
-  Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825'];
-  Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e'];   // 名牌底色上的字色：P4 黃底用深字
+  Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825', '#6a1b9a'];   // 第 5 個：魔王
+  Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e', '#fff'];   // 名牌底色上的字色：P4 黃底用深字
   // 必殺命中動畫素材（命中瞬間全螢幕播放）：每個角色可放一段影片或一張圖，key 是角色 id。
   //   影片：{ video: 'cine/xin.mp4' }（mp4／webm，會靜音自動播放）
   //   圖片：{ img: 'cine/xin.webp' }（png／webp／gif；動圖會自己動）
@@ -145,6 +145,6 @@ window.Q = window.Q || {};
   Q.MAP0 = Q.okMap(+Q.store.get('qsj.map')) ? +Q.store.get('qsj.map') : 0;   // 上次選的地圖（沒有就 map_01）
   Q.RND = Q.CHARS.length;   // 選角的「？」：開戰那一刻才抽角色（選單、大廳、網路訊息都用這個編號）
   Q.nameOf = (i) => (i === Q.RND ? '隨機' : Q.CHARS[i].def);   // 角色名稱固定，不能自訂
-  Q.label = (f) => (f.cpu ? '電腦' : 'P') + (f.slot + 1);   // 名牌、血量、結算共用的玩家標示
+  Q.label = (f) => (f.boss ? '魔王' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
 
 })(window.Q);
