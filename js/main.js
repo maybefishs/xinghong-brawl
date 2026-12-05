@@ -319,7 +319,32 @@ ${C.spDesc}`;
       setTxt(sa.lastChild, full ? '必殺 OK' : '必殺');
       Q.setFace(d.querySelector('.head'), f.c, Q.faceKey(f, s));   // 有表情組的角色依戰況換表情
     });
+    padIcons(s);
     $('#gameText').hidden = !s.over;
+  }
+
+  // 手機按鈕：換成自己角色的招式圖示；冷卻中變暗＋指針轉一圈＋剩餘秒數；被禁技時技能鍵變灰
+  let padC = -1;
+  function padIcons(s) {
+    if (!Q.isTouch) return;
+    const me = mode === 'client' ? room && room.you : 0, f = s.fighters.find((x) => x.slot === me);
+    if (!f) return;
+    const C = Q.CHARS[f.c], kit = Q.kitOf(f.c), btn = (k) => $(`.pad [data-k="${k}"]`);
+    if (padC !== f.c) {
+      padC = f.c;
+      for (const [k, id, ic, lab] of [['A', C.id, 'atk', C.atk.n], ['Q', C.id, 's1', C.s1.n], ['E', C.id, 's2', C.s2.n], ['S', C.id, 'sp', C.spName],
+        ['J', null, 'jump', '跳'], ['V', null, 'dodge', '閃避'], ['B', null, 'block', '防禦']]) {
+        const b = btn(k); b.innerHTML = Q.icon(id, ic) + '<i class="cd"></i><b></b>'; b.setAttribute('aria-label', lab);
+      }
+    }
+    for (const [k, left, full] of [['Q', f.cd1, kit.s1.cd], ['E', f.cd2, kit.s2.cd], ['S', f.cd, Q.SP[C.sp].cd], ['V', f.dg, Q.TUNE.dodge.cd * (C.dodgeCd || 1)]]) {
+      const b = btn(k), on = left > 0;
+      b.classList.toggle('cool', on);
+      setVar(b, 'p', on ? Math.min(1, left / full).toFixed(3) : '0');
+      setTxt(b.lastChild, on ? String(Math.ceil(left)) : '');
+      if (k !== 'V') b.classList.toggle('lock', f.mute > 0);
+    }
+    btn('S').classList.toggle('ready', !(f.cd > 0));
   }
 
   // ===== 主迴圈 =====

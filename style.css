@@ -223,6 +223,20 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .pad .b-out { left: calc(cos(var(--a)) * var(--r2)); top: calc(sin(var(--a)) * var(--r2) * -1); }
 .pad .b-sp { color: #fff; background: radial-gradient(circle at 50% 35%, #ff8a80, #e53935); paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .pad button.on { background: var(--yellow); transform: translateY(4px); box-shadow: none; }
+.pad svg { display: block; width: 61.8%; height: 61.8%; margin: auto; pointer-events: none; }
+/* 冷卻：深色扇形＝還剩多少（--p），白色指針沿順時針掃過，中間數字＝剩幾秒 */
+.pad .cd { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(transparent calc((1 - var(--p, 0)) * 1turn), rgba(20,19,28,.72) 0); }
+.pad .cd::after { content: ''; position: absolute; left: 50%; bottom: 50%; width: 4px; height: 50%; translate: -50% 0; transform-origin: 50% 100%;
+  rotate: calc((1 - var(--p, 0)) * 1turn); border-radius: 4px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.8); }
+.pad .cool .cd { opacity: 1; }
+.pad .cool svg, .pad .lock svg { filter: grayscale(1) brightness(.85); }
+.pad .lock { opacity: .5; }
+.pad button > b { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 1.25em; font-weight: 900; color: #fff;
+  paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.pad .b-sp.ready { animation: spReady 1s ease-in-out infinite; }
+@keyframes spReady { 50% { box-shadow: 0 4px 0 var(--ink), 0 0 0 8px rgba(255,210,60,.7); } }
+@media (prefers-reduced-motion: reduce) { .pad .b-sp.ready { animation: none; box-shadow: 0 4px 0 var(--ink), 0 0 0 8px rgba(255,210,60,.7); } }
 @media (max-height: 480px) {
   .stick { left: var(--s2); bottom: var(--s2); width: 128px; height: 128px; }
   .knob { left: 32px; top: 32px; }
