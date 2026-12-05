@@ -34,7 +34,7 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
   width: min(100%, 880px); max-height: 100%; overflow: auto; box-shadow: 0 8px 0 var(--ink); }
 .panel.narrow { width: min(100%, 544px); }
 /* 選角、大廳：角色卡 9 張（8 位＋「？」）一排 = 9×104＋8×8 = 1000；面板 1096 − 邊框 8 − 內距 64 − 捲軸最多 24 ≥ 1000 */
-#select .panel, #lobby .panel { width: min(100%, 1096px); scrollbar-gutter: stable; }
+#lobby .panel { width: min(100%, 1096px); scrollbar-gutter: stable; }
 .center { text-align: center; }
 @media (max-height: 480px), (max-width: 480px) { .screen { padding: var(--s1); } .panel { padding: var(--s2); } }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-top: var(--s3); }
@@ -57,7 +57,6 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .mapBtn img { display: block; width: 112px; height: 64px; object-fit: cover; border-radius: 8px; border: 4px solid var(--ink); }
 .mapBtn.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
 .mapBtn.on:disabled { opacity: 1; }
-.pl.cpu { cursor: pointer; }
 
 /* 標題：文字與按鈕在左三分之一，右側是 3D 角色 */
 #title { justify-content: flex-start; align-items: center; padding-left: 5vw; }
@@ -75,21 +74,9 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
   .titleCol .col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }   /* 手機橫向：按鈕排成 2×2 */
 }
 
-/* 角色卡：104×168（≈ 1 : 1.618）；7 張一排 = 7×104＋6×8 = 776 ≤ 面板內寬 816 */
-.grid { display: flex; flex-wrap: wrap; gap: var(--s1); }
-.card { width: 104px; height: 168px; padding: var(--s1); display: flex; flex-direction: column; align-items: center;
-  gap: var(--s1); border-radius: 16px; font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
-.card b { font-size: 1rem; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card small { font-size: .8rem; color: #6d6c7d; line-height: 1.25; }
-.card small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .spn { color: #9a5a00; }
 /* 選中角色的招式介紹 */
 .kit { margin: var(--s1) 0 0; font-size: .8rem; line-height: 1.5; color: #5b5a6b; min-height: 48px; }
 .kit b { color: var(--ink); } .kit i { font-style: normal; color: #9a5a00; }
-.card.sel { background: linear-gradient(var(--yellow), var(--yellow2)); }
-/* 手機橫向：卡片 96×152（≈1:1.58），7×96＋6×8 = 720 ≤ 面板內寬，小字降一級到 .64rem */
-@media (max-height: 480px) { .card { width: 96px; height: 152px; } .card small { font-size: .64rem; } }
-.card.sel small { color: var(--ink); }
 .head.rnd { display: grid; place-items: center; font-weight: 900; line-height: 1; color: var(--ink); }
 .head { border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, #dfe6fb); border: 4px solid var(--pc, var(--ink)); flex: none; }
 
@@ -101,9 +88,6 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .link { word-break: break-all; }
 #qr { width: 160px; height: 160px; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
 #qr svg { width: 100%; height: 100%; }
-.players { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
-.pl { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: 16px;
-  border: 4px solid var(--pc); background: #fff; font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
 
 #winner { display: flex; justify-content: center; margin-bottom: var(--s2); }
 #winner .body { display: block; }
@@ -390,3 +374,104 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   .pop, .pop.stamp { animation-duration: .01s; animation-delay: 0s; }
   button { transition: none; }
 }
+
+/* ===== 選角（格鬥遊戲式）：上排角色頭像格、下排每位玩家一張卡 =====
+   頭像格 96×128（3:4，4:3 直放）；9 格一排 = 9×96＋8×8 = 928。玩家卡 256×160（1.6:1 黃金矩形）；4 張 = 4×256＋3×16 = 1072 ≤ 1096
+   版面由上而下：標題列 → 角色格 → 招式說明 → 玩家卡（下三分線附近，視線焦點）→ 開戰列 */
+#select { align-items: flex-start; padding: var(--s2); }
+.selPage { width: min(100%, 1096px); margin: auto; display: flex; flex-direction: column; gap: var(--s2); }
+.selTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.selTop .back { min-height: 48px; font-size: 1rem; }
+.selTop h2 { margin: 0; font-size: 1.953rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
+.selHint { margin: 0 0 0 auto; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.86); color: #fff; font-weight: 900; font-size: 1rem; }
+.roster { display: grid; grid-template-columns: repeat(var(--n, 9), minmax(0, 96px)); justify-content: center; gap: var(--s1); padding: var(--s2); background: rgba(35,34,46,.86); border: 4px solid var(--ink); border-radius: 24px; }
+.tile { position: relative; width: 100%; height: auto; aspect-ratio: 3 / 4; min-height: 0; padding: 0; display: flex; flex-direction: column; align-items: center; overflow: hidden;
+  border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 #000; font-size: 1rem;
+  background: radial-gradient(circle at 50% 40%, #fffbe6 0 32px, transparent 48px), repeating-linear-gradient(45deg, #ffd65a 0 8px, #ffc93c 8px 16px); }
+.tile .head { width: 75% !important; height: auto !important; aspect-ratio: 1; margin-top: var(--s1); }   /* 格子變窄時頭像跟著縮 */
+.tile .head.rnd { font-size: 2.441rem !important; }
+.tile b { margin-top: auto; width: 100%; padding: 4px 0; background: var(--ink); color: #fff; line-height: 1.25; text-align: center; white-space: nowrap; }
+.tile:hover:not(:disabled) { transform: translateY(-4px) scale(1.04); box-shadow: 0 8px 0 #000; }
+.tile.sel { border-color: #fff; box-shadow: 0 0 0 4px var(--ink), 0 0 24px 8px var(--yellow); transform: translateY(-4px); }
+.tile.sel b { background: #e53935; }
+.tile:disabled { opacity: 1; }
+.tokens { position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tokens i { font-style: normal; font-size: .8rem; font-weight: 900; line-height: 16px; padding: 0 4px; color: #fff; background: var(--pc); border: 4px solid var(--ink); border-radius: 12px; }
+.selPage .kit, #lobby .kit { margin: 0; padding: var(--s1) var(--s2); border-radius: 16px; min-height: 0; }
+.selPage .kit { background: rgba(35,34,46,.86); color: #fff; }
+.selPage .kit b { color: var(--yellow); } .selPage .kit i { color: #ffd9a0; }
+.slots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+.slot { position: relative; width: 240px; height: 144px; min-height: 0; padding: 0; overflow: hidden; color: #fff; text-align: left;   /* 5:3（≈1.67）＝ 角色卡圖去掉底部黑條 */
+  border: 4px solid var(--pc); border-radius: 16px; box-shadow: 0 0 0 4px var(--ink), 0 8px 0 4px var(--ink); background: var(--ink) center / cover no-repeat; }
+.slot[role=button] { cursor: pointer; }
+.slot[role=button]:hover { transform: translateY(-4px); }
+.slot > em { position: absolute; left: var(--s1); bottom: var(--s1); padding: 0 var(--s1); border-radius: 8px; background: var(--pc); box-shadow: 0 0 0 4px var(--ink);
+  font-style: normal; font-weight: 900; font-size: .8rem; line-height: 1.5; }
+.slot .rnd { position: absolute; right: var(--s2); bottom: var(--s1); font-size: 1.953rem; font-weight: 900; line-height: 1.25; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
+.slot.act { border-color: #fff; animation: slotPulse 1s ease-in-out infinite; }
+.slot.act::before { content: '選擇中'; position: absolute; z-index: 1; top: var(--s1); left: var(--s1); padding: 0 var(--s1); border-radius: 8px; background: #fff; color: var(--ink); font-size: .8rem; font-weight: 900; line-height: 1.5; }
+@keyframes slotPulse { 50% { border-color: var(--yellow); } }
+.slot .x { position: absolute; top: var(--s1); right: var(--s1); width: 32px; min-height: 32px; height: 32px; padding: 0; font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+.slot.add { display: flex; justify-content: center; align-items: center; padding: var(--s2); background: rgba(35,34,46,.6); border: 4px dashed rgba(255,255,255,.6); box-shadow: none; font-size: 1.25rem; }
+.slot.add:hover { background: rgba(35,34,46,.8); }
+.selBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; font-size: 1rem; font-weight: 900; }
+.selOpts { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s1) var(--s2); }
+.selBar #btnFight { margin-left: auto; min-width: 160px; }
+.selBar .mapBtn { flex-direction: row; min-height: 48px; padding: 4px var(--s1); }
+.selBar .mapBtn img { width: 64px; height: 40px; border-width: 4px; }
+#lobby .roster { margin-top: var(--s2); }
+#lobby .slots { margin-top: var(--s2); justify-content: flex-start; }
+/* 手機橫向（高 390 一頁放下）：頭像格 64×85（3:4）、玩家卡 160×96（1.67:1） */
+@media (max-height: 480px) {
+  #select { padding: var(--s1); }
+  .selPage { gap: var(--s1); }
+  .selTop h2 { font-size: 1.25rem; -webkit-text-stroke: 4px var(--ink); }
+  .selHint { font-size: .8rem; padding: 4px var(--s1); }
+  .roster { padding: 4px var(--s1); border-radius: 16px; }
+  .roster { grid-template-columns: repeat(var(--n, 9), minmax(0, 64px)); }
+  .selTop .back { min-height: 40px; padding: 0 var(--s2); }
+  .tile { border-radius: 12px; }
+  .tile .head { width: 67% !important; margin-top: 4px; }
+  .tile .head.rnd { font-size: 1.563rem !important; }
+  .tile b { font-size: .8rem; }
+  .tokens i { font-size: .64rem; line-height: 12px; }
+  .selPage .kit { font-size: .64rem; padding: 4px var(--s1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .slots { gap: var(--s1); }
+  .slot { width: 160px; height: 96px; border-radius: 12px; box-shadow: 0 0 0 4px var(--ink), 0 4px 0 4px var(--ink); }
+  .slot > em { font-size: .64rem; left: 4px; bottom: 4px; padding: 0 4px; }
+  .slot .rnd { font-size: 1.25rem; right: var(--s1); bottom: 4px; -webkit-text-stroke: 4px var(--ink); }
+  .slot.act::before { font-size: .64rem; top: 4px; left: 4px; }
+  .slot .x { width: 24px; height: 24px; min-height: 24px; font-size: .8rem; top: 4px; right: 4px; }
+  .slot.add { font-size: 1rem; }
+  .selBar { padding: 4px var(--s1); border-radius: 16px; font-size: .8rem; flex-wrap: nowrap; }
+  .selOpts { display: flex; align-items: center; gap: var(--s1); }
+  .selBar .mapBtn span { display: none; }
+  .selBar .maps { flex-wrap: nowrap; }
+  .selBar .chip { min-height: 40px; }
+  .selBar .mapBtn { min-height: 40px; }
+  .selBar .mapBtn img { width: 48px; height: 32px; }
+  .selBar #btnFight { min-height: 48px; font-size: 1.25rem; min-width: 128px; }
+}
+
+/* ===== 多人遊玩：兩種玩法並排說明 ===== */
+.panel.multi { width: min(100%, 880px); }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--s3); }
+.way { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); background: #fff; border: 4px solid var(--ink); border-radius: 24px; }
+.way h3 { margin: 0; font-size: 1.25rem; }
+.way > .big { margin-top: auto; }
+.how { margin: 0; padding-left: var(--s3); font-size: 1rem; line-height: 1.5; font-weight: 700; }
+.way .join { margin-top: 0; flex-wrap: nowrap; }
+.way .join input { flex: 1; min-width: 0; }
+.way .join button { flex: none; white-space: nowrap; }
+.way .msg { margin: 0; }
+@media (max-height: 480px) { .ways { gap: var(--s2); } .way { padding: var(--s2); gap: var(--s1); } .how { font-size: .8rem; } }
+
+/* ===== 點擊特效：光圈＋8 顆火花往外飛（選角色時更大更亮） ===== */
+.clickfx { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 50; }
+.clickfx::before { content: ''; position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 16px 4px var(--yellow), inset 0 0 8px var(--yellow); animation: cfxRing .4s ease-out forwards; }
+.clickfx i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 4px var(--yellow); animation: cfxSpark .45s ease-out forwards; }
+.clickfx.pick::before { left: -48px; top: -48px; width: 96px; height: 96px; border-color: #fff; box-shadow: 0 0 24px 8px var(--yellow); }
+.clickfx.pick i { animation-duration: .55s; --d: 72px; }
+@keyframes cfxRing { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@keyframes cfxSpark { from { transform: rotate(var(--a)) translateX(8px) scale(1.2); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--d, 48px)) scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .clickfx { display: none; } .slot.act { animation: none; } }

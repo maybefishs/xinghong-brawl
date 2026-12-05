@@ -948,7 +948,7 @@ window.Q = window.Q || {};
     const wide = innerWidth / innerHeight > 1.2;
     moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
     camera.updateMatrixWorld();
-    const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel)');   // 首頁的左側選單或其他畫面的面板
+    const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
     const left = box ? box.getBoundingClientRect().right + 24 : innerWidth * 0.382, room = innerWidth - 24 - left;
     const n = Q.CHARS.length, x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);
     for (let c = 0; c < n && room >= innerWidth * 0.3; c++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
@@ -1051,10 +1051,10 @@ window.Q = window.Q || {};
     return 'smile';
   };
   Q.setFace = (el, c, key) => { if (faceImg[c] && el.dataset.face !== key) drawHead(el, c, key); };
-  // 結算畫面的全身圖（有動作組就用歡呼動作）
+  // 全身圖：選角卡用待機、結算畫面用歡呼（待機／揮手首頁就有，其他動作要等對戰圖）
   Q.bodyEl = (c, pose, h) => {
     const el = document.createElement('canvas'); el.className = 'body';
-    Q.battleArt.then(() => {
+    (MENU_POSES.includes(pose) ? Q.artReady : Q.battleArt).then(() => {
       const P = poseTex[c] && poseTex[c][pose], img = P ? P.img : sprImg[c];
       if (!img) return;
       el.height = h * 2; el.width = Math.round(img.width * h * 2 / img.height);

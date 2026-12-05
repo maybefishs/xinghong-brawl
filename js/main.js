@@ -9,7 +9,8 @@
   }
   let screen = 'title', mode = null; // mode: local | host | client
   let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0;
-  let picks = [0, 1];               // 本機 P1/P2（對戰電腦時 = 第一台電腦）的角色
+  let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
+  let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
   const cfg = { vsCpu: false, n: 0, lv: 2, map: Q.MAP0 };   // 本機：是否對戰電腦、電腦台數、難度、地圖（線上房主也用這些）
   Q.setMap(cfg.map);
   let cpus = {};                    // 本局的電腦：slot → AI 記憶
@@ -32,20 +33,44 @@
   }
   const msg = (t) => { $('#onlineMsg').textContent = t || ''; };
 
-  // 角色卡片
-  function card(i, sel, onPick) {
-    const b = document.createElement('button');
-    b.className = 'card' + (sel ? ' sel' : '');
-    const C = Q.CHARS[i] || { title: '開戰時抽', spName: '？？？', spDesc: '從場上還沒有的角色裡隨機抽一位' }, n = document.createElement('b'), t = document.createElement('small'), s = document.createElement('small');
-    n.textContent = Q.nameOf(i); t.textContent = C.title; s.textContent = C.spName; s.className = 'spn';
-    b.title = `${C.title}｜必殺：${C.spName}
-${C.spDesc}`;
-    b.append(Q.headEl(i, 64), n, t, s);
-    if (onPick) b.onclick = () => onPick(i);
-    return b;
+  // ===== 選角（格鬥遊戲式）：上排角色頭像格，下排每個玩家一張卡 =====
+  // players = [{ slot, c, cpu, you }]；cur = 正在選的那位；頭像格上的色塊標出誰選了誰
+  const short = (p) => (p.cpu ? '電' : 'P') + (p.slot + 1);
+  function roster(box, players, cur, onPick) {
+    box.style.setProperty('--n', Q.CHARS.length + 1);   // 一排放得下全部（格子寬度隨畫面縮）
+    box.replaceChildren(...[...Q.CHARS.keys(), Q.RND].map((i) => {
+      const C = Q.CHARS[i], b = el('button', 'tile' + (cur && cur.c === i ? ' sel' : ''), Q.headEl(i, 80), el('b', '', Q.nameOf(i)));
+      const tk = el('span', 'tokens');
+      for (const p of players) if (p.c === i) { const t = el('i', '', short(p)); t.style.setProperty('--pc', Q.PCOLORS[p.slot]); tk.append(t); }
+      b.append(tk);
+      b.title = C ? `${C.title}｜必殺：${C.spName}\n${C.spDesc}` : '開戰時從場上還沒有的角色裡隨機抽一位';
+      b.setAttribute('aria-label', C ? `${Q.nameOf(i)}，${C.title}` : '隨機');
+      b.disabled = !onPick;
+      if (onPick) b.onclick = () => { onPick(i); };
+      return b;
+    }));
   }
-  function grid(el, sel, onPick) {
-    el.replaceChildren(...[...Q.CHARS.keys(), Q.RND].map((i) => card(i, i === sel, onPick)));
+  // h: { pick(p)：點卡片改成幫他選, del(p)：移除電腦, add()：加一台電腦 }，沒給就不能點
+  function slotCards(box, players, cur, h) {
+    const cards = players.map((p) => {
+      // 玩家卡：角色卡圖（名字畫在圖上）；隨機用玩家色底圖＋「？ 隨機」
+      const rnd = p.c === Q.RND, who = Q.label(p) + (p.you ? '（你）' : ''),
+        d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who), rnd ? el('b', 'rnd', '？ 隨機') : '');
+      d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
+      d.style.backgroundImage = `url(art/cards/${rnd ? 'p' + (p.slot + 1) : Q.CHARS[p.c].id}.webp)`;
+      d.setAttribute('aria-label', `${who}：${Q.nameOf(p.c)}`);
+      if (h.pick && h.pick(p, true)) {
+        d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-label', `${who}：${Q.nameOf(p.c)}，點一下換角色`);
+        d.onclick = () => h.pick(p); d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.click(); } };
+      }
+      if (h.del && h.del(p, true)) {
+        const x = el('button', 'x', '✕'); x.setAttribute('aria-label', `移除 ${Q.label(p)}`);
+        x.onclick = (e) => { e.stopPropagation(); h.del(p); }; d.append(x);
+      }
+      return d;
+    });
+    if (h.add) { const a = el('button', 'slot add', '＋ 加入電腦'); a.onclick = h.add; cards.push(a); }
+    box.replaceChildren(...cards);
   }
   // 選中角色的招式介紹（名字可被玩家改，一律用 textContent）
   function kitInfo(el, i) {
@@ -69,7 +94,7 @@ ${C.spDesc}`;
   // 地圖縮圖按鈕；onPick = null 時只顯示（線上客戶端看房主選的）
   function mapPick(el, cur, onPick) {
     el.replaceChildren(...Q.MAPS.map((m, i) => {
-      const b = document.createElement('button'); b.className = 'mapBtn' + (i === cur ? ' on' : '');
+      const b = document.createElement('button'); b.className = 'mapBtn' + (i === cur ? ' on' : ''); b.title = m.name; b.setAttribute('aria-label', '地圖：' + m.name);   // 手機上只顯示縮圖
       b.disabled = !onPick; b.setAttribute('aria-pressed', i === cur);
       const img = new Image(112, 64); img.src = m.thumb; img.alt = '';
       const n = document.createElement('span'); n.textContent = m.name;
@@ -79,18 +104,23 @@ ${C.spDesc}`;
   }
   const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
 
-  // ===== 本機：雙人／對戰電腦（最多 4 人）=====
+  // ===== 本機：單人（對戰電腦）／同一台雙人，最多 4 人 =====
+  const humans = () => (cfg.vsCpu ? 1 : 2);
+  const localPlayers = () => Array.from({ length: humans() + cfg.n }, (_, i) => ({ slot: i, c: picks[i], cpu: i >= humans() }));
   function renderSelect() {
-    const nMin = cfg.vsCpu ? 1 : 0, nMax = cfg.vsCpu ? 3 : 2;
+    const nMin = cfg.vsCpu ? 1 : 0, nMax = 4 - humans();
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
-    grid($('#pick1'), picks[0], (i) => { picks[0] = i; renderSelect(); });
-    grid($('#pick2'), picks[1], (i) => { picks[1] = i; renderSelect(); });
-    kitInfo($('#kit1'), picks[0]); kitInfo($('#kit2'), picks[1]);
-    $('#p2Head').textContent = cfg.vsCpu ? '電腦對手的角色（第 2 台起隨機）' : 'P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦';
-    $('#p2Head').style.setProperty('--pc', cfg.vsCpu ? '#757575' : '#1e88e5');
-    $('#optNLabel').textContent = cfg.vsCpu ? '電腦台數' : '加入電腦';
-    const nOpts = []; for (let n = nMin; n <= nMax; n++) nOpts.push([n, n ? n + ' 台' : '不要']);
-    chips($('#optN'), nOpts, cfg.n, (v) => { cfg.n = v; renderSelect(); });
+    const list = localPlayers(); act = Math.min(act, list.length - 1);
+    const cur = list[act];
+    $('#selMode').textContent = cfg.vsCpu ? '單人遊玩：對戰電腦' : '多人遊玩：同一台電腦';
+    $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
+    roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(); });   // 選完自動換下一位
+    kitInfo($('#kitA'), cur.c);
+    slotCards($('#slots'), list, cur, {
+      pick: (p, test) => test || ((act = p.slot), renderSelect()),
+      del: (p, test) => (test ? p.cpu && p.slot === list.length - 1 && cfg.n > nMin : (cfg.n--, renderSelect())),   // 從最後一台電腦開始拿掉
+      add: cfg.n < nMax ? () => { cfg.n++; act = list.length; picks[act] = Q.RND; renderSelect(); } : null,
+    });
     chips($('#optLv'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderSelect(); });
     mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelect(); });
   }
@@ -113,9 +143,7 @@ ${C.spDesc}`;
   };
   function startLocal() {
     mode = 'local';
-    const list = (cfg.vsCpu ? [picks[0]] : picks).map((c, slot) => ({ slot, c }));
-    for (let i = 0; i < cfg.n; i++) list.push({ slot: list.length, c: cfg.vsCpu && i === 0 ? picks[1] : Q.RND, cpu: true });
-    roll(list);
+    const list = roll(localPlayers());
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(list));
   }
@@ -132,7 +160,7 @@ ${C.spDesc}`;
     room = { host: true, max, you: 0, phase: 'lobby', players: [{ slot: 0, c: 0, inp: 0 }] };
     msg('建立房間中…');
     Q.net.host({
-      ready(code) { room.code = code; msg(''); show('lobby'); renderLobby(); },
+      ready(code) { room.code = code; act = 0; msg(''); show('lobby'); renderLobby(); },
       join() {
         if (!room || room.phase !== 'lobby') return -1;
         if (room.players.length >= room.max) {    // 滿了但有電腦：真人優先，讓出一台電腦的位子
@@ -176,8 +204,8 @@ ${C.spDesc}`;
     room.players.push({ slot, c: freeChar(room.players), inp: 0, cpu: true });
     pushLobby(); renderLobby();
   }
-  function delCpu() {
-    const bot = room && [...room.players].reverse().find((p) => p.cpu);
+  function delCpu(slot) {
+    const bot = room && room.players.find((p) => p.cpu && p.slot === slot);
     if (!bot) return;
     room.players = room.players.filter((p) => p !== bot);
     pushLobby(); renderLobby();
@@ -228,34 +256,29 @@ ${C.spDesc}`;
     }
     qr.hidden = !room.host || !location.protocol.startsWith('http');
     $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
-    $('#players').replaceChildren(...room.players.map((p) => {
-      const d = document.createElement('div'); d.className = 'pl'; d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
-      const n = document.createElement('span'); n.textContent = `${Q.label(p)} ${Q.nameOf(p.c)}${p.slot === room.you ? '（你）' : ''}`;
-      d.append(Q.headEl(p.c, 64), n);
-      if (room.host && p.cpu) {             // 房主點電腦可以換角色
-        d.classList.add('cpu'); d.title = '點一下換角色';
-        d.onclick = () => { p.c = (p.c + 1) % (Q.RND + 1); pushLobby(); renderLobby(); };   // 輪到最後是「？」
-        d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-label', `${n.textContent}：換角色`);
-        d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.onclick(); } };
-      }
-      return d;
-    }));
-    const me = room.players.find((p) => p.slot === room.you);
-    kitInfo($('#kitL'), me ? me.c : -1);
-    grid($('#lobbyPick'), me ? me.c : -1, (i) => {
-      if (!room) return;
-      if (room.host) { room.players[0].c = i; pushLobby(); } else { Q.net.send({ t: 'pick', c: i }); if (me) me.c = i; }
+    // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己
+    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you })), me = list.find((p) => p.you);
+    if (!room.host || !list.some((p) => p.slot === act && (p.you || p.cpu))) act = room.you;
+    const cur = list.find((p) => p.slot === act) || me;
+    slotCards($('#players'), list, cur, !room.host ? {} : {
+      pick: (p, test) => (test ? p.you || p.cpu : ((act = p.slot), renderLobby())),
+      del: (p, test) => (test ? p.cpu : delCpu(p.slot)),
+      add: room.players.length < room.max ? addCpu : null,
+    });
+    kitInfo($('#kitL'), cur ? cur.c : -1);
+    roster($('#lobbyPick'), list, cur, (i) => {
+      if (!room || !cur) return;
+      const p = room.players.find((x) => x.slot === cur.slot);
+      if (room.host) { p.c = i; pushLobby(); } else { Q.net.send({ t: 'pick', c: i }); p.c = i; }
       renderLobby();
     });
     $('#btnStart').hidden = !room.host;
     $('#btnStart').disabled = room.players.length < 2;
-    $('#cpuCtl').hidden = !room.host;
-    $('#btnAddCpu').disabled = room.players.length >= room.max;
-    $('#btnDelCpu').disabled = !room.players.some((p) => p.cpu);
+    $('#cpuCtl').hidden = !room.host || !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
     $('#lobbyWait').textContent = room.host
-      ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
+      ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
   }
 
@@ -406,7 +429,18 @@ ${C.spDesc}`;
   // ===== 按鈕 =====
   document.addEventListener('pointerdown', Q.unlockAudio);
   document.addEventListener('keydown', Q.unlockAudio);
-  document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('#touch')) Q.sfx('ui'); });
+  // 選單點擊：音效＋點的位置冒出光圈與火花（對戰的觸控按鈕不算）。捕獲階段先跑：按鈕自己的處理可能把它從畫面換掉
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button, .slot[role=button]');
+    if (!b || b.closest('#touch')) return;
+    const pick = b.classList.contains('tile');
+    Q.sfx(pick ? 'pick' : 'ui');
+    const r = b.getBoundingClientRect(), fx = el('div', 'clickfx' + (pick ? ' pick' : ''));
+    fx.style.left = (e.detail ? e.clientX : r.left + r.width / 2) + 'px';   // 鍵盤按的（detail 0）：從按鈕中間冒
+    fx.style.top = (e.detail ? e.clientY : r.top + r.height / 2) + 'px';
+    for (let i = 0; i < 8; i++) { const s = el('i', ''); s.style.setProperty('--a', i * 45 + 'deg'); fx.append(s); }
+    document.body.append(fx); setTimeout(() => fx.remove(), 600);
+  }, true);
   // 設定：音量拖動即時生效、存本機；音效拉完響一聲試聽
   for (const [id, k] of [['#volMusic', 'music'], ['#volSfx', 'sfx']]) {
     const r = $(id), out = r.nextElementSibling, show = () => { out.textContent = r.value; r.style.setProperty('--v', r.value + '%'); };
@@ -421,11 +455,9 @@ ${C.spDesc}`;
     if (b) b.click();
   });
   const on = (id, f) => { $(id).onclick = f; };
-  on('#btnLocal', () => { cfg.vsCpu = false; cfg.n = 0; show('select'); renderSelect(); });
-  on('#btnCpu', () => { cfg.vsCpu = true; cfg.n = 1; show('select'); renderSelect(); });
-  on('#btnAddCpu', addCpu);
-  on('#btnDelCpu', delCpu);
-  on('#btnOnline', () => { show('online'); msg(''); });
+  on('#btnSolo', () => { cfg.vsCpu = true; cfg.n = 1; act = 0; show('select'); renderSelect(); });
+  on('#btnMulti', () => { show('online'); msg(''); });
+  on('#btnLocal', () => { cfg.vsCpu = false; cfg.n = 0; act = 0; show('select'); renderSelect(); });
   on('#btnSettings', () => show('settings'));
   on('#btnFight', () => afterArt('#btnFight', startLocal));
   on('#btnHost2', () => hostRoom(2));
@@ -436,7 +468,7 @@ ${C.spDesc}`;
   on('#btnLeave', () => { leaveRoom(); show('online'); msg(''); });
   on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
   on('#btnAgain', () => afterArt('#btnAgain', startLocal));
-  on('#btnRepick', () => { show('select'); renderSelect(); });
+  on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
   on('#btnHostAgain', hostStart);
   on('#btnHostLobby', hostToLobby);
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); show('title'); }; });

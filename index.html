@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
 <title>星鴻彰化大亂鬥</title>
-<link rel="stylesheet" href="style.css?v=1205l">
+<link rel="stylesheet" href="style.css?v=1205m">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -19,9 +19,8 @@
       <p class="en">XINGHONG CHANGHUA BRAWL</p>
     </div>
     <div class="col">
-      <button id="btnCpu" class="big">對戰電腦</button>
-      <button id="btnLocal" class="big">本機雙人</button>
-      <button id="btnOnline">線上對戰</button>
+      <button id="btnSolo" class="big">單人遊玩</button>
+      <button id="btnMulti" class="big">多人遊玩</button>
       <button id="btnSettings">設定</button>
     </div>
     <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
@@ -41,40 +40,59 @@
 </section>
 
 <section id="select" class="screen" hidden>
-  <div class="panel">
-    <h2>選擇角色</h2>
-    <h3 style="--pc:#e53935">P1　<span class="keys">WASD 移動（W／S 往裡／往外）　空白鍵 跳（空中再按二段跳）　F 攻擊　R 技一　T 技二　G 必殺　H 防禦　左 Shift 閃避</span><span class="tkeys">左下搖桿上下左右走，右下按鈕跳、閃、攻、防、技、必</span></h3>
-    <div id="pick1" class="grid"></div>
-    <p id="kit1" class="kit"></p>
-    <h3 id="p2Head" style="--pc:#1e88e5">P2　方向鍵 移動　J 跳　K 攻擊　O 技一　P 技二　L 必殺　; 防禦　I 閃避</h3>
-    <div id="pick2" class="grid"></div>
-    <p id="kit2" class="kit"></p>
-    <div class="opts">
-      <span id="optNLabel">加入電腦</span><div id="optN" class="chips"></div>
-      <span>難度</span><div id="optLv" class="chips"></div>
-    </div>
-    <div class="mapRow"><span>地圖</span><div id="optMap" class="maps"></div></div>
-    <p class="sub">平面場地可以上下左右走：要跟對手站在同一條線上才打得到；血條歸零就出局</p>
-    <div class="row actions">
-      <button data-back>返回</button>
+  <div class="selPage">
+    <header class="selTop">
+      <button data-back class="back">返回</button>
+      <h2 id="selMode"></h2>
+      <p id="selHint" class="selHint" role="status"></p>
+    </header>
+    <div id="roster" class="roster"></div>
+    <p id="kitA" class="kit"></p>
+    <div id="slots" class="slots"></div>
+    <div class="selBar">
+      <div class="selOpts">
+        <span>電腦難度</span><div id="optLv" class="chips"></div>
+        <span>地圖</span><div id="optMap" class="maps"></div>
+      </div>
       <button id="btnFight" class="big">開戰！</button>
     </div>
   </div>
 </section>
 
 <section id="online" class="screen" hidden>
-  <div class="panel narrow">
-    <h2>線上對戰</h2>
-    <div class="col">
-      <button id="btnHost2" class="big">建立房間：1v1</button>
-      <button id="btnHost4" class="big">建立房間：大亂鬥（最多 4 人）</button>
+  <div class="panel multi">
+    <h2>多人遊玩</h2>
+    <p class="sub">選一種玩法：</p>
+    <div class="ways">
+      <div class="way">
+        <h3 style="--pc:#e53935">同一台電腦一起玩</h3>
+        <ol class="how">
+          <li>兩人共用一個鍵盤，看同一個畫面</li>
+          <li>P1：WASD 移動、空白鍵跳、F 攻擊、R／T 技能、G 必殺</li>
+          <li>P2：方向鍵移動、J 跳、K 攻擊、O／P 技能、L 必殺</li>
+          <li>還可以加電腦，湊滿 4 人大亂鬥</li>
+        </ol>
+        <p class="sub tkeys">手機、平板只有一組觸控按鈕：兩人請各拿一台，改用右邊的線上對戰</p>
+        <button id="btnLocal" class="big">開始選角</button>
+      </div>
+      <div class="way">
+        <h3 style="--pc:#1e88e5">各用自己的手機或電腦</h3>
+        <ol class="how">
+          <li>一人按「建立房間」</li>
+          <li>把房號或 QR 碼傳給朋友</li>
+          <li>朋友在下面輸入房號，按「加入」</li>
+        </ol>
+        <div class="col">
+          <button id="btnHost2" class="big">建立房間：1v1</button>
+          <button id="btnHost4">建立房間：4 人大亂鬥</button>
+        </div>
+        <div class="row join">
+          <input id="codeInput" inputmode="numeric" maxlength="4" placeholder="4 位數房號" autocomplete="off" aria-label="房號">
+          <button id="btnJoin">加入</button>
+        </div>
+        <p id="onlineMsg" class="msg" role="status"></p>
+      </div>
     </div>
-    <h3>加入朋友的房間</h3>
-    <div class="row">
-      <input id="codeInput" inputmode="numeric" maxlength="4" placeholder="4 位數房號" autocomplete="off" aria-label="房號">
-      <button id="btnJoin">加入</button>
-    </div>
-    <p id="onlineMsg" class="msg" role="status"></p>
     <div class="row"><button data-back>返回</button></div>
   </div>
 </section>
@@ -89,15 +107,13 @@
       </div>
       <div id="qr" hidden></div>
     </div>
-    <div id="players" class="players"></div>
-    <h3>選擇你的角色</h3>
-    <div id="lobbyPick" class="grid"></div>
+    <div id="lobbyPick" class="roster"></div>
     <p id="kitL" class="kit"></p>
+    <div id="players" class="slots"></div>
     <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
     <p class="sub tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</p>
     <div id="cpuCtl" class="opts">
-      <button id="btnAddCpu">＋電腦</button><button id="btnDelCpu">－電腦</button>
-      <span>難度</span><div id="optLvL" class="chips"></div>
+      <span>電腦難度</span><div id="optLvL" class="chips"></div>
     </div>
     <div class="mapRow"><span>地圖</span><div id="optMapL" class="maps"></div></div>
     <p id="lobbyWait" class="sub"></p>
@@ -158,16 +174,16 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1205l"></script>
-<script src="js/game.js?v=1205l"></script>
-<script src="js/ai.js?v=1205l"></script>
-<script src="js/sprites.js?v=1205l"></script>
-<script src="js/poses_xiaogeng.js?v=1205l"></script>
-<script src="js/poses.js?v=1205l"></script>
-<script src="js/world3d.js?v=1205l"></script>
-<script src="js/io.js?v=1205l"></script>
-<script src="js/net.js?v=1205l"></script>
-<script src="js/icons.js?v=1205l"></script>
-<script src="js/main.js?v=1205l"></script>
+<script src="js/data.js?v=1205m"></script>
+<script src="js/game.js?v=1205m"></script>
+<script src="js/ai.js?v=1205m"></script>
+<script src="js/sprites.js?v=1205m"></script>
+<script src="js/poses_xiaogeng.js?v=1205m"></script>
+<script src="js/poses.js?v=1205m"></script>
+<script src="js/world3d.js?v=1205m"></script>
+<script src="js/io.js?v=1205m"></script>
+<script src="js/net.js?v=1205m"></script>
+<script src="js/icons.js?v=1205m"></script>
+<script src="js/main.js?v=1205m"></script>
 </body>
 </html>
