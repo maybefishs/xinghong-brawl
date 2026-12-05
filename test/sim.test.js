@@ -55,7 +55,7 @@ Q.SUPER = 0; Q.CINE_T = 0;   // 其他規則測試不含過場時間
   const s = Q.newGame([{ slot: 0, c: 1 }, { slot: 1, c: 2 }, { slot: 2, c: 4 }]); run(s, 60, () => ({}));
   const [a, t, b] = s.fighters; a.x = 700; a.face = 1; t.x = 760; t.z = a.z; b.x = 1200;
   let max = 0; const ends = [];
-  for (let i = 0; i < 90; i++) { Q.step(s, { 0: i % 2 ? 0 : K.A }); t.x = Math.min(t.x, 770); max = Math.max(max, t.cb); ends.push(...s.events.filter((e) => e.k === 'cbend')); s.events = []; }
+  for (let i = 0; i < 120; i++) { Q.step(s, { 0: i % 2 ? 0 : K.A }); t.x = Math.min(t.x, 770); max = Math.max(max, t.cb); ends.push(...s.events.filter((e) => e.k === 'cbend')); s.events = []; }
   assert(max >= 3 && t.cbBy === 0, 'mashing chains a combo: ' + max);
   for (let i = 0; i < 120; i++) { Q.step(s, {}); ends.push(...s.events.filter((e) => e.k === 'cbend')); s.events = []; }
   assert.strictEqual(t.cb, 0, 'combo resets after the victim recovers');
@@ -86,7 +86,7 @@ assert(st.fighters.every((f) => f.ground && f.y === Q.GY), 'both stand on the fl
 {
   const s = Q.newGame([{ slot: 0, c: 1 }, { slot: 1, c: 2 }]); run(s, 60, () => ({}));   // 牛牛近戰
   s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 970; s.fighters[1].z = s.fighters[0].z + 60;
-  run(s, 40, (i) => ({ 0: i === 0 ? K.A : 0 })); assert.strictEqual(s.fighters[1].dmg, 0, 'melee misses other lane');
+  run(s, 45, (i) => ({ 0: i === 0 ? K.A : 0 })); assert.strictEqual(s.fighters[1].dmg, 0, 'melee misses other lane');   // 等普攻冷卻（牛牛 0.7 秒）結束
   s.fighters[1].z = s.fighters[0].z + 24; run(s, 40, (i) => ({ 0: i === 0 ? K.A : 0 })); assert(s.fighters[1].dmg > 0, 'melee hits within lane');
   const p = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]); run(p, 60, () => ({}));    // 靖雯：瞪人光束
   p.fighters[0].x = 700; p.fighters[0].face = 1; p.fighters[1].x = 900; p.fighters[1].z = p.fighters[0].z - 80;
@@ -385,3 +385,7 @@ console.log('ai levels ok');
 for (const [id, k] of Object.entries(Q.KIT)) for (const n of ['s1', 's2']) assert(!k[n].shield && !(k[n].buff && 'guard' in k[n].buff), id + ' ' + n + ' has no shield');
 assert(!('guard' in Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }]).fighters[0]), 'no guard field');
 console.log('qi ok');
+// 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
+{ Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
+  rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));
+  console.log('balance ok'); }
