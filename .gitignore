@@ -6,3 +6,4 @@ test/
 character-check.png
 *.md
 __pycache__/
+.wrangler/
