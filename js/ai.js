@@ -14,7 +14,7 @@ window.Q = window.Q || {};
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
   const reach = (a) => a.p ? a.p.v * a.p.life * 0.8 : a.box ? a.box[0] + a.box[1] / 2 : 0;
   // 技能適合出手的距離；0 = 自身增益技（被逼近時才用）
-  const skillRange = (s) => s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
+  const skillRange = (s) => s.belle ? s.belle.r : s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
 
   Q.aiNew = (level) => ({ lv: LV[level] || LV[2], next: 0, move: 0 });
 

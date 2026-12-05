@@ -23,7 +23,7 @@ window.Q = window.Q || {};
     },
     geng: {
       atk: `<rect x="8" y="10" width="18" height="26" rx="3" fill="#ce93d8" transform="rotate(-12 17 23)"/><rect x="22" y="12" width="18" height="26" rx="3" fill="${W}" transform="rotate(12 31 25)"/>${star(31, 25, 6, 2.6, '#8e24aa')}`,
-      s1: `<path d="${SHIELD}" fill="${LB}"/><path d="M24 13l4 11h-8z" fill="${R}"/><path d="M20 24h8l-4 11z" fill="${W}"/>`,
+      s1: `<circle cx="8" cy="22" r="5" fill="${P}"/><circle cx="14" cy="10" r="5" fill="${P}"/><circle cx="24" cy="6" r="5" fill="${P}"/><circle cx="34" cy="10" r="5" fill="${P}"/><circle cx="40" cy="22" r="5" fill="${P}"/><circle cx="24" cy="28" r="9" fill="${SK}"/><path d="M12 44a12 10 0 0 1 24 0z" fill="#23222e"/>`,
       s2: `<circle cx="24" cy="24" r="19" fill="#ede7f6"/><circle cx="24" cy="24" r="13"/><path d="M24 11L31.6 34.5L11.6 20H36.4L16.4 34.5Z" stroke="#8e24aa"/>`,
       sp: `<path d="M8 32c0-6 6-8 12-8h8c6 0 12 3 12 8s-4 6-10 6H14c-4 0-6-2-6-6z" fill="#f8bbd0"/><path d="M20 24c-2-8 2-14 8-18M26 24c2-6 8-9 14-7" stroke="${P}"/>${star(10, 12, 5, 2.2, Y)}`,
     },

@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid'];   // peid：琪琪正在吸小耕（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   Q.newGame = (picks) => ({
@@ -175,6 +175,11 @@ window.Q = window.Q || {};
       ev(st, 'blink', f.x, f.y - 80, f.z);
       hitD(st, t, f, (HP_MAX - t.dmg) / HP_MAX < s.low ? [s.dLow, ...s.d.slice(1)] : s.d, f.face);   // 殘血補刀加重
       return;
+    }
+    if (s.belle) {                             // 小耕沛董佳麗團：自己回血，身邊對手減速
+      const b = s.belle; f.dmg = Math.max(0, f.dmg - HP_MAX * b.heal); f.belle = b.show;
+      ev(st, 'belle', f.x, f.y - 80, f.z);
+      for (const t of others) if (circleHits(f.x, f.y - 75, f.z, b.r, t)) slowT(t, b.slow, b.slowF);
     }
     if (s.ring) {                              // 以自己為中心爆開（牛牛爆哭、琪琪網紅Pose）
       ev(st, s.fx || 'tears', f.x, f.y - 60, f.z);

@@ -61,7 +61,8 @@ window.Q = window.Q || {};
     return c;
   };
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
-  Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
+  let belleTex = null;   // 小耕沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
+  Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0), loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })]);
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
@@ -199,7 +200,12 @@ window.Q = window.Q || {};
       for (const x of [-0.07, 0, 0.07]) { mesh(new T.CylinderGeometry(0.008, 0.008, 0.36), mat('#8d4b2a'), pot, x, 0.26); mesh(sph(0.018), basic('#ff7043'), pot, x, 0.44); }
     }
     for (const o of [...Object.values(fx), ...Object.values(P).flat(), ...icons]) { o.castShadow = false; o.visible = false; }
-    return { root, body, pic, poses, clones, magic, blob, fx, P, icons, aura, c, squash: 0, wasGround: true, slide: false };
+    const belles = Q.kitOf(c).s1.belle && belleTex ? Array.from({ length: 5 }, (_, i) => {   // 五位女神：同一張圖，各取一格
+      const g = new T.PlaneGeometry(0.8, 0.8), uv = g.attributes.uv;
+      for (let j = 0; j < uv.count; j++) uv.setX(j, (i + uv.getX(j)) / 5);
+      const m = new T.Mesh(g, picMat(belleTex)); m.renderOrder = 3; m.visible = false; root.add(m); return m;
+    }) : null;
+    return { root, body, pic, poses, clones, magic, belles, blob, fx, P, icons, aura, c, squash: 0, wasGround: true, slide: false };
   }
 
   // 有動作組的角色：依狀態挑動作圖
@@ -286,6 +292,17 @@ window.Q = window.Q || {};
     if (wr.visible) { wr.rotation.y = t * 0.6; wr.scale.set(1 + S(t * 30) * 0.03, Math.min(1, (1.5 - f.wrap) * 8), 1); }
     props(r, f, t, d);
     status(r, f, t);
+    // 小耕：沛董佳麗團，五位女神繞著他轉（出現、消失時縮放）
+    if (r.belles) {
+      const show = Q.kitOf(r.c).s1.belle.show, k = f && f.belle > 0 ? Math.min(1, (show - f.belle) * 6, f.belle * 4) : 0;
+      r.belles.forEach((m, i) => {
+        m.visible = k > 0;
+        if (!m.visible) return;
+        const a = i / 5 * PI * 2 + t * 1.6;
+        m.position.set(Cs(a) * 1.5 * k, 1.1 + S(t * 4 + i) * 0.12, S(a) * 0.6 + 0.2);
+        m.scale.setScalar(k);
+      });
+    }
     // 小耕：芭蕾分身繞圈＋羅盤法陣
     if (r.clones) {
       const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
@@ -733,6 +750,7 @@ window.Q = window.Q || {};
     if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
     if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
     if (e.k === 'pose') { flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.6, 0.4); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#ffffff', 2.4, 0.4, true); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
+    if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
     if (e.k === 'peiname') popText('陳翔沛', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
