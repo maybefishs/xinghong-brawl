@@ -48,6 +48,13 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .chips { display: flex; gap: var(--s1); }
 .chip, .opts > button { min-height: 48px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .chip.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
+/* 地圖選擇：16:9 縮圖（112×64）＋名稱；選中的換黃底。線上客戶端只顯示房主選的那張 */
+.mapRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: var(--s2); font-size: 1rem; }
+.maps { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.mapBtn { display: flex; flex-direction: column; align-items: center; gap: var(--s1); min-height: 0; padding: var(--s1); font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
+.mapBtn img { display: block; width: 112px; height: 64px; object-fit: cover; border-radius: 8px; border: 4px solid var(--ink); }
+.mapBtn.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
+.mapBtn.on:disabled { opacity: 1; }
 .pl.cpu { cursor: pointer; }
 
 /* 標題：文字與按鈕在左三分之一，右側是 3D 角色 */

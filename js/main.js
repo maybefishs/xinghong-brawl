@@ -10,7 +10,8 @@
   let screen = 'title', mode = null; // mode: local | host | client
   let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0;
   let picks = [0, 1];               // 本機 P1/P2（對戰電腦時 = 第一台電腦）的角色
-  const cfg = { vsCpu: false, n: 0, lv: 2 };   // 本機：是否對戰電腦、電腦台數、難度（線上房主也用這個難度）
+  const cfg = { vsCpu: false, n: 0, lv: 2, map: Q.MAP0 };   // 本機：是否對戰電腦、電腦台數、難度、地圖（線上房主也用這些）
+  Q.setMap(cfg.map);
   let cpus = {};                    // 本局的電腦：slot → AI 記憶
   let room = null;                  // 線上房間
   let snaps = [], pendingEv = [], lastBits = -1, lastSend = 0;
@@ -76,6 +77,18 @@ ${C.spDesc}`;
     }));
   }
   const lvOpts = Object.entries(Q.AI_LEVELS).map(([v, t]) => [+v, t]);
+  // 地圖縮圖按鈕；onPick = null 時只顯示（線上客戶端看房主選的）
+  function mapPick(el, cur, onPick) {
+    el.replaceChildren(...Q.MAPS.map((m, i) => {
+      const b = document.createElement('button'); b.className = 'mapBtn' + (i === cur ? ' on' : '');
+      b.disabled = !onPick; b.setAttribute('aria-pressed', i === cur);
+      const img = new Image(112, 64); img.src = m.thumb; img.alt = '';
+      const n = document.createElement('span'); n.textContent = m.name;
+      b.append(img, n); if (onPick) b.onclick = () => onPick(i);
+      return b;
+    }));
+  }
+  const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
 
   // ===== 本機：雙人／對戰電腦（最多 4 人）=====
   function renderSelect() {
@@ -90,6 +103,7 @@ ${C.spDesc}`;
     const nOpts = []; for (let n = nMin; n <= nMax; n++) nOpts.push([n, n ? n + ' 台' : '不要']);
     chips($('#optN'), nOpts, cfg.n, (v) => { cfg.n = v; renderSelect(); });
     chips($('#optLv'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderSelect(); });
+    mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelect(); });
   }
   const freeChar = (list) => {             // 隨機挑一個場上還沒有的角色
     const left = Q.CHARS.map((_, i) => i).filter((i) => !list.some((p) => p.c === i));
@@ -143,12 +157,12 @@ ${C.spDesc}`;
       error(t) { leaveRoom(); show('online'); msg(t); },
     });
   }
-  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: Q.allNames(), players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
+  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: Q.allNames(), map: cfg.map, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
-    Q.net.broadcast({ t: 'start', names: Q.allNames() });   // 名字跟著開戰訊息送：剛加入就開打的人也拿得到
+    Q.net.broadcast({ t: 'start', names: Q.allNames(), map: cfg.map });   // 名字跟著開戰訊息送：剛加入就開打的人也拿得到
     cpus = Object.fromEntries(room.players.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu }))));
   }
@@ -180,9 +194,10 @@ ${C.spDesc}`;
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max });
           Q.setOverride(m.names); mode = null; st = null; msg('');
+          if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
         }
-        if (m.t === 'start') { if (Array.isArray(m.names)) Q.setOverride(m.names); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
+        if (m.t === 'start') { if (Array.isArray(m.names)) Q.setOverride(m.names); if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           for (const e of m.ev) Q.fx(e);
@@ -195,7 +210,7 @@ ${C.spDesc}`;
   }
   function leaveRoom() {
     Q.net.close(); room = null; mode = null; st = null; snaps = [];
-    clearTimeout(resultTimer); resultTimer = null; Q.setOverride(null);
+    clearTimeout(resultTimer); resultTimer = null; Q.setOverride(null); Q.setMap(cfg.map);   // 離開別人的房間：換回自己的地圖
   }
 
   function renderLobby() {
@@ -234,6 +249,7 @@ ${C.spDesc}`;
     $('#btnAddCpu').disabled = room.players.length >= room.max;
     $('#btnDelCpu').disabled = !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
+    mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
     $('#lobbyWait').textContent = room.host
       ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';

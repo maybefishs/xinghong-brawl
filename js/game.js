@@ -64,6 +64,18 @@ window.Q = window.Q || {};
     pei:     { cd: 10, t: 1.2, pop: 0.3, fire: 0.65, r: 210 },// 雯雯：小耕在對手旁冒出來
     incense: { cd: 9, t: 1.3, fire: 0.65, w: 280 },           // 阿米：前方倒香灰
   };
+  // 必殺 4 格動作（準備 → 蓄力 → 出手 → 收招）：各格多停 0.5 秒，第 4 格收招多停 1 秒。
+  // 上表是原本的節奏；這裡把各格長度 ph 算好，生效時間點跟著往後移，全長 t 一起加長
+  const POSE_ADD = [0.5, 0.5, 0.5, 1];
+  for (const [k, s] of Object.entries(SP)) {
+    const hit = s.fire ?? s.cast;
+    const base = k === 'ballet' ? [0.12, 0.16, 0.22, s.t - 0.5] : [hit * 0.35, hit * 0.65, (s.t - hit) / 2, (s.t - hit) / 2];   // 芭蕾：前 3 格都在施法前
+    const shift = k === 'ballet' ? 1.5 : 1;   // 生效點前面加長了幾格
+    for (const f of ['fire', 'cast', 'pop']) if (s[f] !== undefined) s[f] += shift;
+    s.ph = base.map((d, i) => d + POSE_ADD[i]);
+    s.t = s.ph.reduce((a, b) => a + b);
+  }
+  Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
   const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'drop', 'wrap', 'mute', 'tough', 'nap', 'guard', 'dodge', 'slow', 'charm', 'stick', 'stamp'];
@@ -105,6 +117,7 @@ window.Q = window.Q || {};
     }
     if (t.tough > 0) stunPlus = 0;           // 聽不到：不吃暈眩類效果
     t.dmg += dmg;
+    if (t.sp > 0) { ev(st, 'armor', t.x, t.y - 80); return 2; }   // 必殺施放中霸體：照樣扣 %，但不會被打飛、打斷（動作變長，避免一直被中斷）
     const kb = (base + t.dmg * growth) / Q.CHARS[t.c].wt, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * kb * dirX; t.vy = -Math.sin(rad) * kb;
     t.ground = false; t.atk = 0; t.sp = 0; t.sk = 0; t.skT = 0; t.face = -dirX || t.face;
@@ -292,6 +305,8 @@ window.Q = window.Q || {};
   // ===== 必殺技每格的判定。單次生效的招式用 f.stage 記錄進度，只觸發一次 =====
   function specialHits(st, f, others) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind], el = s.t - f.sp, dirTo = (t, x = f.x) => Math.sign(t.x - x) || f.face;
+    const b3 = s.t - s.ph[3];
+    if (el >= b3 && el - DT < b3) ev(st, 'sp3', f.x, f.y - 80, kind);   // 進入第 4 格收招：畫面特別強調
     if (kind === 'ballet') {
       if (el > s.cast) for (const t of others) {
         if (!f.hit.includes(t.slot) && circleHits(f.x, f.y - 80, s.r, t) && hitP(st, t, f.slot, 12, 340, 10, 55, dirTo(t))) f.hit.push(t.slot);

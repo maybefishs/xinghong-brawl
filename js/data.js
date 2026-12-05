@@ -29,6 +29,14 @@ window.Q = window.Q || {};
   ];
   Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825'];
   Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e'];   // 名牌底色上的字色：P4 黃底用深字
+  // 地圖：只換背景，場地平台與規則都一樣。map_01 為預設
+  Q.MAPS = [
+    { name: '辦公室', url: 'maps/map_01.webp', thumb: 'maps/map_01_s.webp' },
+    { name: '開彰祖廟', url: 'maps/map_02.webp', thumb: 'maps/map_02_s.webp' },
+    { name: '稅務局', url: 'maps/map_03.webp', thumb: 'maps/map_03_s.webp' },
+    { name: '行政大樓', url: 'maps/map_04.webp', thumb: 'maps/map_04_s.webp' },
+  ];
+  Q.okMap = (i) => Number.isInteger(i) && i >= 0 && i < Q.MAPS.length;   // 線上收到的地圖編號也走這裡檢查
 
   const KEY = 'qsj.names';
   let saved = [];
@@ -39,6 +47,7 @@ window.Q = window.Q || {};
     del: (k) => { try { localStorage.removeItem(k); } catch (e) { /* 同上 */ } },
   };
   try { saved = JSON.parse(Q.store.get(KEY)) || []; } catch (e) { saved = []; }
+  Q.MAP0 = Q.okMap(+Q.store.get('qsj.map')) ? +Q.store.get('qsj.map') : 0;   // 上次選的地圖（沒有就 map_01）
   let override = null; // 線上模式時 = 房主的名稱
 
   Q.clean = (v, i) => {

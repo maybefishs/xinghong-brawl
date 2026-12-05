@@ -47,6 +47,10 @@ window.Q = window.Q || {};
     ...Object.entries(Q.FACESET || {}).flatMap(([c, F]) => Object.entries(F).map(([k, url]) =>
       loadImg(url).then((img) => { if (img) (faceImg[c] = faceImg[c] || {})[k] = img; }))),
   ]);
+  // 地圖背景圖：預設那張跟角色圖一起載完才進標題，其他張選到才下載
+  const mapTex = {};
+  const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(img)));
+  Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
@@ -192,11 +196,8 @@ window.Q = window.Q || {};
     if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
     if (f.stun > 0) return 'hurt';
     if (f.sp > 0) {
-      const s = Q.SP[Q.CHARS[r.c].sp], el = s.t - f.sp;
-      if (r.clones) return el < 0.12 ? 'sp0' : el < 0.28 ? 'sp1' : el < 0.5 ? 'sp2' : 'sp3';
-      // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招
-      const hit = s.fire || s.cast;
-      return el < hit * 0.35 ? 'sp0' : el < hit ? 'sp1' : el < hit + (s.t - hit) * 0.5 ? 'sp2' : 'sp3';
+      const s = Q.SP[Q.CHARS[r.c].sp];
+      return 'sp' + Q.spPhase(s, s.t - f.sp);   // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招（各格長度由規則 SP.ph 決定）
     }
     if (f.sk > 0) return f.sk === 1 ? 'block' : 'charge';
     if (f.atk > 0) return r.slide ? 'slide' : 'attack';
@@ -226,6 +227,8 @@ window.Q = window.Q || {};
       else { sy = 1.06 - Math.min(0.06, (el - (s.fire || s.cast)) * 0.3); lean = 0.15; }                // 出招
       if (kind === 'ballet' && el > s.cast) { sy = 1 + S(t * 14) * 0.03; lean = 0; }
       if (kind === 'iching') { bob = 0.08 + S(t * 6) * 0.05; }
+      const e3 = el - (s.t - s.ph[3]);   // 第 4 格收招：整個人放大 1.25 倍（先彈到 1.4），最後 0.2 秒縮回
+      if (e3 >= 0) { const k = e3 < 0.12 ? e3 / 0.12 * 1.4 : Math.max(1, 1.4 - (e3 - 0.12) * 3); shrink *= 1 + 0.25 * k * Math.min(1, f.sp / 0.2); lean = 0; }
       if (kind === 'incense' && !r.poses) {   // 變小、爬上供桌（有動作圖時，圖上已畫好）
         shrink = 1 - 0.4 * Math.min(1, el / 0.15); lift = 0.7 * Math.min(1, Math.max(0, (el - 0.15) / 0.3));
         if (el > 0.15 && el < 0.45) { lean = S(t * 30) * 0.12; }
@@ -274,8 +277,9 @@ window.Q = window.Q || {};
     // 小耕：芭蕾分身繞圈＋羅盤法陣
     if (r.clones) {
       const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
-      r.magic.visible = on && el > 0.3;
-      if (r.magic.visible) { r.magic.rotation.z = t * 1.5; r.magic.position.set(0, 0.03, 0.1); r.magic.scale.setScalar(Math.min(1, (el - 0.3) * 5)); }
+      const m0 = cast - Q.SP.ballet.ph[2];   // 法陣在第 3 格（施法）開始出現
+      r.magic.visible = on && el > m0;
+      if (r.magic.visible) { r.magic.rotation.z = t * 1.5; r.magic.position.set(0, 0.03, 0.1); r.magic.scale.setScalar(Math.min(1, (el - m0) * 5)); }
       const k = on ? Math.min(1, (el - cast) * 6) * Math.min(1, f.sp * 5) : 0;
       r.clones.forEach((m, i) => {
         m.visible = k > 0;
@@ -474,8 +478,24 @@ window.Q = window.Q || {};
   const camPos = new T.Vector3(0, 3, 15), camLook = new T.Vector3(0, 1.4, 0);
   let shake = 0;
 
+  // 地圖背景：整張圖當畫面背景（像格鬥遊戲的背景板），放大 1/0.88 倍後跟著鏡頭小幅平移，有一點景深感
+  let bgTex = null, mapWant = -1;
+  Q.setMap = (i) => {
+    if (!Q.okMap(i) || i === mapWant) return;
+    mapWant = i;
+    mapLoad(i).then((tex) => { if (mapWant === i && tex && scene) { bgTex = tex; scene.background = tex; } });
+  };
+  function fitBg() {
+    if (!bgTex) return;
+    const A = innerWidth / innerHeight, a = bgTex.image.width / bgTex.image.height, Z = 0.88;
+    let rx = Z, ry = Z;
+    if (A > a) ry = Z * a / A; else rx = Z * A / a;   // 等同 CSS object-fit: cover
+    bgTex.repeat.set(rx, ry);
+    const px = Math.max(-1, Math.min(1, camera.position.x / 3)), py = Math.max(-1, Math.min(1, (camera.position.y - 4) / 1.2));
+    bgTex.offset.set((1 - rx) / 2 * (1 + px), (1 - ry) / 2 * (1 + py));
+  }
   function env() {
-    scene.add(new T.HemisphereLight('#ffffff', '#7da453', 0.85));
+    scene.add(new T.HemisphereLight('#ffffff', '#a7a29a', 0.85));
     const sun = new T.DirectionalLight('#fff6e8', 1.1);
     sun.position.set(6, 14, 9); sun.castShadow = true;
     sun.shadow.mapSize.setScalar(LITE ? 1024 : 2048);
@@ -483,49 +503,22 @@ window.Q = window.Q || {};
     sun.shadow.bias = -0.0008;
     scene.add(sun);
     const recv = (o) => { o.receiveShadow = true; o.castShadow = false; return o; };
-    // 主擂台：沙色檯面＋粉紅邊（像參考遊戲的賽道）
+    scene.background = new T.Color('#dfe6ee');   // 背景圖下載中的底色
+    // 主擂台：米白石面＋灰藍側邊（中性色，四張地圖都搭）
     const st0 = Q.STAGE[0], w0 = st0.w / 100, cx0 = X(st0.x + st0.w / 2);
-    recv(mesh(new T.BoxGeometry(w0, 0.5, 3.4), [mat('#f48fb1'), mat('#f48fb1'), mat('#f5d98c'), mat('#f48fb1'), mat('#f48fb1'), mat('#f48fb1')], scene, cx0, -0.25));
-    recv(mesh(new T.BoxGeometry(w0 - 0.5, 0.02, 2.9), mat('#f8e3a6'), scene, cx0, 0.005));
-    // 擂台下方：草地浮島
-    recv(mesh(new T.BoxGeometry(w0 + 0.4, 0.5, 3.8), mat('#7cc046'), scene, cx0, -0.72));
-    const rock = mesh(new T.CylinderGeometry(1, 0.25, 3.2, 8), mat('#a77b5a', { flatShading: true }), scene, cx0, -2.6);
-    rock.scale.set((w0 + 0.4) / 2, 1, 1.9); rock.rotation.y = PI / 8;
-    // 浮空平台：廟口紅木
+    const side = mat('#5f6b7a'), top = mat('#b9af9b'), gold = mat('#f2b632');
+    recv(mesh(new T.BoxGeometry(w0, 0.5, 3.4), [side, side, top, side, side, side], scene, cx0, -0.25));
+    recv(mesh(new T.BoxGeometry(w0 - 0.5, 0.02, 2.9), mat('#c6bca8'), scene, cx0, 0.005));
+    mesh(new T.BoxGeometry(w0 + 0.04, 0.06, 3.44), gold, scene, cx0, -0.47).castShadow = false;
+    // 擂台下方：往下收窄的基座
+    const base = mesh(new T.CylinderGeometry(1, 0.3, 2.4, 4), mat('#47515e', { flatShading: true }), scene, cx0, -1.7);
+    base.scale.set(w0 / 2 * 1.35, 1, 2.3); base.rotation.y = PI / 4; base.castShadow = false;
+    // 浮空平台：同一套顏色
     for (const p of Q.STAGE.slice(1)) {
       const x = X(p.x + p.w / 2), y = Y(p.y), w = p.w / 100;
-      recv(mesh(new T.BoxGeometry(w, 0.22, 1.4), [mat('#d84339'), mat('#d84339'), mat('#ffe08a'), mat('#b7342b'), mat('#d84339'), mat('#d84339')], scene, x, y - 0.11));
-      mesh(new T.BoxGeometry(w + 0.08, 0.05, 1.46), mat('#f2b632'), scene, x, y - 0.24);
-      mesh(sph(0.13), mat('#e53935', { emissive: '#7a0e0e' }), scene, x, y - 0.5).scale.y = 1.25;
-      mesh(new T.CylinderGeometry(0.008, 0.008, 0.22), mat('#5d4037'), scene, x, y - 0.32);
+      recv(mesh(new T.BoxGeometry(w, 0.22, 1.4), [side, side, top, side, side, side], scene, x, y - 0.11));
+      mesh(new T.BoxGeometry(w + 0.08, 0.05, 1.46), gold, scene, x, y - 0.24);
     }
-    // 遠方草原、圓樹、雲
-    recv(mesh(new T.PlaneGeometry(400, 400), mat('#93c85a'), scene, 0, -7, -40)).rotation.x = -PI / 2;
-    const tree = (x, z, s) => {
-      mesh(new T.CylinderGeometry(0.25 * s, 0.35 * s, 2.4 * s, 10), mat('#8d6040'), scene, x, -7 + 1.2 * s, z);
-      const g = ['#5fb043', '#6cbd4b', '#57a63c'][Math.abs(Math.round(x * 7)) % 3];
-      mesh(sph(1.5 * s), mat(g, { roughness: 0.9 }), scene, x, -7 + 3.2 * s, z);
-    };
-    for (const [x, z, s] of [[-16, -14, 1.6], [-10, -20, 2], [-22, -24, 2.2], [14, -15, 1.7], [20, -22, 2.3], [9, -26, 2], [-4, -30, 2.4], [26, -12, 1.5], [-27, -11, 1.6], [3, -18, 1.3]]) tree(x, z, s);
-    for (const [x, y, z] of [[-18, 9, -38], [12, 11, -42], [30, 8, -45], [-32, 12, -50]]) {
-      const cl = new T.Group(); cl.position.set(x, y, z); scene.add(cl);
-      for (const [dx, dy, r] of [[0, 0, 2.2], [2.2, -0.4, 1.7], [-2.2, -0.5, 1.6], [0.9, 0.9, 1.5]]) mesh(sph(r), mat('#ffffff', { roughness: 1 }), cl, dx, dy).castShadow = false;
-    }
-    // 廟口牌樓
-    const gate = new T.Group(); gate.position.set(0, -7, -16); scene.add(gate);
-    const red = mat('#c62828'), green = mat('#2e8b62'), gold = mat('#f2b632');
-    for (const x of [-6, -2.2, 2.2, 6]) mesh(new T.CylinderGeometry(0.4, 0.45, 11, 16), red, gate, x, 5.5);
-    mesh(new T.BoxGeometry(13.5, 0.7, 0.9), red, gate, 0, 10.2);
-    mesh(new T.BoxGeometry(3.6, 1.4, 0.3), gold, gate, 0, 9).castShadow = false;
-    mesh(new T.PlaneGeometry(3.4, 1.2), basic('#ffffff', { map: canvasTex(512, 180, (g) => {   // 牌匾字
-      g.fillStyle = '#f2b632'; g.fillRect(0, 0, 512, 180); g.strokeStyle = '#8b2e1f'; g.lineWidth = 10; g.strokeRect(10, 10, 492, 160);
-      g.font = '900 112px "Microsoft JhengHei", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#8b2e1f'; g.fillText('星鴻彰化', 256, 96);
-    }) }), gate, 0, 9, 0.16).castShadow = false;
-    for (const [y, w] of [[11.2, 15], [12.6, 9]]) {
-      mesh(new T.BoxGeometry(w, 0.6, 2.2), green, gate, 0, y);
-      for (const s of [-1, 1]) { const e = mesh(new T.BoxGeometry(1.6, 0.5, 2.2), green, gate, s * (w / 2 + 0.5), y + 0.35); e.rotation.z = s * 0.45; }
-    }
-    for (const x of [-4.1, 4.1]) { mesh(sph(0.7), mat('#e53935', { emissive: '#5a0a0a' }), gate, x, 8.5).scale.y = 1.25; mesh(new T.CylinderGeometry(0.75, 0.75, 0.15), gold, gate, x, 9.35); }
   }
 
   // 粒子
@@ -648,6 +641,11 @@ window.Q = window.Q || {};
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
       if (c >= 0) { flash(p, CH_COL[c], 2.4, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.25); punch = 0.6; }
     }
+    if (e.k === 'sp3') {     // 進入第 4 格收招：亮光＋雙層衝擊波＋光點，鏡頭頓一下
+      const c = Q.CHARS.findIndex((x) => x.sp === e.n);
+      if (c >= 0) { flash(p, '#ffffff', 3, 0.25); shock(p, CH_COL[c], 3.4, 0.5); shock(p, '#ffffff', 2.2, 0.35); glow(p, 28, CH_COL[c], 7, 0.6, 0.4, 2); glow(p, 14, '#ffe082', 4, 0.6, 0.3, -2); punch = Math.max(punch, 0.8); shake = Math.max(shake, 0.15); }
+    }
+    if (e.k === 'armor') { flash(p, '#ffffff', 1.2, 0.1); shock(p, '#ffd54f', 1.2, 0.2); }   // 霸體：被打中但不中斷
     if (e.k === 'num') popText(String(e.n), e.x, e.y, 'num n' + e.n);
     if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 18, paperGeo, paperMat, 8, 1.1, 6); popText('退件', e.x, e.y - 60, 'stamp'); shake = Math.max(shake, 0.15); }
     if (e.k === 'booze') { burst(p, 22, dropGeo, '#ffb300', 7, 0.6, 14, 1.6); glow(p, 10, '#ffb300', 4, 0.4, 0.4, 6); }
@@ -718,6 +716,7 @@ window.Q = window.Q || {};
     if (CALM) shake = punch = 0;
     if (shake > 0 && dt > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
     camera.lookAt(camLook);
+    fitBg();
   }
   function tickFx(dt) {
     parts = parts.filter((m) => {
@@ -759,7 +758,8 @@ window.Q = window.Q || {};
     au.visible = on;
     if (on) {
       const el = Q.SP[Q.CHARS[r.c].sp].t - f.sp, k = Math.min(1, el * 6) * Math.min(1, f.sp * 6);
-      au.scale.set(k * (1 + S(el * 30) * 0.06), k, k); au.material.opacity = 0.7 * k;
+      const big = el >= Q.SP[Q.CHARS[r.c].sp].t - Q.SP[Q.CHARS[r.c].sp].ph[3] ? 1.5 : 1;   // 第 4 格：光柱變粗變亮
+      au.scale.set(k * big * (1 + S(el * 30) * 0.06), k * big, k * big); au.material.opacity = Math.min(1, 0.7 * k * big);
       if (Math.random() < dt * 40) glow(new T.Vector3(x3 + (Math.random() - 0.5) * 0.9, y3 + Math.random() * 0.4, 0.3), 1, CH_COL[r.c], 1.2, 0.6, 0.22, -4);
     }
   }
