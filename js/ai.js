@@ -6,9 +6,9 @@ window.Q = window.Q || {};
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.6, hit: 0.3, skill: 0.15, block: 0, idle: 0.35, za: 56 },        // 簡單
-    2: { think: 0.45, hit: 0.4, skill: 0.2, block: 0.1, idle: 0.2, za: 48 },       // 普通
-    3: { think: 0.15, hit: 0.75, skill: 0.6, block: 0.4, idle: 0.05, za: 24 },     // 困難
+    1: { think: 0.9, hit: 0.2, skill: 0.08, block: 0, idle: 0.5, za: 64 },         // 簡單：站著不動也要將近 2 分鐘才會被打倒
+    2: { think: 0.6, hit: 0.3, skill: 0.12, block: 0.05, idle: 0.35, za: 56 },     // 普通：約等於上一版的簡單
+    3: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },      // 困難：約等於上一版的普通
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
