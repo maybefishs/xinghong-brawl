@@ -662,7 +662,7 @@ window.Q = window.Q || {};
     }
     if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
     if (e.k === 'spcine') cine(e.n);
-    if (e.k === 'spmiss') popText('沒打中！', e.x, e.y, 'miss', e.z);
+    if (e.k === 'spmiss') popText('miss', e.x, e.y, 'miss', e.z);
     if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
       if (c >= 0) { flash(p, CH_COL[c], 2.4, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.25); punch = 0.6; }
