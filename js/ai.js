@@ -2,12 +2,13 @@
 // 只在本機或線上房主執行（亂數不影響同步：客戶端只收房主算好的結果）。
 window.Q = window.Q || {};
 (function (Q) {
-  const K = Q.K, ZA = 24;   // ZA：縱深差多少以內算「站在同一條線上」（比規則的命中容許 40 嚴一點，出手比較準）
+  const K = Q.K;
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
+  // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.4, hit: 0.45, skill: 0.25, block: 0 },     // 簡單
-    2: { think: 0.2, hit: 0.7, skill: 0.5, block: 0.3 },     // 普通
-    3: { think: 0.08, hit: 0.9, skill: 0.8, block: 0.6 },    // 困難
+    1: { think: 0.6, hit: 0.3, skill: 0.15, block: 0, idle: 0.35, za: 56 },        // 簡單
+    2: { think: 0.45, hit: 0.4, skill: 0.2, block: 0.1, idle: 0.2, za: 48 },       // 普通
+    3: { think: 0.15, hit: 0.75, skill: 0.6, block: 0.4, idle: 0.05, za: 24 },     // 困難
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
@@ -30,6 +31,7 @@ window.Q = window.Q || {};
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;
     const t = pool.reduce((a, b) => (d(b) < d(a) ? b : a));
     const dx = t.x - f.x, dz = t.z - f.z, dist = Math.abs(dx), kit = Q.kitOf(f.c), rnd = Math.random;
+    if (rnd() < (m.lv.idle || 0)) return (m.move = 0);   // 發呆：站著不動一下（亂走會越走越遠，反而拖很久）
 
     // 防守：同一條線附近有人正在出招朝向我
     const threat = foes.some((e) => (e.atk > 0 || e.sp > 0 || e.sk > 0) && Math.abs(e.x - f.x) < 200 && Math.abs(e.z - f.z) < 64 && Math.sign(f.x - e.x) === e.face);
@@ -40,7 +42,7 @@ window.Q = window.Q || {};
       if (f.ground && rnd() < m.lv.block) return (m.move = K.B);
     }
     const face = dx > 0 ? K.R : K.L, facing = Math.sign(dx) === f.face || dist < 8;
-    const lined = Math.abs(dz) < ZA;
+    const lined = Math.abs(dz) < 24 + rnd() * ((m.lv.za || 24) - 24);   // 每次想都重骰誤差：偶爾沒對準就出手揮空，但不會一直卡在打不到的位置
     if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < m.lv.skill * 0.6) act = K.S;
     else {
       const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
