@@ -41,10 +41,13 @@ window.Q = window.Q || {};
     img.onload = () => end(img); img.onerror = () => end(null); img.src = url;
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  // 圖分兩批：首頁、選角只用到待機和揮手（約 1MB）；其餘動作圖 2.4MB 進首頁後才在背景下載（Q.battleArt）
+  const MENU_POSES = ['idle', 'wave'];
+  const posesWhere = (want) => Object.entries(Q.POSES || {}).flatMap(([c, P]) => Object.entries(P).filter(([k]) => k !== 'stand' && want(k)).map(([k, p]) =>
+    loadImg(p.url).then((img) => { if (img) ((poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }); })));
   Q.artReady = Promise.all([
     ...Q.SPRITES.map((s, i) => loadImg(s.url).then((img) => { if (img) { sprImg[i] = img; sprTex[i] = toTex(img); } })),
-    ...Object.entries(Q.POSES || {}).flatMap(([c, P]) => Object.entries(P).filter(([k]) => k !== 'stand').map(([k, p]) =>
-      loadImg(p.url).then((img) => { if (img) ((poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }); }))),
+    ...posesWhere((k) => MENU_POSES.includes(k)),
     ...Object.entries(Q.FACESET || {}).flatMap(([c, F]) => Object.entries(F).map(([k, url]) =>
       loadImg(url).then((img) => { if (img) (faceImg[c] = faceImg[c] || {})[k] = img; }))),
   ]);
@@ -62,7 +65,10 @@ window.Q = window.Q || {};
   };
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
   let belleTex = null;   // 小耕沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
-  Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0), loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })]);
+  Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
+  Q.battleReady = false;
+  Q.battleArt = Q.artReady.then(() => Promise.all([...posesWhere((k) => !MENU_POSES.includes(k)),
+    loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })])).then(() => { Q.battleReady = true; });
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
@@ -831,9 +837,10 @@ window.Q = window.Q || {};
   const rigs = new Map(); Q._rigs = rigs; Q._cam = () => camera; // 測試用
   // 角色模型快取：每個「位置＋角色」只建一次，用不到就藏起來（最多 7 + 4×7 組），
   // 不再「移除 → 重建」，切換選單／對戰不會一直吃掉顯示記憶體
-  let artOK = false; Q.artReady.then(() => { artOK = true; });   // 全部動作圖解碼完才建角色，避免缺圖
+  let artOK = false; Q.artReady.then(() => { artOK = true; });   // 選單用圖到齊才建選單角色
   function rigFor(key, c) {
     if (!artOK || !(sprTex[c] || hasPoses(c))) return null;   // 有動作組就不需要單張全身照（琪琪只有動作組）
+    if (!key.startsWith('menu') && !Q.battleReady) return null;   // 對戰角色要整組動作圖到齊才建（建好就快取、不會再補圖）；加入別人房間時角色晚一點出現
     const id = key + ':' + c;
     let r = rigs.get(id);
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
@@ -1047,7 +1054,7 @@ window.Q = window.Q || {};
   // 結算畫面的全身圖（有動作組就用歡呼動作）
   Q.bodyEl = (c, pose, h) => {
     const el = document.createElement('canvas'); el.className = 'body';
-    Q.artReady.then(() => {
+    Q.battleArt.then(() => {
       const P = poseTex[c] && poseTex[c][pose], img = P ? P.img : sprImg[c];
       if (!img) return;
       el.height = h * 2; el.width = Math.round(img.width * h * 2 / img.height);

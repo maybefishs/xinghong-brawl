@@ -1,5 +1,7 @@
 // 規則自我檢查：node test/sim.test.js
 const assert = require('assert');
+// 固定亂數種子：電腦 AI 與遊戲都用 Math.random，固定後每次跑結果一樣，CI 不會因為運氣誤報
+Math.random = ((a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; })(20261205);
 global.window = global; global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 require('../js/data.js'); require('../js/game.js'); require('../js/ai.js');
 const { K } = Q;

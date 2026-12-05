@@ -104,6 +104,13 @@ ${C.spDesc}`;
     for (const p of list) if (p.c === -1) p.c = freeChar(list);
     return list;
   };
+  // 對戰動作圖已到齊就直接開打；還在下載就讓按鈕顯示「角色載入中…」，下載完自動開打
+  const afterArt = (btn, go) => {
+    if (Q.battleReady) return go();
+    const b = $(btn), label = b.textContent, at = screen;
+    b.disabled = true; b.textContent = '角色載入中…';
+    Q.battleArt.then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
+  };
   function startLocal() {
     mode = 'local';
     const list = (cfg.vsCpu ? [picks[0]] : picks).map((c, slot) => ({ slot, c }));
@@ -420,15 +427,15 @@ ${C.spDesc}`;
   on('#btnDelCpu', delCpu);
   on('#btnOnline', () => { show('online'); msg(''); });
   on('#btnSettings', () => show('settings'));
-  on('#btnFight', startLocal);
+  on('#btnFight', () => afterArt('#btnFight', startLocal));
   on('#btnHost2', () => hostRoom(2));
   on('#btnHost4', () => hostRoom(4));
   on('#btnJoin', () => joinRoom($('#codeInput').value.trim()));
   $('#codeInput').onkeydown = (e) => { if (e.key === 'Enter') joinRoom(e.target.value.trim()); };
-  on('#btnStart', () => { if (room && room.host && room.players.length >= 2) hostStart(); });
+  on('#btnStart', () => { if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
   on('#btnLeave', () => { leaveRoom(); show('online'); msg(''); });
   on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
-  on('#btnAgain', startLocal);
+  on('#btnAgain', () => afterArt('#btnAgain', startLocal));
   on('#btnRepick', () => { show('select'); renderSelect(); });
   on('#btnHostAgain', hostStart);
   on('#btnHostLobby', hostToLobby);
