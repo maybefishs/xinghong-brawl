@@ -6,14 +6,23 @@ window.Q = window.Q || {};
   let peer = null, conns = {}, hostConn = null, hb = null;
 
   const send = (c, m) => { try { if (c && c.open) c.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { /* 斷線中 */ } };
+  const NOLINK = '找到房間了，但兩台裝置的網路無法直接互連。請兩台都連同一個 Wi-Fi 再試';
   const errText = (e) => ({
-    'peer-unavailable': '找不到這個房號',
+    'peer-unavailable': '找不到這個房號（請確認房號，且房主停在房間畫面）',
+    'negotiation-failed': NOLINK,
     'network': '網路連線失敗',
     'server-error': '配對伺服器暫時無法使用，請稍後再試',
     'browser-incompatible': '這個瀏覽器不支援連線對戰',
   }[e.type] || `連線錯誤（${e.type || e}）`);
   const needPeer = () => !!window.Peer;
   const SOFT = ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'];   // 只影響配對伺服器的錯誤
+  // PeerJS 內建的中繼伺服器（*.turn.peerjs.com）已經查不到網域，留著只會拖慢連線：只用公開 STUN 找直連路線。
+  // ponytail: 沒有 TURN 中繼 → 兩邊都在嚴格 NAT（部分行動網路）時連不上；要穩定跨網路得申請 TURN 帳號加在這裡
+  const OPT = { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
+  // 手機房主切去 LINE 傳房號時瀏覽器會暫停，回來後立刻重新向配對伺服器報到，別人才找得到房間
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && peer && peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) { /* 下次再試 */ }
+  });
 
   Q.net = {
     // h: { ready(code), join(conn)→slot|-1, data(slot,msg), leave(slot), error(text) }
@@ -21,7 +30,7 @@ window.Q = window.Q || {};
       Q.net.close();
       if (!needPeer()) return h.error('連線元件載入失敗，請確認網路後重新整理');
       const code = String(1000 + Math.floor(Math.random() * 9000));
-      peer = new Peer(PREFIX + code);
+      peer = new Peer(PREFIX + code, OPT);
       let up = false;
       peer.on('open', () => { if (!up) h.ready(code); up = true; });
       peer.on('disconnected', () => { if (peer && up) try { peer.reconnect(); } catch (e) { /* 下次心跳再試 */ } });
@@ -51,22 +60,34 @@ window.Q = window.Q || {};
         for (const c of Object.values(conns)) { if (now - c.last > TIMEOUT) { drop(c); c.close(); } else send(c, '{"t":"p"}'); }
       }, 1000);
     },
-    // h: { data(msg), close(), error(text) }
+    // h: { data(msg), close(), error(text), status(text) }
     join(code, h) {
       Q.net.close();
       if (!needPeer()) return h.error('連線元件載入失敗，請確認網路後重新整理');
-      peer = new Peer();
-      let last = performance.now(), opened = false;
-      peer.on('open', () => {
-        hostConn = peer.connect(PREFIX + code, { reliable: true });
-        hostConn.on('open', () => { opened = true; last = performance.now(); });
-        hostConn.on('data', (d) => { last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object' && m.t !== 'p') h.data(m); });
-        hostConn.on('close', () => { if (peer) h.close(); });
+      peer = new Peer(OPT);
+      const t0 = performance.now();
+      let last = t0, opened = false;
+      const answered = () => { const pc = hostConn && hostConn.peerConnection; return !!(pc && pc.remoteDescription); };   // 房主有回應＝房間存在
+      const fail = (t) => { Q.net.close(); h.error(t); };
+      const dial = () => {
+        if (!peer || opened) return;
+        const c = hostConn = peer.connect(PREFIX + code, { reliable: true });
+        c.on('open', () => { if (c === hostConn) { opened = true; last = performance.now(); } });
+        c.on('data', (d) => { if (c !== hostConn) return; last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object' && m.t !== 'p') h.data(m); });
+        c.on('close', () => { if (peer && c === hostConn && opened) h.close(); });
+        c.on('error', () => { if (peer && c === hostConn && !opened) fail(NOLINK); });   // 找到房主但打不通（ICE 失敗）
+      };
+      peer.on('open', dial);
+      peer.on('error', (e) => {
+        if (opened && SOFT.includes(e.type)) return;   // 已連上房主後，配對伺服器的錯誤不影響對戰
+        // 房主可能剛好切去別的 App 傳房號：20 秒內每 2 秒重找一次
+        if (e.type === 'peer-unavailable' && !opened && performance.now() - t0 < 20000) { h.status('還找不到房間，重試中…（請房主回到遊戲畫面）'); setTimeout(dial, 2000); return; }
+        fail(errText(e));
       });
-      peer.on('error', (e) => { if (opened && SOFT.includes(e.type)) return; h.error(errText(e)); });   // 已連上房主後，配對伺服器的錯誤不影響對戰
       hb = setInterval(() => {
-        if (opened && performance.now() - last > TIMEOUT) { Q.net.close(); h.close(); return; }
-        if (!opened && performance.now() - last > 10000) { Q.net.close(); h.error('連線逾時，請確認房號'); return; }
+        const now = performance.now();
+        if (opened && now - last > TIMEOUT) { Q.net.close(); h.close(); return; }
+        if (!opened && now - t0 > 25000) { fail(answered() ? NOLINK : errText({ type: 'peer-unavailable' })); return; }
         send(hostConn, '{"t":"p"}');
       }, 1000);
     },

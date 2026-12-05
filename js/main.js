@@ -190,6 +190,7 @@ ${C.spDesc}`;
       },
       close() { if (room) { leaveRoom(); show('online'); msg('與房主的連線中斷了'); } },
       error(t) { leaveRoom(); show('online'); msg(t); },
+      status(t) { if (room && room.you < 0) msg(t); },
     });
   }
   function leaveRoom() {
@@ -234,7 +235,7 @@ ${C.spDesc}`;
     $('#btnDelCpu').disabled = !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     $('#lobbyWait').textContent = room.host
-      ? (room.players.length < 2 ? '等待其他玩家加入…也可以按「＋電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
+      ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
   }
 

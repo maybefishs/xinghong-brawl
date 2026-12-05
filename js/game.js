@@ -55,18 +55,19 @@ window.Q = window.Q || {};
   };
   // 必殺技數值：cd 冷卻、t 全長（施放中原地不能動）、fire 生效時間點（秒）
   const SP = {
-    wrap:    { cd: 4.5, t: 0.9, fire: 0.3, w: 260 },          // 小昕：前方 260px 包膜
-    iching:  { cd: 5.5, t: 1.1, fire: 0.6, r: 420 },          // 小閑：420px 內每人隨機 1～9
-    ballet:  { cd: 5.0, t: 1.3, cast: 0.5, r: 220 },          // 小耕：前 0.5 秒開羅盤抽牌，之後芭蕾分身繞圈
-    reject:  { cd: 5.0, t: 0.9, fire: 0.35, r: 560 },         // 靖雯：最近一人
-    booze:   { cd: 4.5, t: 0.8, fire: 0.4, w: 220, self: 4 }, // 牛牛：先自傷 4%
-    pei:     { cd: 6.0, t: 1.2, pop: 0.3, fire: 0.65, r: 210 },// 雯雯：小耕在對手旁冒出來
-    incense: { cd: 5.5, t: 1.3, fire: 0.65, w: 280 },         // 阿米：前方倒香灰
+    // 冷卻約 8～10 秒：每次必殺都有全場靜止的過場，太頻繁會一直被打斷
+    wrap:    { cd: 8, t: 0.9, fire: 0.3, w: 260 },            // 小昕：前方 260px 包膜
+    iching:  { cd: 9, t: 1.1, fire: 0.6, r: 420 },            // 小閑：420px 內每人隨機 1～9
+    ballet:  { cd: 8, t: 1.3, cast: 0.5, r: 220 },            // 小耕：前 0.5 秒開羅盤抽牌，之後芭蕾分身繞圈
+    reject:  { cd: 8, t: 0.9, fire: 0.35, r: 560 },           // 靖雯：最近一人
+    booze:   { cd: 8, t: 0.8, fire: 0.4, w: 220, self: 4 },   // 牛牛：先自傷 4%
+    pei:     { cd: 10, t: 1.2, pop: 0.3, fire: 0.65, r: 210 },// 雯雯：小耕在對手旁冒出來
+    incense: { cd: 9, t: 1.3, fire: 0.65, w: 280 },           // 阿米：前方倒香灰
   };
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
   const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'drop', 'wrap', 'mute', 'tough', 'nap', 'guard', 'dodge', 'slow', 'charm', 'stick', 'stamp'];
-  Object.assign(Q, { DT, STAGE, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900 });
+  Object.assign(Q, { DT, STAGE, FW, FH, K, SP, KIT, kitOf, W: 1600, H: 900, SUPER: 1.4 });   // SUPER：必殺過場全場靜止秒數
 
   Q.newGame = (picks) => ({
     t: 0, over: false, winner: -1, events: [], projs: [], zones: [],
@@ -141,6 +142,7 @@ window.Q = window.Q || {};
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
     f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0;
     ev(st, 'sp', f.x, f.y - 80, kind);
+    if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; }   // 全場靜止播過場（同一格兩人放只播第一個）
     if (kind === 'booze') f.dmg += s.self;   // 自己先灌一口
   }
 
@@ -333,6 +335,15 @@ window.Q = window.Q || {};
 
   Q.step = (st, inputs) => {
     if (st.over) return;   // GAME! 之後凍結：勝者不會在結算前又掉下去
+    if (st.frz > 0) {      // 必殺過場：所有人、飛行物、計時都停住
+      for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 過場中按的鍵不算「剛按下」，結束後不會誤出招
+      if ((st.frz -= DT) <= 1e-6) {
+        st.frz = 0;
+        const f = bySlot(st, st.frzBy);
+        if (f) ev(st, 'spgo', f.x, f.y - 80, Q.CHARS[f.c].sp);
+      }
+      return;
+    }
     st.t += DT;
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0);

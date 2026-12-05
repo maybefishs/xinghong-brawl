@@ -603,17 +603,19 @@ window.Q = window.Q || {};
     return best;
   }
   let punch = 0;   // 重擊時鏡頭往前頓一下
-  // 必殺技特寫：全螢幕暗下來，角色從左邊衝進一條斜帶，大字招式名
+  // 必殺技過場（遊戲同時全場靜止 Q.SUPER 秒）：全螢幕暗下＋集中線，角色蓄力圖衝進來 → 換出招圖，招式名蓋章
+  let cutEl = null;
   function cutIn(c) {
-    if (document.querySelector('.cutin')) return;   // 同時多人放必殺只播一個，免得畫面一直變暗
-    const C = Q.CHARS[c], box = document.createElement('div'); box.className = 'cutin'; box.style.setProperty('--cc', CH_COL[c]);
+    if (cutEl && cutEl.isConnected) return;   // 同一格多人放必殺只播一個（規則也只停一次）
+    const C = Q.CHARS[c], box = document.createElement('div'); box.className = 'cutin';
+    box.style.setProperty('--cc', CH_COL[c]); box.style.setProperty('--d', Q.SUPER + 's');
     const band = document.createElement('div'); band.className = 'band';
-    const who = Q.bodyEl(c, 'cheer', 256);
+    const w1 = Q.bodyEl(c, 'sp1', 512), w2 = Q.bodyEl(c, 'sp2', 512); w1.classList.add('w1'); w2.classList.add('w2');
     const txt = document.createElement('div'); txt.className = 'cuttxt';
     const sm = document.createElement('small'), bb = document.createElement('b');   // 名字可由玩家自訂：用 textContent，不插 HTML
-    sm.textContent = Q.nameOf(c) + '・必殺'; bb.textContent = C.spName; txt.append(sm, bb);
-    band.append(who, txt); box.append(band);
-    document.getElementById('fxLayer').append(box); setTimeout(() => box.remove(), 600);
+    sm.textContent = Q.nameOf(c) + '・必殺技'; bb.textContent = C.spName; txt.append(sm, bb);
+    box.append(band, w1, w2, txt);
+    document.getElementById('fxLayer').append(box); cutEl = box;   // 跟著規則的靜止時間收掉（render3d），不另外計時：卡頓、線上延遲時也對得上
   }
 
   // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
@@ -641,9 +643,10 @@ window.Q = window.Q || {};
       const C = Q.CHARS.findIndex((x) => e.n && e.n.startsWith(x.id));
       if (C >= 0) { popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn'); glow(p, 14, CH_COL[C], 3.5, 0.45, 0.34, -2); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[C], 1.4, 0.35, true); }
     }
-    if (e.k === 'sp') {
+    if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
+    if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
-      if (c >= 0) { cutIn(c); flash(p, CH_COL[c], 2, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.2); }
+      if (c >= 0) { flash(p, CH_COL[c], 2.4, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.25); punch = 0.6; }
     }
     if (e.k === 'num') popText(String(e.n), e.x, e.y, 'num n' + e.n);
     if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 18, paperGeo, paperMat, 8, 1.1, 6); popText('退件', e.x, e.y - 60, 'stamp'); shake = Math.max(shake, 0.15); }
@@ -713,7 +716,7 @@ window.Q = window.Q || {};
     camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
     camera.position.copy(camPos);
     if (CALM) shake = punch = 0;
-    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
+    if (shake > 0 && dt > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
     camera.lookAt(camLook);
   }
   function tickFx(dt) {
@@ -785,8 +788,10 @@ window.Q = window.Q || {};
 
   // 對戰畫面
   const tagEls = new Map();
+  let liveT = 0;
   Q.render3d = (st, t, dt) => {
     if (!renderer) return;
+    if (st.frz > 0) { t = liveT; dt = 0; } else { liveT = t; if (cutEl) { cutEl.remove(); cutEl = null; } }   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
     const alive = [];
     for (const f of st.fighters) {
       const r = rigFor('f' + f.slot, f.c);

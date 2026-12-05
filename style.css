@@ -176,20 +176,37 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .pop.skn { font-size: 1.563rem; color: #fff; }
 .pop.miss { font-size: 1.953rem; color: #b0bec5; }
 
-/* 必殺技特寫（0.6 秒，短到不擋住後面的特效）：畫面暗下、斜帶從左衝入。帶子上緣在上三分線，高度＝畫面 1/φ² ≈ 38.2%；角色站在左三分線上 */
-.cutin { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: rgba(35,34,46,.5); animation: cutDim .6s both; overflow: hidden; }
-.cutin .band { position: absolute; left: -8vw; right: -8vw; top: 33.333vh; height: 38.2vh; transform: skewY(-4deg);
+/* 必殺技過場：遊戲全場靜止 --d 秒（= Q.SUPER），全螢幕暗下＋角色色集中線。
+   角色站在左三分線（蓄力圖衝入 → 一半時換出招圖），招式名蓋章在右三分線；斜帶高 38.2vh（1/φ²）置中，角色高 = 斜帶 × φ² */
+.cutin { --d: 1.4s; position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 33.333% 50%, color-mix(in srgb, var(--cc) 50%, rgba(35,34,46,.92)), rgba(35,34,46,.92) 61.8%);
+  animation: cutDim var(--d) both; }
+.cutin::before { content: ''; position: absolute; inset: -50%;   /* 集中線：中心對準角色（放大兩倍的框裡 41.667% = 畫面 33.333%） */
+  background: repeating-conic-gradient(from 0deg at 41.667% 50%, rgba(255,255,255,.32) 0deg 1.5deg, transparent 1.5deg 7.5deg);
+  -webkit-mask: radial-gradient(circle at 41.667% 50%, transparent 8%, #000 32%); mask: radial-gradient(circle at 41.667% 50%, transparent 8%, #000 32%);
+  animation: cutLines .16s steps(1) infinite; }
+.cutin::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; animation: cutFlash var(--d) both; }   /* 定格、出招、恢復各閃一下 */
+.cutin .band { position: absolute; left: -8vw; right: -8vw; top: 30.9vh; height: 38.2vh; transform: skewY(-4deg);
   background: linear-gradient(90deg, var(--ink) 0%, var(--cc) 30%, #fff 62%, var(--cc) 100%);
-  border-top: 8px solid var(--ink); border-bottom: 8px solid var(--ink); animation: cutBand .6s cubic-bezier(.2,.9,.3,1) both; }
-.cutin .body { position: absolute; bottom: 0; left: 33.333vw; height: 150% !important; width: auto !important; transform: translateX(-50%);
-  animation: cutWho .6s cubic-bezier(.2,.9,.3,1) both; }
-.cutin .cuttxt { position: absolute; left: 48vw; top: 50%; transform: translateY(-50%) skewY(4deg); display: flex; flex-direction: column; gap: var(--s1); }
-.cutin .cuttxt small { font-size: 1.25rem; color: #fff; letter-spacing: 4px; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
-.cutin .cuttxt b { font-size: 3.815rem; font-weight: 900; color: #fff; line-height: 1.25; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); white-space: nowrap; }
-@keyframes cutDim { 0% { opacity: 0 } 12%, 80% { opacity: 1 } 100% { opacity: 0 } }
-@keyframes cutBand { 0% { transform: translateX(-110%) skewY(-4deg) } 18%, 78% { transform: translateX(0) skewY(-4deg) } 100% { transform: translateX(110%) skewY(-4deg) } }
-@keyframes cutWho { 0% { transform: translate(-150%, 0) } 22% { transform: translate(-50%, 0) } 78% { transform: translate(-40%, 0) } 100% { transform: translate(-40%, 0) } }
-@media (max-height: 480px) { .cutin .cuttxt b { font-size: 2.441rem; -webkit-text-stroke: 4px var(--ink); } .cutin .cuttxt small { font-size: 1rem; } }
+  border-top: 8px solid var(--ink); border-bottom: 8px solid var(--ink); animation: cutBand var(--d) cubic-bezier(.2,.9,.3,1) both; }
+.cutin .body { position: absolute; left: 33.333vw; top: 8vh; height: min(100vh, 1024px) !important; width: auto !important; transform: translateX(-50%); transform-origin: 50% 25%;
+  filter: drop-shadow(8px 8px 0 var(--ink)); }
+.cutin .w1 { animation: cutW1 var(--d) cubic-bezier(.2,.9,.3,1) both; }
+.cutin .w2 { animation: cutW2 var(--d) ease-out both; }
+.cutin .cuttxt { position: absolute; left: 66.667vw; top: 50%; transform: translate(-50%, -50%) rotate(-4deg); display: flex; flex-direction: column; align-items: center; gap: var(--s1); }
+.cutin .cuttxt small { font-size: 1.563rem; font-weight: 900; color: #fff; letter-spacing: 4px; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); animation: cutSub var(--d) both; }
+.cutin .cuttxt b { font-size: 4.768rem; font-weight: 900; color: #fff; line-height: 1.25; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); white-space: nowrap; animation: cutStamp var(--d) both; }
+@keyframes cutDim { 0% { opacity: 0 } 4%, 92% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes cutFlash { 0% { opacity: .9 } 8%, 48% { opacity: 0 } 50% { opacity: .7 } 58%, 90% { opacity: 0 } 96% { opacity: .8 } 100% { opacity: 0 } }
+@keyframes cutLines { 50% { transform: rotate(3deg) } }
+@keyframes cutBand { 0% { transform: translateX(-110%) skewY(-4deg) } 12%, 90% { transform: translateX(0) skewY(-4deg) } 100% { transform: translateX(110%) skewY(-4deg) } }
+@keyframes cutW1 { 0% { transform: translateX(-200%) scale(1.25) } 14% { transform: translateX(-50%) scale(1) } 49.9% { transform: translateX(-46%) scale(1.04); opacity: 1 } 50%, 100% { opacity: 0 } }
+@keyframes cutW2 { 0%, 49.9% { opacity: 0; transform: translateX(-50%) scale(1.25) } 50% { opacity: 1; transform: translateX(-50%) scale(1.25) } 58% { transform: translateX(-50%) scale(1) }
+  92% { opacity: 1; transform: translateX(-42%) scale(1) } 100% { opacity: 0; transform: translateX(-20%) scale(1) } }
+@keyframes cutSub { 0%, 10% { opacity: 0; transform: translateY(16px) } 18%, 92% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes cutStamp { 0%, 18% { opacity: 0; transform: scale(2.4) } 26% { opacity: 1; transform: scale(1) } 30% { transform: scale(1.08) } 34%, 92% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1) } }
+body:has(.cutin) #touch { opacity: 0; }   /* 過場時觸控按鈕先隱形（仍可按著不放），不擋招式名 */
+@media (max-height: 480px) { .cutin .cuttxt b { font-size: 3.052rem; -webkit-text-stroke: 6px var(--ink); } .cutin .cuttxt small { font-size: 1rem; } .cutin .body { top: 0; height: 125vh !important; } }
 
 /* 載入中／無法啟動的訊息（腳本解析完、顯示標題後就隱藏） */
 .boot { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: var(--s3);
@@ -217,7 +234,8 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 
 /* 對動態敏感的使用者：不閃必殺過場、不跳字縮放 */
 @media (prefers-reduced-motion: reduce) {
-  .cutin { display: none; }
+  .cutin, .cutin *, .cutin::before { animation: none !important; }   /* 過場仍要說明為什麼畫面停住：改成靜態畫面，不閃不動 */
+  .cutin::after, .cutin .w2 { display: none; }
   .pop, .pop.stamp { animation-duration: .01s; animation-delay: 0s; }
   button { transition: none; }
 }
