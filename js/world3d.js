@@ -50,7 +50,17 @@ window.Q = window.Q || {};
   ]);
   // 地圖背景圖：預設那張跟角色圖一起載完才進標題，其他張選到才下載
   const mapTex = {};
-  const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(img)));
+  // 背景就是場地：把圖中的地面調到畫面下方 1/3（地平線在三分線上），角色直接走在圖裡的地面上。
+  // 地面太少的圖：上方裁掉一點、地面往下拉長補滿（圖檔本身不改）
+  const HORIZON = 2 / 3;
+  const groundify = (img, g) => {
+    const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, x = c.getContext('2d');
+    const gy = Math.round(g * h), top = Math.max(0, gy - Math.round(HORIZON * h)), dy = gy - top;
+    x.drawImage(img, 0, top, w, dy, 0, 0, w, dy);                 // 地平線以上：原比例
+    x.drawImage(img, 0, gy, w, h - gy, 0, dy, w, h - dy);         // 地面：拉長到畫面底
+    return c;
+  };
+  const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
   Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
@@ -480,14 +490,14 @@ window.Q = window.Q || {};
     mapWant = i;
     mapLoad(i).then((tex) => { if (mapWant === i && tex && scene) { bgTex = tex; scene.background = tex; } });
   };
+  // 背景固定不動：等同 CSS object-fit: cover，對齊畫面底部（地面不會被裁掉）
   function fitBg() {
     if (!bgTex) return;
-    const A = innerWidth / innerHeight, a = bgTex.image.width / bgTex.image.height, Z = 0.88;
-    let rx = Z, ry = Z;
-    if (A > a) ry = Z * a / A; else rx = Z * A / a;   // 等同 CSS object-fit: cover
+    const A = innerWidth / innerHeight, a = bgTex.image.width / bgTex.image.height;
+    let rx = 1, ry = 1;
+    if (A > a) ry = a / A; else rx = A / a;
     bgTex.repeat.set(rx, ry);
-    const px = Math.max(-1, Math.min(1, camera.position.x / 3)), py = Math.max(-1, Math.min(1, (camera.position.y - 4) / 1.2));
-    bgTex.offset.set((1 - rx) / 2 * (1 + px), (1 - ry) / 2 * (1 + py));
+    bgTex.offset.set((1 - rx) / 2, 0);
   }
   function env() {
     scene.add(new T.HemisphereLight('#ffffff', '#a7a29a', 0.85));
@@ -499,15 +509,8 @@ window.Q = window.Q || {};
     scene.add(sun);
     const recv = (o) => { o.receiveShadow = true; o.castShadow = false; return o; };
     scene.background = new T.Color('#dfe6ee');   // 背景圖下載中的底色
-    // 全平面場地：一整塊地板（可走範圍外各留 0.4 m 邊），米白石面＋灰藍側邊（中性色，四張地圖都搭）
-    const F = Q.FLOOR, w0 = (F.x1 - F.x0) / 100 + 0.8, d0 = (F.z1 - F.z0) / 100 + 0.8, cx0 = X((F.x0 + F.x1) / 2);
-    const side = mat('#5f6b7a'), top = mat('#b9af9b'), gold = mat('#f2b632');
-    recv(mesh(new T.BoxGeometry(w0, 0.5, d0), [side, side, top, side, side, side], scene, cx0, -0.25));
-    // 地磚：每塊 0.8 m，讓縱深（遠近）一眼看得出來
-    const tile = canvasTex(128, 128, (g) => { g.fillStyle = '#b3a993'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#9c927c'; g.fillRect(0, 0, 128, 4); g.fillRect(0, 0, 4, 128); });
-    tile.wrapS = tile.wrapT = T.RepeatWrapping; tile.repeat.set((w0 - 0.4) / 0.8, (d0 - 0.4) / 0.8);
-    recv(mesh(new T.BoxGeometry(w0 - 0.4, 0.02, d0 - 0.4), new T.MeshStandardMaterial({ map: tile, roughness: 0.78 }), scene, cx0, 0.005));
-    mesh(new T.BoxGeometry(w0 + 0.04, 0.06, d0 + 0.04), gold, scene, cx0, -0.47).castShadow = false;
+    // 不另外蓋地板：場地就是背景圖裡的地面，這裡只放一張看不見、只接影子的平面
+    scene.add(recv(new T.Mesh(new T.PlaneGeometry(40, 20).rotateX(-PI / 2), new T.ShadowMaterial({ opacity: 0.22 }))));
   }
 
   // 粒子
@@ -698,10 +701,9 @@ window.Q = window.Q || {};
   }
   const sweep = () => { for (const r of rigs.values()) { if (!r.used) r.root.visible = false; r.used = false; } };
   const tmpV = new T.Vector3();   // 每格重複使用，不在迴圈裡 new
-  // pitch：鏡頭往下看的高度比例（對戰時斜俯視，看得到地板的縱深；選單維持平視）
-  function moveCam(px, py, dist, dt, pitch = 0.19) {
-    camPos.lerp(tmpV.set(px, py + 0.5 + dist * pitch, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
-    camLook.lerp(tmpV.set(px, py, -0.4), Math.min(1, dt * 3));
+  function moveCam(px, py, dist, dt) {   // 選單用：鏡頭緩緩移動
+    camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
+    camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
     camera.position.copy(camPos);
     if (CALM) shake = punch = 0;
     if (shake > 0 && dt > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
@@ -737,6 +739,36 @@ window.Q = window.Q || {};
     document.getElementById('fxLayer').replaceChildren();
   };
 
+  // 對戰鏡頭固定不動（只有角色在動）：依畫面比例算一次，讓整個場地剛好落在背景圖的地面上——
+  // 最裡面那條線在地平線下一點（畫面高 70%）、最外面在畫面底（96%），左右整個場地都看得到
+  const FOV = 38, BACK = 0.70, FRONT = 0.96;
+  let camAspect = 0; const bPos = new T.Vector3(), bLook = new T.Vector3();
+  const camSolve = () => {
+    const A = innerWidth / innerHeight; if (A === camAspect) return; camAspect = A;
+    const t = Math.tan(FOV / 2 * PI / 180), F = Q.FLOOR, half = (F.x1 - F.x0) / 200 + 0.3, depth = (F.z1 - F.z0) / 100;
+    let best = null;
+    for (let deg = 2; deg < 60; deg += 0.25) {       // 往下看的角度：找角色最大、場地又放得下的那一個
+      const a = deg * PI / 180, af = a + Math.atan(t * (2 * FRONT - 1)), ab = a + Math.atan(t * (2 * BACK - 1));
+      if (ab <= 0) continue;
+      const h = depth / (1 / Math.tan(ab) - 1 / Math.tan(af)), df = h / Math.tan(af), d = df * Math.cos(a) + h * Math.sin(a);
+      if (half / (d * t * A) <= 0.97 && (!best || d < best.d)) best = { a, h, df, d };
+    }
+    if (!best) return;
+    bPos.set(0, best.h, Z(F.z0) + best.df);
+    bLook.set(0, best.h - Math.sin(best.a), bPos.z - Math.cos(best.a));
+  };
+  function fixedCam(dt) {
+    camSolve();
+    camera.position.copy(bPos); camera.lookAt(bLook); fitBg();
+    // 震動、重擊頓一下：整個畫面（背景＋角色）一起動，背景與場地不會錯開
+    if (CALM) shake = punch = 0;
+    let tf = '';
+    if (dt > 0 && (shake > 0 || punch > 0)) {
+      tf = `translate(${((Math.random() - 0.5) * shake * 40).toFixed(1)}px,${((Math.random() - 0.5) * shake * 40).toFixed(1)}px) scale(${(1 + punch * 0.03).toFixed(3)})`;
+      shake = Math.max(0, shake - dt * 1.5); punch = Math.max(0, punch - dt * 4);
+    }
+    if (cv.style.transform !== tf) cv.style.transform = tf;
+  }
   // 跑步揚塵、高速殘影、必殺技氣場
   function trails(r, f, x3, y3, dt) {
     const fast = Math.abs(f.vx) > 520 || (f.atk > 0 && r.slide) || (f.sp > 0 && Math.abs(f.vx) > 300);
@@ -757,6 +789,7 @@ window.Q = window.Q || {};
   // 選單背景：七個人站在擂台上，輪流蹦跳
   Q.renderMenu = (t, dt) => {
     if (!renderer) return;
+    if (cv.style.transform) cv.style.transform = '';   // 對戰中途離開時可能還在震
     for (let c = 0; c < 7; c++) {
       const r = rigFor('menu' + c, c); if (!r) continue;
       r.root.position.set(1.0 + c * 0.6, 0, 1.1 - (c % 2) * 0.35);   // 站在浮空平台前面；整排放在右側 2/3，不被左側選單擋住
@@ -805,14 +838,7 @@ window.Q = window.Q || {};
     sweep();
     drawPool([...(st.projs || []), ...(st.zones || [])], t, (o, it, tt) => (it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
     tickFx(dt);
-    // 鏡頭：清版動作遊戲式斜俯視，左右跟著場上的人、依距離縮放（高度固定，跳起來不晃鏡頭）
-    let cx = 0, dist = 11;
-    if (alive.length) {
-      const xs = alive.map((f) => X(f.x));
-      cx = Math.max(-2.5, Math.min(2.5, xs.reduce((a, b) => a + b) / xs.length));
-      dist = Math.max(7, Math.min(12.5, 5.6 + (Math.max(...xs) - Math.min(...xs)) * 0.7));
-    }
-    moveCam(cx, 0.9, dist, dt, 0.36);
+    fixedCam(dt);
     renderer.render(scene, camera);
     // 名牌
     const layer = document.getElementById('tags'), seen = new Set();

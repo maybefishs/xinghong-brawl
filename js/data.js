@@ -32,11 +32,12 @@ window.Q = window.Q || {};
   // 血條：傷害 % 累積到這個值時血條見底（電腦對打實測：被打飛時的傷害中位數約 138%）。
   // 規則還是「%越高飛越遠」，見底不會直接出局，只是進入「危險」：再被打中很容易飛出場
   // 地圖：只換背景，場地平台與規則都一樣。map_01 為預設
+  // g = 圖中地面（可走的地板）從多高開始（0 = 頂、1 = 底），world3d.js 用它把地面接到場地上
   Q.MAPS = [
-    { name: '辦公室', url: 'maps/map_01.webp', thumb: 'maps/map_01_s.webp' },
-    { name: '開彰祖廟', url: 'maps/map_02.webp', thumb: 'maps/map_02_s.webp' },
-    { name: '稅務局', url: 'maps/map_03.webp', thumb: 'maps/map_03_s.webp' },
-    { name: '行政大樓', url: 'maps/map_04.webp', thumb: 'maps/map_04_s.webp' },
+    { name: '辦公室', url: 'maps/map_01.webp', thumb: 'maps/map_01_s.webp', g: 0.7 },
+    { name: '開彰祖廟', url: 'maps/map_02.webp', thumb: 'maps/map_02_s.webp', g: 0.7 },
+    { name: '稅務局', url: 'maps/map_03.webp', thumb: 'maps/map_03_s.webp', g: 0.85 },
+    { name: '行政大樓', url: 'maps/map_04.webp', thumb: 'maps/map_04_s.webp', g: 0.875 },
   ];
   Q.okMap = (i) => Number.isInteger(i) && i >= 0 && i < Q.MAPS.length;   // 線上收到的地圖編號也走這裡檢查
 
