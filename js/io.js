@@ -52,7 +52,7 @@ window.Q = window.Q || {};
   Q.inputAny = () => kb[0] | kb[1] | touchBits(); // 線上模式：哪組鍵都能操作自己
   Q.isTouch = matchMedia('(pointer: coarse)').matches;
 
-  // ===== 音效：Web Audio 即時合成（不用音檔）=====
+  // ===== 音效：Web Audio 即時合成（不用音檔；背景音樂才用 mp3）=====
   // 音效與配樂各走一條音量線，最後經過壓縮器：四人同時出招也不會爆音
   let ac = null, comp = null, sfxBus = null, musBus = null, noise = null;
   // 音量 0～100（存在本機）：音樂、音效各一條；舊版把音樂關掉的人，音樂音量從 0 開始
@@ -145,71 +145,25 @@ window.Q = window.Q || {};
     lastSfx[k] = t; SFX[k](e);
   };
 
-  // ===== 背景配樂：Web Audio 即時合成，不用音檔 =====
-  // 同一首曲子（C 大調，16 小節，每格 = 八分音符）兩種編制：
-  // menu 104 BPM 只有琶音和輕拍（輕鬆）；battle 144 BPM 加鼓組、八度低音、反拍和弦（刺激）
-  const MEL = [
-    '76 79 84 79 76 79 77 76', '74 - 71 74 79 - 77 74', '72 76 81 76 72 76 79 76', '77 - 76 - 74 - 72 -',
-    '76 79 84 79 76 79 77 76', '74 - 71 74 79 - 81 83', '84 - 83 81 79 - 76 -', '77 76 74 - 79 - - -',
-    '81 - 79 77 76 - 77 79', '79 - 77 76 74 - 76 77', '76 - 74 72 71 - 72 74', '76 79 81 - 79 76 72 -',
-    '77 81 84 81 77 81 84 86', '86 - 84 83 81 - 79 -', '79 76 84 - 79 76 72 74', '76 - 74 - 72 - - -',
-  ].join(' ').split(' ');   // MIDI 音高；'-' = 延長前一個音
-  const BARS = 'C G Am F C G Am F F G Em Am F G C C'.split(' ');
-  const CHORD = { C: [36, 0], G: [43, 0], Am: [45, 1], F: [41, 0], Em: [40, 1] };   // [低音根音, 是否小三和弦]
-  const ARR = { menu: { bpm: 104, vol: 0.16 }, battle: { bpm: 144, vol: 0.2 } };
-  const hz = (m) => 440 * 2 ** ((m - 69) / 12);
-  let bus = null, want = null, track = null, step = 0, nextT = 0, timer = 0;
-  const note = (m, t, dur, type, vol) => {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = type; o.frequency.value = hz(m);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(bus); o.start(t); o.stop(t + dur + 0.02);
-  };
-  const drum = (t, dur, vol, freq, type) => {   // 小鼓、鈸：濾波白噪音
-    const sN = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    sN.buffer = noise; f.type = type; f.frequency.value = freq;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    sN.connect(f).connect(g).connect(bus); sN.start(t); sN.stop(t + dur);
-  };
-  const kick = (t) => {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
-    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    o.connect(g).connect(bus); o.start(t); o.stop(t + 0.2);
-  };
-  function play8(i, t) {
-    const fight = track === 'battle', e = 60 / ARR[track].bpm / 2, bar = i >> 3, s = i & 7;
-    const [root, minor] = CHORD[BARS[bar]], tri = [0, minor ? 3 : 4, 7];
-    if (MEL[i] !== '-') { let n = 1; while (MEL[i + n] === '-') n++; note(+MEL[i], t, e * n * 0.95, fight ? 'square' : 'triangle', fight ? 0.07 : 0.12); }
-    if (fight) {
-      note(root + (s & 1 ? 12 : 0), t, e * 0.8, 'triangle', 0.35);                        // 八度跳動的低音
-      if (s & 1) tri.forEach((k) => note(root + 24 + k, t, e * 0.5, 'square', 0.025));      // 反拍和弦
-      if (s === 0 || s === 3 || s === 4) kick(t);
-      if (s === 2 || s === 6 || (s === 7 && bar % 4 === 3)) drum(t, 0.14, 0.35, 1800, 'bandpass');
-      drum(t, 0.04, s & 1 ? 0.12 : 0.06, 8000, 'highpass');
-    } else {
-      if (s === 0 || s === 4) note(root + (s ? 7 : 0), t, e * 3.5, 'triangle', 0.3);
-      note(root + 24 + tri[s % 3] + (s >= 6 ? 12 : 0), t, e * 1.5, 'sine', 0.06);            // 琶音
-      if (s & 1) drum(t, 0.03, 0.04, 9000, 'highpass');
-    }
-  }
-  function tick() {   // 每 25ms 預排接下來 0.15 秒的音，節拍不受畫面卡頓影響
-    if (!track) return;
-    if (nextT < ac.currentTime) nextT = ac.currentTime + 0.02;   // 畫面卡住超過 0.15 秒：跳過錯過的音，不要一次全部擠出來
-    while (nextT < ac.currentTime + 0.15) { play8(step, nextT); nextT += 60 / ARR[track].bpm / 2; step = (step + 1) % MEL.length; }
-  }
+  // ===== 背景音樂：bgm/ 的 mp3 =====
+  // 同一個 <audio> 換歌：手機只要第一次點擊時播過，之後線上對戰由網路訊息開局也能直接換歌播放
+  // 接進 Web Audio 的音樂音量線（iPhone 不理 audio.volume，滑桿要靠這條線才調得動）
+  const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=1', battle: 'bgm/bgm-000040.mp3?v=1' };
+  const LOUD = { menu: 0.4, battle: 0.5 };   // mp3 比音效大聲：壓低才不會蓋過打擊聲（battle 那首本身小 2dB）
+  let el = null, bus = null, want = null, track = null;
   function startMusic() {
     if (!ac || !vol.music || !want || track === want) return;
     ensure();
-    if (!bus) { bus = ac.createGain(); bus.connect(musBus); }
-    track = want; step = 0; nextT = ac.currentTime + 0.05;
-    bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(ARR[track].vol, ac.currentTime + 0.4);
-    clearInterval(timer); timer = setInterval(tick, 25);
+    if (!el) {
+      el = new Audio(); el.loop = true; bus = ac.createGain();
+      ac.createMediaElementSource(el).connect(bus).connect(musBus);
+      fetch(BGM.battle).catch(() => {});   // 在首頁就先下載對戰音樂，開打時不用等
+    }
+    const k = track = want;
+    el.src = BGM[k]; el.play().catch(() => { if (track === k) track = null; });   // 被瀏覽器擋：下次點擊再試
+    bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(LOUD[k], ac.currentTime + 0.4);
   }
-  function stopMusic() {
-    track = null; clearInterval(timer);
-    if (bus) { bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setTargetAtTime(0, ac.currentTime, 0.05); }
-  }
+  function stopMusic() { track = null; if (el) el.pause(); }
   Q.music = {
     play(k) { want = k; startMusic(); },   // 'menu' | 'battle'；瀏覽器要求第一次點擊後才會出聲
     get on() { return vol.music > 0; },
@@ -224,5 +178,8 @@ window.Q = window.Q || {};
     return vol[k];
   };
   // 切到背景就暫停，回來再接著播（背景分頁的計時器會被降速，硬播會斷斷續續）
-  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+  document.addEventListener('visibilitychange', () => {
+    if (ac) document.hidden ? ac.suspend() : ac.resume();
+    if (el && track) document.hidden ? el.pause() : el.play().catch(() => {});
+  });
 })(window.Q);
