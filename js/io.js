@@ -98,6 +98,7 @@ window.Q = window.Q || {};
     jump: () => tone(280, 640, 0.14, 'triangle', 0.1),
     spcine: () => { boom(0.6, 1.1); tone(220, 55, 0.9, 'sawtooth', 0.14); tone(880, 1760, 0.4, 'triangle', 0.08, 0.05); hiss(1.2, 0.35, 6000, 300, 'lowpass', 0.1); boom(0.5, 0.8); },   // 必殺命中動畫
     spmiss: () => { tone(500, 200, 0.25, 'triangle', 0.12); },
+    cbend: (e) => { const n = Math.min(12, (e && e.n && e.n.n) || 2); for (let i = 0; i < Math.min(4, 1 + (n >> 2)); i++) tone(660 + i * 220, 880 + i * 220, 0.12, 'square', 0.06, i * 0.07); },   // 連擊結束：段數越多音階越長
     sphit: () => { boom(0.35, 0.8); hiss(0.25, 0.7, 3000, 200, 'lowpass'); tone(180, 45, 0.3, 'square', 0.18); },   // 必殺命中
     down: () => { tone(90, 40, 0.18, 'sine', 0.45); hiss(0.14, 0.3, 900, 200, 'lowpass'); },                        // 倒地
     land: () => { tone(130, 50, 0.08, 'sine', 0.25); hiss(0.06, 0.08, 800, 300, 'lowpass'); },

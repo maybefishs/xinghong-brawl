@@ -225,7 +225,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 /* 必殺技過場：遊戲全場靜止 --d 秒（= Q.SUPER），全螢幕暗下＋角色色集中線。
    角色站在左三分線（蓄力圖衝入 → 一半時換出招圖），招式名蓋章在右三分線；斜帶高 38.2vh（1/φ²）置中，角色高 = 斜帶 × φ² */
 .cutin { --d: 1.4s; position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
-  background: radial-gradient(circle at 33.333% 50%, color-mix(in srgb, var(--cc) 50%, rgba(35,34,46,.92)), rgba(35,34,46,.92) 61.8%);
+  background: radial-gradient(circle at 33.333% 50%, color-mix(in srgb, var(--cc) 50%, #23222e), #23222e 61.8%, #0e0a16);   /* 不透明：整個畫面只剩必殺 */
   animation: cutDim var(--d) both; }
 .cutin::before { content: ''; position: absolute; inset: -50%;   /* 集中線：中心對準角色（放大兩倍的框裡 41.667% = 畫面 33.333%） */
   background: repeating-conic-gradient(from 0deg at 41.667% 50%, rgba(255,255,255,.32) 0deg 1.5deg, transparent 1.5deg 7.5deg);
@@ -251,7 +251,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
   92% { opacity: 1; transform: translateX(-42%) scale(1) } 100% { opacity: 0; transform: translateX(-20%) scale(1) } }
 @keyframes cutSub { 0%, 10% { opacity: 0; transform: translateY(16px) } 18%, 92% { opacity: 1; transform: none } 100% { opacity: 0 } }
 @keyframes cutStamp { 0%, 18% { opacity: 0; transform: scale(2.4) } 26% { opacity: 1; transform: scale(1) } 30% { transform: scale(1.08) } 34%, 92% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1) } }
-body:has(.cutin) #touch { opacity: 0; }   /* 過場時觸控按鈕先隱形（仍可按著不放），不擋招式名 */
+body:has(.cutin) #touch, body:has(.cutin) #hud, body:has(.cutin) #tags { opacity: 0; }   /* 全螢幕過場：血條、名牌、觸控按鈕先隱形（按鈕仍可按著不放） */
 @media (max-height: 480px) { .cutin .cuttxt b { font-size: 3.052rem; -webkit-text-stroke: 6px var(--ink); } .cutin .cuttxt small { font-size: 1rem; } .cutin .body { top: 0; height: 125vh !important; } }
 
 /* 載入中／無法啟動的訊息（腳本解析完、顯示標題後就隱藏） */
@@ -304,8 +304,38 @@ body:has(.cutin) #touch { opacity: 0; }   /* 過場時觸控按鈕先隱形（�
   72% { transform: scale(1.6); opacity: 1 } 90% { transform: scale(2.2); opacity: 0 } 100% { opacity: 0 } }
 @keyframes cineStamp { 0%, 14% { opacity: 0; transform: scale(2.4) } 22% { opacity: 1; transform: scale(1) } 26% { transform: scale(1.08) } 30%, 94% { opacity: 1; transform: scale(1) } 100% { opacity: 0 } }
 @keyframes cineHit { 0%, 30% { opacity: 0; transform: scale(3) } 36% { opacity: 1; transform: scale(1) } 70% { transform: scale(1) } 74% { transform: scale(1.25) } 80%, 94% { opacity: 1; transform: scale(1) } 100% { opacity: 0 } }
-body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch { opacity: 0; }   /* 命中動畫時只看演出 */
+body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.cine) .combo { opacity: 0; }   /* 命中動畫時只看演出 */
 @media (max-height: 480px) { .cine .ctxt b { font-size: 3.052rem; -webkit-text-stroke: 6px var(--ink); } .cine .ctxt small { font-size: 1.563rem; -webkit-text-stroke: 4px var(--ink); } }
+
+/* 必殺施放中：全畫面壓暗、四周暈角色色、集中線對準出招的人（--x/--y 由 render3d 每格更新）；收招等瞬間全螢幕閃光 */
+.spfx { position: absolute; inset: 0; pointer-events: none; animation: spfxIn .24s ease-out both;
+  background: radial-gradient(circle at var(--x) var(--y), transparent 0 16%, color-mix(in srgb, var(--cc) 24%, rgba(14,10,22,.56)) 61.8%, rgba(14,10,22,.8) 100%); }
+.spfx::before { content: ''; position: absolute; inset: 0;
+  background: repeating-conic-gradient(from 0deg at var(--x) var(--y), color-mix(in srgb, var(--cc) 50%, rgba(255,255,255,.4)) 0deg 1.5deg, transparent 1.5deg 9deg);
+  -webkit-mask: radial-gradient(circle at var(--x) var(--y), transparent 24%, #000 61.8%); mask: radial-gradient(circle at var(--x) var(--y), transparent 24%, #000 61.8%);
+  opacity: .6; animation: cutLines .12s steps(1) infinite; }
+@keyframes spfxIn { from { opacity: 0 } }
+.sflash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle, #fff 0 24%, var(--cc) 100%); mix-blend-mode: screen; animation: sflash .4s ease-out forwards; }
+@keyframes sflash { 0% { opacity: .8 } 100% { opacity: 0 } }
+
+/* 連擊數：打的人那一側、上三分線。數字 4.768rem ÷ 「連擊」1.953rem ≈ φ² */
+.combo { position: absolute; top: 33.333%; left: var(--s3); display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; column-gap: var(--s1);
+  transform: translateY(-50%); pointer-events: none; font-weight: 900; line-height: 1.25; }
+.combo.R { left: auto; right: var(--s3); justify-content: end; justify-items: end; }
+.combo > * { paint-order: stroke fill; font-style: normal; }
+.combo b { font-size: 4.768rem; color: #fff; -webkit-text-stroke: 8px var(--ink); text-shadow: 0 0 24px var(--pc); transform-origin: 50% 100%; }
+.combo span { font-size: 1.953rem; color: var(--pc); -webkit-text-stroke: 6px var(--ink); padding-bottom: var(--s1); }
+.combo em, .combo small { grid-column: 1 / -1; -webkit-text-stroke: 4px var(--ink); }
+.combo em { font-size: 1.953rem; color: #ffd54f; }
+.combo small { font-size: 1rem; color: #fff; }
+.combo em:empty, .combo small:empty { display: none; }
+.combo.bump b { animation: cbBump .2s ease-out; }
+.combo.end { animation: cbEnd 1.6s ease-in forwards; }
+@keyframes cbBump { from { transform: scale(1.563) } }
+@keyframes cbEnd { 0%, 75% { opacity: 1 } 100% { opacity: 0; transform: translateY(calc(-50% - 16px)) } }
+@media (max-height: 480px) {
+  .combo { top: 40%; } .combo b { font-size: 3.052rem; -webkit-text-stroke: 6px var(--ink); } .combo span, .combo em { font-size: 1.25rem; -webkit-text-stroke: 4px var(--ink); } .combo small { font-size: .8rem; -webkit-text-stroke: 3px var(--ink); }
+}
 
 /* 對動態敏感的使用者：不閃必殺過場、不跳字縮放 */
 @media (prefers-reduced-motion: reduce) {
@@ -313,6 +343,8 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch { opacity: 0
   .cutin::after, .cutin .w2 { display: none; }
   .cine, .cine *, .cine::before { animation: none !important; }   /* 命中動畫改成靜態畫面 */
   .cine::after, .cine .cboom { display: none; }
+  .spfx, .spfx::before, .combo, .combo b { animation: none !important; }
+  .sflash { display: none; }
   .pop, .pop.stamp { animation-duration: .01s; animation-delay: 0s; }
   button { transition: none; }
 }

@@ -10,6 +10,7 @@ window.Q = window.Q || {};
   const ZR = 40, ZW = 64;          // 縱深要對齊多少才打得到：普攻／飛行物 ZR，技能範圍與前方必殺 ZW
   const HP_MAX = 250;              // 血量：被扣到 0 = KO 出局（電腦對電腦模擬一局約 30 秒，原本 450 血約 80 秒）
   const DOWN = 0.9;                // 被必殺打飛落地後躺幾秒（躺著打不到），起身有 0.5 秒無敵
+  const CB_T = 0.3;   // 連擊寬限：對手恢復後這段時間內再打中仍算同一串
   const SPAWNS = [[480, ZC], [1120, ZC], [800, 64], [800, 320]];   // [x, z]
   const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512 };   // U／D = 往裡／往外走、J = 跳、Q = 技能一、E = 技能二
 
@@ -90,7 +91,7 @@ window.Q = window.Q || {};
       const [x, z] = SPAWNS[i % 4];
       const f = { slot: p.slot, c: p.c, cpu: !!p.cpu, x, y: GY, z, vx: 0, vy: 0, vz: 0, face: x < 800 ? 1 : -1, dmg: 0,
         ground: true, down: 0, kd: 0, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, bt: 0,
-        out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, markT: 0, markBy: -1, smoked: false };
+        out: false, outT: 0, gone: false, prev: 0, hit: [], walk: 0, stage: 0, px: 0, py: 0, pz: 0, markT: 0, markBy: -1, smoked: false, cb: 0, cbBy: -1, cbD: 0, cbT: 0 };
       for (const k of TIMERS) f[k] = 0;
       f.inv = 1;
       return f;
@@ -124,7 +125,12 @@ window.Q = window.Q || {};
       ev(st, 'block', t.x, t.y - 80, t.z); return 1;
     }
     if (t.tough > 0) stunPlus = 0;           // 聽不到：不吃暈眩類效果
+    // 連擊：同一人在對手還沒恢復（硬直、被打飛、剛落地 CB_T 秒內）時再打中就接上，換人打或對手恢復就重算
+    const chain = t.cbBy === o && t.cbT > 0;
+    if (!chain) endCombo(st, t);
+    t.cb = chain ? t.cb + 1 : 1; t.cbBy = o; t.cbD = (chain ? t.cbD : 0) + dmg; t.cbT = CB_T;
     hurt(st, t, dmg);
+    if (t.out) endCombo(st, t);
     if (pierce) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1);   // 被必殺打中：攻擊者顏色的大爆光
     if (t.out) { t.vx = dirX * 420; t.vy = -520; t.ground = false; return 2; }   // 這一下打到沒血：往後倒飛
     if (t.sp > 0) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中霸體：照樣扣 %，但不會被打飛、打斷（動作變長，避免一直被中斷）
@@ -135,6 +141,11 @@ window.Q = window.Q || {};
     t.stun = Math.max(t.stun, 0.22 + kb * 0.0003 + stunPlus);   // 受擊硬直；小招不會把包膜／貼紙的長暈眩蓋短
     if (kd) { t.kd = 1; t.vy = Math.min(t.vy, -420); t.stun = Math.max(t.stun, 0.5); }   // 必殺：一定被打飛、落地倒下
     ev(st, 'hit', t.x, t.y - 80, t.z, Math.round(kb)); return 2;
+  }
+  // 連擊結束：2 下以上才報（總段數、總傷害），給畫面顯示評語
+  function endCombo(st, t) {
+    if (t.cb >= 2) ev(st, 'cbend', t.x, t.y - 200, t.z, { n: t.cb, d: t.cbD, o: t.cbBy });
+    t.cb = 0; t.cbD = 0; t.cbT = 0;
   }
   // 扣血；血量歸零 = KO 出局（全平面場地，這是唯一的出局方式）
   function hurt(st, t, n) {
@@ -264,6 +275,7 @@ window.Q = window.Q || {};
       const m = bySlot(st, f.markBy);
       if (m) { ev(st, 'boom', f.x, f.y - 80, f.z); hitD(st, f, m, kitOf(m.c).s2.d, Math.sign(f.x - m.x) || 1); }
     }
+    if (f.cb && f.stun <= 0 && !f.kd && (f.cbT -= DT) <= 0) endCombo(st, f);   // 恢復行動（或倒地）超過 CB_T 秒：連擊斷了
     const busy = f.sp > 0 || f.sk > 0;          // 必殺技、技能施放中原地不動（被打會中斷）
 
     if (f.down > 0) {                            // 倒地：不能動，時間到起身（短暫無敵）
@@ -424,7 +436,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'smoked', 'markBy']);
+  const HOST_ONLY = new Set(['hit', 'prev', 'events', 'stage', 'd', 'eff', 'smoked', 'markBy', 'cbD', 'cbT']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

@@ -658,18 +658,37 @@ window.Q = window.Q || {};
     if (e.k === 'land') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.2, 0.4, 0.45, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 0.9, 0.25, true); }
     if (e.k === 'sk') {
       const C = Q.CHARS.findIndex((x) => e.n && e.n.startsWith(x.id));
-      if (C >= 0) { popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn', e.z); glow(p, 14, CH_COL[C], 3.5, 0.45, 0.34, -2); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), CH_COL[C], 1.4, 0.35, true); }
+      if (C >= 0) {   // 技能：角色色閃光＋直立與貼地兩層衝擊波＋星光與碎片
+        const col = CH_COL[C];
+        popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn', e.z);
+        flash(p, col, 2.2, 0.18); flash(p, '#ffffff', 1.4, 0.12);
+        glow(p, 20, col, 4.5, 0.45, 0.34, -2); glow(p, 8, '#ffffff', 4, 0.4, 0.3, 0, starTex);
+        shock(p, col, 1.8, 0.35); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), col, 1.8, 0.4, true);
+        burst(p, 10, partGeo, col, 7, 0.45);
+      }
     }
     if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
     if (e.k === 'spcine') cine(e.n);
+    if (e.k === 'cbend') comboEnd(e.n);
     if (e.k === 'spmiss') popText('miss', e.x, e.y, 'miss', e.z);
     if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
-      if (c >= 0) { flash(p, CH_COL[c], 2.4, 0.2); shock(p, CH_COL[c], 3, 0.45); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), CH_COL[c], 2.6, 0.5, true); shake = Math.max(shake, 0.25); punch = 0.6; }
+      if (c >= 0) {
+        const col = CH_COL[c];
+        flash(p, col, 3.2, 0.24); flash(p, '#ffffff', 2, 0.16); shock(p, col, 3.4, 0.45); shock(p, '#ffffff', 2, 0.3);
+        shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), col, 3.2, 0.5, true);
+        glow(p, 30, col, 9, 0.6, 0.42, 2); glow(p, 12, '#ffffff', 6, 0.5, 0.4, 0, starTex);
+        screenFlash(col); shake = Math.max(shake, 0.25); punch = 0.6;
+      }
     }
     if (e.k === 'sp3') {     // 進入第 4 格收招：亮光＋雙層衝擊波＋光點，鏡頭頓一下
       const c = Q.CHARS.findIndex((x) => x.sp === e.n);
-      if (c >= 0) { flash(p, '#ffffff', 3, 0.25); shock(p, CH_COL[c], 3.4, 0.5); shock(p, '#ffffff', 2.2, 0.35); glow(p, 28, CH_COL[c], 7, 0.6, 0.4, 2); glow(p, 14, '#ffe082', 4, 0.6, 0.3, -2); punch = Math.max(punch, 0.8); shake = Math.max(shake, 0.15); }
+      if (c >= 0) {
+        flash(p, '#ffffff', 3.6, 0.25); flash(p, CH_COL[c], 2.8, 0.3); shock(p, CH_COL[c], 4, 0.5); shock(p, '#ffffff', 2.6, 0.35);
+        glow(p, 36, CH_COL[c], 8, 0.6, 0.42, 2); glow(p, 16, '#ffe082', 4, 0.6, 0.3, -2); glow(p, 14, '#ffffff', 7, 0.5, 0.4, 0, starTex);
+        burst(p, 16, partGeo, '#ffe082', 10, 0.5); screenFlash(CH_COL[c]);
+        punch = Math.max(punch, 0.8); shake = Math.max(shake, 0.18);
+      }
     }
     if (e.k === 'sphit') {   // 被必殺打中：攻擊者顏色的大爆光＋雙層衝擊波＋星星碎片，身體閃白
       const col = CH_COL[e.n] || '#ffd54f', r = nearestRig(p);
@@ -682,12 +701,12 @@ window.Q = window.Q || {};
     }
     if (e.k === 'down') { glow(new T.Vector3(p.x, p.y + 0.1, z0 + 0.3), 12, '#d7ccc8', 2.6, 0.5, 0.5, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 1.4, 0.3, true); shake = Math.max(shake, 0.18); }
     if (e.k === 'armor') { flash(p, '#ffffff', 1.2, 0.1); shock(p, '#ffd54f', 1.2, 0.2); }   // 霸體：被打中但不中斷
-    if (e.k === 'num') popText(String(e.n), e.x, e.y, 'num n' + e.n, e.z);
-    if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 18, paperGeo, paperMat, 8, 1.1, 6); popText('退件', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.15); }
-    if (e.k === 'booze') { burst(p, 22, dropGeo, '#ffb300', 7, 0.6, 14, 1.6); glow(p, 10, '#ffb300', 4, 0.4, 0.4, 6); }
-    if (e.k === 'pei') burst(p, 12, ashGeo, '#ffffff', 5, 0.5, 2);
-    if (e.k === 'laugh') { popText('哈哈哈', e.x, e.y - 120, 'laugh', e.z); glow(p, 16, '#ff8ab7', 5, 0.5, 0.32, 3); shock(p, '#ff80ab', 1.6, 0.3); }
-    if (e.k === 'ash') { const q = p.clone(); for (let i = 0; i < 4; i++) { q.x = p.x + (i - 1.5) * 0.4; burst(q, 10, ashGeo, '#9e9e9e', 3, 1.0, 9, 0.6); } shake = Math.max(shake, 0.12); }
+    if (e.k === 'num') { popText(String(e.n), e.x, e.y, 'num n' + e.n, e.z); flash(p, '#b388ff', 1.2 + e.n * 0.2, 0.2); shock(p, '#b388ff', 1 + e.n * 0.2, 0.35); glow(p, 6 + e.n * 2, '#e1bee7', 5, 0.5, 0.3, 0, starTex); }
+    if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 30, paperGeo, paperMat, 10, 1.1, 6); shock(p, '#ffffff', 1.6, 0.25); glow(p, 20, '#ff8a80', 7, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff5252'); popText('退件', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
+    if (e.k === 'booze') { flash(p, '#ffd54f', 2.6, 0.2); shock(p, '#ffb300', 2.6, 0.4); burst(p, 36, dropGeo, '#ffb300', 9, 0.6, 14, 1.8); glow(p, 22, '#ffb300', 6, 0.45, 0.42, 6); glow(p, 14, '#fff8e1', 4, 0.6, 0.3, -3, puffTex); screenFlash('#ffb300'); shake = Math.max(shake, 0.15); }
+    if (e.k === 'pei') { burst(p, 18, ashGeo, '#ffffff', 6, 0.5, 2); flash(p, '#b388ff', 2, 0.2); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), '#b388ff', 2.2, 0.45, true); glow(p, 16, '#d1c4e9', 4, 0.6, 0.4, -1, puffTex, false, 0.6); }
+    if (e.k === 'laugh') { popText('哈哈哈', e.x, e.y - 120, 'laugh', e.z); flash(p, '#ff80ab', 2.8, 0.22); glow(p, 28, '#ff8ab7', 7, 0.5, 0.36, 3); glow(p, 12, '#ffffff', 5, 0.5, 0.34, 0, starTex); shock(p, '#ff80ab', 2.6, 0.4); shock(p, '#ffffff', 1.6, 0.3); screenFlash('#ff80ab'); shake = Math.max(shake, 0.15); }
+    if (e.k === 'ash') { const q = p.clone(); for (let i = 0; i < 4; i++) { q.x = p.x + (i - 1.5) * 0.4; burst(q, 12, ashGeo, '#9e9e9e', 3, 1.0, 9, 0.6); glow(q, 6, '#ffab40', 3, 0.7, 0.24, 6); } flash(p, '#ffca28', 2.6, 0.22); shock(p, '#ffca28', 2.8, 0.4); glow(p, 18, '#ffe082', 4, 0.8, 0.5, -1, puffTex, false, 0.4); screenFlash('#ffca28'); shake = Math.max(shake, 0.18); }
     if (e.k === 'ko') {
       const r = mesh(new T.TorusGeometry(1, 0.12, 8, 48), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true }), scene, p.x, p.y, z0);
       r.userData = { l: 0.7, l0: 0.7, s: 5.9, own: true }; rings.push(r); shake = 0.5; punch = 1; flash(p, '#ffffff', 3.5, 0.25); glow(p, 30, '#ffd54f', 9, 0.6, 0.4, 2);
@@ -699,12 +718,12 @@ window.Q = window.Q || {};
     if (e.k === 'gbreak') { flash(p, '#ff8a80', 2, 0.15); shock(p, '#ff5252', 1.8, 0.3); popText('破防！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.12); }
     if (e.k === 'miss') popText('MISS', e.x, e.y, 'miss', e.z);
     if (e.k === 'whiff') popText('沒人？', e.x, e.y, 'miss', e.z);
-    if (e.k === 'blink') { glow(p, 16, '#b3e5fc', 4, 0.4, 0.34); shock(p, '#4fc3f7', 1.4, 0.25); }
-    if (e.k === 'slipper') { flash(p, '#ffffff', 1.8, 0.12); burst(p, 10, partGeo, '#8d6e63', 8, 0.5); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.15); }
-    if (e.k === 'tears') { burst(p, 30, dropGeo, '#4fc3f7', 9, 0.7, 14, 1.6); shake = Math.max(shake, 0.12); }
-    if (e.k === 'mark') glow(p, 10, '#bcaaa4', 2.5, 0.4, 0.26);
-    if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.2); }
-    if (e.k === 'stampSwing') burst(p, 8, partGeo, '#e53935', 5, 0.35);
+    if (e.k === 'blink') { flash(p, '#4fc3f7', 1.8, 0.16); glow(p, 22, '#b3e5fc', 5, 0.4, 0.34); glow(p, 8, '#ffffff', 4, 0.35, 0.3, 0, starTex); shock(p, '#4fc3f7', 1.8, 0.3); burst(p, 8, partGeo, '#81d4fa', 7, 0.4); }
+    if (e.k === 'slipper') { flash(p, '#ffffff', 2.4, 0.14); flash(p, '#9ccc65', 1.8, 0.2); shock(p, '#9ccc65', 2, 0.3); burst(p, 16, partGeo, '#8d6e63', 9, 0.5); glow(p, 8, '#ffffff', 5, 0.35, 0.3, 0, starTex); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.18); }
+    if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
+    if (e.k === 'mark') { glow(p, 14, '#bcaaa4', 3, 0.4, 0.28); shock(p, '#ff80ab', 1.2, 0.3); flash(p, '#ff80ab', 1.2, 0.14); }
+    if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
+    if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;
     Q.sfx && Q.sfx(e.k, e);
   };
@@ -714,6 +733,57 @@ window.Q = window.Q || {};
     el.style.left = ((v.x + 1) / 2 * 100) + '%'; el.style.top = ((1 - v.y) / 2 * 100) + '%';
     const ms = fxLife(1) * 1000; el.style.animationDuration = ms + 'ms';
     document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), ms);
+  }
+
+  // ===== 連擊數：跟著規則狀態畫（被打的人身上的 cb／cbBy），線上客戶端看到的一樣 =====
+  // 放在打的人那一側的上三分線；段數越多評語越高；斷掉時（cbend）停 1.6 秒顯示總段數與總傷害
+  const CB_TIER = [[12, '神乎其技！'], [9, '超猛！'], [6, '漂亮！'], [4, '不錯！']];
+  const cbTier = (n) => (CB_TIER.find(([k]) => n >= k) || [0, ''])[1];
+  const comboEls = new Map();
+  let lastSt = null;
+  function comboEl(slot, st) {
+    let el = comboEls.get(slot);
+    if (!el || !el.isConnected) {
+      const i = st.fighters.findIndex((f) => f.slot === slot), f = st.fighters[i];
+      el = document.createElement('div');
+      el.className = 'combo' + ((st.fighters.length <= 2 ? i % 2 === 1 : f && f.x > 800) ? ' R' : '');   // 雙人：跟血條同側；多人：看站哪半邊
+      el.style.setProperty('--pc', Q.PCOLORS[slot]);
+      el.innerHTML = '<b></b><span>連擊</span><em></em><small></small>';
+      document.getElementById('fxLayer').append(el); comboEls.set(slot, el);
+    }
+    clearTimeout(el._t); return el;
+  }
+  function comboSet(el, n, d) {
+    const [b, , em, sm] = el.children;
+    if (b.textContent !== String(n)) { b.textContent = n; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+    em.textContent = cbTier(n); sm.textContent = d ? `總傷害 ${d}` : '';
+    el.classList.toggle('end', !!d);
+  }
+  function combos(st) {
+    const live = new Map();
+    for (const t of st.fighters) if (t.cb >= 2) live.set(t.cbBy, Math.max(live.get(t.cbBy) || 0, t.cb));
+    for (const [slot, el] of comboEls) if (!live.has(slot) && !el.classList.contains('end')) { el.remove(); comboEls.delete(slot); }
+    for (const [slot, n] of live) comboSet(comboEl(slot, st), n);
+  }
+  function comboEnd(n) {
+    if (!lastSt || !n) return;
+    const el = comboEl(n.o, lastSt); comboSet(el, n.n, n.d);
+    el._t = setTimeout(() => { el.remove(); if (comboEls.get(n.o) === el) comboEls.delete(n.o); }, 1600);
+  }
+  // 必殺施放中：整個畫面壓暗、四周暈出角色色、集中線對準出招的人（舞台暗下來，只突顯必殺）
+  let spfxEl = null;
+  function spfx(st) {
+    const f = !(st.frz > 0) && st.fighters.find((x) => x.sp > 0 && !x.out);
+    if (!f) { if (spfxEl) { spfxEl.remove(); spfxEl = null; } return; }
+    if (!spfxEl || !spfxEl.isConnected) { spfxEl = document.createElement('div'); spfxEl.className = 'spfx'; document.getElementById('fxLayer').prepend(spfxEl); }
+    const v = new T.Vector3(X(f.x), Y(f.y - 100), Z(f.z)).project(camera);
+    spfxEl.style.setProperty('--cc', CH_COL[f.c]);
+    spfxEl.style.setProperty('--x', ((v.x + 1) * 50).toFixed(1) + '%'); spfxEl.style.setProperty('--y', ((1 - v.y) * 50).toFixed(1) + '%');
+  }
+  function screenFlash(color) {   // 全螢幕閃光：必殺出招、收招、招式爆發的瞬間
+    if (CALM) return;
+    const el = document.createElement('div'); el.className = 'sflash'; el.style.setProperty('--cc', color);
+    document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), 400);
   }
 
   // ===== 初始化 =====
@@ -779,6 +849,7 @@ window.Q = window.Q || {};
   // 離開對戰／新的一局開始：清掉還在飄的特效、跳字與鏡頭震動
   Q.clearFx = () => {
     if (cineEl) { cineEl.remove(); cineEl = null; }
+    comboEls.clear(); spfxEl = null;
     for (const a of [parts, rings, ghosts]) for (const m of a) m.userData.l = 0;
     tickFx(0); shake = punch = 0;
     document.getElementById('fxLayer').replaceChildren();
@@ -863,7 +934,8 @@ window.Q = window.Q || {};
     if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
     // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）
     if (cutEl && !(st.frz > 0 && st.frzK !== 'hit')) { cutEl.remove(); cutEl = null; }
-    if (cineEl && !(st.frz > 0 && st.frzK === 'hit')) { const v = cineEl.querySelector('video'); if (v) v.pause(); cineEl.remove(); cineEl = null; }   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
+    if (cineEl && !(st.frz > 0 && st.frzK === 'hit')) { const v = cineEl.querySelector('video'); if (v) v.pause(); cineEl.remove(); cineEl = null; }
+    lastSt = st; combos(st); spfx(st);   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
     const alive = [];
     for (const f of st.fighters) {
       const r = rigFor('f' + f.slot, f.c);
