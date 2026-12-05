@@ -483,3 +483,63 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 body.bossDark #game { filter: brightness(.45) saturate(.6); transition: filter .6s; }
 body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); transition: filter .6s; }
 @media (max-width: 760px) { .bossLine { font-size: 1.25rem; padding: var(--s1) var(--s2); } }
+/* ===== 結算：魔王台詞／解鎖 ===== */
+.resLine { margin: var(--s2) 0 0; color: #4a148c; }
+/* ===== 挑寶：四張黃金矩形卡（192×312 ≈ 1:1.618），寶物圖 160×160；拿走的變暗、標出誰拿 ===== */
+.lootPanel { width: min(100%, 928px); }
+.lootCards { display: grid; grid-template-columns: repeat(4, 192px); gap: var(--s2); justify-content: center; margin-top: var(--s2); }
+.item { position: relative; height: 312px; display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2); border-radius: 24px; text-align: center; }
+.item img { width: 160px; height: 160px; border-radius: 16px; border: 4px solid var(--ink); object-fit: cover; }
+.item b { display: block; font-size: 1.25rem; }
+.item small { display: block; font-size: .8rem; font-weight: 700; line-height: 1.5; }
+.item:disabled { opacity: .5; }
+.item em { position: absolute; top: var(--s1); right: var(--s1); padding: 0 var(--s1); border-radius: 8px; background: var(--pc); color: #fff; font-style: normal; font-weight: 900; font-size: .8rem; }
+@media (max-width: 880px) { .lootCards { grid-template-columns: repeat(2, 192px); } }
+/* 手機橫向：改成橫的 176×112（≈1.6:1）一排四張，一頁放得下 */
+@media (max-height: 480px) {
+  .lootCards { grid-template-columns: repeat(4, 176px); gap: var(--s1); }
+  .item { height: 112px; flex-direction: row; text-align: left; padding: var(--s1); border-radius: 16px; }
+  .item img { width: 80px; height: 80px; border-radius: 8px; }
+  .item b { font-size: 1rem; } .item small { font-size: .64rem; line-height: 1.25; }
+}
+
+/* ===== 反轉過場：16:9 剪影圖鋪滿；台詞框在下三分之一、寬 61.8%（黃金比例） ===== */
+#twist { padding: 0; align-items: flex-end; justify-content: flex-start; background: #000; cursor: pointer; }
+.twistBg { position: absolute; inset: 0; background: url(art/story/kai_shadow.webp) center / cover; animation: twistIn 1.6s ease-out both; }
+@keyframes twistIn { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+.twistBox { position: relative; width: 61.8%; margin: 0 0 var(--s5) var(--s5); padding: var(--s3); border-radius: 24px; background: rgba(10, 10, 16, .82); border: 4px solid #4a148c; color: #fff; cursor: auto; }
+.twistBox .who { margin: 0; color: #ffd23c; font-weight: 900; font-size: 1rem; }
+.twistBox .line { margin: var(--s1) 0 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; min-height: 3em; }
+.twistBox .tap { margin: var(--s1) 0 0; text-align: right; font-size: .8rem; color: #b39ddb; animation: tapBlink 1.2s ease-in-out infinite; }
+@keyframes tapBlink { 50% { opacity: .3; } }
+.twistEnd .ttl { margin: var(--s2) 0 0; font-size: 1.953rem; font-weight: 900; color: #ffd23c; }
+.twistEnd .ttl small { display: block; font-size: 1.25rem; color: #fff; }
+.twistEnd .row { margin-top: var(--s2); }
+@media (max-height: 480px) {
+  .twistBox { margin: 0 0 var(--s2) var(--s2); padding: var(--s2); }
+  .twistBox .line { font-size: 1rem; min-height: 3em; }
+  .twistEnd .ttl { font-size: 1.25rem; margin-top: var(--s1); } .twistEnd .ttl small { font-size: 1rem; }
+  .twistEnd .row { margin-top: var(--s1); gap: var(--s1); }
+}
+
+/* 訊號干擾：整頁抖動＋掃描線 1.2 秒 */
+body.glitch::after { content: ''; position: fixed; inset: 0; z-index: 90; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.08) 0 4px, transparent 4px 8px), rgba(0,0,0,.3); animation: glitchA .12s steps(2) infinite; }
+body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s steps(3) infinite; }
+@keyframes glitchA { 50% { transform: translateY(8px); opacity: .6; } }
+@keyframes glitchB { 33% { transform: translate(8px, -4px); filter: hue-rotate(90deg) contrast(1.5); } 66% { transform: translate(-8px, 4px); } }
+
+/* 魔王登場字幕（上三分線） */
+#bossIntro { position: absolute; left: 0; right: 0; top: 33.333%; transform: translateY(-50%); text-align: center; font-size: 1.953rem; font-weight: 900; color: #fff;
+  paint-order: stroke fill; -webkit-text-stroke: 8px #000; animation: bossIn 2.4s ease-out both; pointer-events: none; }
+#bossIntro b { font-size: 3.815rem; color: #ffd23c; }
+@keyframes bossIn { from { opacity: 0; letter-spacing: 32px; } 20%, 80% { opacity: 1; letter-spacing: 0; } to { opacity: 0; } }
+@media (max-height: 480px) { #bossIntro { font-size: 1.25rem; } #bossIntro b { font-size: 2.441rem; } }
+
+/* 鎖住的隱藏角色格：頭像變黑影 */
+.tile.locked { filter: grayscale(1); }
+.tile.locked .head { filter: brightness(0); }
+/* 魔王血條：紫色，技能欄不顯示 */
+.hc.boss .sks { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) { body.glitch::after, body.glitch #game, body.glitch .screen, .twistBg, #bossIntro, .twistBox .tap { animation: none; } }

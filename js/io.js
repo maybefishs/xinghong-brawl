@@ -136,6 +136,10 @@ window.Q = window.Q || {};
     pick: () => { tone(523, 1046, 0.07, 'square', 0.06); chime([79, 84, 91], 0.05, 'triangle', 0.07, 0.18); hiss(0.15, 0.1, 3000, 9000, 'highpass', 0.02); },   // 選角色：上揚三連音＋閃光聲
     start: () => { chime([72, 76, 79], 0.1, 'square', 0.07, 0.15); chime([84], 0, 'square', 0.09, 0.5); hiss(0.6, 0.15, 500, 6000, 'bandpass', 0.3); },   // 開戰
     win: () => chime([72, 76, 79, 84, 79, 84, 88], 0.12, 'square', 0.08, 0.3),                                                    // 勝利小號
+    glitch: () => { hiss(0.9, 0.22, 300, 4000, 'bandpass'); tone(110, 40, 0.8, 'sawtooth', 0.1); tone(1760, 220, 0.3, 'square', 0.04, 0.4); },   // 訊號干擾
+    line: () => tone(196, 147, 0.4, 'sawtooth', 0.06),                                                                              // 魔王開口
+    coin: () => chime([84, 91], 0.06, 'square', 0.06, 0.12),
+    broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音
   Q.sfx = (k, e) => {
@@ -166,6 +170,8 @@ window.Q = window.Q || {};
   function stopMusic() { track = null; if (el) el.pause(); }
   Q.music = {
     play(k) { want = k; startMusic(); },   // 'menu' | 'battle'；瀏覽器要求第一次點擊後才會出聲
+    stop() { want = null; stopMusic(); },   // 劇情過場：音樂突然斷掉
+    rate(r) { if (el && el.playbackRate !== r) el.playbackRate = r; },   // 凱哥認真了：音樂加速
     get on() { return vol.music > 0; },
     get track() { return track; },          // 測試用
   };

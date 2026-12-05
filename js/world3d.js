@@ -70,7 +70,7 @@ window.Q = window.Q || {};
   Q.battleArt = Q.artReady.then(() => Promise.all([...posesWhere((k) => !MENU_POSES.includes(k)),
     loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })])).then(() => { Q.battleReady = true; });
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
-  const DARK_TINT = [0.42, 0.28, 0.58];
+  const DARK_TINT = [0.42, 0.28, 0.58], SOFA_SEAT = 0.26;
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
   const magicTex = canvasTex(512, 512, (g) => {   // 小耕必殺技腳下的羅盤法陣
@@ -284,6 +284,7 @@ window.Q = window.Q || {};
     const J = r.pic.userData.joints;
     if (J) { lean *= 0.5; ox *= 0.6; limbs(r, J, f, t, dt, kind); }
     sy *= 1 - r.squash * 0.16; sx *= 1 + r.squash * 0.12;
+    if (f && f.sofa > 0 && r.poses && r.poses.sit) { lift = SOFA_SEAT; lean = 0; }   // 坐在沙發座墊上
     if (nap) { lean = -PI / 2 * nap; lift = 0.3 * nap; ox = 0.7 * nap; }   // 午休：往後躺平（整個人移回原位中央）
     r.body.position.set(d * ox, bob + lift, 0.15);
     r.body.rotation.set(0, 0, -d * lean);
@@ -519,6 +520,8 @@ window.Q = window.Q || {};
       ring.scale.set(r, 1, r / 2); ring.material.opacity = 0.5 + 0.5 * Math.abs(S(t * (8 + q * 24)));   // 地上範圍是橢圓（縱深算一半）
       fill.scale.set(r * q, 1, r * q / 2);
       lb.position.set(0, 0.6, 0.2); lb.rotation.z = S(t * 30) * 0.06;
+      const who = lastSt && lastSt.fighters.find((f) => f.slot === z.o), tex = lblTex(who ? Q.CHARS[who.c].s2.n : '慢半拍', '#8d6e63');   // 誰放的就寫誰的招名（小闲、凱哥共用這種預警圈）
+      if (lb.material.map !== tex) { lb.material.map = tex; lb.material.needsUpdate = true; }
     }
     if (z.k === 'ai') {                     // 視窗浮在目標頭上，最後拖鞋往下打
       o.position.set(x, y + CH + 1.1, zz + 0.3);   // 在名牌上方
@@ -1028,14 +1031,15 @@ window.Q = window.Q || {};
     const B = st.fighters.find((f) => f.boss && !f.out);
     if (!bossFx) {
       bossFx = { sofa: new T.Group(), refl: mesh(new T.IcosahedronGeometry(1, 1), basic('#ce93d8', { wireframe: true, transparent: true, opacity: 0.7, ...add })) };
-      mesh(new T.BoxGeometry(1.6, 0.36, 0.7), mat('#4a148c', { roughness: 0.7 }), bossFx.sofa, 0, 0.18, 0);          // 座墊
-      mesh(new T.BoxGeometry(1.6, 0.6, 0.18), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, 0, 0.6, -0.3);       // 椅背
-      for (const x of [-0.8, 0.8]) mesh(new T.BoxGeometry(0.18, 0.5, 0.7), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, x, 0.3, 0);   // 扶手
+      // 沙發整個在凱哥身後（角色圖在前），坐姿時人抬到座墊高度
+      mesh(new T.BoxGeometry(1.6, 0.3, 0.6), mat('#4a148c', { roughness: 0.7 }), bossFx.sofa, 0, 0.15, 0);           // 座墊
+      mesh(new T.BoxGeometry(1.6, 0.8, 0.16), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, 0, 0.55, -0.32);      // 椅背
+      for (const x of [-0.8, 0.8]) mesh(new T.BoxGeometry(0.18, 0.48, 0.6), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, x, 0.24, 0);   // 扶手
       scene.add(bossFx.sofa, bossFx.refl);
     }
     const k = Q.BOSS.scale;
     bossFx.sofa.visible = !!B && B.sofa > 0;
-    if (bossFx.sofa.visible) { bossFx.sofa.position.set(X(B.x), Y(Q.GY), Z(B.z) - 0.2); bossFx.sofa.scale.setScalar(k); }
+    if (bossFx.sofa.visible) { bossFx.sofa.position.set(X(B.x), Y(Q.GY), Z(B.z) - 0.5 * k); bossFx.sofa.scale.setScalar(k); }
     bossFx.refl.visible = !!B && B.refl > 0;
     if (bossFx.refl.visible) {
       bossFx.refl.position.set(X(B.x), Y(B.y) + CH * k * 0.55, Z(B.z) + 0.2); bossFx.refl.scale.setScalar(CH * k * 0.75 * (1 + S(t * 8) * 0.03));

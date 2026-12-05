@@ -129,6 +129,7 @@
   <div id="tags"></div>
   <div id="fxLayer"></div>
   <div id="gameText" hidden>GAME!</div>
+  <div id="bossIntro" hidden>最終魔王　<b>凱哥</b></div>
   <div id="waitHost" class="waitHost" role="status" hidden>等待房主…（房主可能切到別的畫面了）</div>
   <div id="hud"></div>
   <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
@@ -140,12 +141,15 @@
     <div id="winner"></div>
     <h2 id="winText"></h2>
     <ol id="rankList" class="rank"></ol>
+    <p id="resLine" class="sub resLine"></p>
     <div id="resLocal" class="row">
+      <button id="btnLoot" class="big">領取獎勵</button>
       <button id="btnAgain" class="big">再來一局</button>
       <button id="btnRepick">重新選角</button>
       <button data-back>回標題</button>
     </div>
     <div id="resHost" class="row">
+      <button id="btnLootH" class="big">領取獎勵</button>
       <button id="btnHostAgain" class="big">再來一局</button>
       <button id="btnHostLobby">回大廳換角</button>
       <button data-back>離開房間</button>
@@ -153,6 +157,28 @@
     <div id="resClient" class="row">
       <p class="sub">等待房主決定下一局…</p>
       <button data-back>離開房間</button>
+    </div>
+  </div>
+</section>
+
+<section id="loot" class="screen" hidden>
+  <div class="panel lootPanel center">
+    <h2>大亂鬥獎勵</h2>
+    <p id="lootHint" class="sub" role="status"></p>
+    <div id="lootCards" class="lootCards"></div>
+    <div class="row"><button id="btnLootDone" class="big" hidden>收下獎勵，回標題</button></div>
+  </div>
+</section>
+
+<section id="twist" class="screen" hidden>
+  <div class="twistBg"></div>
+  <div class="twistBox">
+    <p class="who">？？？</p>
+    <p id="twistLine" class="line" role="status"></p>
+    <p id="twistTap" class="tap">點一下繼續</p>
+    <div id="twistEnd" class="twistEnd" hidden>
+      <p id="twistTitle" class="ttl"></p>
+      <div id="twistBtns" class="row"></div>
     </div>
   </div>
 </section>

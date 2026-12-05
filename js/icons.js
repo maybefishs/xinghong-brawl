@@ -57,6 +57,12 @@ window.Q = window.Q || {};
       s2: `<path d="M24 42C11 33 6 25 6 18a9 9 0 0 1 18-3a9 9 0 0 1 18 3c0 7-5 15-18 24z" fill="${P}"/><path d="M24 16v14M17 23h14" stroke="${W}" stroke-width="4"/>`,
       sp: `<path d="M8 14l8-6h16l8 6-5 7-4-3v24H17V18l-4 3z" fill="#f48fb1" transform="rotate(-15 24 24)"/><path d="M38 34l6 6M40 28h6M6 36l4 4" stroke="${Y}"/>`,
     },
+    kai: {   // 凱哥：彈指、沙發震波、自我感動（金色愛心光圈）、戰勝自己（黑白雙影）
+      atk: `<path d="M14 30c0-8 4-14 10-14 4 0 6 3 6 6v8c0 6-4 10-9 10s-7-4-7-10z" fill="${SK}"/><path d="M30 22l10-10" stroke="${SK}" stroke-width="5"/><path d="M38 6l4-2M42 12l4 0M40 18l4 2" stroke="${Y}"/>`,
+      s1: `<rect x="6" y="22" width="36" height="12" rx="3" fill="#6a1b9a"/><rect x="10" y="12" width="28" height="12" rx="3" fill="#8e24aa"/><path d="M6 40h36" stroke="#ce93d8" stroke-width="4"/><path d="M2 30a22 22 0 0 0 44 0" stroke="#ce93d8"/>`,
+      s2: `<circle cx="24" cy="24" r="18" fill="${Y}"/><circle cx="24" cy="24" r="12" fill="#ffb300"/>${star(24, 24, 8, 3.5, W)}`,
+      sp: `<circle cx="17" cy="16" r="7" fill="#23222e"/><path d="M7 42c0-10 4-16 10-16s10 6 10 16z" fill="#23222e"/><circle cx="31" cy="16" r="7" fill="${W}"/><path d="M21 42c0-10 4-16 10-16s10 6 10 16z" fill="${W}"/>`,
+    },
   };
   const COMMON = {
     jump: '<path d="M10 26l14-12 14 12M10 40l14-12 14 12" stroke-width="5"/>',
