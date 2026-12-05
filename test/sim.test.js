@@ -449,7 +449,7 @@ console.log('qi ok');
   assert(st.over, 'coop match ends');
   console.log('coop ok');
 }
-// 17. 最終魔王機制：從容不迫、滯空、自我感動與金幣、給你選擇、你很強嘛、戰勝自己、凱哥認真了
+// 17. 最終魔王機制：從容不迫、滯空、自我感動與金幣、給你選擇、聽大於說、戰勝自己、凱哥認真了
 {
   const S = Q.BOSS, idle = () => ({});
   const mk = (n, cpu = false) => {
@@ -471,7 +471,7 @@ console.log('qi ok');
   B.sofa = 0; B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; B.cdM = 0; s.events = []; Q.step(s, {});
   assert(B.refl > 0 && s.frz === S.cut && s.events.some((e) => e.k === 'kaicut' && e.n === 'refl') && !s.events.some((e) => e.k === 'line'), 'first reflect: cut-in instead of banner');
   for (const k of Object.keys(Q.KAI_CUT)) { const K = Q.KAI_CUT[k]; assert(K.n && K.say && K.mean && K.pose, 'cut data ' + k); }
-  assert.strictEqual(Q.KAI_CUT.s2.n, '聽大於說', 'kai s2 renamed');
+  assert(Q.KAI_CUT.refl.n === '聽大於說' && Q.KAI_CUT.refl.n === Q.CHARS[Q.KAI].s2.n && !Q.KAI_CUT.s2, 'reflect field is skill 2 聽大於說');
   // 從容不迫
   [s, B, F] = mk(1);
   B.cdS = 0; F[0].x = B.x - 120; F[0].z = B.z; run(s, 1, idle);
@@ -504,7 +504,7 @@ console.log('qi ok');
   assert(F[0].dmg === 0 && F[0].mute > 0, 'door B: muted');
   [B, F] = gate((g, F) => { F[0].x = F[1].x = 800; });
   assert(F[0].dmg === 30 && F[0].mute > 0, 'no door: both');
-  // 你很強嘛：反射；兩位真人 1 秒內各打一下就破
+  // 聽大於說：反射；兩位真人 1 秒內各打一下就破
   [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
   assert(B.refl === S.refl.t, 'reflect field'); const bd = B.dmg;
   poke(s, B, 0); assert(B.dmg === bd && F[0].dmg === 10, 'damage reflected');

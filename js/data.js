@@ -172,10 +172,10 @@ window.Q = window.Q || {};
     sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
     awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
     gate: { at: 0.7, cd: 20, t: 5, r: 96, cut: 0.3, mute: 10 },        // 給你選擇：血量 ≤at；A 門扣目前血量 cut、B 門封技能 mute 秒
-    refl: { at: 0.4, cd: 25, t: 8, solo: 5, win: 1, weak: 2, expo: 5 }, // 你很強嘛：反射 t 秒（只有一位真人 solo 秒）；真人都在 win 秒內打中就破
+    refl: { at: 0.4, cd: 25, t: 8, solo: 5, win: 1, weak: 2, expo: 5 }, // 聽大於說（技二同名）：反射 t 秒（只有一位真人 solo 秒）；真人都在 win 秒內打中就破
     dark: { at: 0.2, cloneX: 1.5, cloneHp: 0.35, cloneMin: 20 },       // 戰勝自己：血量到 at 強制一次；黑化分身攻擊 ×cloneX、血量 = 本人剩餘血量 × cloneHp（至少 cloneMin）
     rage: { cdX: 0.5, spdX: 1.2 },                                     // 凱哥認真了：冷卻 ×cdX、移動 ×spdX
-    gap: 5,                                                            // 沙發、自我感動、給你選擇、你很強嘛：一招結束後至少 gap 秒才出下一招（認真了減半）
+    gap: 5,                                                            // 沙發、自我感動、給你選擇、聽大於說：一招結束後至少 gap 秒才出下一招（認真了減半）
     expo: 5, expoX: 1.3 };                                             // 破綻：秒數、受傷倍率
   // 劇情台詞（背景圖不印字，台詞全部在這裡）
   Q.STORY = {
@@ -199,11 +199,10 @@ window.Q = window.Q || {};
   Q.KAI_CUT = {
     atk:   { n: KC.atk.n, pose: 'attack', say: '輕輕一點，就夠了。', mean: '力氣用在對的地方，一點就通。' },
     sofa:  { n: KC.s1.n, pose: 'sit', say: '急什麼？坐下來，慢慢看清楚。', mean: '越急越亂，先拉開距離、穩住再出手。' },
-    s2:    { n: KC.s2.n, pose: 'sp1', say: '先聽完，再開口。', mean: '地上的提示圈早就告訴你答案，先避開再說。' },
     hover: { n: '空中漫步', pose: 'jump', say: '站得高，才看得遠。', mean: '換個高度看問題，等他落地再打。' },
     awe:   { n: '自我感動', pose: 'cheer', say: Q.STORY.moved, mean: '先撿金幣找回方向，再出手。' },
     gate:  { n: '給你選擇', pose: 'wave', say: Q.STORY.choice, mean: '團隊要分工，兩扇門人數要平均。' },
-    refl:  { n: '你很強嘛', pose: 'block', say: Q.STORY.reflect, mean: '硬打只會傷到自己，兩人一起打才破得了。' },
+    refl:  { n: KC.s2.n, pose: 'block', say: Q.STORY.reflect, mean: '先聽再出手：硬打會彈回自己身上，兩人一起打才破得了。' },   // 反射法陣＝技二「聽大於說」
     dark:  { n: '戰勝自己', pose: 'sp2', say: Q.STORY.dark, mean: '最難打的對手，是過去的自己。' },
     rage:  { n: '凱哥認真了', pose: 'sp3', say: Q.STORY.rage, mean: '對手認真了，代表你們真的變強了。' },
   };

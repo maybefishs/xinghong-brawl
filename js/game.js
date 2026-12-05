@@ -94,7 +94,7 @@ window.Q = window.Q || {};
     if (a && a.weak > 0) dmg = Math.round(dmg * (1 - TU.weakCut));   // 被煙嗆到：輸出變低
     if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器、黑化分身
     if (t.expo > 0) dmg = Math.round(dmg * BS.expoX);   // 魔王破綻：受傷加重
-    if (t.boss && t.refl > 0 && a) {   // 你很強嘛：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣
+    if (t.boss && t.refl > 0 && a) {   // 聽大於說（反射法陣）：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣
       hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot);
       if (!a.cpu) {
         t.rh[a.slot] = st.t;
@@ -187,7 +187,7 @@ window.Q = window.Q || {};
   function startSkill(st, f, n) {
     const s = kitOf(f.c)['s' + n];
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
-    if (f.boss) kaiCut(st, f, n === 1 ? 'sofa' : 's2');   // 技一跟沙發同名「從容不迫」，算同一招
+    if (f.boss && n === 1) kaiCut(st, f, 'sofa');   // 技一跟沙發同名「從容不迫」算同一招；技二「聽大於說」的特寫在反射法陣播
     ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
@@ -485,7 +485,7 @@ window.Q = window.Q || {};
       st.gate = { t: S.gate.t, ax: FLOOR.x0 + S.gate.r + 32, bx: FLOOR.x1 - S.gate.r - 32, r: S.gate.r }; B.cdG = S.gate.cd * cdX; busy(S.gate.t);
       ev(st, 'gate', 800, GY - 200, ZC); kaiCut(st, B, 'gate');
     }
-    // 你很強嘛：反射法陣（只有 1 位真人時破不了，時間縮短）
+    // 聽大於說：反射法陣（只有 1 位真人時破不了，時間縮短）
     if (B.refl > 0) B.refl = Math.max(0, B.refl - DT);
     else if (hp <= S.refl.at && !B.cdR && !B.cdM) {
       B.refl = P.filter((m) => !m.cpu).length >= 2 ? S.refl.t : S.refl.solo; B.cdR = S.refl.cd * cdX; B.rh = {}; B.sofa = 0; busy(B.refl);

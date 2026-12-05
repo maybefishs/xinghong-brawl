@@ -68,6 +68,11 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .en { margin: var(--s2) 0 0; color: #fff; font-size: .8rem; letter-spacing: 4px; font-weight: 900;
   paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .hint { margin: 0; font-size: .8rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+/* 首頁人數：跟 hint 同字級，綠點 = 線上 */
+.stats { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; font-size: .8rem; font-weight: 900; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.stats .on::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--s1); border-radius: 50%; background: #4cd964;
+  box-shadow: 0 0 0 4px var(--ink); vertical-align: 1px; }
+.stats b { color: var(--yellow); }
 @media (max-height: 480px) {
   .titleCol { gap: var(--s2); } h1 .l1 { font-size: 2.441rem; } h1 .l2 { font-size: 1.953rem; } .lantern { display: none; }
   button { min-height: 48px; } button.big { min-height: 48px; font-size: 1.25rem; }
