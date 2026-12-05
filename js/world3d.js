@@ -1001,6 +1001,11 @@ window.Q = window.Q || {};
     el.dataset.face = key || 'smile';
   };
   Q.headEl = (c, size, key) => {
+    if (c === Q.RND) {   // 選角的「？」
+      const d = document.createElement('div'); d.className = 'head rnd'; d.textContent = '?';
+      d.style.width = d.style.height = size + 'px'; d.style.fontSize = size / 2 + 'px';
+      return d;
+    }
     const el = document.createElement('canvas'); el.className = 'head';
     el.width = el.height = size * 2; el.style.width = el.style.height = size + 'px';
     Q.artReady.then(() => drawHead(el, c, key));

@@ -36,7 +36,7 @@
   function card(i, sel, onPick) {
     const b = document.createElement('button');
     b.className = 'card' + (sel ? ' sel' : '');
-    const C = Q.CHARS[i], n = document.createElement('b'), t = document.createElement('small'), s = document.createElement('small');
+    const C = Q.CHARS[i] || { title: '開戰時抽', spName: '？？？', spDesc: '從場上還沒有的角色裡隨機抽一位' }, n = document.createElement('b'), t = document.createElement('small'), s = document.createElement('small');
     n.textContent = Q.nameOf(i); t.textContent = C.title; s.textContent = C.spName; s.className = 'spn';
     b.title = `${C.title}｜必殺：${C.spName}
 ${C.spDesc}`;
@@ -45,11 +45,12 @@ ${C.spDesc}`;
     return b;
   }
   function grid(el, sel, onPick) {
-    el.replaceChildren(...Q.CHARS.map((_, i) => card(i, i === sel, onPick)));
+    el.replaceChildren(...[...Q.CHARS.keys(), Q.RND].map((i) => card(i, i === sel, onPick)));
   }
   // 選中角色的招式介紹（名字可被玩家改，一律用 textContent）
   function kitInfo(el, i) {
     if (i < 0) return el.replaceChildren();
+    if (i === Q.RND) return el.replaceChildren(Object.assign(document.createElement('b'), { textContent: '隨機' }), '｜開戰時從場上還沒有的角色裡抽一位，每局重抽。');
     const C = Q.CHARS[i], n = (t) => Object.assign(document.createElement('i'), { textContent: t });
     el.replaceChildren(Object.assign(document.createElement('b'), { textContent: Q.nameOf(i) }),
       '｜攻擊 ', n(C.atk.n), '・技一 ', n(C.s1.n), '・技二 ', n(C.s2.n), '・必殺 ', n(C.spName),
@@ -97,10 +98,17 @@ ${C.spDesc}`;
     const left = Q.CHARS.map((_, i) => i).filter((i) => !list.some((p) => p.c === i));
     return (left.length ? left : Q.CHARS.map((_, i) => i))[Math.floor(Math.random() * (left.length || Q.CHARS.length))];
   };
+  // 把選「？」的人換成真的角色：先讓指定角色的人佔位，再從剩下的抽（不重複）
+  const roll = (list) => {
+    for (const p of list) if (p.c === Q.RND) p.c = -1;
+    for (const p of list) if (p.c === -1) p.c = freeChar(list);
+    return list;
+  };
   function startLocal() {
     mode = 'local';
     const list = (cfg.vsCpu ? [picks[0]] : picks).map((c, slot) => ({ slot, c }));
-    for (let i = 0; i < cfg.n; i++) list.push({ slot: list.length, c: cfg.vsCpu && i === 0 ? picks[1] : freeChar(list), cpu: true });
+    for (let i = 0; i < cfg.n; i++) list.push({ slot: list.length, c: cfg.vsCpu && i === 0 ? picks[1] : Q.RND, cpu: true });
+    roll(list);
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(list));
   }
@@ -134,7 +142,7 @@ ${C.spDesc}`;
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
-        if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c < Q.CHARS.length && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
+        if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
         if (!room) return;
@@ -153,7 +161,7 @@ ${C.spDesc}`;
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
     Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map });
     cpus = Object.fromEntries(room.players.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
-    begin(Q.newGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu }))));
+    begin(Q.newGame(roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu })))));   // 複本才抽：回大廳還是「？」，下一局重抽
   }
   function addCpu() {
     if (!room || !room.host || room.phase !== 'lobby' || room.players.length >= room.max) return;
@@ -219,7 +227,7 @@ ${C.spDesc}`;
       d.append(Q.headEl(p.c, 64), n);
       if (room.host && p.cpu) {             // 房主點電腦可以換角色
         d.classList.add('cpu'); d.title = '點一下換角色';
-        d.onclick = () => { p.c = (p.c + 1) % Q.CHARS.length; pushLobby(); renderLobby(); };
+        d.onclick = () => { p.c = (p.c + 1) % (Q.RND + 1); pushLobby(); renderLobby(); };   // 輪到最後是「？」
         d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-label', `${n.textContent}：換角色`);
         d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.onclick(); } };
       }

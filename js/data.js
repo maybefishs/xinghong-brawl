@@ -132,7 +132,8 @@ window.Q = window.Q || {};
   };
   Q.store.del('qsj.names');   // 角色名稱已固定：清掉以前自訂名稱留下的資料
   Q.MAP0 = Q.okMap(+Q.store.get('qsj.map')) ? +Q.store.get('qsj.map') : 0;   // 上次選的地圖（沒有就 map_01）
-  Q.nameOf = (i) => Q.CHARS[i].def;   // 角色名稱固定，不能自訂
+  Q.RND = Q.CHARS.length;   // 選角的「？」：開戰那一刻才抽角色（選單、大廳、網路訊息都用這個編號）
+  Q.nameOf = (i) => (i === Q.RND ? '隨機' : Q.CHARS[i].def);   // 角色名稱固定，不能自訂
   Q.label = (f) => (f.cpu ? '電腦' : 'P') + (f.slot + 1);   // 名牌、血量、結算共用的玩家標示
 
 })(window.Q);
