@@ -585,6 +585,7 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 .chat { position: fixed; top: var(--s2); right: max(var(--s2), env(safe-area-inset-right)); z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
 .chat > * { pointer-events: auto; }
 body:has(#boot:not([hidden])) .chat { display: none; }
+body:has(.cutin) .chat, body:has(.kaicut) .chat, body:has(.cine) .chat { opacity: 0; pointer-events: none; }   /* 全螢幕過場時先隱形（打到一半的字還在） */
 .chatBtn { position: relative; width: 48px; min-height: 48px; padding: 0; font-size: 1.25rem; }
 .chatBtn.off { opacity: .6; }
 .chatBtn .badge { position: absolute; top: calc(-1 * var(--s1)); right: calc(-1 * var(--s1)); min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px;

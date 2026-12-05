@@ -541,3 +541,11 @@ console.log('qi ok');
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));
   console.log('balance ok'); }
+// 18. 必殺事件帶施放者的角色：同一種必殺有好幾個角色共用（小耕、凱哥都是芭蕾分身），畫面不能用種類反查（會跳出別人的橫幅）
+{ Q.SUPER = 1.4;   // 要有過場才會發 spgo
+  for (const C of Q.CHARS) {
+    const c = Q.CHARS.indexOf(C), s = duel(c, 1000), seen = {};
+    for (let i = 0; i < 300; i++) { Q.step(s, { 0: i === 0 ? K.S : 0 }); for (const e of s.events) if (e.k === 'sp' || e.k === 'spgo' || e.k === 'sp3') seen[e.k] = e.n; s.events = []; }
+    assert(seen.sp === c && seen.spgo === c && seen.sp3 === c, C.id + ' special events carry caster ' + JSON.stringify(seen));
+  }
+  Q.SUPER = 0; console.log('special caster ok'); }

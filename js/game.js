@@ -194,7 +194,7 @@ window.Q = window.Q || {};
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
     f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0; f.cine = 0;
-    ev(st, 'sp', f.x, f.y - 80, f.z, kind);
+    ev(st, 'sp', f.x, f.y - 80, f.z, f.c);   // 帶施放者的角色：同一種必殺可能好幾個角色共用（小耕、凱哥都是芭蕾分身）
     if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; st.frzK = 'sp'; }   // 全場靜止播過場（同一格兩人放只播第一個）
     if (kind === 'booze') f.dmg = Math.min(hpMax(f) - 1, f.dmg + s.self);   // 自己先灌一口（不會把自己喝到 KO）
   }
@@ -373,7 +373,7 @@ window.Q = window.Q || {};
       return r;
     };
     const b3 = s.t - s.ph[3];
-    if (el >= b3 && el - DT < b3) ev(st, 'sp3', f.x, f.y - 80, f.z, kind);   // 進入第 4 格收招：畫面特別強調
+    if (el >= b3 && el - DT < b3) ev(st, 'sp3', f.x, f.y - 80, f.z, f.c);   // 進入第 4 格收招：畫面特別強調
     if (kind === 'ballet') {   // 抽完牌後每 gap 秒一個分身繞一圈打；同一人最多 cap，最後一個分身把人打飛
       while (f.stage < s.n && el >= s.cast + f.stage * s.gap) {
         const last = f.stage === s.n - 1; f.stage++;
@@ -522,7 +522,7 @@ window.Q = window.Q || {};
       if ((st.frz -= DT) <= 1e-6) {
         st.frz = 0;
         const f = bySlot(st, st.frzBy);
-        if (f && st.frzK === 'sp') ev(st, 'spgo', f.x, f.y - 80, f.z, Q.CHARS[f.c].sp);
+        if (f && st.frzK === 'sp') ev(st, 'spgo', f.x, f.y - 80, f.z, f.c);
       }
       return;
     }

@@ -128,11 +128,15 @@ window.Q = window.Q || {};
       }
       pic = poses.idle; geo = pic.geometry;
     }
-    if (hasPoses(c) && ['b0', 'b1', 'b2', 'b3', 'b4'].every((k) => poseTex[c][k])) {
-      // 芭蕾分身：6 個，共用 5 種角度的圖
-      const views = Object.fromEntries(['b0', 'b1', 'b2', 'b3', 'b4'].map((k) => { const { tex, p } = poseTex[c][k]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
+    const BAL = ['b0', 'b1', 'b2', 'b3', 'b4'], own = hasPoses(c) && BAL.every((k) => poseTex[c][k]);
+    const ALT = { b0: 'sp2', b1: 'attack', b2: 'sp3', b3: 'attack', b4: 'sp1' };   // 沒有芭蕾轉圈圖（凱哥）：用自己的出招圖當分身
+    if (hasPoses(c) && Q.CHARS[c].sp === 'ballet' && (own || Object.values(ALT).every((k) => poseTex[c][k]))) {
+      // 芭蕾分身：6 個，共用 5 種角度的圖；借出招圖的染成暗紫（戰勝自己的黑化分身）
+      const views = Object.fromEntries(BAL.map((k) => { const { tex, p } = poseTex[c][own ? k : ALT[k]]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
       clones = Array.from({ length: 6 }, () => {
-        const m = new T.Mesh(views.b0.geo, picMat(views.b0.tex)); m.visible = false; m.renderOrder = 1; root.add(m); return m;
+        const m = new T.Mesh(views.b0.geo, picMat(views.b0.tex)); m.visible = false; m.renderOrder = 1; root.add(m);
+        if (!own) m.material.color.setRGB(...DARK_TINT);
+        return m;
       });
       clones.views = views;
       magic = new T.Mesh(new T.PlaneGeometry(4.2, 4.2), new T.MeshBasicMaterial({ map: magicTex, transparent: true, depthWrite: false }));
@@ -741,13 +745,14 @@ window.Q = window.Q || {};
         burst(p, 10, partGeo, col, 7, 0.45);
       }
     }
-    if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
+    const spC = Q.CHARS[e.n] ? e.n : -1;   // sp／spgo／sp3：n = 施放者的角色（不要用必殺種類反查，會查到別人）
+    if (e.k === 'sp' && spC >= 0) cutIn(spC);
     if (e.k === 'kaicut') kaiCutIn(e.n);
     if (e.k === 'spcine') cine(e.n);
     if (e.k === 'cbend') comboEnd(e.n);
     if (e.k === 'spmiss') popText('miss', e.x, e.y, 'miss', e.z);
     if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
-      const c = Q.CHARS.findIndex((x) => x.sp === e.n);
+      const c = spC;
       if (c >= 0) {
         const col = CH_COL[c];
         flash(p, col, 3.2, 0.24); flash(p, '#ffffff', 2, 0.16); shock(p, col, 3.4, 0.45); shock(p, '#ffffff', 2, 0.3);
@@ -757,7 +762,7 @@ window.Q = window.Q || {};
       }
     }
     if (e.k === 'sp3') {     // 進入第 4 格收招：亮光＋雙層衝擊波＋光點，鏡頭頓一下
-      const c = Q.CHARS.findIndex((x) => x.sp === e.n);
+      const c = spC;
       if (c >= 0) {
         flash(p, '#ffffff', 3.6, 0.25); flash(p, CH_COL[c], 2.8, 0.3); shock(p, CH_COL[c], 4, 0.5); shock(p, '#ffffff', 2.6, 0.35);
         glow(p, 36, CH_COL[c], 8, 0.6, 0.42, 2); glow(p, 16, '#ffe082', 4, 0.6, 0.3, -2); glow(p, 14, '#ffffff', 7, 0.5, 0.4, 0, starTex);
