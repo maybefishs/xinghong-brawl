@@ -456,11 +456,24 @@ console.log('qi ok');
     const s = Q.newCoop(Array.from({ length: n }, (_, i) => ({ slot: i, c: i, cpu })));
     for (const f of s.fighters) f.inv = 0;
     const B = s.fighters.find((f) => f.boss); Object.assign(B, { cdS: 99, cdA: 99, cdG: 99, cdR: 99 });   // 預設全部冷卻中，各段只打開要測的
+    s.seen = Object.fromEntries(Object.keys(Q.KAI_CUT).map((k) => [k, 1]));   // 特寫另外測（會全場靜止，打亂這裡的秒數）
     return [s, B, s.fighters];
   };
   const poke = (s, t, slot, n = 10) => Q._hit(s, t, slot, n, 100, 5, 30, 1);
+  // 每招第一次出現：全場靜止 cut 秒播特寫，這次不出上方台詞橫幅；同一場第二次不再停
+  let [s, B, F] = mk(2); s.seen = {};
+  B.cdS = 0; F[0].x = B.x - 120; F[0].z = B.z; run(s, 1, idle);
+  assert(B.sofa > 0 && s.frz === S.cut && s.frzK === 'kai' && s.seen.sofa, 'first sofa: cut-in freeze');
+  const t0 = s.t, so = B.sofa; run(s, Math.round(S.cut * 60) - 1, idle);
+  assert(s.t === t0 && B.sofa === so && s.frz > 0, 'everything frozen during cut-in');
+  run(s, 2, idle); assert(!(s.frz > 0) && s.t > t0, 'resumes after cut-in');
+  Object.assign(B, { sofa: 0, cdS: 0, cdM: 0 }); run(s, 1, idle); assert(B.sofa > 0 && !(s.frz > 0), 'second sofa: no freeze');
+  B.sofa = 0; B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; B.cdM = 0; s.events = []; Q.step(s, {});
+  assert(B.refl > 0 && s.frz === S.cut && s.events.some((e) => e.k === 'kaicut' && e.n === 'refl') && !s.events.some((e) => e.k === 'line'), 'first reflect: cut-in instead of banner');
+  for (const k of Object.keys(Q.KAI_CUT)) { const K = Q.KAI_CUT[k]; assert(K.n && K.say && K.mean && K.pose, 'cut data ' + k); }
+  assert.strictEqual(Q.KAI_CUT.s2.n, '聽大於說', 'kai s2 renamed');
   // 從容不迫
-  let [s, B, F] = mk(1);
+  [s, B, F] = mk(1);
   B.cdS = 0; F[0].x = B.x - 120; F[0].z = B.z; run(s, 1, idle);
   assert(B.sofa > 0, 'sofa when someone near');
   poke(s, B, 0); assert.strictEqual(B.dmg, 0, 'sofa immune');

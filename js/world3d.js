@@ -662,6 +662,21 @@ window.Q = window.Q || {};
     document.getElementById('fxLayer').append(box); cutEl = box;   // 跟著規則的靜止時間收掉（render3d），不另外計時：卡頓、線上延遲時也對得上
   }
 
+  // 凱哥每招在這場第一次出現的特寫（規則同時全場靜止 Q.BOSS.cut 秒，收掉跟必殺過場共用 cutEl）：
+  // 左 61.8% 出招圖（凱哥站畫面左三分線）、右 38.2% 招名＋台詞＋寓意。文字一律 textContent
+  function kaiCutIn(k) {
+    const K = Q.KAI_CUT[k];
+    if (!K || (cutEl && cutEl.isConnected)) return;
+    const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+    const box = mk('div', 'kaicut'), art = mk('div', 'kcArt'), txt = mk('div', 'kcTxt');
+    box.style.setProperty('--cc', CH_COL[Q.KAI]); box.style.setProperty('--d', Q.BOSS.cut + 's');
+    art.append(Q.bodyEl(Q.KAI, K.pose, 512));
+    txt.append(mk('small', '', Q.nameOf(Q.KAI) + '・新招'), mk('b', '', K.n), mk('p', 'say', `「${K.say}」`), mk('p', 'mean', K.mean));
+    box.append(art, txt);
+    document.getElementById('fxLayer').append(box); cutEl = box;
+    if (Q.sfx) Q.sfx('line');
+  }
+
   // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
   const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff', 'slide', 'dodge']);
   let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
@@ -727,6 +742,7 @@ window.Q = window.Q || {};
       }
     }
     if (e.k === 'sp') { const c = Q.CHARS.findIndex((x) => x.sp === e.n); if (c >= 0) cutIn(c); }
+    if (e.k === 'kaicut') kaiCutIn(e.n);
     if (e.k === 'spcine') cine(e.n);
     if (e.k === 'cbend') comboEnd(e.n);
     if (e.k === 'spmiss') popText('miss', e.x, e.y, 'miss', e.z);

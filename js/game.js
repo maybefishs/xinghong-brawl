@@ -187,6 +187,7 @@ window.Q = window.Q || {};
   function startSkill(st, f, n) {
     const s = kitOf(f.c)['s' + n];
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
+    if (f.boss) kaiCut(st, f, n === 1 ? 'sofa' : 's2');   // 技一跟沙發同名「從容不迫」，算同一招
     ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
@@ -331,6 +332,7 @@ window.Q = window.Q || {};
         ev(st, 'slide', f.x, f.y, f.z);
       } else if (pressed & K.A && free && f.acd <= 0) {
         const a = kitOf(f.c).atk; f.atk = a.t; f.acd = a.cd; f.hit = []; f.stage = 0; f.inv = 0; ev(st, 'swing', f.x, f.y - 80, f.z);
+        if (f.boss) kaiCut(st, f, 'atk');
       } else if (pressed & K.Q && canSkill && f.cd1 <= 0) startSkill(st, f, 1);
       else if (pressed & K.E && canSkill && f.cd2 <= 0 && !kitOf(f.c).s2.passive) startSkill(st, f, 2);   // 被動技：按了沒反應
       else if (pressed & K.S && canSkill && f.cd <= 0) startSpecial(st, f);
@@ -421,6 +423,14 @@ window.Q = window.Q || {};
     if (!f.cine) ev(st, 'spmiss', f.x, f.y - 160, f.z);   // 必殺沒打中任何人
   }
 
+  // 凱哥每招在這場第一次出現：全場靜止 BOSS.cut 秒播特寫（台詞、寓意在 Q.KAI_CUT）。
+  // 回傳 true = 這次播特寫，呼叫端就不另外出上方台詞橫幅；剛好在別的過場中就等下次
+  function kaiCut(st, B, k) {
+    const seen = st.seen || (st.seen = {});
+    if (!st.coop || !B.boss || seen[k] || st.frz > 0 || !Q.KAI_CUT[k]) return false;
+    seen[k] = 1; st.frz = Q.BOSS.cut; st.frzBy = B.slot; st.frzK = 'kai';
+    ev(st, 'kaicut', B.x, B.y - 80, B.z, k); return true;
+  }
   // ===== 最終魔王（合作關卡）：機制與數值在 Q.BOSS；房主算、客戶端收快照 =====
   function stepBoss(st, inputs) {
     const B = st.fighters.find((f) => f.boss), S = Q.BOSS;
@@ -443,15 +453,15 @@ window.Q = window.Q || {};
         const c = mkFighter({ slot: 5 + i, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
         c.of = m.slot; c.dmgX = S.dark.cloneX; c.cd = SP[Q.CHARS[c.c].sp].cd; st.fighters.push(c);   // 分身必殺從零開始充 ev(st, 'clone', c.x, c.y - 80, c.z, m.slot);
       });
-      line('dark');
+      if (!kaiCut(st, B, 'dark')) line('dark');
     }
     if (st.dark) {
       if (st.fighters.some((c) => c.of !== undefined && !c.out)) { Object.assign(B, { inv: 1, x: 800, z: ZC, fly: GY - 320, vx: 0, vz: 0 }); return lock(); }
-      st.dark = 0; st.rage = 1; B.inv = 0; B.fly = 0; B.spd = S.spd * S.rage.spdX; line('rage');   // 分身全滅：凱哥認真了
+      st.dark = 0; st.rage = 1; B.inv = 0; B.fly = 0; B.spd = S.spd * S.rage.spdX; if (!kaiCut(st, B, 'rage')) line('rage');   // 分身全滅：凱哥認真了
     }
     // 空中漫步：跳到最高點後滯空
     if (B.fly) { if ((B.hover -= DT) <= 0) B.fly = 0; }
-    else if (!B.ground && !B.hovUsed && B.jn > 0 && B.vy >= 0) { B.hovUsed = 1; B.hover = S.hover; B.fly = B.y; }   // 自己跳的才算（落下不算）
+    else if (!B.ground && !B.hovUsed && B.jn > 0 && B.vy >= 0) { B.hovUsed = 1; B.hover = S.hover; B.fly = B.y; kaiCut(st, B, 'hover'); }   // 自己跳的才算（落下不算）
     if (B.ground) B.hovUsed = 0;
     if (B.expo > 0) B.sofa = 0;
     // 給你選擇：兩道門，時間到依站位懲罰；存活 ≥2 人、每人都有選、兩邊人數差 ≤1 → 破解
@@ -473,13 +483,13 @@ window.Q = window.Q || {};
       }
     } else if (hp <= S.gate.at && !B.cdG && !B.cdM) {
       st.gate = { t: S.gate.t, ax: FLOOR.x0 + S.gate.r + 32, bx: FLOOR.x1 - S.gate.r - 32, r: S.gate.r }; B.cdG = S.gate.cd * cdX; busy(S.gate.t);
-      ev(st, 'gate', 800, GY - 200, ZC);
+      ev(st, 'gate', 800, GY - 200, ZC); kaiCut(st, B, 'gate');
     }
     // 你很強嘛：反射法陣（只有 1 位真人時破不了，時間縮短）
     if (B.refl > 0) B.refl = Math.max(0, B.refl - DT);
     else if (hp <= S.refl.at && !B.cdR && !B.cdM) {
       B.refl = P.filter((m) => !m.cpu).length >= 2 ? S.refl.t : S.refl.solo; B.cdR = S.refl.cd * cdX; B.rh = {}; B.sofa = 0; busy(B.refl);
-      line('reflect');
+      if (!kaiCut(st, B, 'refl')) line('reflect');
     }
     // 自我感動：施放後 win 秒內打凱哥的人中招；場上出現「存活隊員數」枚金幣
     if (B.aweT > 0) B.aweT = Math.max(0, B.aweT - DT);
@@ -487,7 +497,7 @@ window.Q = window.Q || {};
       B.aweT = S.awe.win; B.cdA = S.awe.cd * cdX; B.aweL = 0; busy(S.awe.win);
       const W = FLOOR.x1 - FLOOR.x0;
       st.coins = P.map((_, i) => ({ x: Math.round(FLOOR.x0 + (i + 0.5) * W / P.length), z: Math.round(FLOOR.z0 + 48 + Math.random() * (FLOOR.z1 - FLOOR.z0 - 96)), life: S.awe.life }));
-      ev(st, 'awe', B.x, B.y - 160, B.z);
+      ev(st, 'awe', B.x, B.y - 160, B.z); kaiCut(st, B, 'awe');
     }
     // 從容不迫：有人靠近就坐沙發，免疫傷害、每隔一段時間彈指震波（認真了、破綻、反射中不坐）
     if (B.sofa > 0) {
@@ -500,7 +510,7 @@ window.Q = window.Q || {};
     }
     if (!st.rage && !(B.expo > 0) && !(B.refl > 0) && !B.cdS && !B.cdM && B.ground && B.atk <= 0 && !(B.sk > 0)
       && st.fighters.some((t) => foe(B, t) && alive(t) && Math.abs(t.x - B.x) < S.sofa.near && Math.abs(t.z - B.z) < 96)) {
-      B.sofa = S.sofa.t; B.cdS = S.sofa.cd; B.wave = S.sofa.every; busy(S.sofa.t); ev(st, 'sofa', B.x, B.y - 60, B.z);
+      B.sofa = S.sofa.t; B.cdS = S.sofa.cd; B.wave = S.sofa.every; busy(S.sofa.t); ev(st, 'sofa', B.x, B.y - 60, B.z); kaiCut(st, B, 'sofa');
       return lock();
     }
     return inputs;
@@ -576,7 +586,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM']);
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

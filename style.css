@@ -255,7 +255,8 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
   92% { opacity: 1; transform: translateX(-42%) scale(1) } 100% { opacity: 0; transform: translateX(-20%) scale(1) } }
 @keyframes cutSub { 0%, 10% { opacity: 0; transform: translateY(16px) } 18%, 92% { opacity: 1; transform: none } 100% { opacity: 0 } }
 @keyframes cutStamp { 0%, 18% { opacity: 0; transform: scale(2.4) } 26% { opacity: 1; transform: scale(1) } 30% { transform: scale(1.08) } 34%, 92% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1) } }
-body:has(.cutin) #touch, body:has(.cutin) #hud, body:has(.cutin) #tags { opacity: 0; }   /* 全螢幕過場：血條、名牌、觸控按鈕先隱形（按鈕仍可按著不放） */
+body:has(.cutin) #touch, body:has(.cutin) #hud, body:has(.cutin) #tags,
+body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:has(.kaicut) .bossLine { opacity: 0; }   /* 全螢幕過場：血條、名牌、觸控按鈕先隱形（按鈕仍可按著不放） */
 @media (max-height: 480px) { .cutin .cuttxt b { font-size: 3.052rem; -webkit-text-stroke: 6px var(--ink); } .cutin .cuttxt small { font-size: 1rem; } .cutin .body { top: 0; height: 125vh !important; } }
 
 /* 載入中／無法啟動的訊息（腳本解析完、顯示標題後就隱藏） */
@@ -543,3 +544,33 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 .hc.boss .sks { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) { body.glitch::after, body.glitch #game, body.glitch .screen, .twistBg, #bossIntro, .twistBox .tap { animation: none; } }
+
+/* 凱哥招式特寫：規則全場靜止 --d 秒（= Q.BOSS.cut）。左 61.8% 出招圖、右 38.2% 台詞（黃金比例）；
+   凱哥站畫面左三分線 = 出招欄的 33.333 / 61.8 = 53.9%；字級 2.441 → 1.563 → 1，每級約 1.6 倍 */
+.kaicut { --d: 3.2s; position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+  display: grid; grid-template-columns: 61.8fr 38.2fr; background: #0e0a16; animation: cutDim var(--d) both; }
+.kaicut .kcArt { position: relative; overflow: hidden;
+  background: radial-gradient(circle at 53.9% 38.2%, color-mix(in srgb, var(--cc) 61.8%, var(--ink)), #0e0a16 61.8%); }
+.kaicut .kcArt::before { content: ''; position: absolute; inset: -50%;
+  background: repeating-conic-gradient(from 0deg at 52% 44.1%, rgba(255,255,255,.24) 0deg 1.5deg, transparent 1.5deg 7.5deg);
+  -webkit-mask: radial-gradient(circle at 52% 44.1%, transparent 16%, #000 40%); mask: radial-gradient(circle at 52% 44.1%, transparent 16%, #000 40%);
+  animation: cutLines .16s steps(1) infinite; }
+.kaicut .body { position: absolute; left: 53.9%; bottom: -24vh; height: 123.6vh !important; width: auto !important; transform: translateX(-50%);
+  transform-origin: 50% 25%; filter: drop-shadow(8px 8px 0 var(--ink)); animation: kcZoom var(--d) cubic-bezier(.2,.9,.3,1) both; }
+.kaicut .kcTxt { display: flex; flex-direction: column; justify-content: center; gap: var(--s2); padding: var(--s6) var(--s4);
+  background: var(--ink); border-left: 8px solid var(--cc); color: #fff; animation: kcSlide var(--d) cubic-bezier(.2,.9,.3,1) both; }
+.kaicut .kcTxt small { font-size: 1rem; font-weight: 900; color: var(--yellow); letter-spacing: 4px; }
+.kaicut .kcTxt b { font-size: 2.441rem; font-weight: 900; line-height: 1.25; }
+.kaicut .say { margin: 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; animation: kcIn var(--d) both; }
+.kaicut .mean { margin: 0; padding-top: var(--s2); border-top: 4px solid rgba(255,255,255,.24); font-size: 1rem; line-height: 1.5; color: #ddd6ea;
+  animation: kcIn2 var(--d) both; }
+.kaicut .mean::before { content: '寓意'; display: block; margin-bottom: var(--s1); font-size: .8rem; font-weight: 900; color: var(--yellow); letter-spacing: 4px; }
+@keyframes kcZoom { 0% { transform: translateX(-50%) scale(1.236); opacity: 0 } 12% { transform: translateX(-50%) scale(1); opacity: 1 } 100% { transform: translateX(-50%) scale(1.04) } }
+@keyframes kcSlide { 0% { transform: translateX(100%) } 12%, 100% { transform: none } }
+@keyframes kcIn { 0%, 16% { opacity: 0; transform: translateY(16px) } 24%, 100% { opacity: 1; transform: none } }
+@keyframes kcIn2 { 0%, 28% { opacity: 0; transform: translateY(16px) } 36%, 100% { opacity: 1; transform: none } }
+@media (max-height: 480px) {
+  .kaicut .kcTxt { gap: var(--s1); padding: var(--s3) var(--s2); }
+  .kaicut .kcTxt small { font-size: .8rem; } .kaicut .kcTxt b { font-size: 1.953rem; } .kaicut .say { font-size: 1.25rem; } .kaicut .mean { font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) { .kaicut .body, .kaicut .kcTxt, .kaicut .say, .kaicut .mean, .kaicut .kcArt::before { animation: none; } }

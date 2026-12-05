@@ -43,7 +43,7 @@ window.Q = window.Q || {};
     { id: 'kai', def: '凱哥', title: '神秘人物', role: '隱藏角色', spd: 460, jmp: 940, wt: 1.2, hidden: true,
       weak: '出招前會先擺架子，看到起手就閃',
       sp: 'ballet', spName: '戰勝自己', spDesc: '召喚 6 個分身繞圈連打，每下 7，同一人最多 35',
-      atk: { n: '彈指', d: '近身彈一下' }, s1: { n: '從容不迫', d: '原地震開身邊的人 12 傷害' }, s2: { n: '開會通知', d: '前方地上出現提示圈，1 秒後爆炸 18 傷害' } },
+      atk: { n: '彈指', d: '近身彈一下' }, s1: { n: '從容不迫', d: '原地震開身邊的人 12 傷害' }, s2: { n: '聽大於說', d: '前方地上出現提示圈，1 秒後爆炸 18 傷害' } },
   ];
   // 共用數值：血量、控制上限、必殺能量、滑鏟、跳躍
   // 線上對戰中繼（relay-worker 部署到 Cloudflare 後的 wss:// 網址）；空白＝只用兩台直連
@@ -167,7 +167,7 @@ window.Q = window.Q || {};
   Q.kaiOpen = () => Q.store.get('qsj.kai') === '1';   // 打贏最終魔王後解鎖（存在這台裝置）
   // 最終魔王：hp、dmgX 依玩家隊人數（索引 = 人數）；機制在 game.js 的 stepBoss
   // 2026-12-06 模擬（node test/boss.js 30，困難電腦組隊）：1 人 17%、2 人 47%、3 人 73%、4 人 67%。電腦破不了反射法陣，真人組隊會更好打
-  Q.BOSS = { slot: 4, hp: [0, 100, 140, 200, 220], dmgX: [0, 0.3, 0.38, 0.42, 0.47], spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
+  Q.BOSS = { cut: 3.2, slot: 4, hp: [0, 100, 140, 200, 220], dmgX: [0, 0.3, 0.38, 0.42, 0.47], spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
     hover: 5,                                                         // 空中漫步：跳起後滯空秒數
     sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
     awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
@@ -193,6 +193,19 @@ window.Q = window.Q || {};
     moved: '沒有方向的努力，只是在自我感動。',
     win: '……有兩下子。下次可沒這麼簡單。',
     lose: '就這樣？再練練吧。',
+  };
+  // 凱哥每招在每場魔王戰第一次出現的特寫：招名（技能讀角色設定）、出招圖、台詞、寓意（兼破解提示）。台詞跟上方橫幅共用 Q.STORY
+  const KC = Q.CHARS[Q.KAI];
+  Q.KAI_CUT = {
+    atk:   { n: KC.atk.n, pose: 'attack', say: '輕輕一點，就夠了。', mean: '力氣用在對的地方，一點就通。' },
+    sofa:  { n: KC.s1.n, pose: 'sit', say: '急什麼？坐下來，慢慢看清楚。', mean: '越急越亂，先拉開距離、穩住再出手。' },
+    s2:    { n: KC.s2.n, pose: 'sp1', say: '先聽完，再開口。', mean: '地上的提示圈早就告訴你答案，先避開再說。' },
+    hover: { n: '空中漫步', pose: 'jump', say: '站得高，才看得遠。', mean: '換個高度看問題，等他落地再打。' },
+    awe:   { n: '自我感動', pose: 'cheer', say: Q.STORY.moved, mean: '先撿金幣找回方向，再出手。' },
+    gate:  { n: '給你選擇', pose: 'wave', say: Q.STORY.choice, mean: '團隊要分工，兩扇門人數要平均。' },
+    refl:  { n: '你很強嘛', pose: 'block', say: Q.STORY.reflect, mean: '硬打只會傷到自己，兩人一起打才破得了。' },
+    dark:  { n: '戰勝自己', pose: 'sp2', say: Q.STORY.dark, mean: '最難打的對手，是過去的自己。' },
+    rage:  { n: '凱哥認真了', pose: 'sp3', say: Q.STORY.rage, mean: '對手認真了，代表你們真的變強了。' },
   };
   Q.nameOf = (i) => (i === Q.RND ? '隨機' : Q.CHARS[i].def);   // 角色名稱固定，不能自訂
   Q.label = (f) => (f.boss ? '魔王' : f.of !== undefined ? '分身' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
