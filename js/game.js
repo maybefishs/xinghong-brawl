@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo'];   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
@@ -71,7 +71,8 @@ window.Q = window.Q || {};
   };
   const alive = (f) => !f.out;
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
-  const hpMax = (f) => f.hpMax || HP_MAX;   // 血量上限：一般角色 = TUNE.hp，魔王另外給
+  const hpMax = (f) => f.hpMax || HP_MAX;
+  const teamUp = (st, tm) => st.fighters.filter((m) => m.team === tm && !m.out && m.of === undefined);   // 還站著的隊員（不含黑化分身）   // 血量上限：一般角色 = TUNE.hp，魔王另外給
   const foe = (a, b) => a.team !== b.team;   // 大亂鬥每人一隊（team = slot）；合作關卡玩家同隊
   Q.hpMax = hpMax;
 
@@ -80,10 +81,30 @@ window.Q = window.Q || {};
   function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false, kd = false) {
     if (!alive(t) || t.inv > 0 || t.down > 0) return false;   // 倒地中打不到（不能一直追打躺著的人）
     if (t.slide > TU.dodge.t - TU.dodge.inv) { if (!t.dodged) { t.dodged = 1; ev(st, 'dodge', t.x, t.y - 150, t.z); } return false; }   // 滑鏟前段無敵：穿過去
-    const a = bySlot(st, o);
+    const a = bySlot(st, o), BS = Q.BOSS;
+    if (a && a.moved > 0) { ev(st, 'nope', t.x, t.y - 120, t.z); return 1; }   // 自我感動中：攻擊、技能都沒用
+    if (t.of !== undefined && a && t.of === a.slot && teamUp(st, a.team).length > 1) return false;   // 打不到自己的黑化分身（隊上只剩自己時例外）
+    if (t.boss && t.sofa > 0) { ev(st, 'immune', t.x, t.y - 120, t.z); return 1; }   // 從容不迫：坐沙發免疫
+    if (t.boss && t.aweT > 0 && a) {   // 自我感動：施放後幾秒內打凱哥的人中招
+      a.moved = BS.awe.t; ev(st, 'moved', a.x, a.y - 150, a.z, a.slot);
+      if (!t.aweL) { t.aweL = 1; ev(st, 'line', t.x, t.y - 200, t.z, 'moved'); }
+      return 1;
+    }
     if (t.nap > 0) { ev(st, 'zzz', t.x, t.y - 120, t.z); return 1; }
     if (a && a.weak > 0) dmg = Math.round(dmg * (1 - TU.weakCut));   // 被煙嗆到：輸出變低
-    if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器
+    if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器、黑化分身
+    if (t.expo > 0) dmg = Math.round(dmg * BS.expoX);   // 魔王破綻：受傷加重
+    if (t.boss && t.refl > 0 && a) {   // 你很強嘛：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣
+      hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot);
+      if (!a.cpu) {
+        t.rh[a.slot] = st.t;
+        const H = teamUp(st, a.team).filter((m) => !m.cpu);
+        if (H.length >= 2 && H.every((m) => st.t - (t.rh[m.slot] ?? -99) <= BS.refl.win)) {
+          t.refl = 0; t.stun = BS.refl.weak; t.expo = BS.refl.expo; ev(st, 'broke', t.x, t.y - 120, t.z);
+        }
+      }
+      return 1;
+    }
     if (t.block && !pierce) {
       t.vx = dirX * 160; hurt(st, t, Math.round(dmg * 0.2));
       ev(st, 'block', t.x, t.y - 80, t.z); return 1;
@@ -126,6 +147,7 @@ window.Q = window.Q || {};
       if (n <= 0) return;
     }
     t.dmg = Math.min(hpMax(t), t.dmg + n);
+    if (t.boss && st.coop && !t.darkDone) t.dmg = Math.min(t.dmg, hpMax(t) * (1 - Q.BOSS.dark.at));   // 戰勝自己之前不會倒
     const P = Q.ITEMS.potion;
     if (t.potion && !t.out && t.dmg >= hpMax(t) * (1 - P.at)) {   // 生命藥水：掉到 30% 以下（含這一下會倒）自動喝
       t.potion = 0; t.dmg = Math.max(0, t.dmg - hpMax(t) * P.heal); ev(st, 'potion', t.x, t.y - 120, t.z);
@@ -137,7 +159,7 @@ window.Q = window.Q || {};
       st.feather[t.team]--; t.revT = Q.ITEMS.feather.t; ev(st, 'feather', t.x, t.y - 120, t.z);
     }
   }
-  Q._hurt = hurt;   // 測試用
+  Q._hurt = hurt; Q._hit = hit;   // 測試用
   // 命中後的附加效果（聽不到期間不吃負面狀態）
   function applyEff(st, t, f, eff) {
     if (!eff || t.tough > 0 || t.boss) return;
@@ -321,6 +343,7 @@ window.Q = window.Q || {};
   }
   // 位置更新：重力、落地、碰到場地邊界就停（沒有場外，不會掉下去）
   function move(st, f) {
+    if (f.fly) { f.y = f.fly; f.vy = 0; f.x = clampX(f.x + f.vx * DT); f.z = clampZ(f.z + f.vz * DT); f.ground = false; return; }   // 魔王滯空：停在 fly 高度
     f.vy = Math.min(MAXFALL, f.vy + GRAV * DT);
     f.x += f.vx * DT; f.y += f.vy * DT; f.z += f.vz * DT;
     const x = clampX(f.x), z = clampZ(f.z);
@@ -398,6 +421,91 @@ window.Q = window.Q || {};
     if (!f.cine) ev(st, 'spmiss', f.x, f.y - 160, f.z);   // 必殺沒打中任何人
   }
 
+  // ===== 最終魔王（合作關卡）：機制與數值在 Q.BOSS；房主算、客戶端收快照 =====
+  function stepBoss(st, inputs) {
+    const B = st.fighters.find((f) => f.boss), S = Q.BOSS;
+    if (!B || B.out) return inputs;
+    const P = teamUp(st, 0), cdX = st.rage ? S.rage.cdX : 1, hp = 1 - B.dmg / hpMax(B);
+    const line = (k) => ev(st, 'line', B.x, B.y - 200, B.z, k), lock = () => ({ ...inputs, [B.slot]: 0 });
+    const busy = (t) => { B.cdM = t + S.gap * cdX; };   // 招與招之間至少留 gap 秒正常對打
+    for (const k of ['cdS', 'cdA', 'cdG', 'cdR', 'cdM']) B[k] = Math.max(0, (B[k] || 0) - DT);
+    // 金幣：中了自我感動的人碰到就解除（沒中的人撿不到）
+    st.coins = (st.coins || []).filter((c) => {
+      if ((c.life -= DT) <= 0) return false;
+      const m = st.fighters.find((t) => t.moved > 0 && !t.out && Math.abs(t.x - c.x) < 56 && Math.abs(t.z - c.z) < 56);
+      if (m) { m.moved = 0; ev(st, 'coin', c.x, GY - 40, c.z, m.slot); }
+      return !m;
+    });
+    // 戰勝自己：血量到 dark.at 強制一次。凱哥飛上空中無敵，每位存活隊員出現一個黑化分身
+    if (!B.darkDone && hp <= S.dark.at + 1e-9) {
+      Object.assign(B, { darkDone: 1, sofa: 0, refl: 0, aweT: 0, atk: 0, sk: 0, skT: 0, sp: 0 }); st.dark = 1; st.gate = null;
+      P.forEach((m, i) => {
+        const c = mkFighter({ slot: 5 + i, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
+        c.of = m.slot; c.dmgX = S.dark.cloneX; c.cd = SP[Q.CHARS[c.c].sp].cd; st.fighters.push(c);   // 分身必殺從零開始充 ev(st, 'clone', c.x, c.y - 80, c.z, m.slot);
+      });
+      line('dark');
+    }
+    if (st.dark) {
+      if (st.fighters.some((c) => c.of !== undefined && !c.out)) { Object.assign(B, { inv: 1, x: 800, z: ZC, fly: GY - 320, vx: 0, vz: 0 }); return lock(); }
+      st.dark = 0; st.rage = 1; B.inv = 0; B.fly = 0; B.spd = S.spd * S.rage.spdX; line('rage');   // 分身全滅：凱哥認真了
+    }
+    // 空中漫步：跳到最高點後滯空
+    if (B.fly) { if ((B.hover -= DT) <= 0) B.fly = 0; }
+    else if (!B.ground && !B.hovUsed && B.jn > 0 && B.vy >= 0) { B.hovUsed = 1; B.hover = S.hover; B.fly = B.y; }   // 自己跳的才算（落下不算）
+    if (B.ground) B.hovUsed = 0;
+    if (B.expo > 0) B.sofa = 0;
+    // 給你選擇：兩道門，時間到依站位懲罰；存活 ≥2 人、每人都有選、兩邊人數差 ≤1 → 破解
+    if (st.gate) {
+      const g = st.gate;
+      if ((g.t -= DT) <= 1e-6) {
+        const inA = (m) => Math.abs(m.x - g.ax) < g.r, inB = (m) => Math.abs(m.x - g.bx) < g.r;
+        const nA = P.filter(inA).length, nB = P.filter(inB).length;
+        if (P.length >= 2 && nA + nB === P.length && Math.abs(nA - nB) <= 1) { B.expo = S.expo; B.sofa = 0; ev(st, 'solved', B.x, B.y - 160, B.z); }
+        else {
+          for (const m of P) {
+            const a = inA(m), b = inB(m);
+            if (a || !b) hurt(st, m, Math.round((hpMax(m) - m.dmg) * S.gate.cut));
+            if (b || !a) m.mute = S.gate.mute;
+          }
+          line('choice');
+        }
+        st.gate = null;
+      }
+    } else if (hp <= S.gate.at && !B.cdG && !B.cdM) {
+      st.gate = { t: S.gate.t, ax: FLOOR.x0 + S.gate.r + 32, bx: FLOOR.x1 - S.gate.r - 32, r: S.gate.r }; B.cdG = S.gate.cd * cdX; busy(S.gate.t);
+      ev(st, 'gate', 800, GY - 200, ZC);
+    }
+    // 你很強嘛：反射法陣（只有 1 位真人時破不了，時間縮短）
+    if (B.refl > 0) B.refl = Math.max(0, B.refl - DT);
+    else if (hp <= S.refl.at && !B.cdR && !B.cdM) {
+      B.refl = P.filter((m) => !m.cpu).length >= 2 ? S.refl.t : S.refl.solo; B.cdR = S.refl.cd * cdX; B.rh = {}; B.sofa = 0; busy(B.refl);
+      line('reflect');
+    }
+    // 自我感動：施放後 win 秒內打凱哥的人中招；場上出現「存活隊員數」枚金幣
+    if (B.aweT > 0) B.aweT = Math.max(0, B.aweT - DT);
+    else if (!B.cdA && !B.cdM) {
+      B.aweT = S.awe.win; B.cdA = S.awe.cd * cdX; B.aweL = 0; busy(S.awe.win);
+      const W = FLOOR.x1 - FLOOR.x0;
+      st.coins = P.map((_, i) => ({ x: Math.round(FLOOR.x0 + (i + 0.5) * W / P.length), z: Math.round(FLOOR.z0 + 48 + Math.random() * (FLOOR.z1 - FLOOR.z0 - 96)), life: S.awe.life }));
+      ev(st, 'awe', B.x, B.y - 160, B.z);
+    }
+    // 從容不迫：有人靠近就坐沙發，免疫傷害、每隔一段時間彈指震波（認真了、破綻、反射中不坐）
+    if (B.sofa > 0) {
+      B.sofa = Math.max(0, B.sofa - DT); B.vx = B.vz = 0;
+      if ((B.wave -= DT) <= 0) {
+        B.wave = S.sofa.every; ev(st, 'wave', B.x, B.y - 60, B.z);
+        for (const t of st.fighters) if (foe(B, t) && alive(t) && circleHits(B.x, B.y - 75, B.z, S.sofa.r, t)) hitD(st, t, B, S.sofa.d, Math.sign(t.x - B.x) || 1);
+      }
+      return lock();
+    }
+    if (!st.rage && !(B.expo > 0) && !(B.refl > 0) && !B.cdS && !B.cdM && B.ground && B.atk <= 0 && !(B.sk > 0)
+      && st.fighters.some((t) => foe(B, t) && alive(t) && Math.abs(t.x - B.x) < S.sofa.near && Math.abs(t.z - B.z) < 96)) {
+      B.sofa = S.sofa.t; B.cdS = S.sofa.cd; B.wave = S.sofa.every; busy(S.sofa.t); ev(st, 'sofa', B.x, B.y - 60, B.z);
+      return lock();
+    }
+    return inputs;
+  }
+
   Q.step = (st, inputs) => {
     if (st.frz > 0) {      // 必殺過場／命中動畫：所有人、飛行物、計時都停住（最後一擊的命中動畫也先播完才 GAME!）
       for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 過場中按的鍵不算「剛按下」，結束後不會誤出招
@@ -415,6 +523,7 @@ window.Q = window.Q || {};
       Object.assign(f, { revT: 0, out: false, gone: false, dmg: hpMax(f) * (1 - F.hp), inv: 2, kd: 0, down: 0, stun: 0, vx: 0, vy: 0, y: GY, ground: true });
       ev(st, 'revive', f.x, f.y - 80, f.z, f.slot);
     }
+    if (st.coop) inputs = stepBoss(st, inputs);
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0); else { f.vx *= f.ground ? 1 - 8 * DT : 1; move(st, f); }   // KO 的人倒地滑停
     stepZones(st);
@@ -447,15 +556,16 @@ window.Q = window.Q || {};
     }
   };
 
-  // 斷線玩家：直接退場
   // 合作關卡：玩家全部同一隊（team 0），對上最終魔王（team 1）。team = [{ slot, c, cpu, item }]
   Q.newCoop = (team) => {
     const B = Q.BOSS, n = team.length;
     const list = team.map((p, i) => ({ ...p, team: 0, spawn: [384 + i * 64, 64 + i * 96] }));   // 玩家排在左邊、前後錯開
     list.push({ slot: B.slot, c: Q.KAI, cpu: true, team: 1, hpMax: B.hp[n], boss: { ...B, dmgX: B.dmgX[n] }, spawn: [1184, ZC] });   // 血量、傷害倍率都依人數
     const st = Q.newGame(list); st.coop = 1;
+    Object.assign(st.fighters[st.fighters.length - 1], { cdA: B.awe.first, cdS: 0, cdG: 0, cdR: 0 });   // 開場幾秒後才第一次自我感動
     return st;
   };
+  // 斷線玩家：直接退場
   Q.removeSlot = (st, slot) => {
     const f = st.fighters.find((x) => x.slot === slot);
     if (f && !f.out) { f.out = true; f.gone = true; f.outT = st.t; ev(st, 'leave', 800, 450, ZC, slot); }
@@ -466,7 +576,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT']);
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

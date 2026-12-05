@@ -43,7 +43,7 @@ window.Q = window.Q || {};
     { id: 'kai', def: '凱哥', title: '神秘人物', role: '隱藏角色', spd: 460, jmp: 940, wt: 1.2, hidden: true,
       weak: '出招前會先擺架子，看到起手就閃',
       sp: 'ballet', spName: '戰勝自己', spDesc: '召喚 6 個分身繞圈連打，每下 7，同一人最多 35',
-      atk: { n: '彈指', d: '近身彈一下' }, s1: { n: '從容不迫', d: '原地震開身邊的人 14 傷害' }, s2: { n: '自我感動', d: '前方地上出現提示圈，1 秒後爆炸 20 傷害' } },
+      atk: { n: '彈指', d: '近身彈一下' }, s1: { n: '從容不迫', d: '原地震開身邊的人 12 傷害' }, s2: { n: '自我感動', d: '前方地上出現提示圈，1 秒後爆炸 18 傷害' } },
   ];
   // 共用數值：血量、控制上限、必殺能量、滑鏟、跳躍
   // 線上對戰中繼（relay-worker 部署到 Cloudflare 後的 wss:// 網址）；空白＝只用兩台直連
@@ -108,9 +108,9 @@ window.Q = window.Q || {};
       s2: { passive: true, near: 'geng', r: 320, dps: 3 },   // 沛董你不懂（被動）：離小耕 r 以內就每秒吸 dps 血補自己；技二鍵沒作用
     },
     kai: {   // 一般大亂鬥用的數值；當魔王時另乘 Q.BOSS.dmgX
-      atk: { cd: 0.75, t: 0.4, from: 0.12, to: 0.26, box: [64, 136, 88], d: [8, 230, 9, 40] },
-      s1: { cd: 9, t: 0.4, fire: 0.2, ring: 220, fx: 'boom', d: [14, 380, 10, 45] },
-      s2: { cd: 8, t: 0.35, fire: 0.15, z: { k: 'late', r: 140, life: 1, ahead: 240, d: [20, 290, 9, 55] } },
+      atk: { cd: 0.75, t: 0.4, from: 0.12, to: 0.26, box: [64, 120, 88], d: [7, 230, 9, 40] },   // 2026-12-06：原 8 傷、寬 136，技一 14 傷、技二 20 傷（大亂鬥勝率 72% → 63%）
+      s1: { cd: 10, t: 0.4, fire: 0.2, ring: 200, fx: 'boom', d: [12, 380, 10, 45] },
+      s2: { cd: 9, t: 0.35, fire: 0.15, z: { k: 'late', r: 140, life: 1, ahead: 240, d: [18, 290, 9, 55] } },
     },
   };
   // 必殺技：cd = 充滿能量要幾秒（見 TUNE）；t 全長、fire 生效時間點（施放中原地不動，有過場與前搖，看到可以逃）
@@ -133,8 +133,8 @@ window.Q = window.Q || {};
     feather: { n: '復活羽毛', d: '隊上第一個倒下的人 3 秒後復活（一次）', img: 'art/items/feather.webp', t: 3, hp: 0.5 },
   };
   Q.ITEM_KEYS = Object.keys(Q.ITEMS);
-  Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825', '#6a1b9a'];   // 第 5 個：魔王
-  Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e', '#fff'];   // 名牌底色上的字色：P4 黃底用深字
+  Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825', '#6a1b9a', '#311b92', '#311b92', '#311b92', '#311b92'];   // 第 5 個：魔王、6～9：黑化分身
+  Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e', '#fff', '#fff', '#fff', '#fff', '#fff'];   // 名牌底色上的字色：P4 黃底用深字
   // 必殺命中動畫素材（命中瞬間全螢幕播放）：每個角色可放一段影片或一張圖，key 是角色 id。
   //   影片：{ video: 'cine/xin.mp4' }（mp4／webm，會靜音自動播放）
   //   圖片：{ img: 'cine/xin.webp' }（png／webp／gif；動圖會自己動）
@@ -165,8 +165,18 @@ window.Q = window.Q || {};
   Q.KAI = Q.CHARS.findIndex((C) => C.id === 'kai');
   Q.CAST = Q.CHARS.map((_, i) => i).filter((i) => !Q.CHARS[i].hidden);   // 首頁排排站、隨機抽角只用這些
   Q.kaiOpen = () => Q.store.get('qsj.kai') === '1';   // 打贏最終魔王後解鎖（存在這台裝置）
-  // 最終魔王：hp 依玩家隊人數（索引 = 人數）；spd 移動速度；機制在 game.js 的 stepBoss
-  Q.BOSS = { slot: 4, hp: [0, 160, 240, 320, 380], dmgX: [0, 0.6, 0.75, 0.85, 0.95], spd: 520, scale: 1.35, poise: 2, flinch: 0.3 };   // poise：兩次硬直最短間隔、flinch：硬直秒數
+  // 最終魔王：hp、dmgX 依玩家隊人數（索引 = 人數）；機制在 game.js 的 stepBoss
+  // 2026-12-06 模擬（node test/boss.js 30，困難電腦組隊）：1 人 17%、2 人 47%、3 人 73%、4 人 67%。電腦破不了反射法陣，真人組隊會更好打
+  Q.BOSS = { slot: 4, hp: [0, 100, 140, 200, 220], dmgX: [0, 0.3, 0.38, 0.42, 0.47], spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
+    hover: 5,                                                         // 空中漫步：跳起後滯空秒數
+    sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
+    awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
+    gate: { at: 0.7, cd: 20, t: 5, r: 96, cut: 0.3, mute: 10 },        // 給你選擇：血量 ≤at；A 門扣目前血量 cut、B 門封技能 mute 秒
+    refl: { at: 0.4, cd: 25, t: 8, solo: 5, win: 1, weak: 2, expo: 5 }, // 你很強嘛：反射 t 秒（只有一位真人 solo 秒）；真人都在 win 秒內打中就破
+    dark: { at: 0.2, cloneX: 1.5, cloneHp: 0.35, cloneMin: 20 },       // 戰勝自己：血量到 at 強制一次；黑化分身攻擊 ×cloneX、血量 = 本人剩餘血量 × cloneHp（至少 cloneMin）
+    rage: { cdX: 0.5, spdX: 1.2 },                                     // 凱哥認真了：冷卻 ×cdX、移動 ×spdX
+    gap: 5,                                                            // 沙發、自我感動、給你選擇、你很強嘛：一招結束後至少 gap 秒才出下一招（認真了減半）
+    expo: 5, expoX: 1.3 };                                             // 破綻：秒數、受傷倍率
   // 劇情台詞（背景圖不印字，台詞全部在這裡）
   Q.STORY = {
     intro: ['打完了？不錯嘛。', '不過……誰跟你們說遊戲結束了？', '剛剛那場，只是熱身而已。', '接下來，才是真正的考驗。'],
@@ -185,6 +195,6 @@ window.Q = window.Q || {};
     lose: '就這樣？再練練吧。',
   };
   Q.nameOf = (i) => (i === Q.RND ? '隨機' : Q.CHARS[i].def);   // 角色名稱固定，不能自訂
-  Q.label = (f) => (f.boss ? '魔王' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
+  Q.label = (f) => (f.boss ? '魔王' : f.of !== undefined ? '分身' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
 
 })(window.Q);

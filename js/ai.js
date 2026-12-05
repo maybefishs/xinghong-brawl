@@ -26,7 +26,21 @@ window.Q = window.Q || {};
     if (st.t < m.next) return m.move;   // 按鈕只在「想」的那一格按下，其餘時間只維持方向
     m.next = st.t + m.lv.think * (0.7 + Math.random() * 0.6);
     let move = 0, act = 0;
-    const foes = st.fighters.filter((t) => t.slot !== slot && !t.out && t.team !== f.team);
+    const B = st.coop && st.fighters.find((x) => x.boss), ally = B && f.team !== B.team;
+    const mates = st.fighters.filter((t) => t.team === f.team && !t.out && t.of === undefined).length;
+    if (ally) {   // 合作關卡的電腦隊友：中了自我感動去撿金幣；給你選擇時依單雙號走進不同門
+      const go = (x, z) => (Math.abs(x - f.x) > 24 ? (x > f.x ? K.R : K.L) : 0) | (Math.abs(z - f.z) > 24 ? (z > f.z ? K.U : K.D) : 0);
+      const coins = f.moved > 0 && st.coins && st.coins.length ? st.coins : null;
+      if (coins) { const c = coins.reduce((a, b) => (Math.abs(b.x - f.x) < Math.abs(a.x - f.x) ? b : a)); return (m.move = go(c.x, c.z)); }
+      if (st.gate) return (m.move = go(slot % 2 || mates < 2 ? st.gate.bx : st.gate.ax, f.z));   // 只剩自己破解不了：選封技能（不扣血）
+      if ((B.sofa > 0 || B.refl > 0 || B.aweT > 0) && Math.abs(f.x - B.x) < Q.BOSS.sofa.r + 48) {   // 凱哥打不得（沙發、反射、自我感動）：先拉開距離（背後是牆就往另一邊）
+        const left = f.x < B.x, wall = left ? f.x - Q.FLOOR.x0 < 64 : Q.FLOOR.x1 - f.x < 64;
+        return (m.move = left !== wall ? K.L : K.R);
+      }
+    }
+    const foes = st.fighters.filter((t) => t.slot !== slot && !t.out && t.team !== f.team
+      && !(ally && (t.refl > 0 || t.sofa > 0 || t.aweT > 0))   // 反射法陣、坐沙發、自我感動施放中不打凱哥
+      && !(t.of === slot && mates > 1));                 // 打不到自己的分身就別打
     if (!foes.length) return (m.move = 0);
     const hittable = foes.filter((e) => e.inv <= 0 && !(e.down > 0)), pool = hittable.length ? hittable : foes;   // 開場／起身無敵、倒地中的對手先不浪費招
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;

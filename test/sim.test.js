@@ -449,6 +449,81 @@ console.log('qi ok');
   assert(st.over, 'coop match ends');
   console.log('coop ok');
 }
+// 17. 最終魔王機制：從容不迫、滯空、自我感動與金幣、給你選擇、你很強嘛、戰勝自己、凱哥認真了
+{
+  const S = Q.BOSS, idle = () => ({});
+  const mk = (n, cpu = false) => {
+    const s = Q.newCoop(Array.from({ length: n }, (_, i) => ({ slot: i, c: i, cpu })));
+    for (const f of s.fighters) f.inv = 0;
+    const B = s.fighters.find((f) => f.boss); Object.assign(B, { cdS: 99, cdA: 99, cdG: 99, cdR: 99 });   // 預設全部冷卻中，各段只打開要測的
+    return [s, B, s.fighters];
+  };
+  const poke = (s, t, slot, n = 10) => Q._hit(s, t, slot, n, 100, 5, 30, 1);
+  // 從容不迫
+  let [s, B, F] = mk(1);
+  B.cdS = 0; F[0].x = B.x - 120; F[0].z = B.z; run(s, 1, idle);
+  assert(B.sofa > 0, 'sofa when someone near');
+  poke(s, B, 0); assert.strictEqual(B.dmg, 0, 'sofa immune');
+  run(s, 61, idle); assert(F[0].dmg > 0, 'sofa shockwave');
+  run(s, 130, idle); assert(!(B.sofa > 0) && B.cdS > 0, 'sofa ends then cools down');
+  // 空中漫步
+  [s, B, F] = mk(1); B.y = Q.GY - 200; B.ground = false; B.vy = 0; B.jn = 1; run(s, 1, idle);
+  assert(B.fly, 'hover starts'); run(s, 240, idle); assert(B.y < Q.GY, 'still hovering at 4s'); run(s, 120, idle); assert(B.ground, 'lands after hover');
+  // 自我感動
+  [s, B, F] = mk(2); B.cdA = 0; run(s, 1, idle);
+  assert(B.aweT > 0 && s.coins.length === 2, 'awe: coins = team size');
+  poke(s, B, 0); assert(B.dmg === 0 && F[0].moved > 0, 'hitting during awe window → moved');
+  B.aweT = 0; poke(s, B, 0); assert.strictEqual(B.dmg, 0, 'moved player deals nothing');
+  const c0 = s.coins[0]; F[1].x = c0.x; F[1].z = c0.z; run(s, 1, idle); assert.strictEqual(s.coins.length, 2, 'unaffected cannot pick coin');
+  F[0].x = c0.x; F[0].z = c0.z; F[1].x = 1200; run(s, 1, idle); assert(!(F[0].moved > 0) && s.coins.length === 1, 'coin cures moved');
+  poke(s, B, 0); assert(B.dmg > 0, 'cured player hits again');
+  // 給你選擇：分兩邊 → 破解；全擠同一邊 → 那邊的懲罰；沒進門 → 兩種都吃
+  const gate = (place) => {
+    const [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.35; B.cdG = 0; run(s, 1, idle);
+    assert(s.gate, 'gate opens at 70%'); place(s.gate, F); run(s, 60 * S.gate.t, idle); assert(!s.gate, 'gate closes');
+    return [B, F];
+  };
+  [B, F] = gate((g, F) => { F[0].x = g.ax; F[1].x = g.bx; });
+  assert(F[0].dmg === 0 && F[1].dmg === 0 && !(F[0].mute > 0) && B.expo > 0, 'split team solves the choice');
+  [B, F] = gate((g, F) => { F[0].x = F[1].x = g.ax; });
+  assert(F[0].dmg === 30 && !(F[0].mute > 0) && !(B.expo > 0), 'door A: lose 30% current hp');
+  [B, F] = gate((g, F) => { F[0].x = F[1].x = g.bx; });
+  assert(F[0].dmg === 0 && F[0].mute > 0, 'door B: muted');
+  [B, F] = gate((g, F) => { F[0].x = F[1].x = 800; });
+  assert(F[0].dmg === 30 && F[0].mute > 0, 'no door: both');
+  // 你很強嘛：反射；兩位真人 1 秒內各打一下就破
+  [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
+  assert(B.refl === S.refl.t, 'reflect field'); const bd = B.dmg;
+  poke(s, B, 0); assert(B.dmg === bd && F[0].dmg === 10, 'damage reflected');
+  run(s, 30, idle); poke(s, B, 1); assert(B.refl === 0 && B.expo > 0 && B.stun > 0, 'both humans within 1s break it');
+  poke(s, B, 0, 10); assert.strictEqual(B.dmg, bd + 13, 'exposed: ×1.3');
+  [s, B, F] = mk(1); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle); assert.strictEqual(B.refl, S.refl.solo, 'solo reflect is short');
+  [s, B, F] = mk(2, true); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle); poke(s, B, 0); run(s, 10, idle); poke(s, B, 1);
+  assert(B.refl > 0, 'cpu allies cannot break reflect');
+  // 戰勝自己 → 分身 → 認真了
+  [s, B, F] = mk(2); Q._hurt(s, B, 9999);
+  assert(!B.out && B.dmg === Q.hpMax(B) * (1 - S.dark.at), 'boss hp locks at 20%');
+  run(s, 1, idle); const cl = s.fighters.filter((f) => f.of !== undefined);
+  assert(s.dark && cl.length === 2 && cl.every((c) => c.team === B.team && c.cpu && c.dmgX === S.dark.cloneX), 'one dark clone per member');
+  assert(B.inv > 0 && B.y < Q.GY, 'boss flies up, invulnerable');
+  for (const c of cl) c.inv = 0;
+  const mine = cl.find((c) => c.of === 0);
+  assert(poke(s, mine, 0) === false && mine.dmg === 0, 'cannot hurt own clone');
+  poke(s, mine, 1); assert(mine.dmg > 0, 'teammate can');
+  run(s, 1, idle); assert(s.dark && !s.over, 'still dark while a clone lives');
+  for (const c of cl) Q._hurt(s, c, 999);
+  run(s, 1, idle); assert(!s.dark && s.rage && B.spd === S.spd * S.rage.spdX, 'all clones down → rage');
+  run(s, 60, idle); assert(B.ground && !(B.inv > 0), 'boss lands');
+  Q._hurt(s, B, 9999); run(s, 1, idle); assert(s.over && s.winTeam === 0, 'beat the boss');
+  // 只剩自己時可以打自己的分身
+  [s, B, F] = mk(2); Q._hurt(s, B, 9999); run(s, 1, idle);
+  const solo = s.fighters.find((f) => f.of === 0); solo.inv = 0; Q._hurt(s, F[1], 999); poke(s, solo, 0); assert(solo.dmg > 0, 'last member can hit own clone');
+  console.log('boss rules ok');
+}
+{ const r = require('./boss.js').sim(6);   // 魔王難度防呆：數值改壞（太難或太簡單）會擋下來；正式調整用 node test/boss.js 30
+  assert(r[0] <= 0.7, 'solo vs boss too easy ' + r[0]);
+  assert(r[3] >= 0.2 && r[3] <= 0.95, 'four vs boss ' + r[3]);
+  console.log('boss ok', r.map((x) => Math.round(x * 100) + '%').join(' ')); }
 // 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));
