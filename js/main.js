@@ -150,11 +150,11 @@
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(list));
   }
-  function begin(state) {
+  function begin(state, coop) {
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     show('battle');
-    const intro = $('#bossIntro'); intro.hidden = !(state && state.coop);   // 合作關卡：魔王登場字幕（重播動畫）
+    const intro = $('#bossIntro'); intro.hidden = !(state ? state.coop : coop);   // 合作關卡：魔王登場字幕（重播動畫）
     if (!intro.hidden) { intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = ''; }
     if (Q.isTouch) try { document.documentElement.requestFullscreen().then(() => window.screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* 不支援 */ }
   }
@@ -182,12 +182,14 @@
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
+        if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);   // 驗證在 takeItem（輪到他、東西還在）
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
         if (!room) return;
         room.players = room.players.filter((p) => p.slot !== slot);
         if (st && mode === 'host' && !st.over) Q.removeSlot(st, slot);
+        if (loot && screen === 'loot' && !loot.taken[slot] && loot.order.includes(slot)) { loot.order = loot.order.filter((s) => s !== slot); pushLoot(); renderLoot(); }   // 挑寶物時離開：跳過他，不然卡住
         pushLobby(); renderLobby();
       },
       error(t) { leaveRoom(); show('online'); msg(t); },
@@ -234,7 +236,9 @@
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
         }
-        if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null); }
+        if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop); }
+        if (m.t === 'loot' && mode === 'client' && m.loot && Array.isArray(m.loot.order) && m.loot.taken) { loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot(); }
+        if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot) twist(m.n);
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           for (const e of m.ev) Q.fx(e);
@@ -404,20 +408,25 @@
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
       go.disabled = mode === 'client';
-      go.onclick = () => (mode === 'host' ? afterArt('#twistBtns button', hostCoop) : startCoop(loot.team));
+      go.onclick = () => startCoop(loot.team);
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });
   }
   // 合作關卡：帶著挑到的寶物；電腦隊友困難難度、魔王用魔王 AI
   const coopTeam = (team) => team.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, item: (loot && loot.taken[p.slot]) || p.item }));
+  // 線上房主：中途離開的人不帶進去，廣播 start（coop）後跟大亂鬥一樣由房主跑規則
   function startCoop(team) {
-    lastCoop = coopTeam(team); mode = 'local';
+    const host = mode === 'host' && room;
+    lastCoop = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
+    if (!host) mode = 'local';
     cpus = Object.fromEntries(lastCoop.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(3)]));
     cpus[Q.BOSS.slot] = Q.aiNew('boss');
-    afterArt('#twistBtns button', () => begin(Q.newCoop(lastCoop)));
+    afterArt(screen === 'twist' ? '#twistBtns button' : host ? '#btnHostAgain' : '#btnAgain', () => {
+      if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map, coop: 1 }); }
+      begin(Q.newCoop(lastCoop));
+    });
   }
-  function hostCoop() {}   // 線上版在下一步補上
 
   // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
   // 血條 = 剩餘血量 / 各自血量上限 Q.hpMax（規則在 game.js）；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
@@ -592,7 +601,7 @@
   on('#btnLootH', () => startLoot(st));
   on('#btnLootDone', () => twist(loot.order.length));
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
-  on('#btnHostAgain', hostStart);
+  on('#btnHostAgain', () => (st && st.coop && lastCoop ? startCoop(lastCoop) : hostStart()));
   on('#btnHostLobby', hostToLobby);
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); show('title'); }; });
   Q.initTouch($('#touch'));
