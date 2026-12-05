@@ -734,7 +734,6 @@ window.Q = window.Q || {};
     if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
     if (e.k === 'pose') { flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.6, 0.4); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#ffffff', 2.4, 0.4, true); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
     if (e.k === 'peiname') popText('陳翔沛', e.x, e.y, 'laugh', e.z);
-    if (e.k === 'nopei') popText('沛董不在', e.x, e.y, 'miss', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;

@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid'];
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'guard', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid'];   // peid：琪琪正在吸小耕（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   Q.newGame = (picks) => ({
@@ -94,7 +94,7 @@ window.Q = window.Q || {};
     t.vx = Math.cos(rad) * v * dirX; t.vy = -Math.sin(rad) * v; t.vz = 0;
     t.ground = false; t.atk = 0; t.sp = 0; t.sk = 0; t.skT = 0; t.face = -dirX || t.face;
     t.stun = Math.max(t.stun, 0.22 + kb * 0.0003);   // 受擊硬直；不會把包膜／貼紙的長暈眩蓋短
-    if (stunPlus > 0) { t.stun = Math.max(t.stun, Math.min(stunPlus, TU.rootMax)); t.cc = 1; }   // 硬控：有上限，結束後給 TU.ccImmune 秒免控
+    if (stunPlus > 0) { t.stun = Math.max(t.stun, Math.min(stunPlus, Math.max(TU.rootMax, TU.poseMax))); t.cc = 1; }   // 硬控：有上限（各招再各自限在 stunMax／rootMax／poseMax），結束後給 TU.ccImmune 秒免控
     if (kd) { t.kd = 1; t.vy = Math.min(t.vy, -420); t.stun = Math.max(t.stun, 0.5); }   // 必殺：一定被打飛、落地倒下
     ev(st, 'hit', t.x, t.y - 80, t.z, Math.round(kb)); return 2;
   }
@@ -117,10 +117,10 @@ window.Q = window.Q || {};
     if (eff.charm && t.cc) t.charm = eff.charm;
     if (eff.mute) t.mute = eff.mute;
     if (eff.stamp) t.stamp = eff.stamp;
-    if (eff.pose && t.cc) t.pose = Math.min(TU.stunMax, eff.pose);   // 定格標籤跟暈眩一樣長
+    if (eff.pose && t.cc) t.pose = Math.min(TU.poseMax, eff.pose);   // 定格標籤跟定格一樣長
   }
   const hitD = (st, t, f, d, dir, eff) => {
-    const r = hit(st, t, f.slot, d[0], d[1], d[2], d[3], dir, eff ? Math.min(TU.stunMax, eff.stick || eff.charm || eff.pose || 0) : 0);
+    const r = hit(st, t, f.slot, d[0], d[1], d[2], d[3], dir, !eff ? 0 : eff.pose ? Math.min(TU.poseMax, eff.pose) : Math.min(TU.stunMax, eff.stick || eff.charm || 0));
     if (r === 2) applyEff(st, t, f, eff);
     return r;
   };
@@ -140,7 +140,6 @@ window.Q = window.Q || {};
     ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
     if (s.shield) f.gHP = s.shield;
-    if (s.near && !st.fighters.some((t) => t !== f && !t.out && Q.CHARS[t.c].id === s.near)) ev(st, 'nopei', f.x, f.y - 160, f.z);   // 場上沒有小耕：放了也沒用
   }
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
@@ -228,14 +227,14 @@ window.Q = window.Q || {};
     });
   }
 
-  // 琪琪「沛董你不懂」：效果期間靠近小耕（s2.near）就吸他的血補自己；其他人沒事
+  // 琪琪「沛董你不懂」（被動）：只要靠近小耕（s2.near）就吸他的血補自己；其他人沒事
   function stepDrain(st) {
     for (const f of st.fighters) {
-      if (!(f.peid > 0) || f.out) continue;
       const s = kitOf(f.c).s2;
+      if (!s.passive || f.out) continue;
       for (const t of st.fighters) {
         if (t === f || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
-        hurt(st, t, s.dps * DT); f.dmg = Math.max(0, f.dmg - s.dps * DT);
+        hurt(st, t, s.dps * DT); f.dmg = Math.max(0, f.dmg - s.dps * DT); f.peid = 0.2;   // peid：頭上顯示「沛董」標籤
         if ((f.peT = (f.peT || 0) - DT) <= 0) { f.peT = 0.3; ev(st, 'peiname', t.x + (Math.random() - 0.5) * 180, t.y - 110 - Math.random() * 90, t.z); }   // 小耕身邊此起彼落跳出名字
       }
     }
@@ -279,7 +278,7 @@ window.Q = window.Q || {};
       } else if (pressed & K.A && free && f.acd <= 0) {
         const a = kitOf(f.c).atk; f.atk = a.t; f.acd = a.cd; f.hit = []; f.stage = 0; f.inv = 0; ev(st, 'swing', f.x, f.y - 80, f.z);
       } else if (pressed & K.Q && canSkill && f.cd1 <= 0) startSkill(st, f, 1);
-      else if (pressed & K.E && canSkill && f.cd2 <= 0) startSkill(st, f, 2);
+      else if (pressed & K.E && canSkill && f.cd2 <= 0 && !kitOf(f.c).s2.passive) startSkill(st, f, 2);   // 被動技：按了沒反應
       else if (pressed & K.S && canSkill && f.cd <= 0) startSpecial(st, f);
     }
     f.atk = Math.max(0, f.atk - DT);
