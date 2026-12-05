@@ -37,8 +37,9 @@
   // players = [{ slot, c, cpu, you }]；cur = 正在選的那位；頭像格上的色塊標出誰選了誰
   const short = (p) => (p.cpu ? '電' : 'P') + (p.slot + 1);
   function roster(box, players, cur, onPick) {
-    box.style.setProperty('--n', Q.CHARS.length + 1);   // 一排放得下全部（格子寬度隨畫面縮）
-    box.replaceChildren(...[...Q.CHARS.keys(), Q.RND].map((i) => {
+    const list = [...Q.CAST, ...(Q.kaiOpen() ? [Q.KAI] : []), Q.RND];   // 隱藏角色解鎖後才出現
+    box.style.setProperty('--n', list.length);   // 一排放得下全部（格子寬度隨畫面縮）
+    box.replaceChildren(...list.map((i) => {
       const C = Q.CHARS[i], b = el('button', 'tile' + (cur && cur.c === i ? ' sel' : ''), Q.headEl(i, 80), el('b', '', Q.nameOf(i)));
       const tk = el('span', 'tokens');
       for (const p of players) if (p.c === i) { const t = el('i', '', short(p)); t.style.setProperty('--pc', Q.PCOLORS[p.slot]); tk.append(t); }
@@ -125,8 +126,8 @@
     mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelect(); });
   }
   const freeChar = (list) => {             // 隨機挑一個場上還沒有的角色
-    const left = Q.CHARS.map((_, i) => i).filter((i) => !list.some((p) => p.c === i));
-    return (left.length ? left : Q.CHARS.map((_, i) => i))[Math.floor(Math.random() * (left.length || Q.CHARS.length))];
+    const left = Q.CAST.filter((i) => !list.some((p) => p.c === i));   // 隱藏角色不進隨機
+    return (left.length ? left : Q.CAST)[Math.floor(Math.random() * (left.length || Q.CAST.length))];
   };
   // 把選「？」的人換成真的角色：先讓指定角色的人佔位，再從剩下的抽（不重複）
   const roll = (list) => {

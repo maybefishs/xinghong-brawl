@@ -9,6 +9,7 @@ window.Q = window.Q || {};
     1: { think: 0.9, hit: 0.2, skill: 0.08, block: 0, idle: 0.5, za: 64 },         // 簡單：站著不動也要將近 2 分鐘才會被打倒
     2: { think: 0.6, hit: 0.3, skill: 0.12, block: 0.05, idle: 0.35, za: 56 },     // 普通：約等於上一版的簡單
     3: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },      // 困難：約等於上一版的普通
+    boss: { think: 0.35, hit: 0.45, skill: 0.3, block: 0, idle: 0.15, za: 40 },   // 最終魔王：反應快、不防禦（霸體）
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
@@ -25,7 +26,7 @@ window.Q = window.Q || {};
     if (st.t < m.next) return m.move;   // 按鈕只在「想」的那一格按下，其餘時間只維持方向
     m.next = st.t + m.lv.think * (0.7 + Math.random() * 0.6);
     let move = 0, act = 0;
-    const foes = st.fighters.filter((t) => t.slot !== slot && !t.out);
+    const foes = st.fighters.filter((t) => t.slot !== slot && !t.out && t.team !== f.team);
     if (!foes.length) return (m.move = 0);
     const hittable = foes.filter((e) => e.inv <= 0 && !(e.down > 0)), pool = hittable.length ? hittable : foes;   // 開場／起身無敵、倒地中的對手先不浪費招
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;

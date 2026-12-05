@@ -431,6 +431,24 @@ console.log('qi ok');
   Q._hurt(s, y, 100); run(s, 1, () => ({})); assert(s.over && s.winTeam === 1, 'only one feather');
   console.log('items ok');
 }
+// 16. 凱哥與合作關卡：隱藏角色不進隨機與首頁；newCoop 魔王血量依人數；電腦隊友只打魔王；打得完
+{
+  assert(Q.CHARS[Q.KAI].id === 'kai' && Q.CHARS[Q.KAI].hidden, 'kai hidden');
+  assert(!Q.CAST.includes(Q.KAI) && Q.CAST.length === Q.CHARS.length - 1, 'cast excludes kai');
+  assert.strictEqual(Q.RND, Q.CHARS.length, 'RND after all chars');
+  for (let n = 1; n <= 4; n++) {
+    const st = Q.newCoop(Array.from({ length: n }, (_, i) => ({ slot: i, c: i, cpu: true })));
+    const B = st.fighters.find((f) => f.boss);
+    assert(st.coop && B.slot === Q.BOSS.slot && Q.hpMax(B) === Q.BOSS.hp[n] && B.team === 1 && B.c === Q.KAI, 'boss for ' + n);
+    assert(st.fighters.filter((f) => !f.boss).every((f) => f.team === 0), 'players same team');
+  }
+  const st = Q.newCoop([{ slot: 0, c: 1, cpu: true }, { slot: 1, c: 0, cpu: true }]), m = {};
+  for (const f of st.fighters) m[f.slot] = Q.aiNew(f.boss ? 'boss' : 3);
+  for (let k = 0; k < 60 * 240 && !st.over; k++) { const inp = {}; for (const s in m) inp[s] = Q.ai(st, +s, m[s]); Q.step(st, inp); st.events = []; }
+  assert(st.fighters.find((f) => f.boss).dmg > 0, 'cpu allies attack the boss');
+  assert(st.over, 'coop match ends');
+  console.log('coop ok');
+}
 // 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));

@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c) => KIT[Q.CHARS[c].id];
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise'];   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
@@ -42,7 +42,7 @@ window.Q = window.Q || {};
     f.inv = 1;
     f.cd = SP[Q.CHARS[p.c].sp].cd * TU.spStart;   // 必殺能量：開場已充一部分
     if (p.hpMax) f.hpMax = p.hpMax;
-    if (p.boss) { f.boss = 1; f.dmgX = p.boss.dmgX; }   // 魔王：霸體（不會被打飛、不吃控制）、傷害倍率
+    if (p.boss) { f.boss = 1; f.dmgX = p.boss.dmgX; f.spd = p.boss.spd; f.cd = 1e9; }   // 魔王不用一般必殺（大招由 stepBoss 觸發）   // 魔王：霸體（不會被打飛、不吃控制）、傷害倍率
     if (p.item) f.item = p.item;
     return f;
   };
@@ -95,11 +95,15 @@ window.Q = window.Q || {};
     t.cb = chain ? t.cb + 1 : 1; t.cbBy = o; t.cbD = (chain ? t.cbD : 0) + dmg; t.cbT = CB_T;
     hurt(st, t, dmg);
     if (a && !(a.sp > 0)) a.cd = Math.max(0, a.cd - dmg * TU.spGainHit);   // 必殺能量：打人、被打都會充（必殺本身不算）
-    t.cd = Math.max(0, t.cd - dmg * TU.spGainHurt);
+    if (!t.boss) t.cd = Math.max(0, t.cd - dmg * TU.spGainHurt);   // 魔王血多，被打充能會一直放必殺
     if (t.out) endCombo(st, t);
     if (pierce && (kd || stunPlus)) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1);   // 被必殺打中：攻擊者顏色的大爆光（芭蕾分身的小下不爆）
     if (t.out) { t.vx = dirX * 420; t.vy = -520; t.ground = false; return 2; }   // 這一下打到沒血：往後倒飛
-    if (t.sp > 0 || t.boss) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中、魔王：霸體，照樣扣血但不會被打飛、打斷
+    if (t.boss && !(t.sp > 0) && !(t.poise > 0)) {   // 魔王：不會被打飛；每 BOSS.poise 秒才會被打出一次短暫硬直（不然一直霸體換血，打不贏）
+      t.poise = Q.BOSS.poise; t.stun = Math.max(t.stun, Q.BOSS.flinch); t.atk = 0; t.sk = 0; t.skT = 0;
+      ev(st, 'hit', t.x, t.y - 80, t.z, 0); return 2;
+    }
+    if (t.sp > 0 || t.boss) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中、魔王硬直冷卻中：霸體，照樣扣血但不會被打飛、打斷
     // 擊退：血越少飛越遠，整體縮成 0.6 倍；場地有邊界，飛到邊就停
     const kb = (base + Math.min(1, t.dmg / hpMax(t)) * 100 * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * v * dirX; t.vy = -Math.sin(rad) * v; t.vz = 0;
@@ -291,7 +295,7 @@ window.Q = window.Q || {};
       let dir = (inp & K.R ? 1 : 0) - (inp & K.L ? 1 : 0), dz = (inp & K.U ? 1 : 0) - (inp & K.D ? 1 : 0);
       if (f.block || busy || (f.atk > 0 && f.ground)) dir = dz = 0;
       if (dir) f.face = dir;
-      const spd = C.spd * (f.slow > 0 ? f.slowF : 1), acc = Math.min(1, (f.ground ? 16 : 5) * DT);
+      const spd = (f.spd || C.spd) * (f.slow > 0 ? f.slowF : 1), acc = Math.min(1, (f.ground ? 16 : 5) * DT);
       f.vx += (dir * spd - f.vx) * acc;
       f.vz += (dz * spd * 0.6 - f.vz) * acc;   // 上下走（縱深）比左右慢一點
       if (pressed & K.J && (f.ground || f.jn < TU.jumps) && !f.block && !busy && f.slow <= 0) {   // 地上跳、空中再跳一次（二段跳）
@@ -444,6 +448,14 @@ window.Q = window.Q || {};
   };
 
   // 斷線玩家：直接退場
+  // 合作關卡：玩家全部同一隊（team 0），對上最終魔王（team 1）。team = [{ slot, c, cpu, item }]
+  Q.newCoop = (team) => {
+    const B = Q.BOSS, n = team.length;
+    const list = team.map((p, i) => ({ ...p, team: 0, spawn: [384 + i * 64, 64 + i * 96] }));   // 玩家排在左邊、前後錯開
+    list.push({ slot: B.slot, c: Q.KAI, cpu: true, team: 1, hpMax: B.hp[n], boss: { ...B, dmgX: B.dmgX[n] }, spawn: [1184, ZC] });   // 血量、傷害倍率都依人數
+    const st = Q.newGame(list); st.coop = 1;
+    return st;
+  };
   Q.removeSlot = (st, slot) => {
     const f = st.fighters.find((x) => x.slot === slot);
     if (f && !f.out) { f.out = true; f.gone = true; f.outT = st.t; ev(st, 'leave', 800, 450, ZC, slot); }

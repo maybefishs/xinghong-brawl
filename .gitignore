@@ -5,6 +5,7 @@ test/*
 !test/sim.test.js
 !test/harness.js
 !test/balance.js
+!test/boss.js
 .claude/
 character-check.png
 *.md
