@@ -412,6 +412,25 @@ console.log('qi ok');
   assert.strictEqual(Q.label({ slot: 4, boss: 1 }), '魔王');
   console.log('team ok');
 }
+// 15. 寶物：黃金武器加傷、護盾全隊先扣、藥水救一次、羽毛復活一次（等待復活時隊伍不算全滅）
+{
+  const mk = (item) => Q.newGame([{ slot: 0, c: 1, team: 0, item }, { slot: 1, c: 1, team: 0 }, { slot: 4, c: 1, team: 1 }]);
+  let s = mk('sword'); assert.strictEqual(s.fighters[0].dmgX, 1.25, 'sword');
+  s = mk('shield');
+  assert(s.fighters[0].shield === 20 && s.fighters[1].shield === 20 && !s.fighters[2].shield, 'shield on whole team');
+  const h = s.fighters[0]; Q._hurt(s, h, 15); assert(h.shield === 5 && h.dmg === 0, 'shield absorbs first');
+  Q._hurt(s, h, 15); assert(h.shield === 0 && h.dmg === 10, 'rest goes to hp');
+  s = mk('potion'); const p = s.fighters[0];
+  Q._hurt(s, p, 75); assert(p.dmg === 35 && !p.potion, 'potion heals 40 once: ' + p.dmg);
+  Q._hurt(s, p, 65); assert(p.out, 'potion used up');
+  s = mk('potion'); Q._hurt(s, s.fighters[0], 100); assert(!s.fighters[0].out && s.fighters[0].dmg === 60, 'potion saves from KO');
+  s = mk('feather'); const [x, y] = s.fighters;
+  Q._hurt(s, y, 100); assert(y.out && y.revT === 3, 'feather starts revive');
+  x.out = true; run(s, 10, () => ({})); assert(!s.over, 'pending revive keeps team alive');
+  run(s, 175, () => ({})); assert(!y.out && y.dmg === 50 && y.inv > 0, 'revived at half hp');
+  Q._hurt(s, y, 100); run(s, 1, () => ({})); assert(s.over && s.winTeam === 1, 'only one feather');
+  console.log('items ok');
+}
 // 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));

@@ -115,6 +115,14 @@ window.Q = window.Q || {};
     incense: { cd: 36, t: 1.3, fire: 0.65, w: 280, d: 32, slow: 1.5, slowF: 0.65 },
     strip:   { cd: 36, t: 1.1, fire: 0.45, r: 560, d: 30 },   // 最近一人；先清掉聽不到、午休再打
   };
+  // 大亂鬥獎勵：依名次輪流挑（電腦不佔名額），只在合作關卡有效果。img = 挑寶卡的圖
+  Q.ITEMS = {
+    sword:   { n: '黃金武器', d: '攻擊傷害 +25%', img: 'art/items/sword.webp', dmgX: 1.25 },
+    shield:  { n: '守護之盾', d: '開場全隊每人 20 點護盾', img: 'art/items/shield.webp', shield: 20 },
+    potion:  { n: '生命藥水', d: '血量低於 30% 自動回 40%（一次）', img: 'art/items/potion.webp', at: 0.3, heal: 0.4 },
+    feather: { n: '復活羽毛', d: '隊上第一個倒下的人 3 秒後復活（一次）', img: 'art/items/feather.webp', t: 3, hp: 0.5 },
+  };
+  Q.ITEM_KEYS = Object.keys(Q.ITEMS);
   Q.PCOLORS = ['#e53935', '#1e88e5', '#43a047', '#f9a825', '#6a1b9a'];   // 第 5 個：魔王
   Q.PTEXT = ['#fff', '#fff', '#fff', '#23222e', '#fff'];   // 名牌底色上的字色：P4 黃底用深字
   // 必殺命中動畫素材（命中瞬間全螢幕播放）：每個角色可放一段影片或一張圖，key 是角色 id。

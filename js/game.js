@@ -48,6 +48,13 @@ window.Q = window.Q || {};
   };
   Q.newGame = (picks) => {
     const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], fighters: picks.map(mkFighter) };
+    const IT = Q.ITEMS;   // 寶物（只有合作關卡會帶 item 進來）
+    for (const f of st.fighters) {
+      if (f.item === 'sword') f.dmgX = (f.dmgX || 1) * IT.sword.dmgX;
+      if (f.item === 'shield') for (const m of st.fighters) if (m.team === f.team) m.shield = (m.shield || 0) + IT.shield.shield;
+      if (f.item === 'potion') f.potion = 1;
+      if (f.item === 'feather') st.feather = { ...st.feather, [f.team]: ((st.feather || {})[f.team] || 0) + 1 };
+    }
     return st;
   };
 
@@ -109,10 +116,22 @@ window.Q = window.Q || {};
   }
   // 扣血；血量歸零 = KO 出局（全平面場地，這是唯一的出局方式）
   function hurt(st, t, n) {
+    if (t.shield > 0) {                       // 守護之盾：先扣護盾
+      const s = Math.min(t.shield, n); t.shield -= s; n -= s;
+      if (!t.shield) ev(st, 'shieldOff', t.x, t.y - 120, t.z);
+      if (n <= 0) return;
+    }
     t.dmg = Math.min(hpMax(t), t.dmg + n);
+    const P = Q.ITEMS.potion;
+    if (t.potion && !t.out && t.dmg >= hpMax(t) * (1 - P.at)) {   // 生命藥水：掉到 30% 以下（含這一下會倒）自動喝
+      t.potion = 0; t.dmg = Math.max(0, t.dmg - hpMax(t) * P.heal); ev(st, 'potion', t.x, t.y - 120, t.z);
+    }
     if (t.dmg < hpMax(t) || t.out) return;
     Object.assign(t, { out: true, outT: st.t, atk: 0, sp: 0, sk: 0, skT: 0, stun: 0, block: false, vz: 0, slide: 0 });
     ev(st, 'ko', t.x, t.y - 80, t.z, t.slot);
+    if (!t.boss && st.feather && st.feather[t.team] > 0) {   // 復活羽毛：隊上第一個倒下的人過幾秒站起來
+      st.feather[t.team]--; t.revT = Q.ITEMS.feather.t; ev(st, 'feather', t.x, t.y - 120, t.z);
+    }
   }
   Q._hurt = hurt;   // 測試用
   // 命中後的附加效果（聽不到期間不吃負面狀態）
@@ -387,6 +406,11 @@ window.Q = window.Q || {};
     }
     if (st.over) { st.t += DT; for (const f of st.fighters) move(st, f); return; }   // GAME! 之後：只讓被打飛的人落地，不再收按鍵
     st.t += DT;
+    for (const f of st.fighters) if (f.revT > 0 && (f.revT -= DT) <= 1e-6) {   // 復活羽毛
+      const F = Q.ITEMS.feather;
+      Object.assign(f, { revT: 0, out: false, gone: false, dmg: hpMax(f) * (1 - F.hp), inv: 2, kd: 0, down: 0, stun: 0, vx: 0, vy: 0, y: GY, ground: true });
+      ev(st, 'revive', f.x, f.y - 80, f.z, f.slot);
+    }
     const fs = st.fighters;
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0); else { f.vx *= f.ground ? 1 - 8 * DT : 1; move(st, f); }   // KO 的人倒地滑停
     stepZones(st);
@@ -412,7 +436,7 @@ window.Q = window.Q || {};
       return true;
     });
 
-    const up = new Set(fs.filter((f) => !f.out).map((f) => f.team));
+    const up = new Set(fs.filter((f) => !f.out || f.revT > 0).map((f) => f.team));   // 等復活的人也算還在
     if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
       const w = fs.find((f) => !f.out);
       st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
