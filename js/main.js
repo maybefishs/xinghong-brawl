@@ -498,7 +498,7 @@
     const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
     if (!q) return;
     const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
-    const key = [u, P.ph, P.pick, P.used.join('.'), pzArt[u]].join('|');
+    const key = [u, P.ph, P.pick, P.line, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const o = q.opts[k];
@@ -510,7 +510,8 @@
     $('#pzKai').replaceChildren(...(P.ph === 'kai' ? [Q.bodyEl(Q.KAI, 'wave', 384)] : []));
     const who = P.ph === 'kai' ? Q.nameOf(Q.KAI) : o ? o.who : '';
     $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
-    $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
+    const say = o && (Array.isArray(o.say) ? o.say[P.line | 0] || o.say[0] : o.say);
+    $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${say}」` : say) : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
       const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
     })));

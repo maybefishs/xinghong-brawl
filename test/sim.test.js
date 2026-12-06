@@ -600,7 +600,7 @@ console.log('qi ok');
   assert(P[0].id === 'door', 'first puzzle is the door');
   for (const p of P) {
     assert(p.scene && p.opts.length === 4 && p.opts.filter((o) => o.ok).length === 1, p.id + ': scene + 4 options, one answer');
-    for (const o of p.opts) assert(o.n && o.say && typeof o.who === 'string', p.id + ' option text ' + o.n);
+    for (const o of p.opts) assert(o.n && (typeof o.say === 'string' ? o.say : o.say.length && o.say.every((x) => typeof x === 'string' && x)) && typeof o.who === 'string', p.id + ' option text ' + o.n);
   }
   assert(new Set(P.map((p) => p.id)).size === P.length, 'puzzle ids unique');
   const fs = require('fs'), path = require('path'), miss = [];   // 缺圖只提醒（遊戲有代替圖），不擋測試
@@ -633,6 +633,9 @@ console.log('qi ok');
   const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
   assert(d.puz.ids[0] === 'door' && d.puz.ids.length === Math.min(Z.per, Q.PUZZLES.length) && new Set(d.puz.ids).size === d.puz.ids.length, 'default: door first + distinct random');
   assert(JSON.parse(Q.snapshot(d)).puz.ph === 'ask', 'puzzle state reaches clients');
+  const many = Q.PUZZLES.find((p) => p.opts.some((o) => Array.isArray(o.say))), mk = many.opts.findIndex((o) => Array.isArray(o.say)), seen = new Set();
+  for (let i = 0; i < 200; i++) { const e = Q.newPuzzle([{ slot: 0, c: 0 }], [many.id]); Q.puzChoose(e, 0, mk); seen.add(e.puz.line); assert(Number.isInteger(e.puz.line) && many.opts[mk].say[e.puz.line], 'line index valid'); }
+  assert(seen.size > 1, 'random line varies');
   console.log('puzzle ok'); }
 
 // 23. 生存戰：一波清光才出下一波、波與波之間不判定結束、清完過關、全倒失敗
