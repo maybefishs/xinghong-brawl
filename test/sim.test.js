@@ -623,7 +623,7 @@ console.log('qi ok');
   assert(s.fighters.every((f) => Math.abs(f.dmg - Q.hpMax(f) * Z.bad) < 0.01), 'wrong: whole team loses 10%');
   assert(!Q.puzChoose(s, 0, bad), 'greyed option cannot be picked again');
   assert(!Q.puzChoose(s, 0, 9) && !Q.puzChoose(s, 7, good) && !Q.puzChoose(s, 0, 1.5), 'invalid picks rejected');
-  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(Z.show), idle);
+  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(s.puz.t0), idle);   // 這個選項可能是連珠炮（比較久）
   assert(!s.fighters[0].out && H - s.fighters[0].dmg >= 1, 'puzzle never KOs');
   Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle);
   assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: kai speaks first');
@@ -633,9 +633,10 @@ console.log('qi ok');
   const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
   assert(d.puz.ids[0] === 'door' && d.puz.ids.length === Math.min(Z.per, Q.PUZZLES.length) && new Set(d.puz.ids).size === d.puz.ids.length, 'default: door first + distinct random');
   assert(JSON.parse(Q.snapshot(d)).puz.ph === 'ask', 'puzzle state reaches clients');
-  const many = Q.PUZZLES.find((p) => p.opts.some((o) => Array.isArray(o.say))), mk = many.opts.findIndex((o) => Array.isArray(o.say)), seen = new Set();
-  for (let i = 0; i < 200; i++) { const e = Q.newPuzzle([{ slot: 0, c: 0 }], [many.id]); Q.puzChoose(e, 0, mk); seen.add(e.puz.line); assert(Number.isInteger(e.puz.line) && many.opts[mk].say[e.puz.line], 'line index valid'); }
-  assert(seen.size > 1, 'random line varies');
+  const many = Q.PUZZLES.find((p) => p.opts.some((o) => Array.isArray(o.say))), mk = many.opts.findIndex((o) => Array.isArray(o.say)), L = many.opts[mk].say.length;
+  const e = Q.newPuzzle([{ slot: 0, c: 0 }], [many.id]); Q.puzChoose(e, 0, mk);
+  assert(Math.abs(e.puz.t0 - (L * Z.rant + Z.hold)) < 1e-9, 'rant lasts long enough for every line');
+  run(e, Math.floor((L * Z.rant) * 60) - 2, idle); assert(e.puz.ph === 'show', 'still ranting before the last line + hold');
   console.log('puzzle ok'); }
 
 // 23. 生存戰：一波清光才出下一波、波與波之間不判定結束、清完過關、全倒失敗

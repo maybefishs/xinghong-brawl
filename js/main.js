@@ -498,7 +498,8 @@
     const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
     if (!q) return;
     const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
-    const key = [u, P.ph, P.pick, P.line, P.used.join('.'), pzArt[u]].join('|');
+    const o0 = P.pick >= 0 && q.opts[P.pick], n0 = o0 && Array.isArray(o0.say) ? Math.floor((P.t0 - P.t) / Q.PZ.rant) : 0;
+    const key = [u, P.ph, P.pick, n0, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const o = q.opts[k];
@@ -510,7 +511,8 @@
     $('#pzKai').replaceChildren(...(P.ph === 'kai' ? [Q.bodyEl(Q.KAI, 'wave', 384)] : []));
     const who = P.ph === 'kai' ? Q.nameOf(Q.KAI) : o ? o.who : '';
     $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
-    const say = o && (Array.isArray(o.say) ? o.say[P.line | 0] || o.say[0] : o.say);
+    const n = o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
+    const say = o && (n ? o.say.slice(0, n).map((x, i) => (i < n - 1 && !/[！？～。…!?~]$/.test(x) ? x + '，' : x)).join('') : o.say);   // 沒標點的句子接下一句時補逗號
     $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${say}」` : say) : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
       const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;

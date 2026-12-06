@@ -622,8 +622,8 @@ window.Q = window.Q || {};
   Q.puzChoose = (st, slot, k) => {   // 回傳 true = 這次選擇算數（線上房主收到客戶端的選擇也走這裡驗證）
     const P = st.puz, f = bySlot(st, slot);
     if (!P || st.over || P.ph !== 'ask' || !f || f.out || f.team !== 0 || !Number.isInteger(k) || !puzOf(st).opts[k] || P.used.includes(k)) return false;
-    const say = puzOf(st).opts[k].say;
-    Object.assign(P, { ph: 'show', pick: k, by: slot, t: Q.PZ.show, line: Array.isArray(say) ? Math.floor(Math.random() * say.length) : 0 });   // 多句台詞：房主抽一句
+    const say = puzOf(st).opts[k].say, Z = Q.PZ, t = Array.isArray(say) ? say.length * Z.rant + Z.hold : Z.show;   // 多句台詞：一句一句講完才結束
+    Object.assign(P, { ph: 'show', pick: k, by: slot, t, t0: t });
     ev(st, 'pzpick', 800, GY - 200, ZC, { id: P.ids[P.i], k, by: slot });
     return true;
   };
