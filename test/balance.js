@@ -6,8 +6,11 @@ if (!global.Q || !Q.step) for (const f of ['data', 'game', 'ai']) require('../js
 function sim(N) {
   const n = Q.CHARS.length, W = Array.from({ length: n }, () => Array(n).fill(0));
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let i = 0; i < N; i++) {
-    const sw = i % 2, st = Q.newGame([{ slot: 0, c: sw ? b : a, cpu: true }, { slot: 1, c: sw ? a : b, cpu: true }]), m = [Q.aiNew(3), Q.aiNew(3)];
-    for (let k = 0; k < 60 * 180 && !st.over; k++) { Q.step(st, { 0: Q.ai(st, 0, m[0]), 1: Q.ai(st, 1, m[1]) }); st.events = []; }
+    const sw = i % 2, st = Q.newGame([{ slot: 0, c: sw ? b : a, cpu: true }, { slot: 1, c: sw ? a : b, cpu: true }]), m = { 0: Q.aiNew(3), 1: Q.aiNew(3) };
+    for (let k = 0; k < 60 * 180 && !st.over; k++) {
+      for (const f of st.fighters) if (!m[f.slot]) m[f.slot] = Q.aiNew(3);   // 凱哥戰勝自己的分身中途才出現
+      const inp = {}; for (const f of st.fighters) inp[f.slot] = Q.ai(st, f.slot, m[f.slot]); Q.step(st, inp); st.events = [];
+    }
     if (!st.over || st.winner < 0) continue;
     const wc = st.fighters.find((f) => f.slot === st.winner).c; W[wc][wc === a ? b : a]++;
   }

@@ -569,7 +569,7 @@
         const inputs = mode === 'host' || cfg.vsCpu ? { 0: Q.inputAny() } : { 0: Q.inputP1(), 1: Q.inputP2() };
         // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
         if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) inputs[p.slot] = performance.now() - (p.inpT || 0) < 500 ? p.inp : 0;
-        if (st.coop) for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 3);   // 黑化分身中途才出現
+        for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 3);   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：交給困難電腦
         for (const k in cpus) inputs[k] = Q.ai(st, +k, cpus[k]);
         Q.step(st, inputs);
         for (const e of st.events) { Q.fx(e); if (mode === 'host') pendingEv.push(e); }

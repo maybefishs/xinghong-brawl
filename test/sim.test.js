@@ -148,7 +148,8 @@ for (let c = 0; c < Q.CHARS.length; c++) {
   run(s, 60, () => ({}));
   s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 970;
   run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
-  assert(s.fighters[1].dmg > 0, `special of char ${c} (${Q.CHARS[c].sp}) hits`);
+  if (Q.CHARS[c].sp === 'dark') assert(s.fighters.some((f) => f.of === 1 && f.by === 0), 'dark special summons a clone');   // 凱哥戰勝自己不直接打人（下面第 20 項）
+  else assert(s.fighters[1].dmg > 0, `special of char ${c} (${Q.CHARS[c].sp}) hits`);
   assert(s.fighters[0].cd > 0, 'cooldown set');
 }
 
@@ -322,6 +323,7 @@ assert(!Q.setName && !Q.setOverride, 'no custom names');
 // 8. 電腦對手
 const cpuRun = (st, cpus, n, extra = () => ({})) => {
   for (let i = 0; i < n && !st.over; i++) {
+    for (const f of st.fighters) if (f.by !== undefined && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(3);   // 凱哥戰勝自己的分身跟正式遊戲一樣交給電腦
     const inp = extra(i); for (const s in cpus) inp[s] = Q.ai(st, +s, cpus[s]);
     Q.step(st, inp); st.events = [];
   }
@@ -574,3 +576,21 @@ console.log('qi ok');
   const e = []; const t = pair('kai', 0, 1200); t.fighters[0].cd1 = 0; Q.step(t, { 0: K.Q }); e.push(...t.events);
   assert(e.some((x) => x.k === 'sk' && x.n.s === '給你選擇' && x.n.c === Q.KAI), 'skill event carries name');
   console.log('kai player ok'); }
+// 20. 玩家凱哥戰勝自己：每位對手一個半血分身（電腦、凱哥這隊），凱哥空中觀戰（不能動、打不到、必殺不充）；分身全倒才降落；分身打贏算凱哥贏、排名不列分身
+{ const S = Q.SP.dark, s = Q.newGame([0, 1, 2].map((slot) => ({ slot, c: slot ? 1 + slot : Q.KAI }))); run(s, 60, () => ({}));
+  const [k, a, b] = s.fighters; a.dmg = 40; b.dmg = 90; k.cd = 0;
+  run(s, 1, () => ({ 0: K.S })); run(s, 60 * 4, () => ({}));
+  const C = s.fighters.filter((f) => f.by === 0);
+  assert(C.length === 2 && C.every((c) => c.slot > Q.BOSS.slot && c.cpu && c.team === k.team && c.c === s.fighters[c.of].c), 'one clone per foe');
+  assert(Q.hpMax(C.find((c) => c.of === 1)) === 30 && Q.hpMax(C.find((c) => c.of === 2)) === S.min, 'clone hp = half of current (min ' + S.min + ')');
+  const x0 = k.x; run(s, 30, () => ({ 0: K.R | K.A }));
+  assert(k.sky && k.fly && k.x === x0 && k.atk === 0 && k.cd > S.cd - 0.1, 'kai floats, cannot act, no charge ' + [k.sky, k.fly, k.x, x0, k.atk, k.cd]);
+  Q._hit(s, k, 1, 10, 0, 0, 0, 1); assert(k.dmg === 0, 'kai untouchable in the sky');
+  for (const c of C) Q._hurt(s, c, 999); run(s, 60, () => ({}));
+  assert(!k.sky && !k.fly && k.ground, 'clones down: kai lands');
+  run(s, 30, () => ({ 0: K.R })); assert(k.x > 800, 'kai controllable again');
+  // 分身把最後的對手打倒：勝者是凱哥本人
+  const w = Q.newGame([{ slot: 0, c: Q.KAI }, { slot: 1, c: 1 }]); run(w, 60, () => ({})); w.fighters[0].cd = 0; run(w, 1, () => ({ 0: K.S })); run(w, 60 * 4, () => ({}));
+  const cl = w.fighters.find((f) => f.by === 0); Q._hurt(w, w.fighters[1], 999); run(w, 1, () => ({}));
+  assert(w.over && w.winner === 0 && Q.ranking(w).every((f) => f.of === undefined), 'clone win counts for kai; ranking has no clones ' + w.winner + ' ' + !!cl);
+  console.log('kai dark ok'); }

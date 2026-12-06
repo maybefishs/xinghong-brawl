@@ -407,6 +407,17 @@ window.Q = window.Q || {};
     }
     if (f.stage === 2 || el < s.fire || (kind === 'pei' && f.stage !== 1)) return;
     f.stage = 2;
+    if (kind === 'dark') {   // 玩家凱哥戰勝自己：每位對手旁冒出他的暗黑分身（電腦操控、站凱哥這隊），凱哥飛上空中等分身全倒
+      let slot = Math.max(Q.BOSS.slot, ...st.fighters.map((m) => m.slot)), n = 0;   // 分身從第 6 格起（暗紫名牌，不跟玩家、魔王撞號）
+      for (const t of others) {
+        if (t.of !== undefined || slot >= Q.PCOLORS.length - 1) continue;   // 分身不再分身；名牌顏色只到第 9 格
+        const c = mkFighter({ slot: ++slot, c: t.c, cpu: true, team: f.team, hpMax: Math.max(s.min, Math.round((hpMax(t) - t.dmg) * s.hp)), spawn: [clampX(t.x + (t.x < 800 ? 160 : -160)), t.z] }, 0);
+        c.of = t.slot; c.by = f.slot; c.cd = 1e9; c.dmgX = s.dmgX; st.fighters.push(c); n++;   // 分身不放必殺
+        ev(st, 'clone', c.x, c.y - 80, c.z, t.slot);
+      }
+      if (n) f.sky = 1;
+      return;
+    }
     if (kind === 'wrap') for (const t of others) {
       if (near(front(f, s.w), f, t, ZW) && hs(t, s.d, 90, 2, 15, f.face, s.root, false) === 2 && t.cc) t.wrap = s.root;   // 剛解控的人不會被包住
     }
@@ -467,7 +478,7 @@ window.Q = window.Q || {};
       Object.assign(B, { darkDone: 1, sofa: 0, refl: 0, aweT: 0, atk: 0, sk: 0, skT: 0, sp: 0 }); st.dark = 1; st.gate = null;
       P.forEach((m, i) => {
         const c = mkFighter({ slot: 5 + i, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
-        c.of = m.slot; c.dmgX = S.dark.cloneX; c.cd = SP[Q.CHARS[c.c].sp].cd; st.fighters.push(c);   // 分身必殺從零開始充 ev(st, 'clone', c.x, c.y - 80, c.z, m.slot);
+        c.of = m.slot; c.dmgX = S.dark.cloneX; c.cd = SP[Q.CHARS[c.c].sp].cd; st.fighters.push(c); ev(st, 'clone', c.x, c.y - 80, c.z, m.slot);   // 分身必殺從零開始充
       });
       if (!kaiCut(st, B, 'dark')) line('dark');
     }
@@ -551,6 +562,10 @@ window.Q = window.Q || {};
     }
     if (st.coop) inputs = stepBoss(st, inputs);
     const fs = st.fighters;
+    for (const f of fs) if (f.sky) {   // 戰勝自己：分身還有人站著 → 凱哥在空中觀戰（不能動、打不到、必殺不充能）；全倒就降落
+      if (fs.some((c) => c.by === f.slot && !c.out) && !f.out) { Object.assign(f, { inv: 1, fly: GY - 320, x: 800, z: ZC, vx: 0, vz: 0, cd: SP.dark.cd }); inputs = { ...inputs, [f.slot]: 0 }; }
+      else { f.sky = 0; f.fly = 0; f.inv = 0.5; ev(st, 'land', f.x, GY, f.z); }
+    }
     for (const f of fs) if (!f.out) stepFighter(st, f, inputs[f.slot] | 0); else { f.vx *= f.ground ? 1 - 8 * DT : 1; move(st, f); }   // KO 的人倒地滑停
     stepZones(st);
     stepDrain(st);
@@ -577,7 +592,7 @@ window.Q = window.Q || {};
 
     const up = new Set(fs.filter((f) => !f.out || f.revT > 0).map((f) => f.team));   // 等復活的人也算還在
     if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
-      const w = fs.find((f) => !f.out);
+      const w = fs.find((f) => !f.out && f.of === undefined) || fs.find((f) => !f.out);   // 分身打贏也算召喚的人贏
       st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
     }
   };
@@ -598,7 +613,7 @@ window.Q = window.Q || {};
   };
 
   // 排名：勝者第一，其餘依淘汰時間由晚到早
-  Q.ranking = (st) => [...st.fighters].sort((a, b) =>
+  Q.ranking = (st) => st.fighters.filter((f) => f.of === undefined).sort((a, b) =>
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
