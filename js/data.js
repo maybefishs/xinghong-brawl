@@ -175,7 +175,7 @@ window.Q = window.Q || {};
   Q.kaiOpen = () => Q.store.get('qsj.kai') === '1';   // 打贏最終魔王後解鎖（存在這台裝置）
   // 最終魔王：hp、dmgX 依玩家隊人數（索引 = 人數）；機制在 game.js 的 stepBoss
   // 2026-12-06 模擬（node test/boss.js 30，困難電腦組隊）：1 人 17%、2 人 47%、3 人 73%、4 人 67%。電腦破不了反射法陣，真人組隊會更好打
-  Q.BOSS = { cut: 3.2, slot: 4, hp: [0, 100, 140, 200, 220], dmgX: [0, 0.3, 0.38, 0.42, 0.47], spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
+  Q.BOSS = { cut: 3.2, slot: 4, hp: [0, 100, 140, 200, 250], dmgX: [0, 0.3, 0.38, 0.42, 0.47], spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
     hover: 5,                                                         // 空中漫步：跳起後滯空秒數
     sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
     awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
