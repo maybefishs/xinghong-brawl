@@ -651,3 +651,15 @@ console.log('qi ok');
   assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
   assert(Q.carryOut(Q.newChapter(team, 0, {}))[0] === 0, 'carry never negative');
   console.log('chapters ok'); }
+// 25. 魔王戰開場：凱哥從場外飛到中央落地、倒數 3 秒，期間誰都不能動；之後才開打
+{ const E = Q.BOSS.entry, s = Q.newChapter([{ slot: 0, c: 0 }], 1, {}), B = s.fighters.find((f) => f.boss), P = s.fighters[0], x0 = P.x, ev = [];
+  assert(s.intro > 0 && B.x > Q.FLOOR.x1 && !B.ground, 'boss starts off-stage in the air');
+  const go = (n, inp) => { for (let i = 0; i < n; i++) { Q.step(s, inp); ev.push(...s.events.map((e) => e.k + (e.k === 'count' ? e.n : ''))); s.events = []; } };
+  go(Math.round(E.fly * 60), { 0: K.R | K.A });
+  assert(B.ground && Math.abs(B.x - (Q.FLOOR.x0 + Q.FLOOR.x1) / 2) < 1 && B.y === 704 && ev.includes('bossland'), 'boss lands mid-stage');
+  go(Math.round((E.wait + E.count) * 60) - 1, { 0: K.R | K.A });
+  assert(P.x === x0 && P.atk <= 0 && s.t === 0 && s.intro > 0, 'nobody moves during entry');
+  assert(ev.join() === 'bossland,count3,count2,count1', 'countdown 3-2-1: ' + ev.join());
+  go(1, {}); assert(s.intro === 0 && ev.at(-1) === 'count0', 'go');
+  go(30, { 0: K.R }); assert(P.x > x0, 'players move after countdown');
+  console.log('boss entry ok'); }

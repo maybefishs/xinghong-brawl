@@ -543,7 +543,22 @@ window.Q = window.Q || {};
     return inputs;
   }
 
+  // 魔王戰開場：所有人不能動、計時都停；凱哥從右上方飛到場中央落地，之後倒數（喊數字的時間點由規則決定，房主、客戶端一致）
+  function stepEntry(st, inputs) {
+    const E = Q.BOSS.entry, B = st.fighters.find((f) => f.boss), el = E.fly + E.wait + E.count - st.intro, X = (FLOOR.x0 + FLOOR.x1) / 2, x0 = FLOOR.x1 + 160;
+    for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 開場中按的鍵不算「剛按下」，開打瞬間不會誤出招
+    if (B && !B.ground) {
+      const k = (el + DT) / E.fly > 1 - 1e-6 ? 1 : (el + DT) / E.fly;   // 最後一格浮點誤差：直接落地
+      Object.assign(B, { x: x0 + (X - x0) * k, y: GY - E.h * (1 - k) * (1 - k), ground: k >= 1, vy: k < 1 ? 1 : 0 });
+      if (k >= 1) ev(st, 'bossland', B.x, GY, B.z);
+    }
+    const c0 = E.fly + E.wait;
+    for (let i = 0; i <= E.count; i++) if (el < c0 + i - 1e-9 && el + DT >= c0 + i - 1e-9) ev(st, 'count', X, GY - 300, ZC, E.count - i);   // 3、2、1，最後 0 = 開始
+    if ((st.intro -= DT) <= 1e-6) st.intro = 0;
+  }
+
   Q.step = (st, inputs) => {
+    if (st.intro > 0) return stepEntry(st, inputs);
     if (st.frz > 0) {      // 必殺過場／命中動畫：所有人、飛行物、計時都停住（最後一擊的命中動畫也先播完才 GAME!）
       for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 過場中按的鍵不算「剛按下」，結束後不會誤出招
       if ((st.frz -= DT) <= 1e-6) {
@@ -648,6 +663,11 @@ window.Q = window.Q || {};
   Q.newChapter = (team, ch, carry) => {
     const st = [Q.newPuzzle, Q.newCoop][ch](team);
     st.ch = ch;
+    if (Q.CHAPTERS[ch].k === 'boss') {   // 魔王戰開場：凱哥先在右上方場外，stepEntry 讓他飛進來
+      const E = Q.BOSS.entry, B = st.fighters.find((f) => f.boss);
+      st.intro = E.fly + E.wait + E.count; st.ent = 1;
+      Object.assign(B, { x: FLOOR.x1 + 160, y: GY - E.h, z: ZC, ground: false, vy: 1, face: -1 });
+    }
     for (const f of st.fighters) if (f.team === 0 && carry && carry[f.slot] !== undefined) f.dmg = Math.min(hpMax(f) - 1, carry[f.slot]);
     return st;
   };

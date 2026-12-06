@@ -7,7 +7,7 @@
     $('#boot').textContent = '無法載入 3D 畫面：請確認網路連線後重新整理，或改用支援 WebGL 的瀏覽器（Chrome、Safari、Edge）。';
     return;
   }
-  let screen = 'title', mode = null; // mode: local | host | client
+  let screen = 'title', mode = null, battleMusic = 'battle'; // mode: local | host | client；battleMusic：對戰畫面放哪首（begin 依關卡決定）
   let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0;
   let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
   let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
@@ -26,7 +26,7 @@
     $('#skTip').hidden = true;   // 技能說明不帶到下一個畫面
     $('#boot').hidden = true;
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
-    if (id !== 'twist') Q.music.play(id === 'battle' ? 'battle' : 'menu');   // 反轉過場：音樂已經斷掉，保持安靜
+    if (id !== 'twist') Q.music.play(id === 'battle' ? battleMusic : 'menu');   // 反轉過場：沿用按下收下獎勵時換的反轉音樂
     if (id === 'battle') Q.sfx('start');
     else {   // 鍵盤使用者：焦點直接落在這個畫面的主要按鈕
       const b = [...document.querySelectorAll(`#${id} button.big`)].find((x) => x.offsetParent);
@@ -157,8 +157,9 @@
     if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
-    show('battle');
-    const ch = state ? state.ch : chIn, intro = $('#bossIntro');   // 章節／合作關卡：開場字幕（重播動畫）
+    const ch = state ? state.ch : chIn, intro = $('#bossIntro');
+    battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : Q.CHAPTERS[ch].k === 'boss' ? 'boss' : 'door';   // 章節：敲門問答、魔王戰各一首
+    show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
       const C = Q.CHAPTERS[ch];
@@ -398,7 +399,7 @@
   // ===== 劇情反轉：訊號干擾 → 藏鏡人台詞（依真人人數）→ 選擇 =====
   function twist(n) {
     if (mode === 'host') Q.net.broadcast({ t: 'twist', n });
-    document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.stop();
+    document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.play('twist');   // 從收下獎勵到凱哥剪影結束都是反轉音樂
     setTimeout(() => {
       document.body.classList.remove('glitch'); show('twist');
       const lines = [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, n))]];
@@ -481,7 +482,7 @@
   }
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
-    if (!P) { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
+    if (!P) { if (!box.hidden) { box.hidden = true; box.classList.remove('vortex'); $('#pzKai').replaceChildren(); document.body.classList.remove('pzOn'); } return; }   // 漩渦標記要清掉：style.css 用 :has(#pz.vortex) 藏血條
     pzLoad(P.ids, [...new Set(s.fighters.filter((f) => f.team === 0 && f.of === undefined).map((f) => f.c))]);   // 客戶端從快照才知道題目
     const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
     if (!q) return;
@@ -560,7 +561,9 @@
       Q.setFace(d.querySelector('.head'), f.c, Q.faceKey(f, s));   // 有表情組的角色依戰況換表情
     });
     padIcons(s);
-    $('#gameText').hidden = !s.over || !!s.puz;   // 解謎過關不喊 GAME!
+    const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.ceil(s.intro - 1e-6)) : '') : s.ent && s.t < E.go ? '開始！' : '';   // 魔王戰開場倒數
+    setTxt($('#gameText'), cnt || 'GAME!');
+    $('#gameText').hidden = cnt ? false : !s.over || !!s.puz;   // 解謎過關不喊 GAME!
   }
 
   // 技能說明（招名、冷卻、效果）：全部讀角色設定檔。電腦滑鼠移到血條旁的技能格、手機長按技能鍵就跳出來

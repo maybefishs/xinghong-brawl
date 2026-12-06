@@ -140,6 +140,8 @@ window.Q = window.Q || {};
     line: () => tone(196, 147, 0.4, 'sawtooth', 0.06),
     pzpick: () => SFX.ui(), pzbad: () => SFX.ko(), pzok: () => SFX.pick(),   // 問答選擇、選錯、選對                                                                              // 魔王開口
     coin: () => chime([84, 91], 0.06, 'square', 0.06, 0.12),
+    bossland: () => { boom(0.8, 1.2); tone(120, 40, 0.6, 'sine', 0.4); hiss(0.5, 0.3, 900, 150, 'lowpass'); },   // 凱哥落地
+    count: (e) => (e && e.n ? tone(660, 660, 0.15, 'square', 0.1) : SFX.start()),   // 倒數 3、2、1；0 = 開始
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音
@@ -153,8 +155,9 @@ window.Q = window.Q || {};
   // ===== 背景音樂：bgm/ 的 mp3 =====
   // 同一個 <audio> 換歌：手機只要第一次點擊時播過，之後線上對戰由網路訊息開局也能直接換歌播放
   // 接進 Web Audio 的音樂音量線（iPhone 不理 audio.volume，滑桿要靠這條線才調得動）
-  const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=2', battle: 'bgm/bgm-000040.mp3?v=2' };
-  const LOUD = { menu: 0.4, battle: 0.5 };   // mp3 比音效大聲：壓低才不會蓋過打擊聲（battle 那首本身小 2dB）
+  const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=2', battle: 'bgm/bgm-000040.mp3?v=2', twist: 'bgm/kai-twist.mp3?v=1', door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1' };
+  // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1
+  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21 };
   let el = null, bus = null, want = null, track = null;
   function startMusic() {
     if (!ac || !vol.music || !want || track === want) return;
@@ -170,7 +173,7 @@ window.Q = window.Q || {};
   }
   function stopMusic() { track = null; if (el) el.pause(); }
   Q.music = {
-    play(k) { want = k; startMusic(); },   // 'menu' | 'battle'；瀏覽器要求第一次點擊後才會出聲
+    play(k) { want = k; startMusic(); },   // 'menu' | 'battle' | 'twist'（反轉劇情）| 'door'（敲門問答）| 'boss'；瀏覽器要求第一次點擊後才會出聲
     stop() { want = null; stopMusic(); },   // 劇情過場：音樂突然斷掉
     rate(r) { if (el && el.playbackRate !== r) el.playbackRate = r; },   // 凱哥認真了：音樂加速
     get on() { return vol.music > 0; },
