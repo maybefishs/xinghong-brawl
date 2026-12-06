@@ -512,8 +512,9 @@
     const who = P.ph === 'kai' ? Q.nameOf(Q.KAI) : o ? o.who : '';
     $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
     const n = o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
-    const say = o && (n ? o.say.slice(0, n).map((x, i) => (i < n - 1 && !/[！？～。…!?~]$/.test(x) ? x + '，' : x)).join('') : o.say);   // 沒標點的句子接下一句時補逗號
-    $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${say}」` : say) : q.scene;
+    $('.pzBox').classList.toggle('rant', n > 0);   // 連珠炮：一行一句往上堆，對話框高度固定，舊的從上面推出去
+    if (n) $('#pzSay').replaceChildren(...o.say.slice(0, n).map((x) => el('span', 'ln', x)));
+    else $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
       const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
     })));
