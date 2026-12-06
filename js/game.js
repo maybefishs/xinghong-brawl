@@ -561,6 +561,7 @@ window.Q = window.Q || {};
       ev(st, 'revive', f.x, f.y - 80, f.z, f.slot);
     }
     if (st.coop) inputs = stepBoss(st, inputs);
+    if (st.puz) { stepPuzzle(st); inputs = {}; }   // 解謎：大家站著看劇情，選項走 Q.puzChoose（不是按鍵）
     const fs = st.fighters;
     for (const f of fs) if (f.sky) {   // 戰勝自己：分身還有人站著 → 凱哥在空中觀戰（不能動、打不到、必殺不充能）；全倒就降落
       if (fs.some((c) => c.by === f.slot && !c.out) && !f.out) { Object.assign(f, { inv: 1, fly: GY - 320, x: 800, z: ZC, vx: 0, vz: 0, cd: SP.dark.cd }); inputs = { ...inputs, [f.slot]: 0 }; }
@@ -590,8 +591,9 @@ window.Q = window.Q || {};
       return true;
     });
 
+    const between = st.waves && stepWaves(st);   // 生存戰：波與波之間（小怪暫時全倒）不算分出勝負
     const up = new Set(fs.filter((f) => !f.out || f.revT > 0).map((f) => f.team));   // 等復活的人也算還在
-    if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
+    if (!st.over && !between && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
       const w = fs.find((f) => !f.out && f.of === undefined) || fs.find((f) => !f.out);   // 分身打贏也算召喚的人贏
       st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
     }
@@ -604,6 +606,75 @@ window.Q = window.Q || {};
     list.push({ slot: B.slot, c: Q.KAI, cpu: true, team: 1, hpMax: B.hp[n], boss: { ...B, dmgX: B.dmgX[n] }, spawn: [1184, ZC] });   // 血量、傷害倍率都依人數
     const st = Q.newGame(list); st.coop = 1;
     Object.assign(st.fighters[st.fighters.length - 1], { cdA: B.awe.first, cdS: 0, cdG: 0, cdR: 0 });   // 開場幾秒後才第一次自我感動
+    return st;
+  };
+  // ===== 第一章解謎（對話劇情）：一題一個情境、四個選項，誰先選算誰的；房主算、客戶端收快照 =====
+  // puz = { ids, i, ph: 'ask'|'show'|'kai', pick, by, used: [選過的錯誤選項], t, tries }
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const puzOf = (st) => Q.PUZZLES.find((p) => p.id === st.puz.ids[st.puz.i]);
+  Q.puzOf = puzOf;
+  Q.newPuzzle = (team, ids) => {
+    const rest = shuffle(Q.PUZZLES.slice(1).map((p) => p.id)).slice(0, Q.PZ.per - 1);
+    const st = Q.newGame(team.map((p, i) => ({ ...p, team: 0, spawn: [416 + i * 96, 128 + i * 64] })));
+    st.puz = { ids: ids || [Q.PUZZLES[0].id, ...rest], i: 0, ph: 'ask', pick: -1, by: -1, used: [], t: 0, tries: 0 };
+    return st;
+  };
+  Q.puzChoose = (st, slot, k) => {   // 回傳 true = 這次選擇算數（線上房主收到客戶端的選擇也走這裡驗證）
+    const P = st.puz, f = bySlot(st, slot);
+    if (!P || st.over || P.ph !== 'ask' || !f || f.out || f.team !== 0 || !Number.isInteger(k) || !puzOf(st).opts[k] || P.used.includes(k)) return false;
+    Object.assign(P, { ph: 'show', pick: k, by: slot, t: Q.PZ.show });
+    ev(st, 'pzpick', 800, GY - 200, ZC, { id: P.ids[P.i], k, by: slot });
+    return true;
+  };
+  function stepPuzzle(st) {
+    const P = st.puz, Z = Q.PZ;
+    if (st.over || P.ph === 'ask' || (P.t -= DT) > 1e-6) return;
+    const q = puzOf(st);
+    if (P.ph === 'show' && !q.opts[P.pick].ok) {   // 選錯：全隊扣血（不會扣到倒），這個選項變灰，重選
+      for (const m of st.fighters) if (!m.out && m.team === 0) m.dmg = Math.min(hpMax(m) - 1, m.dmg + hpMax(m) * Z.bad);
+      P.used.push(P.pick); P.tries++; Object.assign(P, { ph: 'ask', pick: -1 });
+      ev(st, 'pzbad', 800, GY - 200, ZC, P.ids[P.i]);
+      return;
+    }
+    if (P.ph === 'show' && q.kai) { Object.assign(P, { ph: 'kai', t: Z.kai }); ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]); return; }
+    if (P.ph === 'show') ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]);
+    if (++P.i >= P.ids.length) { st.over = true; st.winner = P.by; st.winTeam = 0; Object.assign(P, { ph: 'done' }); return; }
+    Object.assign(P, { ph: 'ask', pick: -1, by: -1, used: [] });
+  }
+
+  // ===== 第二章生存戰：小怪一波一波來（借角色模型染暗、名牌「小怪」）；一波清光 gap 秒後下一波 =====
+  function spawnWave(st) {
+    const W = Q.WAVES, w = W.list[st.waves.i], n = st.fighters.filter((f) => f.team === 0 && f.of === undefined).length;
+    const hp = Math.round(w.hp * W.hpX[Math.min(4, n)]), pool = Q.CHARS.map((_, c) => c).filter((c) => c !== Q.KAI);
+    for (let k = st.fighters.length - 1; k >= 0; k--) if (st.fighters[k].mob) st.fighters.splice(k, 1);   // 上一波收掉，slot 重用（原地改，step 裡的參考不會失效）
+    for (let k = 0; k < Math.min(w.n, n + 1); k++) {   // 一次最多比隊伍多一隻：一個人不會被四隻圍毆
+      const m = mkFighter({ slot: Q.BOSS.slot + k, c: pool[Math.floor(Math.random() * pool.length)], cpu: true, team: 1, hpMax: hp, spawn: [clampX(1216 - (k % 2) * 96), 48 + k * 72] }, 0);
+      Object.assign(m, { mob: 1, cd: 1e9, dmgX: W.dmgX });
+      st.fighters.push(m);
+    }
+    ev(st, 'wave', 800, GY - 240, ZC, st.waves.i + 1);
+  }
+  Q.newWaves = (team) => {
+    const st = Q.newGame(team.map((p, i) => ({ ...p, team: 0, spawn: [384 + i * 64, 64 + i * 96] })));
+    st.waves = { i: 0, n: Q.WAVES.list.length, wait: 0 }; spawnWave(st);
+    return st;
+  };
+  function stepWaves(st) {   // true = 小怪暫時全倒、還有下一波
+    const S = st.waves;
+    if (st.over || st.fighters.some((f) => f.mob && !f.out) || S.i >= S.n - 1) return false;
+    if ((S.wait += DT) >= Q.WAVES.gap) { S.wait = 0; S.i++; spawnWave(st); }
+    return true;
+  }
+
+  // ===== 三章接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
+  Q.carryOut = (st) => Object.fromEntries(st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone).map((f) => {
+    const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
+    return [f.slot, Math.max(0, d - H * Q.CARRY.heal)];
+  }));
+  Q.newChapter = (team, ch, carry) => {
+    const st = [Q.newPuzzle, Q.newWaves, Q.newCoop][ch](team);
+    st.ch = ch;
+    for (const f of st.fighters) if (f.team === 0 && carry && carry[f.slot] !== undefined) f.dmg = Math.min(hpMax(f) - 1, carry[f.slot]);
     return st;
   };
   // 斷線玩家：直接退場

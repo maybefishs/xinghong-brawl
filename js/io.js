@@ -137,7 +137,8 @@ window.Q = window.Q || {};
     start: () => { chime([72, 76, 79], 0.1, 'square', 0.07, 0.15); chime([84], 0, 'square', 0.09, 0.5); hiss(0.6, 0.15, 500, 6000, 'bandpass', 0.3); },   // 開戰
     win: () => chime([72, 76, 79, 84, 79, 84, 88], 0.12, 'square', 0.08, 0.3),                                                    // 勝利小號
     glitch: () => { hiss(0.9, 0.22, 300, 4000, 'bandpass'); tone(110, 40, 0.8, 'sawtooth', 0.1); tone(1760, 220, 0.3, 'square', 0.04, 0.4); },   // 訊號干擾
-    line: () => tone(196, 147, 0.4, 'sawtooth', 0.06),                                                                              // 魔王開口
+    line: () => tone(196, 147, 0.4, 'sawtooth', 0.06),
+    pzpick: () => SFX.ui(), pzbad: () => SFX.ko(), pzok: () => SFX.pick(), wave: () => SFX.glitch(),   // 解謎選擇、選錯、選對；生存戰新一波                                                                              // 魔王開口
     coin: () => chime([84, 91], 0.06, 'square', 0.06, 0.12),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };

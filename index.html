@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
 <title>星鴻彰化大亂鬥</title>
-<link rel="stylesheet" href="style.css?v=1206h">
+<link rel="stylesheet" href="style.css?v=1206i">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -130,9 +130,19 @@
 <section id="battle" class="screen" hidden>
   <div id="tags"></div>
   <div id="fxLayer"></div>
+  <div id="pz" hidden>
+    <div id="pzPic"></div>
+    <div id="pzKai"></div>
+    <div class="pzBox">
+      <b id="pzWho" hidden></b>
+      <p id="pzSay"></p>
+      <div id="pzOpts"></div>
+    </div>
+  </div>
   <div id="gameText" hidden>GAME!</div>
   <div id="bossIntro" hidden>最終魔王　<b>凱哥</b></div>
   <div id="waitHost" class="waitHost" role="status" hidden>等待房主…（房主可能切到別的畫面了）</div>
+  <div id="waveTag" hidden></div>
   <div id="hud"></div>
   <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
   <div id="rotate">請把手機轉成橫向</div>
@@ -146,12 +156,14 @@
     <p id="resLine" class="sub resLine"></p>
     <div id="resLocal" class="row">
       <button id="btnLoot" class="big">領取獎勵</button>
+      <button id="btnNext" class="big" hidden>下一章</button>
       <button id="btnAgain" class="big">再來一局</button>
       <button id="btnRepick">重新選角</button>
       <button data-back>回標題</button>
     </div>
     <div id="resHost" class="row">
       <button id="btnLootH" class="big">領取獎勵</button>
+      <button id="btnNextH" class="big" hidden>下一章</button>
       <button id="btnHostAgain" class="big">再來一局</button>
       <button id="btnHostLobby">回大廳換角</button>
       <button data-back>離開房間</button>
@@ -211,17 +223,17 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1206h"></script>
-<script src="js/game.js?v=1206h"></script>
-<script src="js/ai.js?v=1206h"></script>
-<script src="js/sprites.js?v=1206h"></script>
-<script src="js/poses_xiaogeng.js?v=1206h"></script>
-<script src="js/poses.js?v=1206h"></script>
-<script src="js/world3d.js?v=1206h"></script>
-<script src="js/io.js?v=1206h"></script>
-<script src="js/net.js?v=1206h"></script>
-<script src="js/icons.js?v=1206h"></script>
-<script src="js/chat.js?v=1206h"></script>
-<script src="js/main.js?v=1206h"></script>
+<script src="js/data.js?v=1206i"></script>
+<script src="js/game.js?v=1206i"></script>
+<script src="js/ai.js?v=1206i"></script>
+<script src="js/sprites.js?v=1206i"></script>
+<script src="js/poses_xiaogeng.js?v=1206i"></script>
+<script src="js/poses.js?v=1206i"></script>
+<script src="js/world3d.js?v=1206i"></script>
+<script src="js/io.js?v=1206i"></script>
+<script src="js/net.js?v=1206i"></script>
+<script src="js/icons.js?v=1206i"></script>
+<script src="js/chat.js?v=1206i"></script>
+<script src="js/main.js?v=1206i"></script>
 </body>
 </html>

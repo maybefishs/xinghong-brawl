@@ -20,6 +20,7 @@
   function show(id) {
     if (id === 'battle' || screen === 'battle') Q.clearFx();   // 上一局的特效、跳字不帶到下一個畫面
     screen = id;
+    if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
     $('#skTip').hidden = true;   // 技能說明不帶到下一個畫面
@@ -151,13 +152,20 @@
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(Q.newGame(list));
   }
-  function begin(state, coop) {
+  function begin(state, coop, chIn) {
     if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     show('battle');
-    const intro = $('#bossIntro'); intro.hidden = !(state ? state.coop : coop);   // 合作關卡：魔王登場字幕（重播動畫）
-    if (!intro.hidden) { intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = ''; }
+    const ch = state ? state.ch : chIn, intro = $('#bossIntro');   // 章節／合作關卡：開場字幕（重播動畫）
+    intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
+    if (!intro.hidden) {
+      const C = Q.CHAPTERS[ch];
+      if (!C || C.k === 'boss') intro.replaceChildren('最終魔王　', el('b', '', '凱哥'), ...(C ? [el('small', '', Q.STORY.ch[ch])] : []));
+      else intro.replaceChildren(C.title + '　', el('b', '', C.place), el('small', '', Q.STORY.ch[ch]));
+      intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
+    }
+    pzKey = '';
     if (Q.isTouch) try { document.documentElement.requestFullscreen().then(() => window.screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* 不支援 */ }
   }
 
@@ -197,7 +205,8 @@
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
-        if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);   // 驗證在 takeItem（輪到他、東西還在）
+        if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
+        if (m.t === 'pz' && st && mode === 'host' && st.puz) Q.puzChoose(st, slot, m.k);   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
@@ -251,7 +260,7 @@
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
         }
-        if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop); }
+        if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop, Number.isInteger(m.ch) ? m.ch : undefined); }
         if (m.t === 'loot' && mode === 'client' && m.loot && Array.isArray(m.loot.order) && m.loot.taken) { loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot(); }
         if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot) twist(m.n);
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
@@ -310,7 +319,18 @@
   function showResult() {
     const s = mode === 'client' ? snaps[snaps.length - 1].st : st;
     Q.music.play('menu');
-    if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
+    const C = Q.CHAPTERS[s.ch], midWin = !!C && C.k !== 'boss' && s.winTeam === 0;
+    if (C && C.k !== 'boss') {   // 第一、二章：過關 → 下一章（血量帶過去）；失敗 → 從這章開頭重來
+      const team = s.fighters.filter((f) => f.team === 0 && f.of === undefined), me = team.find((f) => !f.cpu) || team[0];
+      Q.sfx(midWin ? 'win' : 'ko');
+      $('#winner').replaceChildren(midWin ? Q.bodyEl(me.c, 'cheer', 192) : Q.bodyEl(Q.KAI, 'cheer', 192));
+      $('#winText').textContent = midWin ? `${C.title}　${C.place}　過關！` : '挑戰失敗…';
+      $('#rankList').replaceChildren(...team.map((f) => {
+        const li = document.createElement('li'); li.style.setProperty('--pc', Q.PCOLORS[f.slot]);
+        li.textContent = `${Q.label(f)} ${Q.nameOf(f.c)}　剩 ${Math.max(0, Math.round(Q.hpMax(f) - f.dmg))} 血`; return li;
+      }));
+      $('#resLine').textContent = (s.puz ? `答錯 ${s.puz.tries} 次　` : '') + `凱哥：「${midWin ? Q.STORY.ch[s.ch + 1] : Q.STORY.lose}」`;
+    } else if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
       const won = s.winTeam === 0, first = won && !Q.kaiOpen();
       if (won) Q.store.set('qsj.kai', '1');
       Q.sfx(won ? 'win' : 'ko');
@@ -335,9 +355,12 @@
       }));
       $('#resLine').textContent = '';
     }
-    $('#btnLoot').hidden = $('#btnLootH').hidden = !!s.coop;   // 大亂鬥打完：先領獎勵（劇情從這裡接下去）
-    $('#btnAgain').textContent = $('#btnHostAgain').textContent = s.coop ? '再挑戰一次' : '再來一局';
-    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', !!s.coop);
+    const story = !!s.coop || s.ch !== undefined;
+    $('#btnLoot').hidden = $('#btnLootH').hidden = story;   // 大亂鬥打完：先領獎勵（劇情從這裡接下去）
+    $('#btnNext').hidden = $('#btnNextH').hidden = !midWin;
+    $('#btnAgain').hidden = $('#btnHostAgain').hidden = midWin;
+    $('#btnAgain').textContent = $('#btnHostAgain').textContent = story ? '再挑戰一次' : '再來一局';
+    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', story);
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
@@ -346,7 +369,7 @@
 
   // ===== 大亂鬥獎勵：真人依名次輪流挑一件（電腦不佔名額）；單人依名次給評級 =====
   // loot = { order: [slot…], taken: { slot: item }, grade, team: [{ slot, c, cpu }] }；線上由房主決定、廣播給大家
-  let loot = null, lastCoop = null;
+  let loot = null, chap = null;   // chap = { team, ch, carry }：目前章節、隊伍、進這章時的血量（重來這章用）
   const GRADES = ['S', 'A', 'B'];
   function makeLoot(s) {
     const rank = Q.ranking(s), people = rank.filter((f) => !f.cpu);
@@ -407,13 +430,13 @@
     if (n === 1 && mode === 'local') {   // 單人：可以找電腦隊友，但不強制
       T.textContent = '神秘任務開啟';
       const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '招募隊友'), back = el('button', '', '改天再說');
-      solo.onclick = () => startCoop(loot.team.filter((p) => !p.cpu));
+      solo.onclick = () => startChapter(loot.team.filter((p) => !p.cpu));
       help.onclick = () => {   // 加 1～3 位電腦隊友（場上還沒有的角色）
         const me = loot.team.filter((p) => !p.cpu), pick = [1, 2, 3].map((k) => el('button', k === 1 ? 'big' : '', `${k} 位電腦隊友`));
         pick.forEach((b, k) => { b.onclick = () => {
           const team = [...me];
           for (let j = 0; team.length < me.length + k + 1; j++) if (!team.some((p) => p.slot === j)) team.push({ slot: j, c: freeChar(team), cpu: true });
-          startCoop(team);
+          startChapter(team);
         }; });
         box.replaceChildren(...pick, back); pick[0].focus({ preventScroll: true });
       };
@@ -423,25 +446,75 @@
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
       go.disabled = mode === 'client';
-      go.onclick = () => startCoop(loot.team);
+      go.onclick = () => startChapter(loot.team);
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });
   }
   // 合作關卡：帶著挑到的寶物；電腦隊友困難難度、魔王用魔王 AI
   const coopTeam = (team) => team.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, item: (loot && loot.taken[p.slot]) || p.item }));
-  // 線上房主：中途離開的人不帶進去，廣播 start（coop）後跟大亂鬥一樣由房主跑規則
-  function startCoop(team) {
-    const host = mode === 'host' && room;
-    lastCoop = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
+  // 三章接力（行政大樓解謎 → 稅務局生存戰 → 祖廟打凱哥）：線上房主把中途離開的人剔掉，廣播 start（帶章節）後一樣由房主跑規則
+  function startChapter(team, ch = 0, carry = {}, btn = '#twistBtns button') {
+    const host = mode === 'host' && room, t = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
+    chap = { team: t, ch, carry };
     if (!host) mode = 'local';
-    cpus = Object.fromEntries(lastCoop.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(3)]));
-    cpus[Q.BOSS.slot] = Q.aiNew('boss');
-    afterArt(screen === 'twist' ? '#twistBtns button' : host ? '#btnHostAgain' : '#btnAgain', () => {
-      if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map, coop: 1 }); }
-      begin(Q.newCoop(lastCoop));
+    cpus = Object.fromEntries(t.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(3)]));
+    if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
+    afterArt(btn, () => {
+      const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
+      Q.setMap(map);
+      if (s.puz) pzLoad(s.puz.ids);
+      if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map, coop: 1, ch }); }
+      begin(s);
     });
   }
+
+  // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
+  // 圖：art/story/<題目id>/scene.webp、a1～a4.webp；還沒給圖（或載不到）就用行政大樓地圖＋選的人的表情代替
+  const VER = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1] || '';
+  const pzArt = {};   // 網址 → 'ok'｜'bad'（還在載 = undefined）
+  const pzUrl = (id, k) => `art/story/${id}/${k < 0 ? 'scene' : 'a' + (k + 1)}.webp`;
+  let pzKey = '';
+  function pzLoad(ids) {
+    for (const id of ids) for (let k = -1; k < 4; k++) {
+      const u = pzUrl(id, k);
+      if (u in pzArt) continue;
+      pzArt[u] = undefined;
+      const im = new Image();
+      im.onload = () => { pzArt[u] = 'ok'; pzKey = ''; };
+      im.onerror = () => { pzArt[u] = 'bad'; pzKey = ''; };
+      im.src = u + '?v=' + VER;
+    }
+  }
+  function pzChoose(k) {
+    if (mode === 'client') Q.net.send({ t: 'pz', k });
+    else if (st && st.puz) Q.puzChoose(st, mode === 'host' ? room.you : 0, k);
+  }
+  function renderPuz(s) {
+    const P = s.puz, box = $('#pz');
+    if (!P || P.ph === 'done') { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
+    pzLoad(P.ids);   // 客戶端從快照才知道題目
+    const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
+    if (!q) return;
+    const k = P.ph === 'ask' ? -1 : P.pick, u = pzUrl(q.id, k), by = s.fighters.find((f) => f.slot === P.by);
+    const key = [q.id, P.ph, P.pick, P.used.join('.'), pzArt[u]].join('|');
+    if (key === pzKey && !box.hidden) return;
+    pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
+    const o = q.opts[k];
+    if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }
+    else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）
+      const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS[0].map].url; bg.className = 'pzBg'; bg.alt = '';
+      $('#pzPic').replaceChildren(bg, ...(o && by ? [Q.headEl(by.c, 160, o.ok ? 'laugh' : 'cry')] : []));
+    }
+    $('#pzKai').replaceChildren(...(P.ph === 'kai' ? [Q.bodyEl(Q.KAI, 'wave', 384)] : []));
+    const who = P.ph === 'kai' ? Q.nameOf(Q.KAI) : o ? o.who : '';
+    $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
+    $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
+    $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
+      const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
+    })));
+  }
+  document.addEventListener('keydown', (e) => { if (screen === 'battle' && !$('#pz').hidden && /^[1-4]$/.test(e.key)) pzChoose(+e.key - 1); });   // 鍵盤：1～4 選
 
   // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
   // 血條 = 剩餘血量 / 各自血量上限 Q.hpMax（規則在 game.js）；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
@@ -450,7 +523,9 @@
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   function hud(s) {
-    const fs = s.fighters.filter((f) => f.of === undefined);   // 黑化分身不列血條（魔王在最後 = 最右）
+    const fs = s.fighters.filter((f) => f.of === undefined && !f.mob);   // 黑化分身、小怪不列血條（魔王在最後 = 最右）
+    const wt = $('#waveTag'); if (wt.hidden === !!s.waves) wt.hidden = !s.waves;
+    if (s.waves) setTxt(wt, `第 ${s.waves.i + 1}／${s.waves.n} 波`);
     const box = $('#hud'), key = fs.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
       hudKey = key;
@@ -491,7 +566,7 @@
       Q.setFace(d.querySelector('.head'), f.c, Q.faceKey(f, s));   // 有表情組的角色依戰況換表情
     });
     padIcons(s);
-    $('#gameText').hidden = !s.over;
+    $('#gameText').hidden = !s.over || !!s.puz;   // 解謎過關不喊 GAME!
   }
 
   // 技能說明（招名、冷卻、效果）：全部讀角色設定檔。電腦滑鼠移到血條旁的技能格、手機長按技能鍵就跳出來
@@ -569,7 +644,7 @@
         const inputs = mode === 'host' || cfg.vsCpu ? { 0: Q.inputAny() } : { 0: Q.inputP1(), 1: Q.inputP2() };
         // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
         if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) inputs[p.slot] = performance.now() - (p.inpT || 0) < 500 ? p.inp : 0;
-        for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 3);   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：交給困難電腦
+        for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : f.mob ? Q.WAVES.lv : 3);   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：交給困難電腦
         for (const k in cpus) inputs[k] = Q.ai(st, +k, cpus[k]);
         Q.step(st, inputs);
         for (const e of st.events) { Q.fx(e); if (mode === 'host') pendingEv.push(e); }
@@ -591,6 +666,7 @@
     Q.render3d(view, now / 1000, dt);
     Q.music.rate(view.rage ? 1.15 : 1);   // 凱哥認真了：音樂加速
     hud(view);
+    renderPuz(view);
     if (view.over && !(view.frz > 0) && !resultTimer) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
   }
   requestAnimationFrame(frame);
@@ -639,12 +715,14 @@
   on('#btnStart', () => { if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
   on('#btnLeave', () => { leaveRoom(); show('online'); msg(''); });
   on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
-  on('#btnAgain', () => (st && st.coop && lastCoop ? startCoop(lastCoop) : afterArt('#btnAgain', startLocal)));
+  on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
+  on('#btnNext', () => startChapter(chap.team, chap.ch + 1, Q.carryOut(st), '#btnNext'));
+  on('#btnNextH', () => startChapter(chap.team, chap.ch + 1, Q.carryOut(st), '#btnNextH'));
   on('#btnLoot', () => startLoot(st));
   on('#btnLootH', () => startLoot(st));
   on('#btnLootDone', () => twist(loot.order.length));
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
-  on('#btnHostAgain', () => (st && st.coop && lastCoop ? startCoop(lastCoop) : hostStart()));
+  on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : hostStart()));
   on('#btnHostLobby', hostToLobby);
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); show('title'); }; });
   Q.initTouch($('#touch'));

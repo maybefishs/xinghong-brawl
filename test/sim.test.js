@@ -594,3 +594,66 @@ console.log('qi ok');
   const cl = w.fighters.find((f) => f.by === 0); Q._hurt(w, w.fighters[1], 999); run(w, 1, () => ({}));
   assert(w.over && w.winner === 0 && Q.ranking(w).every((f) => f.of === undefined), 'clone win counts for kai; ranking has no clones ' + w.winner + ' ' + !!cl);
   console.log('kai dark ok'); }
+
+// 21. 第二期資料：每題四個選項、剛好一個正確、每個選項都有反應；三章設定
+{ const P = Q.PUZZLES;
+  assert(P[0].id === 'door', 'first puzzle is the door');
+  for (const p of P) {
+    assert(p.scene && p.opts.length === 4 && p.opts.filter((o) => o.ok).length === 1, p.id + ': scene + 4 options, one answer');
+    for (const o of p.opts) assert(o.n && o.say && typeof o.who === 'string', p.id + ' option text ' + o.n);
+  }
+  assert(new Set(P.map((p) => p.id)).size === P.length, 'puzzle ids unique');
+  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,waves,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === 3, 'chapters');
+  console.log('chapter data ok'); }
+
+// 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
+{ const Z = Q.PZ, idle = () => ({}), sec = (t) => Math.ceil(t * 60) + 1;
+  const s = Q.newPuzzle([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }], ['door', 'door']);
+  const q = Q.puzOf(s), bad = q.opts.findIndex((o) => !o.ok), good = q.opts.findIndex((o) => o.ok), H = Q.hpMax(s.fighters[0]);
+  assert(Q.puzChoose(s, 1, bad) && !Q.puzChoose(s, 0, good), 'first pick wins, second ignored while showing');
+  run(s, 30, () => ({ 0: K.R | K.A })); assert(s.fighters[0].x === 416 && s.fighters[0].atk === 0, 'nobody moves during the puzzle');
+  run(s, sec(Z.show), idle);
+  assert(s.puz.ph === 'ask' && s.puz.used.includes(bad) && s.puz.tries === 1, 'wrong: back to asking, option greyed');
+  assert(s.fighters.every((f) => Math.abs(f.dmg - Q.hpMax(f) * Z.bad) < 0.01), 'wrong: whole team loses 10%');
+  assert(!Q.puzChoose(s, 0, bad), 'greyed option cannot be picked again');
+  assert(!Q.puzChoose(s, 0, 9) && !Q.puzChoose(s, 7, good) && !Q.puzChoose(s, 0, 1.5), 'invalid picks rejected');
+  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(Z.show), idle);
+  assert(!s.fighters[0].out && H - s.fighters[0].dmg >= 1, 'puzzle never KOs');
+  Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle);
+  assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: kai speaks first');
+  run(s, sec(Z.kai), idle); assert(s.puz.i === 1 && s.puz.ph === 'ask' && !s.puz.used.length, 'next question, greys cleared');
+  Q.puzChoose(s, 2, good); run(s, sec(Z.show + Z.kai), idle);
+  assert(s.over && s.winTeam === 0 && s.puz.ph === 'done', 'all answered: chapter cleared');
+  const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
+  assert(d.puz.ids[0] === 'door' && d.puz.ids.length === Math.min(Z.per, Q.PUZZLES.length) && new Set(d.puz.ids).size === d.puz.ids.length, 'default: door first + distinct random');
+  assert(JSON.parse(Q.snapshot(d)).puz.ph === 'ask', 'puzzle state reaches clients');
+  console.log('puzzle ok'); }
+
+// 23. 生存戰：一波清光才出下一波、波與波之間不判定結束、清完過關、全倒失敗
+{ const W = Q.WAVES, mobs = (s) => s.fighters.filter((f) => f.mob && !f.out), idle = () => ({});
+  let s = Q.newWaves([{ slot: 0, c: 0 }, { slot: 1, c: 1 }]);
+  assert(mobs(s).length === Math.min(W.list[0].n, 3) && mobs(s).every((m) => m.team === 1 && m.slot >= Q.BOSS.slot && m.slot < Q.PCOLORS.length && Q.hpMax(m) === Math.round(W.list[0].hp * W.hpX[2]) && m.c !== Q.KAI), 'wave 1 spawned');
+  for (let w = 0; w < W.list.length; w++) {
+    assert(s.waves.i === w && mobs(s).length === Math.min(W.list[w].n, 3), 'wave ' + (w + 1) + ' size (max team + 1)');
+    for (const m of mobs(s)) Q._hurt(s, m, 999);
+    run(s, 2, idle);
+    if (w < W.list.length - 1) { assert(!s.over, 'no game over between waves'); run(s, Math.ceil(W.gap * 60) + 2, idle); }
+  }
+  assert(s.over && s.winTeam === 0, 'clearing all waves wins');
+  s = Q.newWaves([{ slot: 0, c: 0 }]); run(s, 70, idle); Q._hurt(s, s.fighters[0], 999); run(s, 2, idle);
+  assert(s.over && s.winTeam === 1, 'team wipe loses');
+  assert(JSON.parse(Q.snapshot(s)).waves.n === W.list.length && Q.label(s.fighters[1]) === '小怪', 'waves in snapshot, mob label');
+  console.log('waves ok'); }
+
+// 24. 章節：三種關卡、血量帶入、倒下的人半血歸隊、不會帶成負數
+{ const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1, cpu: true }];
+  const a = Q.newChapter(team, 0, {}), b = Q.newChapter(team, 1, {}), c = Q.newChapter(team, 2, {});
+  assert(a.puz && a.ch === 0 && b.waves && b.ch === 1 && c.coop && c.ch === 2, 'chapter kinds');
+  const H = Q.hpMax(a.fighters[0]), R = Q.CARRY;
+  a.fighters[0].dmg = H * 0.5; Object.assign(a.fighters[1], { dmg: H, out: true });
+  const cr = Q.carryOut(a);
+  assert(Math.abs(cr[0] - H * (0.5 - R.heal)) < 0.01 && Math.abs(cr[1] - H * (1 - R.outHp - R.heal)) < 0.01, 'carry math ' + JSON.stringify(cr));
+  const n = Q.newChapter(team, 2, cr);
+  assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
+  assert(Q.carryOut(Q.newChapter(team, 0, {}))[0] === 0, 'carry never negative');
+  console.log('chapters ok'); }
