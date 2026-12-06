@@ -603,6 +603,12 @@ console.log('qi ok');
     for (const o of p.opts) assert(o.n && o.say && typeof o.who === 'string', p.id + ' option text ' + o.n);
   }
   assert(new Set(P.map((p) => p.id)).size === P.length, 'puzzle ids unique');
+  const fs = require('fs'), path = require('path'), miss = [];   // 缺圖只提醒（遊戲有代替圖），不擋測試
+  for (const p of P) for (let k = -1; k < 4; k++) for (const C of (k >= 0 && p.opts[k].byChar ? Q.CHARS.filter((c) => c.id !== 'kai') : [null])) {
+    const f = `art/story/${p.id}/${k < 0 ? 'scene' : 'a' + (k + 1) + (C ? '-' + C.id : '')}.webp`;
+    if (!fs.existsSync(path.join(__dirname, '..', f))) miss.push(f);
+  }
+  if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
   assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,waves,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === 3, 'chapters');
   console.log('chapter data ok'); }
 

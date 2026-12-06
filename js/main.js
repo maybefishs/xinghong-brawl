@@ -463,7 +463,7 @@
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
       Q.setMap(map);
-      if (s.puz) pzLoad(s.puz.ids);
+      if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
       if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map, coop: 1, ch }); }
       begin(s);
     });
@@ -473,11 +473,12 @@
   // 圖：art/story/<題目id>/scene.webp、a1～a4.webp；還沒給圖（或載不到）就用行政大樓地圖＋選的人的表情代替
   const VER = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1] || '';
   const pzArt = {};   // 網址 → 'ok'｜'bad'（還在載 = undefined）
-  const pzUrl = (id, k) => `art/story/${id}/${k < 0 ? 'scene' : 'a' + (k + 1)}.webp`;
+  const pzUrl = (q, k, c) => `art/story/${q.id}/${k < 0 ? 'scene' : 'a' + (k + 1) + (q.opts[k].byChar ? '-' + (Q.CHARS[c] || {}).id : '')}.webp`;
   let pzKey = '';
-  function pzLoad(ids) {
-    for (const id of ids) for (let k = -1; k < 4; k++) {
-      const u = pzUrl(id, k);
+  function pzLoad(ids, cs) {   // cs＝隊上的角色：依角色換圖的選項只載這幾個人的
+    for (const id of ids) for (let k = -1; k < 4; k++) for (const c of cs) {
+      const q = Q.PUZZLES.find((p) => p.id === id), u = q && pzUrl(q, k, c);
+      if (!q || (c !== cs[0] && !(k >= 0 && q.opts[k].byChar))) continue;
       if (u in pzArt) continue;
       pzArt[u] = undefined;
       const im = new Image();
@@ -493,11 +494,11 @@
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
     if (!P || P.ph === 'done') { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
-    pzLoad(P.ids);   // 客戶端從快照才知道題目
+    pzLoad(P.ids, [...new Set(s.fighters.filter((f) => f.team === 0 && f.of === undefined).map((f) => f.c))]);   // 客戶端從快照才知道題目
     const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
     if (!q) return;
-    const k = P.ph === 'ask' ? -1 : P.pick, u = pzUrl(q.id, k), by = s.fighters.find((f) => f.slot === P.by);
-    const key = [q.id, P.ph, P.pick, P.used.join('.'), pzArt[u]].join('|');
+    const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
+    const key = [u, P.ph, P.pick, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const o = q.opts[k];
