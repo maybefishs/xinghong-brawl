@@ -479,11 +479,6 @@
     if (mode === 'client') Q.net.send({ t: 'pz', k });
     else if (st && st.puz) Q.puzChoose(st, mode === 'host' ? room.you : 0, k);
   }
-  $('#pzVortex g').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => {   // 漩渦旋臂：角度隨半徑轉 215°，6 條平均分布
-    const P = (r, a) => (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1), A = (r) => i * Math.PI / 3 + r / 40, out = [], back = [];
-    for (let r = 0; r <= 150; r += 5) { out.push(P(r, A(r))); back.unshift(P(r, A(r) + Math.PI / 6)); }
-    return `<path d="M${out.join('L')}L${back.join('L')}Z"/>`;
-  }).join('');
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
     if (!P) { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
@@ -495,7 +490,7 @@
     const key = [u, P.ph, P.pick, n0, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
-    const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：畫面轉進漩渦、凱哥講一句；done = 捲完全白，等下一章開打
+    const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：門的畫面轉著縮進隧道（3D 在 world3d.js warpRender）、凱哥講一句；done = 捲完全白，等下一章開打
     box.classList.toggle('vortex', kai);
     const o = q.opts[k];
     if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }

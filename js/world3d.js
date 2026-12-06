@@ -1082,8 +1082,44 @@ window.Q = window.Q || {};
   const tagEls = new Map();
   let liveT = 0;
   const KO_SHOW = 1.6;
+  // ===== 敲門答對：穿越隧道（同一個 renderer 換一個場景）。從進 kai 那一格開始計時，Q.PZ.kai 秒內越飛越快，CSS 最後閃白接下一章 =====
+  let warp = null;
+  function warpBuild() {
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(70, 16 / 9, 0.05, 80);
+    s.background = new T.Color('#1a0638'); s.fog = new T.Fog('#1a0638', 6, 34);
+    const pts = []; for (let i = 0; i <= 12; i++) pts.push(new T.Vector3(S(i * 1.3) * 3, Cs(i * 0.9) * 2, -i * 6));   // 蜿蜒的隧道中心線
+    const curve = new T.CatmullRomCurve3(pts);
+    const tex = canvasTex(256, 256, (g) => {   // 斜條紋貼在管壁上 = 螺旋；亮線讓速度感更明顯
+      g.fillStyle = '#311b92'; g.fillRect(0, 0, 256, 256);
+      const band = (c, w, o) => { g.strokeStyle = c; g.lineWidth = w; for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 128 + o, 0); g.lineTo(k * 128 + o + 256, 256); g.stroke(); } };
+      band('#5e35b1', 64, 0); band('#7c4dff', 32, 40); band('#b388ff', 12, 72); band('#ffffff', 4, 88);
+    });
+    tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(14, 3);
+    s.add(new T.Mesh(new T.TubeGeometry(curve, LITE ? 160 : 320, 2.4, LITE ? 24 : 48, false), new T.MeshBasicMaterial({ map: tex, side: T.BackSide })));
+    const n = LITE ? 300 : 700, pos = new Float32Array(n * 3), v = new T.Vector3();   // 貼著管壁的光點：飛過去時有前後層次
+    for (let i = 0; i < n; i++) { curve.getPoint(Math.random(), v); const a = Math.random() * PI * 2, r = 1.4 + Math.random() * 0.8; pos.set([v.x + Cs(a) * r, v.y + S(a) * r, v.z], i * 3); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    s.add(new T.Points(g, new T.PointsMaterial({ color: '#f3e5f5', size: 0.12, map: radial([[0, '#fff'], [0.4, 'rgba(255,255,255,.6)'], [1, 'rgba(255,255,255,0)']]), blending: T.AdditiveBlending, transparent: true, depthWrite: false })));
+    const glow = new T.Sprite(new T.SpriteMaterial({ map: radial([[0, '#fff'], [0.25, 'rgba(255,240,255,.9)'], [1, 'rgba(225,190,231,0)']]), fog: false, blending: T.AdditiveBlending, depthWrite: false }));
+    s.add(glow);
+    return { s, cam, curve, tex, glow, t0: -1 };
+  }
+  function warpRender(t, dt) {
+    const W = warp || (warp = warpBuild()), { cam, curve } = W;
+    if (W.t0 < 0) W.t0 = t;
+    const k = Math.min(1.2, (t - W.t0) / Q.PZ.kai), p = 0.01 + 0.55 * k * k;   // 越飛越快（位置 ∝ k²）
+    W.tex.offset.x -= dt * (0.4 + 3 * k);   // 螺旋紋一直往後流
+    curve.getPoint(p, cam.position); cam.lookAt(curve.getPoint(Math.min(1, p + 0.04)));
+    cam.rotateZ(CALM ? 0 : k * k * 6 + t * 0.8);   // 鏡頭滾轉 = 被捲進去
+    curve.getPoint(Math.min(1, p + 0.3), W.glow.position); W.glow.scale.setScalar(3 + 10 * k);
+    const w = innerWidth, h = innerHeight;   // 消失點放在門的位置（畫面高 38.2%），跟縮進去的門對齊
+    cam.fov = 70 + 45 * k * k * k; cam.aspect = w / h; cam.setViewOffset(w, h * 1.236, 0, h * 0.236, w, h); cam.updateProjectionMatrix();
+    renderer.render(W.s, cam);
+  }
   Q.render3d = (st, t, dt) => {
     if (!renderer) return;
+    if (st.puz && (st.puz.ph === 'kai' || st.puz.ph === 'done')) return warpRender(t, dt);
+    if (warp) warp.t0 = -1;
     if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
     // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）
     if (cutEl && !(st.frz > 0 && st.frzK !== 'hit')) { cutEl.remove(); cutEl = null; }
