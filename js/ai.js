@@ -15,7 +15,7 @@ window.Q = window.Q || {};
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
   const reach = (a) => a.p ? a.p.v * a.p.life * 0.8 : a.box ? a.box[0] + a.box[1] / 2 : 0;
   // 技能適合出手的距離；0 = 自身增益技（被逼近時才用）
-  const skillRange = (s) => s.belle ? s.belle.r : s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
+  const skillRange = (s) => s.gate ? 2000 : s.belle ? s.belle.r : s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
 
   Q.aiNew = (level) => ({ lv: LV[level] || LV[2], next: 0, move: 0 });
 
@@ -27,6 +27,12 @@ window.Q = window.Q || {};
     m.next = st.t + m.lv.think * (0.7 + Math.random() * 0.6);
     let move = 0, act = 0;
     const B = st.coop && st.fighters.find((x) => x.boss), ally = B && f.team !== B.team;
+    const kg = !f.boss && (st.zones || []).find((z) => z.k === 'kgate' && z.tm !== f.team);   // 對手的凱哥放了給你選擇：隨便挑一圈走進去
+    if (kg) {
+      if (m.kg !== kg) { m.kg = kg; m.kx = Math.random() < 0.5 ? kg.ax : kg.bx; }
+      m.next = st.t + 0.05;   // 走到圈裡就停，不要衝過頭
+      return (m.move = Math.abs(m.kx - f.x) > 48 ? (m.kx > f.x ? K.R : K.L) : 0);
+    }
     const mates = st.fighters.filter((t) => t.team === f.team && !t.out && t.of === undefined).length;
     if (ally) {   // 合作關卡的電腦隊友：中了自我感動去撿金幣；給你選擇時依單雙號走進不同門
       const go = (x, z) => (Math.abs(x - f.x) > 24 ? (x > f.x ? K.R : K.L) : 0) | (Math.abs(z - f.z) > 24 ? (z > f.z ? K.U : K.D) : 0);
@@ -45,7 +51,7 @@ window.Q = window.Q || {};
     const hittable = foes.filter((e) => e.inv <= 0 && !(e.down > 0)), pool = hittable.length ? hittable : foes;   // 開場／起身無敵、倒地中的對手先不浪費招
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;
     const t = pool.reduce((a, b) => (d(b) < d(a) ? b : a));
-    const dx = t.x - f.x, dz = t.z - f.z, dist = Math.abs(dx), kit = Q.kitOf(f.c), rnd = Math.random;
+    const dx = t.x - f.x, dz = t.z - f.z, dist = Math.abs(dx), kit = Q.kitOf(f.c, f.boss), rnd = Math.random;
     if (rnd() < (m.lv.idle || 0)) return (m.move = 0);   // 發呆：站著不動一下（亂走會越走越遠，反而拖很久）
 
     // 防守：同一條線附近有人正在出招朝向我

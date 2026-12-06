@@ -22,6 +22,7 @@
     screen = id;
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
+    $('#skTip').hidden = true;   // 技能說明不帶到下一個畫面
     $('#boot').hidden = true;
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
     if (id !== 'twist') Q.music.play(id === 'battle' ? 'battle' : 'menu');   // 反轉過場：音樂已經斷掉，保持安靜
@@ -455,13 +456,14 @@
       hudKey = key;
       box.classList.toggle('many', fs.length > 2);
       box.replaceChildren(...fs.map((f, i) => {
-        const skill = (n, lab) => el('span', 'sk sk' + n, el('em', '', lab));
+        const T = skillTips(f), tipOn = (e, k) => { if (T[k]) { e.dataset.tipT = T[k][0]; e.dataset.tipD = T[k][1]; } return e; };
+        const skill = (n, lab) => tipOn(el('span', 'sk sk' + n, el('em', '', lab)), n === 1 ? 'Q' : 'E');
         const card = el('div', 'hc' + (fs.length <= 2 && i % 2 ? ' R' : '') + (f.boss ? ' boss' : ''),
           Q.headEl(f.c, 64),
           el('div', 'hb',
             el('div', 'hn', el('b', '', `${Q.label(f)} ${Q.nameOf(f.c)}`)),
             el('div', 'bar', el('i', 'trail'), el('i', 'hp'), el('span', 'pct')),
-            el('div', 'sks', skill(1, '技一'), skill(2, '技二'), el('span', 'sa', el('i', ''), el('em', '', '必殺')))));
+            el('div', 'sks', skill(1, '技一'), skill(2, '技二'), tipOn(el('span', 'sa', el('i', ''), el('em', '', '必殺')), 'S'))));
         card.style.setProperty('--pc', Q.PCOLORS[f.slot]);
         return card;
       }));
@@ -474,7 +476,7 @@
       d.classList.toggle('out', f.out);
       setTxt(d.querySelector('.pct'), f.out ? 'KO' : String(Math.ceil(left)));
       // 技能：剩餘冷卻比例畫成轉圈遮罩，沒好時顯示剩幾秒；必殺：量表從 0 充到滿，滿了閃光
-      const kit = Q.kitOf(f.c);
+      const kit = Q.kitOf(f.c, f.boss);
       for (const n of [1, 2]) {
         const e = d.querySelector('.sk' + n), left = f['cd' + n];
         if (kit['s' + n].passive) { setVar(e, 'p', '0'); e.classList.toggle('ok', f.peid > 0); setTxt(e.firstChild, '被動'); continue; }   // 被動技：發動中才亮
@@ -492,18 +494,42 @@
     $('#gameText').hidden = !s.over;
   }
 
+  // 技能說明（招名、冷卻、效果）：全部讀角色設定檔。電腦滑鼠移到血條旁的技能格、手機長按技能鍵就跳出來
+  function skillTips(f) {
+    const C = Q.CHARS[f.c], kit = Q.kitOf(f.c, f.boss), cd = (s) => (s.cd ? `（冷卻 ${s.cd} 秒）` : '');
+    const sk = (n, lab) => { const s = kit['s' + n]; return [`${lab}・${s.n || C['s' + n].n}${s.passive ? '（被動）' : cd(s)}`, s.info || C['s' + n].d]; };
+    const T = { A: [`普攻・${C.atk.n}`, C.atk.d], Q: sk(1, '技一'), E: sk(2, '技二') };
+    if (!f.boss) T.S = [`必殺・${C.spName}（集滿能量）`, C.spDesc];   // 魔王不放一般必殺
+    return T;
+  }
+  const tipBox = $('#skTip');
+  let tipTimer = 0;
+  function showTip(e) {
+    tipBox.replaceChildren(el('b', '', e.dataset.tipT), el('span', '', e.dataset.tipD)); tipBox.hidden = false;
+    const r = e.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+    tipBox.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tipBox.style.top = (r.top > innerHeight / 2 ? r.top - h - 8 : r.bottom + 8) + 'px';   // 下半部的按鈕往上開、上方血條往下開
+  }
+  const hideTip = () => { clearTimeout(tipTimer); tipBox.hidden = true; };
+  const tipEl = (e) => e.target.closest && e.target.closest('[data-tip-t]');
+  document.addEventListener('pointerover', (e) => { const t = tipEl(e); if (t && e.pointerType === 'mouse') showTip(t); });
+  document.addEventListener('pointerout', (e) => { const t = tipEl(e); if (t && e.pointerType === 'mouse' && !t.contains(e.relatedTarget)) hideTip(); });
+  document.addEventListener('pointerdown', (e) => { const t = tipEl(e); if (t && e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(() => showTip(t), 450); } });   // 長按 0.45 秒（短按照常出招）
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, (e) => { if (e.pointerType !== 'mouse') hideTip(); });
+
   // 手機按鈕：換成自己角色的招式圖示；冷卻中變暗＋指針轉一圈＋剩餘秒數；被禁技時技能鍵變灰
   let padC = -1;
   function padIcons(s) {
     if (!Q.isTouch) return;
     const me = mode === 'client' ? room && room.you : 0, f = s.fighters.find((x) => x.slot === me);
     if (!f) return;
-    const C = Q.CHARS[f.c], kit = Q.kitOf(f.c), btn = (k) => $(`.pad [data-k="${k}"]`);
+    const C = Q.CHARS[f.c], kit = Q.kitOf(f.c, f.boss), btn = (k) => $(`.pad [data-k="${k}"]`);
     if (padC !== f.c) {
       padC = f.c;
       for (const [k, id, ic, lab] of [['A', C.id, 'atk', C.atk.n], ['Q', C.id, 's1', C.s1.n], ['E', C.id, 's2', C.s2.n], ['S', C.id, 'sp', C.spName],
         ['J', null, 'jump', '跳'], ['V', null, 'dodge', '閃避'], ['B', null, 'block', '防禦']]) {
         const b = btn(k); b.innerHTML = Q.icon(id, ic) + '<i class="cd"></i><b></b>'; b.setAttribute('aria-label', lab);
+        const T = skillTips(f)[k]; if (T) { b.dataset.tipT = T[0]; b.dataset.tipD = T[1]; } else { delete b.dataset.tipT; delete b.dataset.tipD; }
       }
     }
     for (const [k, left, full] of [['Q', f.cd1, kit.s1.cd], ['E', f.cd2, kit.s2.cd], ['S', f.cd, Q.SP[C.sp].cd], ['V', f.dg, Q.TUNE.dodge.cd * (C.dodgeCd || 1)]]) {

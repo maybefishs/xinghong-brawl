@@ -549,3 +549,28 @@ console.log('qi ok');
     assert(seen.sp === c && seen.spgo === c && seen.sp3 === c, C.id + ' special events carry caster ' + JSON.stringify(seen));
   }
   Q.SUPER = 0; console.log('special caster ok'); }
+// 19. 解鎖後的玩家凱哥：給你選擇（兩圈揭曉）、聽大於說（短反彈）；魔王用自己的招式表，不受影響
+{ const KS = Q.KIT.kai, G = KS.s1.gate;
+  assert(Q.kitOf(Q.KAI).s1.gate && Q.kitOf(Q.KAI, 1).s1.ring && Q.kitOf(Q.KAI, 1).s1.n === Q.KAI_CUT.sofa.n, 'player kai and boss kai use separate kits');
+  // 四人：凱哥＋站壞圈、站好圈、哪都沒去各一人
+  const s = Q.newGame([0, 1, 2, 3].map((slot) => ({ slot, c: slot ? 1 : Q.KAI }))); run(s, 60, () => ({}));
+  s.fighters.forEach((f) => { f.dmg = 20; });
+  press(s, K.Q, 30);
+  const z = s.zones.find((q) => q.k === 'kgate'); assert(z && z.life > G.t - 1, 'gate zone up');
+  const bad = z.bad === 'a' ? z.ax : z.bx, ok = z.bad === 'a' ? z.bx : z.ax, [, A, B, C] = s.fighters;
+  const ev = []; for (let i = 0; i < 60 * G.t; i++) { A.x = bad; B.x = ok; C.x = 800; Q.step(s, {}); ev.push(...s.events); s.events = []; }
+  assert(!s.zones.some((q) => q.k === 'kgate'), 'gate resolved');
+  assert(A.dmg === 20 + Math.round(80 * G.cut) && B.dmg === 20 && C.dmg === 20 + Math.round(80 * G.miss), 'gate: bad ' + A.dmg + ' ok ' + B.dmg + ' none ' + C.dmg);
+  assert(s.fighters[0].dmg === 20 && ev.some((e) => e.k === 'kgate' && e.n === 'bad' && e.x === bad), 'caster untouched, reveal event');
+  assert(!JSON.parse(Q.snapshot({ zones: [z] })).zones[0].bad, 'bad circle hidden from online clients');
+  // 聽大於說：反彈期間打凱哥，傷害回到攻擊者身上；時間到就恢復正常
+  const r = pair('kai', 0, 980); r.fighters[1].face = -1; press(r, K.E, 2);
+  assert(r.fighters[0].listen > 0, 'listen on'); const K0 = r.fighters[0];
+  Q._hit(r, K0, 1, 10, 0, 0, 0, 1);
+  assert(K0.dmg === 0 && r.fighters[1].dmg === 10, 'listen reflects ' + K0.dmg + '/' + r.fighters[1].dmg);
+  run(r, 60 * KS.s2.buff.listen + 2, () => ({})); Q._hit(r, K0, 1, 10, 0, 0, 0, 1);
+  assert(K0.dmg === 10, 'listen ends');
+  // 技能名：事件帶招名（魔王用魔王招式表的名字）
+  const e = []; const t = pair('kai', 0, 1200); t.fighters[0].cd1 = 0; Q.step(t, { 0: K.Q }); e.push(...t.events);
+  assert(e.some((x) => x.k === 'sk' && x.n.s === '給你選擇' && x.n.c === Q.KAI), 'skill event carries name');
+  console.log('kai player ok'); }

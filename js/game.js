@@ -27,9 +27,9 @@ window.Q = window.Q || {};
     s.t = s.ph.reduce((a, b) => a + b);
   }
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
-  const kitOf = (c) => KIT[Q.CHARS[c].id];
+  const kitOf = (c, boss) => KIT[boss ? 'kaiBoss' : Q.CHARS[c].id];   // 魔王凱哥用自己的招式表（玩家解鎖的凱哥是另一套）
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo'];   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo', 'listen'];   // listen：玩家凱哥「聽大於說」反彈中   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
@@ -94,6 +94,7 @@ window.Q = window.Q || {};
     if (a && a.weak > 0) dmg = Math.round(dmg * (1 - TU.weakCut));   // 被煙嗆到：輸出變低
     if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器、黑化分身
     if (t.expo > 0) dmg = Math.round(dmg * BS.expoX);   // 魔王破綻：受傷加重
+    if (t.listen > 0 && a && a !== t) { hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot); return 1; }   // 玩家凱哥聽大於說：短暫反彈（魔王版在下面，要合作才破得了）
     if (t.boss && t.refl > 0 && a) {   // 聽大於說（反射法陣）：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣
       hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot);
       if (!a.cpu) {
@@ -185,10 +186,10 @@ window.Q = window.Q || {};
 
   // ===== 開始動作 =====
   function startSkill(st, f, n) {
-    const s = kitOf(f.c)['s' + n];
+    const s = kitOf(f.c, f.boss)['s' + n];
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
     if (f.boss && n === 1) kaiCut(st, f, 'sofa');   // 技一跟沙發同名「從容不迫」算同一招；技二「聽大於說」的特寫在反射法陣播
-    ev(st, 'sk', f.x, f.y - 80, f.z, Q.CHARS[f.c].id + n);
+    ev(st, 'sk', f.x, f.y - 80, f.z, { c: f.c, s: s.n || Q.CHARS[f.c]['s' + n].n });   // 招名：魔王招式表有自己的名字
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
   function startSpecial(st, f) {
@@ -201,7 +202,7 @@ window.Q = window.Q || {};
 
   // ===== 普攻、技能每格的判定 =====
   function attackHits(st, f, others) {
-    const a = kitOf(f.c).atk, el = a.t - f.atk;
+    const a = kitOf(f.c, f.boss).atk, el = a.t - f.atk;
     if (a.box && el > a.from && el < a.to) {
       const [dx, w, h] = a.box, hb = { x: f.x + f.face * dx - w / 2, y: f.y - 80 - h / 2, w, h };
       for (const t of others) if (!f.hit.includes(t.slot) && near(hb, f, t, ZR) && hitD(st, t, f, a.d, f.face)) f.hit.push(t.slot);
@@ -213,7 +214,7 @@ window.Q = window.Q || {};
     }
   }
   function skillHits(st, f, others) {
-    const id = Q.CHARS[f.c].id, s = kitOf(f.c)['s' + f.sk], el = s.t - f.skT;
+    const id = Q.CHARS[f.c].id, s = kitOf(f.c, f.boss)['s' + f.sk], el = s.t - f.skT;
     if (s.fire === undefined || f.stage || el < s.fire) return;
     f.stage = 1;
     if (id === 'xin' && f.sk === 1) {         // 偷補一槍
@@ -234,6 +235,12 @@ window.Q = window.Q || {};
     if (s.ring) {                              // 以自己為中心爆開（牛牛爆哭、琪琪網紅Pose）
       ev(st, s.fx || 'tears', f.x, f.y - 60, f.z);
       for (const t of others) if (circleHits(f.x, f.y - 75, f.z, s.ring, t)) hitD(st, t, f, s.d, Math.sign(t.x - f.x) || f.face, s.eff);
+    }
+    if (s.gate) {                              // 玩家凱哥給你選擇：場上兩端兩個問號圈，其中一個是壞的（時間到才揭曉）
+      const g = s.gate;
+      st.zones.push({ o: f.slot, tm: f.team, k: 'kgate', x: 800, y: GY, z: ZC, r: g.r, life: g.t, t0: g.t,
+        ax: FLOOR.x0 + g.r + 32, bx: FLOOR.x1 - g.r - 32, bad: Math.random() < 0.5 ? 'a' : 'b', cut: g.cut, miss: g.miss });
+      ev(st, 'gate', 800, GY - 200, ZC);
     }
     if (s.p) shoot(st, f, s.p);
     if (s.box) {
@@ -269,6 +276,15 @@ window.Q = window.Q || {};
         ev(st, 'boom', z.x, z.y - 80, z.z);
         for (const t of foes) if (circleHits(z.x, z.y - 75, z.z, z.r, t)) hitD(st, t, o, z.d, Math.sign(t.x - z.x) || 1);
       }
+      if (z.k === 'kgate' && z.life <= 0) {   // 給你選擇揭曉：站在壞圈扣目前血量 cut、兩圈都沒進扣 miss（魔王不吃）
+        const badX = z.bad === 'a' ? z.ax : z.bx, okX = z.bad === 'a' ? z.bx : z.ax;
+        ev(st, 'kgate', badX, GY - 200, ZC, 'bad'); ev(st, 'kgate', okX, GY - 200, ZC, 'ok');
+        for (const t of foes) {
+          if (t.boss) continue;
+          const pct = Math.abs(t.x - okX) < z.r ? 0 : Math.abs(t.x - badX) < z.r ? z.cut : z.miss, n = Math.round((hpMax(t) - t.dmg) * pct);
+          if (n > 0) { hurt(st, t, n); ev(st, 'gpay', t.x, t.y - 160, t.z, n); }
+        }
+      }
       for (const t of foes) {
         if (!inside(t)) continue;
         if (z.k === 'ziwei') slowT(t, 0.1, z.sf);
@@ -285,7 +301,7 @@ window.Q = window.Q || {};
   // 琪琪「沛董你不懂」（被動）：只要靠近小耕（s2.near）就吸他的血補自己；其他人沒事
   function stepDrain(st) {
     for (const f of st.fighters) {
-      const s = kitOf(f.c).s2;
+      const s = kitOf(f.c, f.boss).s2;
       if (!s.passive || f.out) continue;
       for (const t of st.fighters) {
         if (t === f || !foe(f, t) || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
@@ -331,10 +347,10 @@ window.Q = window.Q || {};
         f.vx = sx * D.v; f.vz = dz * D.v * 0.6; if (sx) f.face = sx;
         ev(st, 'slide', f.x, f.y, f.z);
       } else if (pressed & K.A && free && f.acd <= 0) {
-        const a = kitOf(f.c).atk; f.atk = a.t; f.acd = a.cd; f.hit = []; f.stage = 0; f.inv = 0; ev(st, 'swing', f.x, f.y - 80, f.z);
+        const a = kitOf(f.c, f.boss).atk; f.atk = a.t; f.acd = a.cd; f.hit = []; f.stage = 0; f.inv = 0; ev(st, 'swing', f.x, f.y - 80, f.z);
         if (f.boss) kaiCut(st, f, 'atk');
       } else if (pressed & K.Q && canSkill && f.cd1 <= 0) startSkill(st, f, 1);
-      else if (pressed & K.E && canSkill && f.cd2 <= 0 && !kitOf(f.c).s2.passive) startSkill(st, f, 2);   // 被動技：按了沒反應
+      else if (pressed & K.E && canSkill && f.cd2 <= 0 && !kitOf(f.c, f.boss).s2.passive) startSkill(st, f, 2);   // 被動技：按了沒反應
       else if (pressed & K.S && canSkill && f.cd <= 0) startSpecial(st, f);
     }
     f.atk = Math.max(0, f.atk - DT);
@@ -586,7 +602,7 @@ window.Q = window.Q || {};
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen']);
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad']);
   Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
     HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 })(window.Q);

@@ -609,3 +609,9 @@ body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 3
   body:has(#touch:not([hidden])) .chatPanel { top: 64px; right: 256px; width: min(320px, 38.2vw, 100vw - 416px); }   /* 16+44+168+24=252；搖桿右緣 16+128=144 */
 }
 
+
+/* 技能說明：電腦滑鼠移到血條旁技能格、手機長按技能鍵。寬度 320px（8 的倍數），字級 .8／.64rem */
+#hud .sk, #hud .sa { pointer-events: auto; cursor: help; }
+.skTip { position: fixed; z-index: 7; display: grid; gap: var(--s1); width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: var(--s1) var(--s2);
+  border: 4px solid var(--ink); border-radius: 8px; background: rgba(35,34,46,.94); color: #fff; font-size: .8rem; line-height: 1.5; pointer-events: none; }
+.skTip b { color: var(--yellow); font-size: 1rem; }

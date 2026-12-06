@@ -452,6 +452,8 @@ window.Q = window.Q || {};
       mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('星', '#fff8e1'), transparent: true, depthWrite: false }), g, 0, 0, 0.03); return g; },
     gateA:   () => gateMesh('#e53935', 'A 扣 30% 血'),
     gateB:   () => gateMesh('#1e88e5', 'B 封技 10 秒'),
+    listen:  () => mesh(new T.IcosahedronGeometry(1, 1), basic('#ce93d8', { wireframe: true, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })),
+    gateQ:   () => gateMesh('#8e24aa', '？ 選一圈'),   // 玩家凱哥的給你選擇：哪圈扣血要等揭曉
     ai:      () => {
       const g = new T.Group();
       mesh(new T.BoxGeometry(0.9, 0.62, 0.04), basic('#eceff1'), g);
@@ -474,6 +476,10 @@ window.Q = window.Q || {};
     if (it.k === 'coin') {
       o.position.set(X(it.x), Y(Q.GY) + 0.45 + S(t * 5 + it.x) * 0.06, Z(it.z) + 0.2); o.rotation.set(0, t * 4, 0);
       o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;   // 快消失時閃爍
+      return;
+    }
+    if (it.k === 'listen') {   // 玩家凱哥聽大於說：身上一顆轉動的紫色網球（跟魔王反射法陣同款、小一號）
+      o.position.set(X(it.x), Y(it.y) + CH * 0.55, Z(it.z) + 0.2); o.scale.setScalar(CH * 0.7 * (1 + S(t * 8) * 0.03)); o.rotation.set(t * 0.4, t * 0.9, 0);
       return;
     }
     o.position.set(X(it.x), Y(Q.GY), Z(Q.ZC));
@@ -524,7 +530,7 @@ window.Q = window.Q || {};
       ring.scale.set(r, 1, r / 2); ring.material.opacity = 0.5 + 0.5 * Math.abs(S(t * (8 + q * 24)));   // 地上範圍是橢圓（縱深算一半）
       fill.scale.set(r * q, 1, r * q / 2);
       lb.position.set(0, 0.6, 0.2); lb.rotation.z = S(t * 30) * 0.06;
-      const who = lastSt && lastSt.fighters.find((f) => f.slot === z.o), tex = lblTex(who ? Q.CHARS[who.c].s2.n : '慢半拍', '#8d6e63');   // 誰放的就寫誰的招名（小闲、凱哥共用這種預警圈）
+      const who = lastSt && lastSt.fighters.find((f) => f.slot === z.o), tex = lblTex(who ? Q.kitOf(who.c, who.boss).s2.n || Q.CHARS[who.c].s2.n : '慢半拍', '#8d6e63');   // 誰放的就寫誰的招名（小闲、魔王凱哥共用這種預警圈）
       if (lb.material.map !== tex) { lb.material.map = tex; lb.material.needsUpdate = true; }
     }
     if (z.k === 'ai') {                     // 視窗浮在目標頭上，最後拖鞋往下打
@@ -735,10 +741,10 @@ window.Q = window.Q || {};
     if (e.k === 'jump') glow(new T.Vector3(p.x, p.y + 0.05, z0 + 0.3), 5, '#d7ccc8', 1.2, 0.35, 0.4, -1, puffTex, false, 0.3);
     if (e.k === 'land') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.2, 0.4, 0.45, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 0.9, 0.25, true); }
     if (e.k === 'sk') {
-      const C = Q.CHARS.findIndex((x) => e.n && e.n.startsWith(x.id));
-      if (C >= 0) {   // 技能：角色色閃光＋直立與貼地兩層衝擊波＋星光與碎片
+      const C = e.n && Q.CHARS[e.n.c] ? e.n.c : -1;
+      if (C >= 0) {   // 技能：角色色閃光＋直立與貼地兩層衝擊波＋星光與碎片（招名由規則帶過來：魔王凱哥的招式表名字不同）
         const col = CH_COL[C];
-        popText(Q.CHARS[C]['s' + e.n.slice(-1)].n, e.x, e.y - 140, 'skn', e.z);
+        popText(e.n.s, e.x, e.y - 140, 'skn', e.z);
         flash(p, col, 2.2, 0.18); flash(p, '#ffffff', 1.4, 0.12);
         glow(p, 20, col, 4.5, 0.45, 0.34, -2); glow(p, 8, '#ffffff', 4, 0.4, 0.3, 0, starTex);
         shock(p, col, 1.8, 0.35); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), col, 1.8, 0.4, true);
@@ -817,6 +823,8 @@ window.Q = window.Q || {};
     if (e.k === 'immune') popText('免疫', e.x, e.y, 'miss', e.z);
     if (e.k === 'coin') { flash(p, '#ffd54f', 2, 0.16); glow(p, 14, '#ffe082', 5, 0.4, 0.3, 0, starTex); popText('清醒了！', e.x, e.y - 120, 'skn', e.z); }
     if (e.k === 'gate') popText('給你選擇', e.x, e.y, 'stamp', e.z);
+    if (e.k === 'kgate') { popText(e.n === 'bad' ? '扣血圈' : '沒事圈', e.x, e.y, e.n === 'bad' ? 'stamp' : 'skn', e.z); if (e.n === 'bad') { flash(p, '#e53935', 2.4, 0.2); shake = Math.max(shake, 0.2); } }
+    if (e.k === 'gpay') popText('-' + e.n, e.x, e.y, 'stamp', e.z);
     if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); }
     if (e.k === 'reflect') { flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
@@ -1103,9 +1111,11 @@ window.Q = window.Q || {};
       r.fx.shield.visible = f.block && !r.poses;
     }
     sweep();
-    const g = st.gate, bossItems = [...(st.coins || []).map((c) => ({ ...c, k: 'coin', bz: 1 })),
-      ...(g ? [{ k: 'gateA', x: g.ax, t: g.t, bz: 1 }, { k: 'gateB', x: g.bx, t: g.t, bz: 1 }] : [])];
-    drawPool([...(st.projs || []), ...(st.zones || []), ...bossItems], t, (o, it, tt) => (it.bz ? placeBoss : it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
+    const g = st.gate, zs = st.zones || [], bossItems = [...(st.coins || []).map((c) => ({ ...c, k: 'coin', bz: 1 })),
+      ...(g ? [{ k: 'gateA', x: g.ax, t: g.t, bz: 1 }, { k: 'gateB', x: g.bx, t: g.t, bz: 1 }] : []),
+      ...zs.filter((z) => z.k === 'kgate').flatMap((z) => [{ k: 'gateQ', x: z.ax, t: z.life, bz: 1 }, { k: 'gateQ', x: z.bx, t: z.life, bz: 1 }]),
+      ...(st.fighters || []).filter((f) => f.listen > 0 && !f.out).map((f) => ({ k: 'listen', x: f.x, y: f.y, z: f.z, bz: 1 }))];
+    drawPool([...(st.projs || []), ...zs.filter((z) => z.k !== 'kgate'), ...bossItems], t, (o, it, tt) => (it.bz ? placeBoss : it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));
     bossProps(st, t);
     tickFx(dt);
     fixedCam(dt);
