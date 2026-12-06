@@ -662,3 +662,28 @@ body.pzOn #touch { display: none; }
   #pzKai .talk { height: 38.2%; }
   #pzPic .head { width: 96px !important; height: 96px !important; border-width: 4px; }
 }
+
+/* 卡丁車（第二章）：左上即時名次、右上自己的名次＋圈數＋小地圖；觸控只留搖桿、甩尾、煞車 */
+#hud.kart { display: block; height: 0; }
+.kRank { position: absolute; left: 0; top: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.kRank li { display: flex; align-items: center; gap: var(--s1); height: 32px; padding-right: var(--s2); border-radius: 16px; background: rgba(35,34,46,.6); color: #fff; font-size: .8rem; }
+.kRank li.me { background: var(--pc); color: var(--pt); box-shadow: 0 0 0 4px var(--ink); }
+.kRank .n { width: 24px; text-align: center; font-size: 1rem; }
+.kRank .head { width: 32px !important; height: 32px !important; border-width: 2px; }
+.kMe { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; align-items: flex-end; color: #fff; paint-order: stroke fill; }
+.kPlace { font-size: 3.815rem; line-height: 1; color: var(--yellow); -webkit-text-stroke: 8px var(--ink); }
+.kPlace small { font-size: 1.563rem; color: #fff; }
+.kLap { font-size: 1.25rem; -webkit-text-stroke: 4px var(--ink); }
+.kMap { position: absolute; right: 0; top: 104px; width: 160px; height: 160px; }
+.kHint { position: fixed; left: 50%; bottom: var(--s4); translate: -50% 0; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.72); color: #fff; font-size: 1rem; white-space: nowrap; }
+body.kartOn .pad [data-k="A"], body.kartOn .pad .b-in, body.kartOn .pad [data-k="V"], body.kartOn .pad::before { display: none; }
+body.kartOn .pad [data-k="J"] { left: 0; top: 0; width: var(--atk); height: var(--atk); font-size: 1.563rem; background: radial-gradient(circle at 50% 35%, #fff6b0, var(--yellow) 61.8%, var(--yellow2)); }
+body.kartOn .pad [data-k="B"] { --a: 180deg; left: calc(cos(var(--a)) * var(--r1)); top: calc(sin(var(--a)) * var(--r1) * -1); width: var(--in); height: var(--in); }
+@media (max-height: 480px) {
+  .kRank li { height: 24px; font-size: .64rem; }
+  .kRank .head { width: 24px !important; height: 24px !important; }
+  .kRank .nm { display: none; }
+  .kPlace { font-size: 2.441rem; -webkit-text-stroke: 4px var(--ink); }
+  .kMap { top: 72px; width: 120px; height: 120px; }
+  .kHint { bottom: auto; top: var(--s8); font-size: .8rem; }
+}

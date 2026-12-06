@@ -21,8 +21,21 @@ window.Q = window.Q || {};
   Q.aiNew = (level) => ({ lv: LV[level] || LV[2], next: 0, move: 0 });
 
   // 清版動作遊戲式：先走到跟對手同一條縱深線，再左右接近出手
+  // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先放油門。難度：idle 越高越常晚轉（開大彎）
+  function aiKart(st, f, m) {
+    const P = Q.trackPath, M = P.S.length, seg = P.L / M, KC = Q.KART, rnd = Math.random;
+    if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off = (rnd() - 0.5) * Q.TRACK.w * 0.5; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
+    const look = Math.round((7 + f.v * 0.55) / seg), a = P.S[(f.ti + look) % M], b = P.S[(f.ti + look + 1) % M];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, tx = a[0] + dz / len * m.off, tz = a[1] - dx / len * m.off;
+    const want = Math.atan2(tx - f.x, tz - f.z), d = Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h)), dead = 0.04 + (m.lazy || 0) * 0.25;
+    let bits = d > dead ? K.L : d < -dead ? K.R : 0;
+    if (Math.abs(d) > 0.5 && f.v > KC.vmax * 0.75) bits |= K.B;
+    return bits;
+  }
+
   Q.ai = (st, slot, m) => {
     const f = st.fighters.find((x) => x.slot === slot);
+    if (st.kart) return f ? aiKart(st, f, m) : 0;
     if (!f || f.out) return 0;
     if (st.t < m.next) return m.move;   // 按鈕只在「想」的那一格按下，其餘時間只維持方向
     m.next = st.t + m.lv.think * (0.7 + Math.random() * 0.6);

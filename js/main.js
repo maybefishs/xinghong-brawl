@@ -18,7 +18,8 @@
   let snaps = [], pendingEv = [], lastBits = -1, lastSend = 0;
 
   function show(id) {
-    if (id === 'battle' || screen === 'battle') Q.clearFx();   // 上一局的特效、跳字不帶到下一個畫面
+    if (id === 'battle' || screen === 'battle') Q.clearFx();
+    if (id !== 'battle') document.body.classList.remove('kartOn');   // 上一局的特效、跳字不帶到下一個畫面
     screen = id;
     if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
@@ -158,7 +159,7 @@
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro');
-    battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : Q.CHAPTERS[ch].k === 'boss' ? 'boss' : 'door';   // 章節：敲門問答、魔王戰各一首
+    battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'battle', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
@@ -452,7 +453,7 @@
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
       Q.setMap(map);
-      if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
+      if (s.puz) { pzLoad(s.puz.ids, t.map((p) => p.c)); Q.kartPreload([...Q.CAST, ...t.map((p) => p.c)]); }   // 敲門時先載車圖（下一章卡丁車）
       if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map, coop: 1, ch }); }
       begin(s);
     });
@@ -519,7 +520,48 @@
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
+  const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && f.team === 0).map((f) => f.slot) : [0]);
+  // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖；開場顯示操作說明 =====
+  let kMap = null;
+  function kartHud(s) {
+    const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
+    const key = 'kart:' + s.fighters.map((f) => f.slot + ':' + f.c).join(',');
+    if (key !== hudKey) {
+      hudKey = key; box.classList.remove('many'); box.classList.add('kart');
+      const map = document.createElement('canvas'); map.className = 'kMap'; map.width = map.height = 320;
+      box.replaceChildren(el('ol', 'kRank', ...s.fighters.map((f) => {
+        const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
+        li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
+      })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
+      el('div', 'kHint', Q.isTouch ? '搖桿左右轉向　按住甩尾＋轉彎，放開加速　煞車鍵減速' : 'A D／← → 轉向　空白鍵／J 按住甩尾，放開加速　S／↓ 煞車'));
+      if (!kMap) {   // 小地圖的賽道線只算一次
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+        const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
+        P.S.forEach(([x, z], i) => path[i ? 'lineTo' : 'moveTo'](ox + x * k, oz - z * k)); path.closePath();
+        kMap = { k, ox, oz, path };
+      }
+      if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="B"]').textContent = '煞車'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
+    }
+    document.body.classList.add('kartOn');
+    for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
+    setTxt(box.querySelector('.kPlace span'), String(F.rank));
+    setTxt(box.querySelector('.kLap'), F.fin ? '完賽！' : `第 ${Math.min(KC.laps, Math.floor(Math.max(0, F.prog) / P.L) + 1)}／${KC.laps} 圈`);
+    box.querySelector('.kHint').hidden = !(s.intro > 0 || s.t < 6);
+    const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
+    g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(35,34,46,.6)'; g.lineWidth = 24; g.stroke(M.path); g.strokeStyle = '#fff'; g.lineWidth = 12; g.stroke(M.path);
+    for (const f of [...s.fighters].sort((a, b) => (a === F) - (b === F))) {   // 自己畫在最上面
+      g.beginPath(); g.arc(M.ox + f.x * M.k, M.oz - f.z * M.k, f === F ? 16 : 10, 0, 7);
+      g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();
+    }
+    const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.ceil(s.intro - 1e-6)) : '') : s.t < E.go ? '開始！' : '';
+    setTxt($('#gameText'), cnt || `第 ${F.place || F.rank} 名！`);
+    $('#gameText').hidden = !cnt && !s.over;
+  }
   function hud(s) {
+    if (s.kart) return kartHud(s);
+    $('#hud').classList.remove('kart'); document.body.classList.remove('kartOn');
     const fs = s.fighters.filter((f) => f.of === undefined);   // 黑化分身不列血條（魔王在最後 = 最右）
     const box = $('#hud'), key = fs.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
@@ -623,7 +665,7 @@
     const a = snaps[0], k = Math.min(1, (now - b.t) / Math.max(16, b.t - a.t));
     return { ...b.st, fighters: b.st.fighters.map((f) => {
       const o = a.st.fighters.find((x) => x.slot === f.slot);
-      return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k } : f;
+      return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
     }) };
   }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
@@ -660,12 +702,13 @@
       if ($('#waitHost').hidden === !!lag) $('#waitHost').hidden = !lag;
     }
     if (!view) { Q.renderMenu(now / 1000, dt); return; }
-    Q.render3d(view, now / 1000, dt);
+    Q.render3d(view, now / 1000, dt, meSlots(view));
     Q.music.rate(view.rage ? 1.15 : 1);   // 凱哥認真了：音樂加速
     hud(view);
     renderPuz(view);
     if (view.over && !(view.frz > 0) && !resultTimer) {
-      if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
+      if (view.kart) resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) startChapter(chap.team, chap.ch + 1, Q.carryOut(st), null); }, 4000);   // 卡丁車：看 4 秒名次就進下一章（客戶端等房主的 start）
+      else if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
       else { resultTimer = -1; if (mode !== 'client') startChapter(chap.team, chap.ch + 1, Q.carryOut(st), null); }   // 問答答對、漩渦捲完：不出結算，直接穿越到下一章（begin 會清掉 -1；客戶端等房主的 start）
     }
   }
@@ -737,5 +780,5 @@
   addEventListener('hashchange', joinFromHash);
   Q.artReady.then(() => { if (!joinFromHash()) show('title'); });   // 角色圖都到了才進標題，避免空場地、隱形角色
 
-  Q._debug = () => ({ screen, mode, st, room, snaps }); // 測試用
+  Q._debug = () => ({ screen, mode, st, room, snaps, startChapter }); // 測試用（startChapter：直接跳到某一章）
 })(window.Q);

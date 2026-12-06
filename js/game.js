@@ -559,6 +559,7 @@ window.Q = window.Q || {};
 
   Q.step = (st, inputs) => {
     if (st.intro > 0) return stepEntry(st, inputs);
+    if (st.kart) return st.over ? undefined : stepKart(st, inputs);
     if (st.frz > 0) {      // 必殺過場／命中動畫：所有人、飛行物、計時都停住（最後一擊的命中動畫也先播完才 GAME!）
       for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 過場中按的鍵不算「剛按下」，結束後不會誤出招
       if ((st.frz -= DT) <= 1e-6) {
@@ -658,11 +659,12 @@ window.Q = window.Q || {};
   // ===== 章節接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
   Q.carryOut = (st) => Object.fromEntries(st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone).map((f) => {
     const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
-    return [f.slot, Math.max(0, d - H * Q.CARRY.heal)];
+    return [f.slot, Math.max(0, d - H * (st.kart ? Q.KART.bonus[f.place - 1] || 0 : Q.CARRY.heal))];   // 卡丁車：依名次回血（取代固定回血）
   }));
   Q.newChapter = (team, ch, carry) => {
-    const st = [Q.newPuzzle, Q.newCoop][ch](team);
+    const k = Q.CHAPTERS[ch].k, st = { puz: Q.newPuzzle, kart: Q.newKart, boss: Q.newCoop }[k](team);
     st.ch = ch;
+    if (k === 'kart') { const E = Q.BOSS.entry; st.intro = E.fly + E.wait + E.count; st.ent = 1; }   // 開場字幕播完再倒數 3 秒（沿用魔王戰開場的時間表，沒有魔王就不飛）
     if (Q.CHAPTERS[ch].k === 'boss') {   // 魔王戰開場：凱哥先在右上方場外，stepEntry 讓他飛進來
       const E = Q.BOSS.entry, B = st.fighters.find((f) => f.boss);
       st.intro = E.fly + E.wait + E.count; st.ent = 1;
@@ -671,6 +673,98 @@ window.Q = window.Q || {};
     for (const f of st.fighters) if (f.team === 0 && carry && carry[f.slot] !== undefined) f.dmg = Math.min(hpMax(f) - 1, carry[f.slot]);
     return st;
   };
+
+  // ===== 第二章：稅務局卡丁車。平面座標 x、z（公尺），h = 車頭方向（0 = 往 +z，往左轉 h 變大：前進方向 = (sin h, cos h)），y = 跳台騰空高度 =====
+  // 賽道：Q.TRACK 控制點用 Catmull-Rom 取樣成一圈折線 TP.S，TP.cum = 每點離起點的路程，TP.L = 一圈長
+  const TP = (() => {
+    const P = Q.TRACK.pts, n = P.length, N = Q.TRACK.seg, S = [], cum = [];
+    const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    for (let i = 0; i < n; i++) {
+      const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+      for (let k = 0; k < N; k++) S.push([cr(a[0], b[0], c[0], d[0], k / N), cr(a[1], b[1], c[1], d[1], k / N)]);
+    }
+    let L = 0;
+    for (let i = 0; i < S.length; i++) { cum.push(L); const q = S[(i + 1) % S.length]; L += Math.hypot(q[0] - S[i][0], q[1] - S[i][1]); }
+    return { S, cum, L };
+  })();
+  Q.trackPath = TP;
+  // 離車子最近的中心線位置：在上次的取樣點附近找（ti），回傳 { i, s：一圈中的路程, lat：離中心線多遠（左正右負）}
+  function trackNear(x, z, ti) {
+    const S = TP.S, M = S.length, span = ti === undefined ? M : 24;
+    let best = Infinity, bi = 0;
+    for (let k = -span; k <= span; k++) {
+      const i = (((ti || 0) + k) % M + M) % M, d = (S[i][0] - x) ** 2 + (S[i][1] - z) ** 2;
+      if (d < best) { best = d; bi = i; }
+      if (ti === undefined && k >= M - span - 1) break;
+    }
+    const a = S[bi], b = S[(bi + 1) % M], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+    const u = Math.max(0, Math.min(len, ((x - a[0]) * dx + (z - a[1]) * dz) / len));
+    return { i: bi, s: TP.cum[bi] + u, lat: ((x - a[0]) * dz - (z - a[1]) * dx) / len, fx: dx / len, fz: dz / len };   // lat：往左為正（前進方向 (fx,fz) 的左手邊 = (fz,-fx)… 這裡取 (dz,-dx)·(p-a)）
+  }
+  Q.trackNear = trackNear;
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // team = 玩家隊（[{ slot, c, cpu, item }]）；沒被選的角色（不含凱哥）補成電腦對手到 KART.n 台，對手排在前面
+  Q.newKart = (team) => {
+    const KC = Q.KART, used = new Set(team.map((p) => p.c)), free = Q.CAST.filter((c) => !used.has(c) && c !== Q.KAI);
+    const rivals = free.slice(0, Math.max(0, KC.n - team.length)).map((c, i) => ({ slot: 4 + i, c, cpu: true, team: 1 }));
+    const list = [...rivals, ...team.map((p) => ({ ...p, team: 0 }))];
+    const S = TP.S, f0 = trackNear(S[0][0], S[0][1]), fx = f0.fx, fz = f0.fz;
+    const fighters = list.map((p, i) => {
+      const back = 6 + Math.floor(i / 2) * 7, side = i % 2 ? -3.5 : 3.5;   // 兩排發車：side 左正右負
+      const x = S[0][0] - fx * back + fz * side, z = S[0][1] - fz * back - fx * side;
+      return { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team, item: p.item, x, y: 0, z, vy: 0, h: Math.atan2(fx, fz), v: 0, prog: -back, ti: trackNear(x, z).i,
+        dr: 0, dc: 0, boost: 0, place: 0, rank: i + 1, fin: 0, dmg: 0, out: false, wall: 0 };
+    });
+    return { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], kart: 1, done: 0, fighters };
+  };
+  function stepKart(st, inputs) {
+    const KC = Q.KART, TK = Q.TRACK, HW = TK.w / 2, fs = st.fighters;
+    st.t += DT;
+    for (const f of fs) {
+      if (f.gone) continue;   // 斷線：車子留在原地、不算進結束條件
+      const inp = inputs[f.slot] | 0, n0 = trackNear(f.x, f.z, f.ti);
+      const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0), air = f.y > 0;
+      // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速
+      if (inp & (K.J | K.V) && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, 0, f.z, f.slot); } f.dc += DT; }
+      else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = KC.driftBoost; ev(st, 'kboost', f.x, 0, f.z, f.slot); } f.dr = 0; f.dc = 0; }
+      const turn = KC.turn * Math.min(1, f.v / KC.turnV) * (air ? 0.4 : 1);
+      f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : steer));
+      const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1);
+      if (inp & (K.B | K.D)) f.v = Math.max(0, f.v - KC.brake * DT);
+      else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
+      else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
+      if (f.boost > 0) f.boost = Math.max(0, f.boost - DT);
+      f.x += Math.sin(f.h) * f.v * DT; f.z += Math.cos(f.h) * f.v * DT;
+      if (air || f.vy > 0) { f.vy -= KC.g * DT; f.y += f.vy * DT; if (f.y <= 0) { f.y = 0; f.vy = 0; ev(st, 'kland', f.x, 0, f.z, f.slot); } }
+      const n = trackNear(f.x, f.z, f.ti);
+      if (Math.abs(n.lat) > HW + KC.wall) {   // 撞牆：推回牆內、掉速
+        const k = (Math.abs(n.lat) - HW - KC.wall) * Math.sign(n.lat);
+        f.x -= n.fz * k; f.z += n.fx * k;
+        if (!(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, 0, f.z, f.slot); }
+      }
+      if (f.wall > 0) f.wall -= DT;
+      // 加速板、跳台：中心線路程跨過該點才算（每圈各一次）
+      const s0 = n0.s, s1 = n.s, crossed = (at) => { const p = at * TP.L; return s1 >= s0 ? s0 < p && s1 >= p : s0 < p || s1 >= p; };
+      for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < 3) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, 0, f.z, f.slot); }
+      for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) { f.vy = KC.jump; f.y = 0.01; ev(st, 'kjump', f.x, 0, f.z, f.slot); }
+      let ds = s1 - s0; if (ds < -TP.L / 2) ds += TP.L; if (ds > TP.L / 2) ds -= TP.L;
+      f.prog += ds; f.ti = n.i;
+      if (!f.fin && f.prog >= KC.laps * TP.L) { f.fin = st.t; f.place = ++st.done; ev(st, 'kfin', f.x, 0, f.z, f.slot); }
+    }
+    for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開
+      const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
+      if (d > 0 && d < m && Math.abs(a.y - b.y) < 1) { const k = (m - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    }
+    const order = [...fs].sort((a, b) => (a.fin && b.fin ? a.place - b.place : a.fin ? -1 : b.fin ? 1 : b.prog - a.prog));
+    order.forEach((f, i) => { f.rank = i + 1; });
+    const mine = fs.filter((f) => f.team === 0 && !f.gone);
+    if (st.done && !st.endT) st.endT = st.t + KC.timeout;   // 第一台跑完後最多再等 timeout 秒
+    if (st.endT && mine.every((f) => f.fin)) st.endT = Math.min(st.endT, st.t + KC.over);   // 自己隊全跑完就快收
+    if (st.endT && st.t >= st.endT) {   // 結束：還沒跑完的照目前名次排
+      for (const f of order) if (!f.fin) f.place = ++st.done;
+      st.over = true; st.winTeam = 0; st.winner = order[0].slot;
+    }
+  }
   // 斷線玩家：直接退場
   Q.removeSlot = (st, slot) => {
     const f = st.fighters.find((x) => x.slot === slot);

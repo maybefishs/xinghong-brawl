@@ -142,6 +142,12 @@ window.Q = window.Q || {};
     coin: () => chime([84, 91], 0.06, 'square', 0.06, 0.12),
     bossland: () => { boom(0.8, 1.2); tone(120, 40, 0.6, 'sine', 0.4); hiss(0.5, 0.3, 900, 150, 'lowpass'); },   // 凱哥落地
     count: (e) => (e && e.n ? tone(660, 660, 0.15, 'square', 0.1) : SFX.start()),   // 倒數 3、2、1；0 = 開始
+    kdrift: () => hiss(0.3, 0.12, 1200, 2400, 'bandpass', 0, 2),   // 卡丁車：甩尾輪胎聲
+    kboost: () => { hiss(0.5, 0.2, 400, 3000, 'bandpass', 0, 1); tone(220, 660, 0.35, 'sawtooth', 0.08); },   // 加速噴射
+    kwall: () => { tone(120, 60, 0.15, 'square', 0.2); hiss(0.12, 0.3, 1200, 300, 'lowpass'); },   // 撞護欄
+    kjump: () => tone(300, 700, 0.2, 'triangle', 0.1),
+    kland: () => { tone(110, 50, 0.12, 'sine', 0.3); hiss(0.08, 0.12, 900, 300, 'lowpass'); },
+    kfin: () => SFX.win(),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音

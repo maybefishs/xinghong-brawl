@@ -609,7 +609,7 @@ console.log('qi ok');
     if (!fs.existsSync(path.join(__dirname, '..', f))) miss.push(f);
   }
   if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
-  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === 2, 'chapters');
+  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,kart,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
   console.log('chapter data ok'); }
 
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
@@ -641,18 +641,18 @@ console.log('qi ok');
 
 // 24. 章節：兩種關卡、血量帶入、倒下的人半血歸隊、不會帶成負數
 { const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1, cpu: true }];
-  const a = Q.newChapter(team, 0, {}), c = Q.newChapter(team, 1, {});
-  assert(a.puz && a.ch === 0 && c.coop && c.ch === 1, 'chapter kinds');
+  const a = Q.newChapter(team, 0, {}), c = Q.newChapter(team, 2, {});
+  assert(a.puz && a.ch === 0 && c.coop && c.ch === 2, 'chapter kinds');
   const H = Q.hpMax(a.fighters[0]), R = Q.CARRY;
   a.fighters[0].dmg = H * 0.5; Object.assign(a.fighters[1], { dmg: H, out: true });
   const cr = Q.carryOut(a);
   assert(Math.abs(cr[0] - H * (0.5 - R.heal)) < 0.01 && Math.abs(cr[1] - H * (1 - R.outHp - R.heal)) < 0.01, 'carry math ' + JSON.stringify(cr));
-  const n = Q.newChapter(team, 1, cr);
+  const n = Q.newChapter(team, 2, cr);
   assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
   assert(Q.carryOut(Q.newChapter(team, 0, {}))[0] === 0, 'carry never negative');
   console.log('chapters ok'); }
 // 25. 魔王戰開場：凱哥從場外飛到中央落地、倒數 3 秒，期間誰都不能動；之後才開打
-{ const E = Q.BOSS.entry, s = Q.newChapter([{ slot: 0, c: 0 }], 1, {}), B = s.fighters.find((f) => f.boss), P = s.fighters[0], x0 = P.x, ev = [];
+{ const E = Q.BOSS.entry, s = Q.newChapter([{ slot: 0, c: 0 }], 2, {}), B = s.fighters.find((f) => f.boss), P = s.fighters[0], x0 = P.x, ev = [];
   assert(s.intro > 0 && B.x > Q.FLOOR.x1 && !B.ground, 'boss starts off-stage in the air');
   const go = (n, inp) => { for (let i = 0; i < n; i++) { Q.step(s, inp); ev.push(...s.events.map((e) => e.k + (e.k === 'count' ? e.n : ''))); s.events = []; } };
   go(Math.round(E.fly * 60), { 0: K.R | K.A });
@@ -663,3 +663,26 @@ console.log('qi ok');
   go(1, {}); assert(s.intro === 0 && ev.at(-1) === 'count0', 'go');
   go(30, { 0: K.R }); assert(P.x > x0, 'players move after countdown');
   console.log('boss entry ok'); }
+// 26. 卡丁車：補電腦到 6 台、開場倒數期間不動；電腦都跑完 2 圈、不撞牆、名次 1～6 不重複；名次換回血；真人掛機也會結束
+{ const KC = Q.KART, HW = Q.TRACK.w / 2, team = [{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }];
+  const s = Q.newChapter(team, 1, {}), m = {}, x0 = s.fighters.map((f) => f.x);
+  assert(s.kart && s.fighters.length === KC.n && new Set(s.fighters.map((f) => f.c)).size === KC.n && !s.fighters.some((f) => f.c === Q.KAI), 'six karts, no 凱哥');
+  let walls = 0, maxLat = 0;
+  for (let i = 0; i < 60 * 200 && !s.over; i++) {
+    const inp = {}; for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
+    Q.step(s, inp);
+    if (s.intro > 0) assert(s.fighters.every((f, j) => f.x === x0[j]), 'frozen during countdown');
+    walls += s.events.filter((e) => e.k === 'kwall').length; s.events = [];
+    for (const f of s.fighters) maxLat = Math.max(maxLat, Math.abs(Q.trackNear(f.x, f.z, f.ti).lat));
+  }
+  assert(s.over && s.fighters.every((f) => f.fin > 0), 'all finish: t=' + s.t.toFixed(1));
+  assert(s.t > 60 && s.t < 130, 'race length ' + s.t.toFixed(1));
+  assert(walls === 0 && maxLat < HW + 2, 'AI stays on track: walls ' + walls + ' maxLat ' + maxLat.toFixed(1));
+  assert(s.fighters.map((f) => f.place).sort().join() === '1,2,3,4,5,6', 'unique places');
+  const cr = Q.carryOut(s), me = s.fighters.find((f) => f.slot === 0), H = Q.hpMax(me);
+  assert(Object.keys(cr).join() === '0,1' && Math.abs(cr[0] - Math.max(0, me.dmg - H * (KC.bonus[me.place - 1] || 0))) < 0.01, 'place bonus');
+  const b = Q.newChapter([{ slot: 0, c: 0 }], 1, { 0: H * 0.5 });   // 真人整場不按：其他車跑完後 timeout 秒結束，掛機的排最後
+  for (let i = 0; i < 60 * 200 && !b.over; i++) { const inp = {}; for (const f of b.fighters) if (f.cpu) inp[f.slot] = Q.ai(b, f.slot, (m['b' + f.slot] = m['b' + f.slot] || Q.aiNew('ref'))); Q.step(b, inp); b.events = []; }
+  const p = b.fighters.find((f) => f.slot === 0);
+  assert(b.over && p.place === KC.n && !p.fin && Math.abs(Q.carryOut(b)[0] - H * 0.5) < 0.01, 'idle human still ends, last, no bonus');
+  console.log('kart ok', s.t.toFixed(1) + 's'); }

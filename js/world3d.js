@@ -725,6 +725,7 @@ window.Q = window.Q || {};
   }
   Q.fx = (e) => {
     if (!scene) return;
+    if (KEV.has(e.k)) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(e.k, e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
     lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
     const p = new T.Vector3(X(e.x), Y(e.y), Z(e.z) + 0.4), z0 = p.z - 0.4;
     if (e.k === 'hit') {
@@ -1117,8 +1118,178 @@ window.Q = window.Q || {};
     cam.fov = 70 + 45 * k * k * k; cam.aspect = w / h; cam.setViewOffset(w, h * 1.236, 0, h * 0.236, w, h); cam.updateProjectionMatrix();
     renderer.render(W.s, cam);
   }
-  Q.render3d = (st, t, dt) => {
+  // ===== 第二章：稅務局卡丁車（同一個 renderer 換一個場景，像漩渦那樣）。座標直接用規則的公尺：x、z 平面，h = 車頭方向 =====
+  // 車子是使用者畫的平面圖：依鏡頭看車的角度換 8 方向；右半邊用左半邊的圖左右翻（fl 斜前、l 左側、br 右後）
+  const KV = ['f', 'fl', 'l', 'br', 'b', 'br', 'l', 'fl'], KFLIP = [0, 0, 0, 1, 0, 0, 1, 1];   // 鏡頭在車的 0°、45°…315°（往左為正）
+  const KH = { f: 1.9, fl: 1.9, l: 1.6, b: 1.9, br: 1.9 };   // 各角度圖的顯示高度（公尺）：側面圖比較扁，給矮一點，車長才不會太誇張
+  const KVER = ((document.querySelector('script[src*="js/world3d.js"]') || {}).src || '').split('?v=')[1] || '';   // 這支檔案載入時 main.js 的標籤還沒解析到
+  const kTex = {};
+  const kartTex = (c, v) => {
+    const k = Q.CHARS[c].id + '-' + v;
+    return kTex[k] || (kTex[k] = new T.TextureLoader().load(`art/kart/${k}.webp?v=${KVER}`, (t) => { t.encoding = T.sRGBEncoding; t.needsUpdate = true; }));
+  };
+  Q.kartPreload = (cs) => { for (const c of cs) for (const v of ['f', 'fl', 'l', 'b', 'br']) kartTex(c, v); };   // 敲門那章就先載，進賽道不用等圖
+  const wrapA = (a) => Math.atan2(S(a), Cs(a));
+  let kart = null; Q._kart = () => kart;   // 測試用
+  function kartBuild() {
+    const s = new T.Scene(), cam = new T.PerspectiveCamera(62, 16 / 9, 0.3, 700);
+    const P = Q.trackPath, P2 = P.S, M = P2.length, HW = Q.TRACK.w / 2, WALL = HW + Q.KART.wall, rnd = Math.random;
+    s.background = canvasTex(4, 256, (g) => { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#6fb6ff'); gr.addColorStop(0.6, '#bfe3ff'); gr.addColorStop(1, '#eef7ff'); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); });
+    s.fog = new T.Fog('#d6ecff', 140, 420);
+    s.add(new T.HemisphereLight('#ffffff', '#6d8f4e', 0.95));
+    const sun = new T.DirectionalLight('#fff3dc', 0.7); sun.position.set(80, 120, 40); s.add(sun);
+    const rep = (t, x, y) => { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(x, y); t.anisotropy = 4; return t; };
+    const lam = (map, o) => new T.MeshLambertMaterial({ map, side: T.DoubleSide, ...o });
+    const grass = rep(canvasTex(128, 128, (g) => {
+      g.fillStyle = '#7cb342'; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 500; i++) { g.fillStyle = rnd() < 0.5 ? '#8bc34a' : '#689f38'; g.fillRect(rnd() * 128, rnd() * 128, 4, 4); }
+    }), 120, 120);
+    const at3 = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+    s.add(at3(new T.Mesh(new T.PlaneGeometry(1400, 1400).rotateX(-PI / 2), lam(grass)), 60, -0.05, 160));
+    // 沿中心線的帶狀面：lat a→b（往左為正）、高度 ya→yb；貼圖每 vLen 公尺重複一次（路面、路緣、護欄共用）
+    const strip = (a, b, ya, yb, mat, vLen) => {
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= M; i++) {
+        const p = P2[i % M], q = P2[(i + 1) % M], o = P2[(i - 1 + M) % M], dx = q[0] - o[0], dz = q[1] - o[1], l = Math.hypot(dx, dz), lx = dz / l, lz = -dx / l, v = (i === M ? P.L : P.cum[i]) / vLen;
+        pos.push(p[0] + lx * a, ya, p[1] + lz * a, p[0] + lx * b, yb, p[1] + lz * b); uv.push(0, v, 1, v);
+        if (i < M) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      s.add(new T.Mesh(g, mat));
+    };
+    const road = canvasTex(128, 128, (g) => {
+      g.fillStyle = '#5d6168'; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 700; i++) { g.fillStyle = rnd() < 0.5 ? '#686c73' : '#53575e'; g.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
+      g.fillStyle = '#f5f5f5'; g.fillRect(4, 0, 4, 128); g.fillRect(120, 0, 4, 128); g.fillRect(62, 0, 4, 64);   // 兩側白線、中間虛線
+    });
+    rep(road, 1, 1); strip(-HW, HW, 0, 0, lam(road), 8);
+    const curb = rep(canvasTex(8, 64, (g) => { g.fillStyle = '#e53935'; g.fillRect(0, 0, 8, 32); g.fillStyle = '#fafafa'; g.fillRect(0, 32, 8, 32); }), 1, 1);
+    strip(HW, HW + 1.2, 0.02, 0.02, lam(curb), 3); strip(-HW - 1.2, -HW, 0.02, 0.02, lam(curb), 3);
+    const wall = rep(canvasTex(64, 32, (g) => { g.fillStyle = '#1e88e5'; g.fillRect(0, 0, 64, 32); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 32, 32); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 24, 64, 8); }), 1, 1);
+    for (const w of [WALL + 0.6, -WALL - 0.6]) strip(w, w, 0, 1.2, lam(wall), 4);   // 護欄：規則的撞牆線外一點（車身寬）
+    const at = (k) => { const d = k * P.L; let i = 0; while (i < M - 1 && P.cum[i + 1] <= d) i++; const p = P2[i], q = P2[(i + 1) % M], h = Math.atan2(q[0] - p[0], q[1] - p[1]); return { x: p[0], z: p[1], h, lx: Cs(h), lz: -S(h) }; };
+    const flat = (w, l, map, x, z, h, y = 0.04, o) => { const m = new T.Mesh(new T.PlaneGeometry(w, l).rotateX(-PI / 2), new T.MeshBasicMaterial({ map, transparent: true, ...o })); m.position.set(x, y, z); m.rotation.y = h; s.add(m); return m; };
+    // 起終點：黑白格線＋拱門
+    const a0 = at(0), chk = canvasTex(128, 16, (g) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#212121' : '#fafafa'; g.fillRect(i * 8, j * 8, 8, 8); } });
+    flat(HW * 2, 2, chk, a0.x, a0.z, a0.h, 0.03);
+    const arch = new T.Group(); arch.position.set(a0.x, 0, a0.z); arch.rotation.y = a0.h; s.add(arch);
+    for (const sd of [-1, 1]) arch.add(at3(new T.Mesh(new T.BoxGeometry(0.8, 7, 0.8), lam(null, { color: '#37474f' })), sd * (HW + 1.6), 3.5, 0));
+    const ban = canvasTex(512, 64, (g) => { g.fillStyle = '#c62828'; g.fillRect(0, 0, 512, 64); g.fillStyle = '#fff'; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('稅務局盃 卡丁車大賽', 256, 34); });
+    arch.add(at3(new T.Mesh(new T.BoxGeometry(HW * 2 + 4, 2, 0.6), [0, 0, 0, 0, 1, 1].map((k) => (k ? lam(ban) : lam(null, { color: '#b71c1c' })))), 0, 7.4, 0));
+    // 加速板（規則：中心線跨過那一點、橫向差 3 公尺內）
+    const padTex = canvasTex(64, 64, (g) => { g.fillStyle = 'rgba(255,145,0,.9)'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#fff59d'; g.lineWidth = 8; for (const y of [44, 20]) { g.beginPath(); g.moveTo(8, y + 16); g.lineTo(32, y); g.lineTo(56, y + 16); g.stroke(); } });
+    const pads = Q.TRACK.pads.map((p) => { const a = at(p.at); return flat(6, 5, padTex, a.x + a.lx * p.lat, a.z + a.lz * p.lat, a.h, 0.05, { blending: T.AdditiveBlending }); });
+    // 跳台：規則在那一點起跳，楔形在它前面 5 公尺斜上去
+    const rampTex = rep(canvasTex(64, 64, (g) => { g.fillStyle = '#212121'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffca28'; for (let i = -1; i < 3; i++) { g.beginPath(); g.moveTo(i * 32, 64); g.lineTo(i * 32 + 16, 64); g.lineTo(i * 32 + 48, 0); g.lineTo(i * 32 + 32, 0); g.fill(); } }), 4, 1);
+    for (const r of Q.TRACK.ramps) {
+      const a = at(r.at), L = 5, Hh = 1, g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute([-HW, 0, -L, HW, 0, -L, -HW, Hh, 0, HW, Hh, 0, -HW, 0, 0, HW, 0, 0], 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0], 2));
+      g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]); g.computeVertexNormals();
+      const m = new T.Mesh(g, lam(rampTex)); m.position.set(a.x, 0, a.z); m.rotation.y = a.h; s.add(m);
+    }
+    // 場景：稅務局大樓（起跑直線外側）＋路邊的樹和房子（離護欄夠遠才放）
+    const far = (x, z, d) => { for (const p of P2) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < d * d) return false; return true; };
+    const face = canvasTex(512, 192, (g) => {
+      g.fillStyle = '#efe6d2'; g.fillRect(0, 0, 512, 192);
+      g.fillStyle = '#90a4ae'; for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) if (!(r === 2 && c > 4 && c < 7)) g.fillRect(16 + c * 41, 64 + r * 40, 24, 24);
+      g.fillStyle = '#5d4037'; g.fillRect(224, 136, 64, 56);
+      g.fillStyle = '#1565c0'; g.fillRect(152, 8, 208, 48); g.fillStyle = '#fff'; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('稅 務 局', 256, 34);
+    });
+    const hq = new T.Mesh(new T.BoxGeometry(64, 24, 16), [0, 0, 0, 0, 1, 0].map((k) => (k ? lam(face) : lam(null, { color: '#e0d6c0' }))));
+    hq.position.set(40, 12, -WALL - 20); s.add(hq);
+    const N = LITE ? 90 : 180, trunk = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.4, 2.4, 6), lam(null, { color: '#6d4c41' }), N), crown = new T.InstancedMesh(new T.ConeGeometry(2.2, 5, 7), lam(null, { color: '#2e7d32' }), N);
+    const m4 = new T.Matrix4(); let n = 0;
+    for (let k = 0; k < N * 20 && n < N; k++) {
+      const x = -140 + rnd() * 400, z = -80 + rnd() * 480;
+      if (!far(x, z, WALL + 6) || (Math.abs(x - 40) < 40 && z < -WALL - 6 && z > -WALL - 32)) continue;
+      const sc = 0.8 + rnd() * 0.6;
+      trunk.setMatrixAt(n, m4.makeScale(sc, sc, sc).setPosition(x, 1.2 * sc, z)); crown.setMatrixAt(n, m4.makeScale(sc, sc, sc).setPosition(x, 4.6 * sc, z)); n++;
+    }
+    trunk.count = crown.count = n; s.add(trunk, crown);
+    const win = rep(canvasTex(32, 32, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#b0bec5'; g.fillRect(8, 8, 16, 16); }), 1, 1);
+    for (let k = 0, b = 0; k < 400 && b < 14; k++) {
+      const x = -160 + rnd() * 440, z = -100 + rnd() * 520, w = 12 + rnd() * 16, h = 8 + rnd() * 24, d = 12 + rnd() * 12;
+      if (!far(x, z, WALL + 24 + w)) continue;
+      const t = win.clone(); t.needsUpdate = true; t.repeat.set(Math.round(w / 4), Math.round(h / 4));
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(t, { color: ['#ffe0b2', '#e1f5fe', '#f8bbd0', '#dcedc8'][b % 4] })); m.position.set(x, h / 2, z); s.add(m); b++;
+    }
+    const glowT = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
+    return { s, cam, cars: new Map(), pads, glowT, h: null, shake: 0 };
+  }
+  function kartCar(K3, c) {
+    const g = new T.Group(), spr = new T.Sprite(new T.SpriteMaterial({ transparent: true, alphaTest: 0.05, fog: true }));
+    spr.center.set(0.5, 0.02); g.add(spr);
+    const sh = new T.Mesh(new T.PlaneGeometry(2.6, 1.8).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); sh.position.y = 0.06; g.add(sh);
+    const fire = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#ff9100', blending: T.AdditiveBlending, depthWrite: false })), spark = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, blending: T.AdditiveBlending, depthWrite: false }));
+    g.add(fire, spark); K3.s.add(g);
+    return { c, g, spr, sh, fire, spark, h0: null, tilt: 0 };
+  }
+  function kartRender(st, t, dt, me) {
+    const K3 = kart || (kart = kartBuild()), { s, cam } = K3, fs = st.fighters, KC = Q.KART, E = Q.BOSS.entry;
+    // 跟拍自己的車（本機兩人：上下分割畫面）；看不到自己的車（觀戰、斷線）就跟第一名
+    const follow = me.map((sl) => fs.find((f) => f.slot === sl)).filter(Boolean);
+    if (!follow.length) follow.push(fs.find((f) => f.rank === 1) || fs[0]);
+    const sw = st.intro > 0 ? Math.min(1, Math.max(0, (st.intro - E.count) / (E.fly + E.wait))) : 0;   // 開場字幕期間鏡頭從車頭繞到車尾
+    for (const p of K3.pads) p.material.opacity = 0.65 + 0.35 * S(t * 8);
+    for (const f of fs) {
+      let o = K3.cars.get(f.slot);
+      if (!o || o.c !== f.c) { if (o) s.remove(o.g); o = kartCar(K3, f.c); K3.cars.set(f.slot, o); }
+      o.g.visible = !f.gone; o.g.position.set(f.x, 0, f.z);
+      const wr = o.h0 === null || !(dt > 0) ? 0 : wrapA(f.h - o.h0) / dt; o.h0 = f.h;
+      o.tilt += (Math.max(-0.18, Math.min(0.18, -wr * 0.06 - f.dr * 0.08)) - o.tilt) * Math.min(1, dt * 8);   // 轉彎、甩尾時車身往外傾
+      o.spr.position.y = f.y + (f.v > 1 ? Math.abs(S(t * 18 + f.slot)) * 0.04 : 0);
+      o.sh.scale.setScalar(Math.max(0.4, 1 - f.y * 0.2));
+      const fx = S(f.h), fz = Cs(f.h), fl = Math.max(0, f.boost) > 0;
+      o.fire.visible = fl; if (fl) { o.fire.position.set(-fx * 1.3, f.y + 0.5, -fz * 1.3); o.fire.scale.setScalar(1.2 + Math.random() * 0.6); }
+      o.spark.visible = !!f.dr; if (f.dr) { o.spark.material.color.set(f.dc >= KC.driftCharge ? '#ff6d00' : '#40c4ff'); o.spark.position.set(-fx * 1.1 + fz * f.dr * 0.8, 0.3, -fz * 1.1 - fx * f.dr * 0.8); o.spark.scale.setScalar(0.6 + Math.random() * 0.5); }
+    }
+    const W = innerWidth, H = innerHeight, split = follow.length > 1, vh = split ? H / 2 : H;
+    renderer.setScissorTest(split);
+    follow.forEach((F, k) => {
+      const o = K3.cars.get(F.slot), fwd = (o.hs = o.hs === undefined ? F.h : o.hs + wrapA(F.h - o.hs) * Math.min(1, dt * 5));   // 鏡頭方向慢一拍跟上車頭
+      const a = fwd + PI * sw * sw, back = 6.4 + 6 * sw, up = 2.6 + 2.4 * sw;
+      cam.position.set(F.x - S(a) * back, F.y * 0.6 + up, F.z - Cs(a) * back);
+      if (k === 0 && K3.shake > 0 && !CALM) { cam.position.x += (Math.random() - 0.5) * K3.shake; cam.position.y += (Math.random() - 0.5) * K3.shake; }
+      cam.lookAt(F.x + S(fwd) * 3, F.y * 0.6 + 1.1, F.z + Cs(fwd) * 3);
+      cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8; cam.aspect = W / vh; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
+        const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - f.h), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = kartTex(f.c, KV[i]), img = tex.image;
+        c.spr.visible = !!(img && img.width);
+        if (!c.spr.visible) continue;
+        if (c.spr.material.map !== tex) { c.spr.material.map = tex; c.spr.material.needsUpdate = true; }
+        const h = KH[KV[i]], w = h * img.width / img.height;
+        c.spr.scale.set(KFLIP[i] ? -w : w, h, 1); c.spr.material.rotation = c.tilt * (i === 0 || i === 4 ? 1 : 0.5);
+      }
+      if (split) { const y = k ? 0 : vh; renderer.setViewport(0, y, W, vh); renderer.setScissor(0, y, W, vh); }
+      renderer.render(s, cam);
+    });
+    if (split) { renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); }
+    K3.shake = Math.max(0, K3.shake - dt * 2);
+    // 名牌：單一畫面才畫（分割畫面兩台鏡頭位置不同）；名次＋名字，自己這隊用玩家色
+    const layer = document.getElementById('tags'), seen = new Set();
+    if (!split) for (const f of fs) {
+      if (f.gone || follow.includes(f)) continue;
+      const v = tmpV.set(f.x, f.y + 2.4, f.z).project(cam), d = Math.hypot(f.x - cam.position.x, f.z - cam.position.z);
+      if (v.z > 1 || d > 90) continue;
+      const key = 'k' + f.slot + ':' + f.c; seen.add(key);
+      let el = tagEls.get(key);
+      if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', f.team === 0 ? Q.PCOLORS[f.slot] : '#546e7a'); el.style.setProperty('--pt', f.team === 0 ? Q.PTEXT[f.slot] : '#fff'); tagEls.set(key, el); layer.append(el); }
+      const txt = `${f.rank} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
+      el.style.transform = `translate(${(v.x + 1) / 2 * W}px,${(1 - v.y) / 2 * H}px) translate(-50%,-100%)`;
+    }
+    for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
+  }
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin']);
+  let kartMe = [0];
+  Q.kartFx = (e, mine) => {   // 卡丁車事件：撞牆震鏡頭（只震自己的）、落地揚塵
+    if (!kart) return;
+    if (e.k === 'kwall' && mine) kart.shake = 0.5;
+    if (e.k === 'kland' && mine) kart.shake = Math.max(kart.shake, 0.2);
+  };
+  Q.render3d = (st, t, dt, me = [0]) => {
     if (!renderer) return;
+    if (st.kart) { if (cv.style.transform) cv.style.transform = ''; kartMe = me; return kartRender(st, t, dt, me); }
     if (st.puz && (st.puz.ph === 'kai' || st.puz.ph === 'done')) return warpRender(t, dt);
     if (warp) warp.t0 = -1;
     if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
