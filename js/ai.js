@@ -6,9 +6,10 @@ window.Q = window.Q || {};
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.9, hit: 0.2, skill: 0.08, block: 0, idle: 0.5, za: 64 },         // 簡單：站著不動也要將近 2 分鐘才會被打倒
-    2: { think: 0.6, hit: 0.3, skill: 0.12, block: 0.05, idle: 0.35, za: 56 },     // 普通：約等於上一版的簡單
-    3: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },      // 困難：約等於上一版的普通
+    1: { think: 0.75, hit: 0.25, skill: 0.12, block: 0, idle: 0.42, za: 60 },      // 簡單（12/6 從太弱往回調一半，介於前兩版之間）
+    2: { think: 0.52, hit: 0.35, skill: 0.16, block: 0.08, idle: 0.28, za: 52 },   // 普通
+    3: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 },    // 困難
+    ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
     boss: { think: 0.35, hit: 0.45, skill: 0.3, block: 0, idle: 0.15, za: 40 },   // 最終魔王：反應快、不防禦（霸體）
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };

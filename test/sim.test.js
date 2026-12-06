@@ -323,7 +323,7 @@ assert(!Q.setName && !Q.setOverride, 'no custom names');
 // 8. 電腦對手
 const cpuRun = (st, cpus, n, extra = () => ({})) => {
   for (let i = 0; i < n && !st.over; i++) {
-    for (const f of st.fighters) if (f.by !== undefined && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(3);   // 凱哥戰勝自己的分身跟正式遊戲一樣交給電腦
+    for (const f of st.fighters) if (f.by !== undefined && !cpus[f.slot]) cpus[f.slot] = Q.aiNew('ref');   // 凱哥戰勝自己的分身跟正式遊戲一樣交給電腦
     const inp = extra(i); for (const s in cpus) inp[s] = Q.ai(st, +s, cpus[s]);
     Q.step(st, inp); st.events = [];
   }
@@ -535,7 +535,7 @@ console.log('qi ok');
   const solo = s.fighters.find((f) => f.of === 0); solo.inv = 0; Q._hurt(s, F[1], 999); poke(s, solo, 0); assert(solo.dmg > 0, 'last member can hit own clone');
   console.log('boss rules ok');
 }
-{ const r = require('./boss.js').sim(6);   // 魔王難度防呆：數值改壞（太難或太簡單）會擋下來；正式調整用 node test/boss.js 30
+{ const r = require('./boss.js').sim(12);   // 魔王難度防呆（6 場時 4 人全勝的機率約三分之一，太容易誤擋）：數值改壞（太難或太簡單）會擋下來；正式調整用 node test/boss.js 30
   assert(r[0] <= 0.7, 'solo vs boss too easy ' + r[0]);
   assert(r[3] >= 0.2 && r[3] <= 0.95, 'four vs boss ' + r[3]);
   console.log('boss ok', r.map((x) => Math.round(x * 100) + '%').join(' ')); }
