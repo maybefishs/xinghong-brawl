@@ -609,7 +609,7 @@ console.log('qi ok');
     if (!fs.existsSync(path.join(__dirname, '..', f))) miss.push(f);
   }
   if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
-  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,kart,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
+  assert(Q.CHAPTERS.map((c) => c.k).join() === 'kart,puz,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
   console.log('chapter data ok'); }
 
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
@@ -641,15 +641,15 @@ console.log('qi ok');
 
 // 24. 章節：兩種關卡、血量帶入、倒下的人半血歸隊、不會帶成負數
 { const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1, cpu: true }];
-  const a = Q.newChapter(team, 0, {}), c = Q.newChapter(team, 2, {});
-  assert(a.puz && a.ch === 0 && c.coop && c.ch === 2, 'chapter kinds');
+  const a = Q.newChapter(team, 1, {}), c = Q.newChapter(team, 2, {});
+  assert(a.puz && a.ch === 1 && c.coop && c.ch === 2, 'chapter kinds');
   const H = Q.hpMax(a.fighters[0]), R = Q.CARRY;
   a.fighters[0].dmg = H * 0.5; Object.assign(a.fighters[1], { dmg: H, out: true });
   const cr = Q.carryOut(a);
   assert(Math.abs(cr[0] - H * (0.5 - R.heal)) < 0.01 && Math.abs(cr[1] - H * (1 - R.outHp - R.heal)) < 0.01, 'carry math ' + JSON.stringify(cr));
   const n = Q.newChapter(team, 2, cr);
   assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
-  assert(Q.carryOut(Q.newChapter(team, 0, {}))[0] === 0, 'carry never negative');
+  assert(Q.carryOut(Q.newChapter(team, 1, {}))[0] === 0, 'carry never negative');
   console.log('chapters ok'); }
 // 25. 魔王戰開場：凱哥從場外飛到中央落地、倒數 3 秒，期間誰都不能動；之後才開打
 { const E = Q.BOSS.entry, s = Q.newChapter([{ slot: 0, c: 0 }], 2, {}), B = s.fighters.find((f) => f.boss), P = s.fighters[0], x0 = P.x, ev = [];
@@ -665,7 +665,7 @@ console.log('qi ok');
   console.log('boss entry ok'); }
 // 26. 卡丁車：補電腦到 6 台、開場倒數期間不動；電腦都跑完 2 圈、不撞牆、名次 1～6 不重複；名次換回血；真人掛機也會結束
 { const KC = Q.KART, HW = Q.TRACK.w / 2, team = [{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }];
-  const s = Q.newChapter(team, 1, {}), m = {}, x0 = s.fighters.map((f) => f.x);
+  const s = Q.newChapter(team, 0, {}), m = {}, x0 = s.fighters.map((f) => f.x);
   assert(s.kart && s.fighters.length === KC.n && new Set(s.fighters.map((f) => f.c)).size === KC.n && !s.fighters.some((f) => f.c === Q.KAI), 'six karts, no 凱哥');
   let walls = 0, maxLat = 0;
   for (let i = 0; i < 60 * 200 && !s.over; i++) {
@@ -680,9 +680,12 @@ console.log('qi ok');
   assert(walls === 0 && maxLat < HW + 2, 'AI stays on track: walls ' + walls + ' maxLat ' + maxLat.toFixed(1));
   assert(s.fighters.map((f) => f.place).sort().join() === '1,2,3,4,5,6', 'unique places');
   const cr = Q.carryOut(s), me = s.fighters.find((f) => f.slot === 0), H = Q.hpMax(me);
-  assert(Object.keys(cr).join() === '0,1' && Math.abs(cr[0] - Math.max(0, me.dmg - H * (KC.bonus[me.place - 1] || 0))) < 0.01, 'place bonus');
-  const b = Q.newChapter([{ slot: 0, c: 0 }], 1, { 0: H * 0.5 });   // 真人整場不按：其他車跑完後 timeout 秒結束，掛機的排最後
+  assert(cr[0] === 0 && cr[1] === 0 && cr.sh[0] === Math.round(H * (KC.bonus[me.place - 1] || 0)), 'place → shield, no heal ' + JSON.stringify(cr));
+  const pz = Q.newChapter(team, 1, cr), cr2 = Q.carryOut(pz), bo = Q.newChapter(team, 2, cr2);   // 護盾穿過敲門關、到魔王戰才套用
+  assert(!pz.fighters.some((f) => f.shield) && JSON.stringify(cr2.sh) === JSON.stringify(cr.sh), 'shield passes through puzzle');
+  assert(bo.fighters.filter((f) => f.team === 0).every((f) => (f.shield || 0) === (cr.sh[f.slot] || 0)), 'boss gets place shield');
+  const b = Q.newChapter([{ slot: 0, c: 0 }], 0, { 0: H * 0.5 });   // 真人整場不按：其他車跑完後 timeout 秒結束，掛機的排最後
   for (let i = 0; i < 60 * 200 && !b.over; i++) { const inp = {}; for (const f of b.fighters) if (f.cpu) inp[f.slot] = Q.ai(b, f.slot, (m['b' + f.slot] = m['b' + f.slot] || Q.aiNew('ref'))); Q.step(b, inp); b.events = []; }
   const p = b.fighters.find((f) => f.slot === 0);
-  assert(b.over && p.place === KC.n && !p.fin && Math.abs(Q.carryOut(b)[0] - H * 0.5) < 0.01, 'idle human still ends, last, no bonus');
+  assert(b.over && p.place === KC.n && !p.fin && Math.abs(Q.carryOut(b)[0] - H * 0.5) < 0.01 && Q.carryOut(b).sh[0] === 0, 'idle human still ends, last, no shield');
   console.log('kart ok', s.t.toFixed(1) + 's'); }

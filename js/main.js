@@ -266,6 +266,7 @@
         if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop, Number.isInteger(m.ch) ? m.ch : undefined); }
         if (m.t === 'loot' && mode === 'client' && m.loot && Array.isArray(m.loot.order) && m.loot.taken) { loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot(); }
         if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot) twist(m.n);
+        if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           for (const e of m.ev) Q.fx(e);
@@ -400,11 +401,11 @@
   // ===== 劇情反轉：訊號干擾 → 藏鏡人台詞（依真人人數）→ 選擇 =====
   function twist(n) {
     if (mode === 'host') Q.net.broadcast({ t: 'twist', n });
-    document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.play('twist');   // 從收下獎勵到凱哥剪影結束都是反轉音樂
+    document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.play('twist'); Q.kartPreload([...Q.CAST, ...loot.team.map((p) => p.c)]);   // 劇情對話時先載卡丁車圖（下一關）   // 從收下獎勵到凱哥剪影結束都是反轉音樂
     setTimeout(() => {
       document.body.classList.remove('glitch'); show('twist');
       const lines = [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, n))]];
-      let i = 0; $('#twistEnd').hidden = true; $('#twistTap').hidden = false;
+      let i = 0; $('#twistEnd').hidden = true; $('#twistTap').hidden = false; $('#twistTap').textContent = '點一下繼續';
       const next = () => {
         if (screen !== 'twist') return;
         if (i < lines.length) { $('#twistLine').textContent = `「${lines[i++]}」`; return; }
@@ -420,13 +421,13 @@
     if (n === 1 && mode === 'local') {   // 單人：可以找電腦隊友，但不強制
       T.textContent = '神秘任務開啟';
       const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '招募隊友'), back = el('button', '', '改天再說');
-      solo.onclick = () => startChapter(loot.team.filter((p) => !p.cpu));
+      solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go[1]);
       help.onclick = () => {   // 加 1～3 位電腦隊友（場上還沒有的角色）
         const me = loot.team.filter((p) => !p.cpu), pick = [1, 2, 3].map((k) => el('button', k === 1 ? 'big' : '', `${k} 位電腦隊友`));
         pick.forEach((b, k) => { b.onclick = () => {
           const team = [...me];
           for (let j = 0; team.length < me.length + k + 1; j++) if (!team.some((p) => p.slot === j)) team.push({ slot: j, c: freeChar(team), cpu: true });
-          startChapter(team);
+          kaiGo(team, Q.STORY.go[0]);
         }; });
         box.replaceChildren(...pick, back); pick[0].focus({ preventScroll: true });
       };
@@ -436,14 +437,24 @@
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
       go.disabled = mode === 'client';
-      go.onclick = () => startChapter(loot.team);
+      go.onclick = () => kaiGo(loot.team, Q.STORY.go[0]);
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });
   }
+  // 隊伍定好：凱哥補一句（線上客戶端也看到），點一下才進第一章卡丁車
+  function kaiSay(line) {
+    $('#twistEnd').hidden = true; $('#twistLine').textContent = `「${line}」`;
+    $('#twistTap').textContent = mode === 'client' ? '等待房主…' : '點一下繼續'; $('#twistTap').hidden = false;
+  }
+  function kaiGo(team, line) {
+    if (mode === 'host') Q.net.broadcast({ t: 'twLine', line });
+    kaiSay(line);
+    setTimeout(() => { $('#twist').onclick = () => { $('#twist').onclick = null; startChapter(team, 0, {}, '#twistTap'); }; });   // 下一輪才掛：不吃到按按鈕的這一下
+  }
   // 合作關卡：帶著挑到的寶物；電腦隊友困難難度、魔王用魔王 AI
   const coopTeam = (team) => team.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, item: (loot && loot.taken[p.slot]) || p.item }));
-  // 章節接力（行政大樓敲門問答 → 漩渦穿越 → 祖廟打凱哥）：線上房主把中途離開的人剔掉，廣播 start（帶章節）後一樣由房主跑規則
+  // 章節接力（稅務局卡丁車 → 行政大樓敲門問答 → 漩渦穿越 → 祖廟打凱哥）：線上房主把中途離開的人剔掉，廣播 start（帶章節）後一樣由房主跑規則
   function startChapter(team, ch = 0, carry = {}, btn = '#twistBtns button') {
     const host = mode === 'host' && room, t = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
     chap = { team: t, ch, carry };
@@ -453,7 +464,7 @@
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
       Q.setMap(map);
-      if (s.puz) { pzLoad(s.puz.ids, t.map((p) => p.c)); Q.kartPreload([...Q.CAST, ...t.map((p) => p.c)]); }   // 敲門時先載車圖（下一章卡丁車）
+      if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
       if (host) { room.phase = 'battle'; pendingEv = []; Q.net.broadcast({ t: 'start', names: NAMES(), map, coop: 1, ch }); }
       begin(s);
     });
@@ -499,7 +510,7 @@
     const o = q.opts[k];
     if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }
     else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）
-      const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS[0].map].url; bg.className = 'pzBg'; bg.alt = '';
+      const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS.find((c) => c.k === 'puz').map].url; bg.className = 'pzBg'; bg.alt = '';
       $('#pzPic').replaceChildren(bg, ...(o && by ? [Q.headEl(by.c, 160, o.ok ? 'laugh' : 'cry')] : []));
     }
     const who = kai ? Q.nameOf(Q.KAI) : o ? o.who : '';
@@ -546,7 +557,7 @@
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
-    setTxt(box.querySelector('.kLap'), F.fin ? '完賽！' : `第 ${Math.min(KC.laps, Math.floor(Math.max(0, F.prog) / P.L) + 1)}／${KC.laps} 圈`);
+    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Math.min(KC.laps, Math.floor(Math.max(0, F.prog) / P.L) + 1)}／${KC.laps} 圈`);
     box.querySelector('.kHint').hidden = !(s.intro > 0 || s.t < 6);
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';

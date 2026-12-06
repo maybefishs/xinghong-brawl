@@ -657,10 +657,16 @@ window.Q = window.Q || {};
   }
 
   // ===== 章節接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
-  Q.carryOut = (st) => Object.fromEntries(st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone).map((f) => {
-    const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
-    return [f.slot, Math.max(0, d - H * (st.kart ? Q.KART.bonus[f.place - 1] || 0 : Q.CARRY.heal))];   // 卡丁車：依名次回血（取代固定回血）
-  }));
+  // sh = 卡丁車名次換到的魔王戰護盾（點數），一路帶到魔王戰才套用；中間的敲門關原封不動傳下去
+  Q.carryOut = (st) => {
+    const fs = st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone);
+    const out = Object.fromEntries(fs.map((f) => {
+      const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
+      return [f.slot, st.kart ? d : Math.max(0, d - H * Q.CARRY.heal)];   // 卡丁車不扣血也不回血
+    }));
+    out.sh = st.kart ? Object.fromEntries(fs.map((f) => [f.slot, Math.round(hpMax(f) * (Q.KART.bonus[f.place - 1] || 0))])) : { ...(st.sh || {}) };
+    return out;
+  };
   Q.newChapter = (team, ch, carry) => {
     const k = Q.CHAPTERS[ch].k, st = { puz: Q.newPuzzle, kart: Q.newKart, boss: Q.newCoop }[k](team);
     st.ch = ch;
@@ -671,10 +677,12 @@ window.Q = window.Q || {};
       Object.assign(B, { x: FLOOR.x1 + 160, y: GY - E.h, z: ZC, ground: false, vy: 1, face: -1 });
     }
     for (const f of st.fighters) if (f.team === 0 && carry && carry[f.slot] !== undefined) f.dmg = Math.min(hpMax(f) - 1, carry[f.slot]);
+    st.sh = (carry && carry.sh) || {};
+    if (k === 'boss') for (const f of st.fighters) if (f.team === 0 && st.sh[f.slot] > 0) f.shield = (f.shield || 0) + st.sh[f.slot];   // 卡丁車名次護盾（守護之盾寶物另外疊加）
     return st;
   };
 
-  // ===== 第二章：稅務局卡丁車。平面座標 x、z（公尺），h = 車頭方向（0 = 往 +z，往左轉 h 變大：前進方向 = (sin h, cos h)），y = 跳台騰空高度 =====
+  // ===== 第一章：稅務局卡丁車。平面座標 x、z（公尺），h = 車頭方向（0 = 往 +z，往左轉 h 變大：前進方向 = (sin h, cos h)），y = 跳台騰空高度 =====
   // 賽道：Q.TRACK 控制點用 Catmull-Rom 取樣成一圈折線 TP.S，TP.cum = 每點離起點的路程，TP.L = 一圈長
   const TP = (() => {
     const P = Q.TRACK.pts, n = P.length, N = Q.TRACK.seg, S = [], cum = [];
