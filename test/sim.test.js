@@ -595,7 +595,7 @@ console.log('qi ok');
   assert(w.over && w.winner === 0 && Q.ranking(w).every((f) => f.of === undefined), 'clone win counts for kai; ranking has no clones ' + w.winner + ' ' + !!cl);
   console.log('kai dark ok'); }
 
-// 21. 第二期資料：每題四個選項、剛好一個正確、每個選項都有反應；三章設定
+// 21. 第二期資料：每題四個選項、剛好一個正確、每個選項都有反應；兩章設定（問答 → 魔王）
 { const P = Q.PUZZLES;
   assert(P[0].id === 'door', 'first puzzle is the door');
   for (const p of P) {
@@ -609,7 +609,7 @@ console.log('qi ok');
     if (!fs.existsSync(path.join(__dirname, '..', f))) miss.push(f);
   }
   if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
-  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,waves,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === 3, 'chapters');
+  assert(Q.CHAPTERS.map((c) => c.k).join() === 'puz,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === 2, 'chapters');
   console.log('chapter data ok'); }
 
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
@@ -631,7 +631,7 @@ console.log('qi ok');
   Q.puzChoose(s, 2, good); run(s, sec(Z.show + Z.kai), idle);
   assert(s.over && s.winTeam === 0 && s.puz.ph === 'done', 'all answered: chapter cleared');
   const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
-  assert(d.puz.ids[0] === 'door' && d.puz.ids.length === Math.min(Z.per, Q.PUZZLES.length) && new Set(d.puz.ids).size === d.puz.ids.length, 'default: door first + distinct random');
+  assert(d.puz.ids.join() === 'door', 'default: only the door question');
   assert(JSON.parse(Q.snapshot(d)).puz.ph === 'ask', 'puzzle state reaches clients');
   const many = Q.PUZZLES.find((p) => p.opts.some((o) => Array.isArray(o.say))), mk = many.opts.findIndex((o) => Array.isArray(o.say)), L = many.opts[mk].say.length;
   const e = Q.newPuzzle([{ slot: 0, c: 0 }], [many.id]); Q.puzChoose(e, 0, mk);
@@ -639,31 +639,15 @@ console.log('qi ok');
   run(e, Math.floor((L * Z.rant) * 60) - 2, idle); assert(e.puz.ph === 'show', 'still ranting before the last line + hold');
   console.log('puzzle ok'); }
 
-// 23. 生存戰：一波清光才出下一波、波與波之間不判定結束、清完過關、全倒失敗
-{ const W = Q.WAVES, mobs = (s) => s.fighters.filter((f) => f.mob && !f.out), idle = () => ({});
-  let s = Q.newWaves([{ slot: 0, c: 0 }, { slot: 1, c: 1 }]);
-  assert(mobs(s).length === Math.min(W.list[0].n, 3) && mobs(s).every((m) => m.team === 1 && m.slot >= Q.BOSS.slot && m.slot < Q.PCOLORS.length && Q.hpMax(m) === Math.round(W.list[0].hp * W.hpX[2]) && m.c !== Q.KAI), 'wave 1 spawned');
-  for (let w = 0; w < W.list.length; w++) {
-    assert(s.waves.i === w && mobs(s).length === Math.min(W.list[w].n, 3), 'wave ' + (w + 1) + ' size (max team + 1)');
-    for (const m of mobs(s)) Q._hurt(s, m, 999);
-    run(s, 2, idle);
-    if (w < W.list.length - 1) { assert(!s.over, 'no game over between waves'); run(s, Math.ceil(W.gap * 60) + 2, idle); }
-  }
-  assert(s.over && s.winTeam === 0, 'clearing all waves wins');
-  s = Q.newWaves([{ slot: 0, c: 0 }]); run(s, 70, idle); Q._hurt(s, s.fighters[0], 999); run(s, 2, idle);
-  assert(s.over && s.winTeam === 1, 'team wipe loses');
-  assert(JSON.parse(Q.snapshot(s)).waves.n === W.list.length && Q.label(s.fighters[1]) === '小怪', 'waves in snapshot, mob label');
-  console.log('waves ok'); }
-
-// 24. 章節：三種關卡、血量帶入、倒下的人半血歸隊、不會帶成負數
+// 24. 章節：兩種關卡、血量帶入、倒下的人半血歸隊、不會帶成負數
 { const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1, cpu: true }];
-  const a = Q.newChapter(team, 0, {}), b = Q.newChapter(team, 1, {}), c = Q.newChapter(team, 2, {});
-  assert(a.puz && a.ch === 0 && b.waves && b.ch === 1 && c.coop && c.ch === 2, 'chapter kinds');
+  const a = Q.newChapter(team, 0, {}), c = Q.newChapter(team, 1, {});
+  assert(a.puz && a.ch === 0 && c.coop && c.ch === 1, 'chapter kinds');
   const H = Q.hpMax(a.fighters[0]), R = Q.CARRY;
   a.fighters[0].dmg = H * 0.5; Object.assign(a.fighters[1], { dmg: H, out: true });
   const cr = Q.carryOut(a);
   assert(Math.abs(cr[0] - H * (0.5 - R.heal)) < 0.01 && Math.abs(cr[1] - H * (1 - R.outHp - R.heal)) < 0.01, 'carry math ' + JSON.stringify(cr));
-  const n = Q.newChapter(team, 2, cr);
+  const n = Q.newChapter(team, 1, cr);
   assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
   assert(Q.carryOut(Q.newChapter(team, 0, {}))[0] === 0, 'carry never negative');
   console.log('chapters ok'); }

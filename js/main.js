@@ -142,6 +142,7 @@
   // 對戰動作圖已到齊就直接開打；還在下載就讓按鈕顯示「角色載入中…」，下載完自動開打
   const afterArt = (btn, go) => {
     if (Q.battleReady) return go();
+    if (!btn) return Q.battleArt.then(go);   // 自動接下一章：沒有按鈕可以顯示載入中
     const b = $(btn), label = b.textContent, at = screen;
     b.disabled = true; b.textContent = '角色載入中…';
     Q.battleArt.then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
@@ -319,18 +320,7 @@
   function showResult() {
     const s = mode === 'client' ? snaps[snaps.length - 1].st : st;
     Q.music.play('menu');
-    const C = Q.CHAPTERS[s.ch], midWin = !!C && C.k !== 'boss' && s.winTeam === 0;
-    if (C && C.k !== 'boss') {   // 第一、二章：過關 → 下一章（血量帶過去）；失敗 → 從這章開頭重來
-      const team = s.fighters.filter((f) => f.team === 0 && f.of === undefined), me = team.find((f) => !f.cpu) || team[0];
-      Q.sfx(midWin ? 'win' : 'ko');
-      $('#winner').replaceChildren(midWin ? Q.bodyEl(me.c, 'cheer', 192) : Q.bodyEl(Q.KAI, 'cheer', 192));
-      $('#winText').textContent = midWin ? `${C.title}　${C.place}　過關！` : '挑戰失敗…';
-      $('#rankList').replaceChildren(...team.map((f) => {
-        const li = document.createElement('li'); li.style.setProperty('--pc', Q.PCOLORS[f.slot]);
-        li.textContent = `${Q.label(f)} ${Q.nameOf(f.c)}　剩 ${Math.max(0, Math.round(Q.hpMax(f) - f.dmg))} 血`; return li;
-      }));
-      $('#resLine').textContent = (s.puz ? `答錯 ${s.puz.tries} 次　` : '') + `凱哥：「${midWin ? Q.STORY.ch[s.ch + 1] : Q.STORY.lose}」`;
-    } else if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
+    if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
       const won = s.winTeam === 0, first = won && !Q.kaiOpen();
       if (won) Q.store.set('qsj.kai', '1');
       Q.sfx(won ? 'win' : 'ko');
@@ -357,8 +347,6 @@
     }
     const story = !!s.coop || s.ch !== undefined;
     $('#btnLoot').hidden = $('#btnLootH').hidden = story;   // 大亂鬥打完：先領獎勵（劇情從這裡接下去）
-    $('#btnNext').hidden = $('#btnNextH').hidden = !midWin;
-    $('#btnAgain').hidden = $('#btnHostAgain').hidden = midWin;
     $('#btnAgain').textContent = $('#btnHostAgain').textContent = story ? '再挑戰一次' : '再來一局';
     for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', story);
     $('#resLocal').hidden = mode !== 'local';
@@ -453,7 +441,7 @@
   }
   // 合作關卡：帶著挑到的寶物；電腦隊友困難難度、魔王用魔王 AI
   const coopTeam = (team) => team.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, item: (loot && loot.taken[p.slot]) || p.item }));
-  // 三章接力（行政大樓解謎 → 稅務局生存戰 → 祖廟打凱哥）：線上房主把中途離開的人剔掉，廣播 start（帶章節）後一樣由房主跑規則
+  // 章節接力（行政大樓敲門問答 → 漩渦穿越 → 祖廟打凱哥）：線上房主把中途離開的人剔掉，廣播 start（帶章節）後一樣由房主跑規則
   function startChapter(team, ch = 0, carry = {}, btn = '#twistBtns button') {
     const host = mode === 'host' && room, t = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
     chap = { team: t, ch, carry };
@@ -491,9 +479,14 @@
     if (mode === 'client') Q.net.send({ t: 'pz', k });
     else if (st && st.puz) Q.puzChoose(st, mode === 'host' ? room.you : 0, k);
   }
+  $('#pzVortex g').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => {   // 漩渦旋臂：角度隨半徑轉 215°，6 條平均分布
+    const P = (r, a) => (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1), A = (r) => i * Math.PI / 3 + r / 40, out = [], back = [];
+    for (let r = 0; r <= 150; r += 5) { out.push(P(r, A(r))); back.unshift(P(r, A(r) + Math.PI / 6)); }
+    return `<path d="M${out.join('L')}L${back.join('L')}Z"/>`;
+  }).join('');
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
-    if (!P || P.ph === 'done') { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
+    if (!P) { if (!box.hidden) { box.hidden = true; document.body.classList.remove('pzOn'); } return; }
     pzLoad(P.ids, [...new Set(s.fighters.filter((f) => f.team === 0 && f.of === undefined).map((f) => f.c))]);   // 客戶端從快照才知道題目
     const q = Q.PUZZLES.find((p) => p.id === P.ids[P.i]);
     if (!q) return;
@@ -502,19 +495,20 @@
     const key = [u, P.ph, P.pick, n0, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
+    const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：畫面轉進漩渦、凱哥講一句；done = 捲完全白，等下一章開打
+    box.classList.toggle('vortex', kai);
     const o = q.opts[k];
     if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }
     else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）
       const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS[0].map].url; bg.className = 'pzBg'; bg.alt = '';
       $('#pzPic').replaceChildren(bg, ...(o && by ? [Q.headEl(by.c, 160, o.ok ? 'laugh' : 'cry')] : []));
     }
-    $('#pzKai').replaceChildren(...(P.ph === 'kai' ? [Q.bodyEl(Q.KAI, 'wave', 384)] : []));
-    const who = P.ph === 'kai' ? Q.nameOf(Q.KAI) : o ? o.who : '';
+    const who = kai ? Q.nameOf(Q.KAI) : o ? o.who : '';
     $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
-    const n = o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
+    const n = !kai && o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
     $('.pzBox').classList.toggle('rant', n > 0);   // 連珠炮：一行一句往上堆，對話框高度固定，舊的從上面推出去
     if (n) $('#pzSay').replaceChildren(...o.say.slice(0, n).map((x) => el('span', 'ln', x)));
-    else $('#pzSay').textContent = P.ph === 'kai' ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
+    else $('#pzSay').textContent = kai ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
       const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
     })));
@@ -528,9 +522,7 @@
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   function hud(s) {
-    const fs = s.fighters.filter((f) => f.of === undefined && !f.mob);   // 黑化分身、小怪不列血條（魔王在最後 = 最右）
-    const wt = $('#waveTag'); if (wt.hidden === !!s.waves) wt.hidden = !s.waves;
-    if (s.waves) setTxt(wt, `第 ${s.waves.i + 1}／${s.waves.n} 波`);
+    const fs = s.fighters.filter((f) => f.of === undefined);   // 黑化分身不列血條（魔王在最後 = 最右）
     const box = $('#hud'), key = fs.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
       hudKey = key;
@@ -649,7 +641,7 @@
         const inputs = mode === 'host' || cfg.vsCpu ? { 0: Q.inputAny() } : { 0: Q.inputP1(), 1: Q.inputP2() };
         // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
         if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) inputs[p.slot] = performance.now() - (p.inpT || 0) < 500 ? p.inp : 0;
-        for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : f.mob ? Q.WAVES.lv : 3);   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：交給困難電腦
+        for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 3);   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：交給困難電腦
         for (const k in cpus) inputs[k] = Q.ai(st, +k, cpus[k]);
         Q.step(st, inputs);
         for (const e of st.events) { Q.fx(e); if (mode === 'host') pendingEv.push(e); }
@@ -672,7 +664,10 @@
     Q.music.rate(view.rage ? 1.15 : 1);   // 凱哥認真了：音樂加速
     hud(view);
     renderPuz(view);
-    if (view.over && !(view.frz > 0) && !resultTimer) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
+    if (view.over && !(view.frz > 0) && !resultTimer) {
+      if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
+      else { resultTimer = -1; if (mode !== 'client') startChapter(chap.team, chap.ch + 1, Q.carryOut(st), null); }   // 問答答對、漩渦捲完：不出結算，直接穿越到下一章（begin 會清掉 -1；客戶端等房主的 start）
+    }
   }
   requestAnimationFrame(frame);
 
@@ -721,8 +716,6 @@
   on('#btnLeave', () => { leaveRoom(); show('online'); msg(''); });
   on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
-  on('#btnNext', () => startChapter(chap.team, chap.ch + 1, Q.carryOut(st), '#btnNext'));
-  on('#btnNextH', () => startChapter(chap.team, chap.ch + 1, Q.carryOut(st), '#btnNextH'));
   on('#btnLoot', () => startLoot(st));
   on('#btnLootH', () => startLoot(st));
   on('#btnLootDone', () => twist(loot.order.length));

@@ -6,7 +6,6 @@ test/*
 !test/harness.js
 !test/balance.js
 !test/boss.js
-!test/waves.js
 .claude/
 character-check.png
 *.md

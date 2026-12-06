@@ -591,9 +591,8 @@ window.Q = window.Q || {};
       return true;
     });
 
-    const between = st.waves && stepWaves(st);   // 生存戰：波與波之間（小怪暫時全倒）不算分出勝負
     const up = new Set(fs.filter((f) => !f.out || f.revT > 0).map((f) => f.team));   // 等復活的人也算還在
-    if (!st.over && !between && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
+    if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
       const w = fs.find((f) => !f.out && f.of === undefined) || fs.find((f) => !f.out);   // 分身打贏也算召喚的人贏
       st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
     }
@@ -608,15 +607,13 @@ window.Q = window.Q || {};
     Object.assign(st.fighters[st.fighters.length - 1], { cdA: B.awe.first, cdS: 0, cdG: 0, cdR: 0 });   // 開場幾秒後才第一次自我感動
     return st;
   };
-  // ===== 第一章解謎（對話劇情）：一題一個情境、四個選項，誰先選算誰的；房主算、客戶端收快照 =====
+  // ===== 第一章敲門問答（對話劇情）：一個情境、四個選項，誰先選算誰的；答對 → kai（漩渦捲入）→ done 直接進下一章。房主算、客戶端收快照 =====
   // puz = { ids, i, ph: 'ask'|'show'|'kai', pick, by, used: [選過的錯誤選項], t, tries }
-  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const puzOf = (st) => Q.PUZZLES.find((p) => p.id === st.puz.ids[st.puz.i]);
   Q.puzOf = puzOf;
   Q.newPuzzle = (team, ids) => {
-    const rest = shuffle(Q.PUZZLES.slice(1).map((p) => p.id)).slice(0, Q.PZ.per - 1);
     const st = Q.newGame(team.map((p, i) => ({ ...p, team: 0, spawn: [416 + i * 96, 128 + i * 64] })));
-    st.puz = { ids: ids || [Q.PUZZLES[0].id, ...rest], i: 0, ph: 'ask', pick: -1, by: -1, used: [], t: 0, tries: 0 };
+    st.puz = { ids: ids || [Q.PUZZLES[0].id], i: 0, ph: 'ask', pick: -1, by: -1, used: [], t: 0, tries: 0 };
     return st;
   };
   Q.puzChoose = (st, slot, k) => {   // 回傳 true = 這次選擇算數（線上房主收到客戶端的選擇也走這裡驗證）
@@ -643,37 +640,13 @@ window.Q = window.Q || {};
     Object.assign(P, { ph: 'ask', pick: -1, by: -1, used: [] });
   }
 
-  // ===== 第二章生存戰：小怪一波一波來（借角色模型染暗、名牌「小怪」）；一波清光 gap 秒後下一波 =====
-  function spawnWave(st) {
-    const W = Q.WAVES, w = W.list[st.waves.i], n = st.fighters.filter((f) => f.team === 0 && f.of === undefined).length;
-    const hp = Math.round(w.hp * W.hpX[Math.min(4, n)]), pool = Q.CHARS.map((_, c) => c).filter((c) => c !== Q.KAI);
-    for (let k = st.fighters.length - 1; k >= 0; k--) if (st.fighters[k].mob) st.fighters.splice(k, 1);   // 上一波收掉，slot 重用（原地改，step 裡的參考不會失效）
-    for (let k = 0; k < Math.min(w.n, n + 1); k++) {   // 一次最多比隊伍多一隻：一個人不會被四隻圍毆
-      const m = mkFighter({ slot: Q.BOSS.slot + k, c: pool[Math.floor(Math.random() * pool.length)], cpu: true, team: 1, hpMax: hp, spawn: [clampX(1216 - (k % 2) * 96), 48 + k * 72] }, 0);
-      Object.assign(m, { mob: 1, cd: 1e9, dmgX: W.dmgX });
-      st.fighters.push(m);
-    }
-    ev(st, 'wave', 800, GY - 240, ZC, st.waves.i + 1);
-  }
-  Q.newWaves = (team) => {
-    const st = Q.newGame(team.map((p, i) => ({ ...p, team: 0, spawn: [384 + i * 64, 64 + i * 96] })));
-    st.waves = { i: 0, n: Q.WAVES.list.length, wait: 0 }; spawnWave(st);
-    return st;
-  };
-  function stepWaves(st) {   // true = 小怪暫時全倒、還有下一波
-    const S = st.waves;
-    if (st.over || st.fighters.some((f) => f.mob && !f.out) || S.i >= S.n - 1) return false;
-    if ((S.wait += DT) >= Q.WAVES.gap) { S.wait = 0; S.i++; spawnWave(st); }
-    return true;
-  }
-
-  // ===== 三章接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
+  // ===== 章節接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
   Q.carryOut = (st) => Object.fromEntries(st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone).map((f) => {
     const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
     return [f.slot, Math.max(0, d - H * Q.CARRY.heal)];
   }));
   Q.newChapter = (team, ch, carry) => {
-    const st = [Q.newPuzzle, Q.newWaves, Q.newCoop][ch](team);
+    const st = [Q.newPuzzle, Q.newCoop][ch](team);
     st.ch = ch;
     for (const f of st.fighters) if (f.team === 0 && carry && carry[f.slot] !== undefined) f.dmg = Math.min(hpMax(f) - 1, carry[f.slot]);
     return st;

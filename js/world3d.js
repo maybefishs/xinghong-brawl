@@ -296,7 +296,7 @@ window.Q = window.Q || {};
     r.pic.scale.set(d * native * sx, sy, 1);
     r.flash = Math.max(0, (r.flash || 0) - dt);
     const wash = r.flash > 0 ? 3 : 1;             // 被打中的瞬間整個人閃白
-    const dk = f && (f.of !== undefined || f.mob) ? DARK_TINT : null;   // 黑化分身、生存戰小怪：整個人染成暗紫
+    const dk = f && f.of !== undefined ? DARK_TINT : null;   // 黑化分身：整個人染成暗紫
     (r.pic.userData.mat || r.pic.material).color.setRGB(wash * (dk ? dk[0] : 1), wash * (1 - red) * (dk ? dk[1] : 1), wash * (1 - red) * (dk ? dk[2] : 1));
     const sw = r.fx.swoosh; sw.visible = swoosh >= 0;
     if (swoosh >= 0) { sw.position.x = d * (0.35 + ox); sw.rotation.set(0, d > 0 ? 0 : PI, -1.2 + swoosh * 2.6); sw.material.opacity = 1 - swoosh; }
@@ -825,7 +825,6 @@ window.Q = window.Q || {};
     if (e.k === 'gate') popText('給你選擇', e.x, e.y, 'stamp', e.z);
     if (e.k === 'kgate') { popText(e.n === 'bad' ? '扣血圈' : '沒事圈', e.x, e.y, e.n === 'bad' ? 'stamp' : 'skn', e.z); if (e.n === 'bad') { flash(p, '#e53935', 2.4, 0.2); shake = Math.max(shake, 0.2); } }
     if (e.k === 'gpay') popText('-' + e.n, e.x, e.y, 'stamp', e.z);
-    if (e.k === 'wave') popText('第 ' + e.n + ' 波', e.x, e.y, 'stamp', e.z);
     if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); }
     if (e.k === 'reflect') { flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }

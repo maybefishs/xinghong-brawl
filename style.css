@@ -620,8 +620,17 @@ body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 3
 #pz { position: absolute; inset: 0; background: var(--ink); }
 #pzPic, #pzPic img, #pzPic .pzBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #pzPic .head { position: absolute; left: 50%; top: 30.9%; transform: translate(-50%, -50%); border: 8px solid #fff; border-radius: 50%; background: #fff; box-shadow: 0 8px 0 var(--ink); }
-#pzKai { position: absolute; left: 8.333%; bottom: 38.2%; height: 50%; display: flex; align-items: flex-end; }
-#pzKai .body { height: 100% !important; width: auto !important; filter: drop-shadow(0 8px 0 rgba(0,0,0,.35)); }
+/* 答對：畫面旋轉縮進漩渦（中心在門的位置 38.2%），最後全白，下一章開場字幕接上。秒數 = Q.PZ.kai */
+#pzVortex { position: absolute; left: 50%; top: 38.2%; width: 150vmax; height: 150vmax; clip-path: circle(50%); opacity: 0; transform: translate(-50%, -50%) scale(0); pointer-events: none; }
+#pz::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#pz.vortex #pzPic { transform-origin: 50% 38.2%; animation: pzSuck 3s ease-in forwards; }
+#pz.vortex #pzVortex { animation: pzGrow 3s ease-in forwards; }
+#pz.vortex #pzVortex g { animation: pzSpin .6s linear infinite; }
+#pz.vortex::after { animation: pzWhite 3s ease-in forwards; }
+@keyframes pzSuck { 16% { transform: none; } to { transform: rotate(720deg) scale(0); } }
+@keyframes pzGrow { 24% { opacity: 1; } to { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(360deg); } }
+@keyframes pzSpin { to { transform: rotate(360deg); } }
+@keyframes pzWhite { 80% { opacity: 0; } to { opacity: 1; } }
 .pzBox { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); min-height: calc(38.2% - var(--s2)); padding: var(--s2) var(--s3);
   background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 16px; box-shadow: var(--edge); display: flex; flex-direction: column; gap: var(--s1); }
 #pzWho { position: absolute; top: -24px; left: var(--s3); padding: 4px var(--s2); background: var(--yellow); border: 4px solid var(--ink); border-radius: 8px; font-size: 1rem; line-height: 1.25; }
@@ -636,8 +645,6 @@ body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 3
 #pzOpts button { min-height: 48px; font-size: 1rem; text-align: left; padding: var(--s1) var(--s2); }
 #pzOpts button:disabled { opacity: .4; text-decoration: line-through; }
 body.pzOn #touch { display: none; }
-#waveTag { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); padding: 4px var(--s2); font-size: 1.25rem; font-weight: 900; color: #fff;
-  background: rgba(35,34,46,.72); border-radius: 8px; }
 #bossIntro small { display: block; margin-top: var(--s1); font-size: 1.25rem; color: #fff; }
 @media (max-height: 480px) {
   .pzBox { left: var(--s1); right: var(--s1); bottom: var(--s1); padding: var(--s1) var(--s2); }
@@ -646,8 +653,6 @@ body.pzOn #touch { display: none; }
   #pzOpts { gap: var(--s1); }
   #pzOpts button { min-height: 40px; font-size: .8rem; padding: 4px var(--s1); }
   #pzWho { font-size: .8rem; top: -20px; }
-  #waveTag { top: 80px; font-size: 1rem; }
-  #bossIntro small { font-size: 1rem; }
-  #pzKai { height: 38.2%; }
+    #bossIntro small { font-size: 1rem; }
   #pzPic .head { width: 96px !important; height: 96px !important; border-width: 4px; }
 }
