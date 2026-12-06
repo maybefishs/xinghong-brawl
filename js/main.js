@@ -602,7 +602,7 @@
       }
     }
     for (const [k, left, full] of [['Q', f.cd1, kit.s1.cd], ['E', f.cd2, kit.s2.cd], ['S', f.cd, Q.SP[C.sp].cd], ['V', f.dg, Q.TUNE.dodge.cd * (C.dodgeCd || 1)]]) {
-      if (k === 'E' && kit.s2.passive) { btn(k).classList.toggle('lock', !(f.peid > 0)); continue; }   // 被動技：平常變淡，正在吸小耕時亮起
+      if (k === 'E' && kit.s2.passive) { btn(k).classList.toggle('lock', !(f.peid > 0)); continue; }   // 被動技：平常變淡，正在吸沛董時亮起
       const b = btn(k), on = left > 0;
       b.classList.toggle('cool', on);
       setVar(b, 'p', on ? Math.min(1, left / full).toFixed(3) : '0');

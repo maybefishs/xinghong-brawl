@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c, boss) => KIT[boss ? 'kaiBoss' : Q.CHARS[c].id];   // 魔王凱哥用自己的招式表（玩家解鎖的凱哥是另一套）
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo', 'listen'];   // listen：玩家凱哥「聽大於說」反彈中   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸小耕、belle：小耕的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo', 'listen'];   // listen：玩家凱哥「聽大於說」反彈中   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸沛董、belle：沛董的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
@@ -195,7 +195,7 @@ window.Q = window.Q || {};
   function startSpecial(st, f) {
     const kind = Q.CHARS[f.c].sp, s = SP[kind];
     f.sp = s.t; f.cd = s.cd; f.hit = []; f.stage = 0; f.inv = 0; f.cine = 0;
-    ev(st, 'sp', f.x, f.y - 80, f.z, f.c);   // 帶施放者的角色：同一種必殺可能好幾個角色共用（小耕、凱哥都是芭蕾分身）
+    ev(st, 'sp', f.x, f.y - 80, f.z, f.c);   // 帶施放者的角色：同一種必殺可能好幾個角色共用（沛董、凱哥都是芭蕾分身）
     if (Q.SUPER > 0 && !(st.frz > 0)) { st.frz = Q.SUPER; st.frzBy = f.slot; st.frzK = 'sp'; }   // 全場靜止播過場（同一格兩人放只播第一個）
     if (kind === 'booze') f.dmg = Math.min(hpMax(f) - 1, f.dmg + s.self);   // 自己先灌一口（不會把自己喝到 KO）
   }
@@ -227,7 +227,7 @@ window.Q = window.Q || {};
       hitD(st, t, f, (hpMax(t) - t.dmg) / hpMax(t) < s.low ? [s.dLow, ...s.d.slice(1)] : s.d, f.face);   // 殘血補刀加重
       return;
     }
-    if (s.belle) {                             // 小耕沛董佳麗團：自己回血，身邊對手減速
+    if (s.belle) {                             // 沛董佳麗團：自己回血，身邊對手減速
       const b = s.belle; f.dmg = Math.max(0, f.dmg - hpMax(f) * b.heal); f.belle = b.show;
       ev(st, 'belle', f.x, f.y - 80, f.z);
       for (const t of others) if (circleHits(f.x, f.y - 75, f.z, b.r, t)) slowT(t, b.slow, b.slowF);
@@ -298,7 +298,7 @@ window.Q = window.Q || {};
     });
   }
 
-  // 琪琪「沛董你不懂」（被動）：只要靠近小耕（s2.near）就吸他的血補自己；其他人沒事
+  // 琪琪「沛董你不懂」（被動）：只要靠近沛董（s2.near）就吸他的血補自己；其他人沒事
   function stepDrain(st) {
     for (const f of st.fighters) {
       const s = kitOf(f.c, f.boss).s2;
@@ -306,7 +306,7 @@ window.Q = window.Q || {};
       for (const t of st.fighters) {
         if (t === f || !foe(f, t) || t.out || Q.CHARS[t.c].id !== s.near || t.inv > 0 || t.nap > 0 || Math.abs(t.x - f.x) > s.r || !zIn(f.z, t, s.r / 2)) continue;
         hurt(st, t, s.dps * DT); f.dmg = Math.max(0, f.dmg - s.dps * DT); f.peid = 0.2;   // peid：頭上顯示「沛董」標籤
-        if ((f.peT = (f.peT || 0) - DT) <= 0) { f.peT = 0.3; ev(st, 'peiname', t.x + (Math.random() - 0.5) * 180, t.y - 110 - Math.random() * 90, t.z); }   // 小耕身邊此起彼落跳出名字
+        if ((f.peT = (f.peT || 0) - DT) <= 0) { f.peT = 0.3; ev(st, 'peiname', t.x + (Math.random() - 0.5) * 180, t.y - 110 - Math.random() * 90, t.z); }   // 沛董身邊此起彼落跳出名字
       }
     }
   }

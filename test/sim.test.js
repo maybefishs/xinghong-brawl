@@ -153,7 +153,7 @@ for (let c = 0; c < Q.CHARS.length; c++) {
   assert(s.fighters[0].cd > 0, 'cooldown set');
 }
 
-// 5b. 小耕的芭蕾分身陣：施法前 0.5 秒不會打到人、施法中不能移動，之後才命中
+// 5b. 沛董的芭蕾分身陣：施法前 0.5 秒不會打到人、施法中不能移動，之後才命中
 {
   const s = Q.newGame([{ slot: 0, c: 2 }, { slot: 1, c: 0 }]);
   run(s, 60, () => ({}));
@@ -194,7 +194,7 @@ const cOf = (k) => Q.CHARS.findIndex((C) => C.sp === k);
   const h = duel(cOf('booze'), 1000); h.fighters[1].dmg = 50; run(h, 120, (i) => ({ 0: i === 0 ? K.S : 0 }));
   assert.strictEqual(h.fighters[1].dmg, 50 + B.d + Math.round(B.pct * 50));
 }
-{ // 雯雯：幻影小耕在雯雯前方冒出來（不是全圖），打得到附近、打不到遠處；真小耕不受影響
+{ // 雯雯：幻影沛董在雯雯前方冒出來（不是全圖），打得到附近、打不到遠處；真沛董不受影響
   const s = duel(cOf('pei'), 1100); run(s, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
   assert.strictEqual(s.fighters[1].dmg, Q.SP.pei.d, 'pei hits near target');
   const f = duel(cOf('pei'), 1250); f.fighters[0].x = 400; run(f, 150, (i) => ({ 0: i === 0 ? K.S : 0 }));
@@ -318,7 +318,7 @@ const snap = JSON.parse(Q.snapshot(st));
 assert(!('hit' in snap.fighters[0]) && snap.fighters.length === 3);
 
 // 7. 名稱固定、不能自訂
-assert.strictEqual(Q.nameOf(2), '小耕'); assert.strictEqual(Q.nameOf(Q.CHARS.findIndex((C) => C.id === 'xian')), '小闲');
+assert.strictEqual(Q.nameOf(2), '沛董'); assert.strictEqual(Q.nameOf(Q.CHARS.findIndex((C) => C.id === 'xian')), '小闲');
 assert(!Q.setName && !Q.setOverride, 'no custom names');
 // 8. 電腦對手
 const cpuRun = (st, cpus, n, extra = () => ({})) => {
@@ -365,7 +365,7 @@ console.log('storage ok');
   assert(w >= 32, 'hard beats easy: ' + w + '/40');
 }
 console.log('ai levels ok');
-// 11. 琪琪：網紅Pose 定格 2 秒（特例上限 poseMax、不擊退）、沛董你不懂是被動只吸小耕、脫掉先扒護盾
+// 11. 琪琪：網紅Pose 定格 2 秒（特例上限 poseMax、不擊退）、沛董你不懂是被動只吸沛董、脫掉先扒護盾
 {
   const QI = Q.CHARS.findIndex((C) => C.id === 'qi'), GENG = Q.CHARS.findIndex((C) => C.id === 'geng'), XIN = 0;
   const duel = (foe) => { const s = Q.newGame([{ slot: 0, c: QI }, { slot: 1, c: foe }]); run(s, 70, () => ({})); s.fighters[0].x = 900; s.fighters[0].face = 1; s.fighters[1].x = 1000; s.fighters[1].z = s.fighters[0].z; return s; };
@@ -543,7 +543,7 @@ console.log('qi ok');
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;
   rate.forEach((x, c) => assert(x >= 0.2 && x <= 0.8, Q.CHARS[c].def + ' win rate ' + x));
   console.log('balance ok'); }
-// 18. 必殺事件帶施放者的角色：同一種必殺有好幾個角色共用（小耕、凱哥都是芭蕾分身），畫面不能用種類反查（會跳出別人的橫幅）
+// 18. 必殺事件帶施放者的角色：同一種必殺有好幾個角色共用（沛董、凱哥都是芭蕾分身），畫面不能用種類反查（會跳出別人的橫幅）
 { Q.SUPER = 1.4;   // 要有過場才會發 spgo
   for (const C of Q.CHARS) {
     const c = Q.CHARS.indexOf(C), s = duel(c, 1000), seen = {};

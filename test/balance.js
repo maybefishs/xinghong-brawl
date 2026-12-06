@@ -20,5 +20,5 @@ module.exports = { sim };
 if (require.main === module) {
   const N = +process.argv[2] || 30, { rate, W } = sim(N), id = (s) => Q.CHARS.findIndex((C) => C.id === s);
   rate.forEach((r, c) => console.log(Q.CHARS[c].def.padEnd(3), String(Math.round(r * 100)).padStart(3) + '%'));
-  console.log('琪琪對小耕', Math.round(W[id('qi')][id('geng')] / N * 100) + '%');
+  console.log('琪琪對沛董', Math.round(W[id('qi')][id('geng')] / N * 100) + '%');
 }

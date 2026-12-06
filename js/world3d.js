@@ -28,7 +28,7 @@ window.Q = window.Q || {};
 
   // ===== 角色：使用者提供的角色圖（去背成貼紙）放進 3D 場景 =====
   // 一般角色：一張全身圖，用位移、傾斜、伸縮、翻面表現動作。
-  // 有完整動作組的角色（Q.POSES[c]，每位都有；小耕另有芭蕾分身）：依狀態切換成對應動作圖。
+  // 有完整動作組的角色（Q.POSES[c]，每位都有；沛董另有芭蕾分身）：依狀態切換成對應動作圖。
   const LITE = matchMedia('(pointer: coarse)').matches;
   const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // 系統設定減少動態：不晃鏡頭   // 手機、平板：降低陰影解析度與像素密度，保 60fps
   const CH = 1.5;                      // 角色身高（公尺）＝ 受擊框 FH 150
@@ -64,7 +64,7 @@ window.Q = window.Q || {};
     return c;
   };
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
-  let belleTex = null;   // 小耕沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
+  let belleTex = null;   // 沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
   Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
   Q.battleReady = false;
   Q.battleArt = Q.artReady.then(() => Promise.all([...posesWhere((k) => !MENU_POSES.includes(k)),
@@ -73,7 +73,7 @@ window.Q = window.Q || {};
   const DARK_TINT = [0.42, 0.28, 0.58], SOFA_SEAT = 0.26;
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
-  const magicTex = canvasTex(512, 512, (g) => {   // 小耕必殺技腳下的羅盤法陣
+  const magicTex = canvasTex(512, 512, (g) => {   // 沛董必殺技腳下的羅盤法陣
     g.translate(256, 256);
     const gr = g.createRadialGradient(0, 0, 40, 0, 0, 256); gr.addColorStop(0, 'rgba(255,236,150,.55)'); gr.addColorStop(0.7, 'rgba(176,120,255,.35)'); gr.addColorStop(1, 'rgba(176,120,255,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 256, 0, 7); g.fill();
@@ -193,7 +193,7 @@ window.Q = window.Q || {};
     if (kind === 'pei') {
       const horn = P.horn = mesh(new T.ConeGeometry(0.2, 0.46, 20, 1, true), mat('#ffca28', { side: T.DoubleSide }), root);
       mesh(new T.TorusGeometry(0.2, 0.025, 6, 24), mat('#e53935'), horn, 0, -0.23).rotation.x = PI / 2;
-      const P2 = Q.POSES && Q.POSES[2], who = P2 && poseTex[2] && poseTex[2].cheer;   // 冒出來的小耕
+      const P2 = Q.POSES && Q.POSES[2], who = P2 && poseTex[2] && poseTex[2].cheer;   // 冒出來的沛董
       P.pei = who ? new T.Mesh(planeFor(who.p.w, who.p.h, who.p.foot, CH / P2.stand), picMat(who.tex))
         : new T.Mesh(planeFor(Q.SPRITES[2].w, Q.SPRITES[2].h, Q.SPRITES[2].foot, CH / (Q.SPRITES[2].h - 2 * Q.SPRITES[2].foot)), picMat(sprTex[2]));
       P.pei.renderOrder = 3; root.add(P.pei);
@@ -305,7 +305,7 @@ window.Q = window.Q || {};
     if (wr.visible) { wr.rotation.y = t * 0.6; wr.scale.set(1 + S(t * 30) * 0.03, Math.min(1, (1.5 - f.wrap) * 8), 1); }
     props(r, f, t, d);
     status(r, f, t);
-    // 小耕：沛董佳麗團，五位女神繞著他轉（出現、消失時縮放）
+    // 沛董：沛董佳麗團，五位女神繞著他轉（出現、消失時縮放）
     if (r.belles) {
       const show = Q.kitOf(r.c).s1.belle.show, k = f && f.belle > 0 ? Math.min(1, (show - f.belle) * 6, f.belle * 4) : 0;
       r.belles.forEach((m, i) => {
@@ -316,7 +316,7 @@ window.Q = window.Q || {};
         m.scale.setScalar(k);
       });
     }
-    // 小耕：芭蕾分身繞圈＋羅盤法陣
+    // 沛董：芭蕾分身繞圈＋羅盤法陣
     if (r.clones) {
       const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
       const m0 = cast - Q.SP.ballet.ph[2];   // 法陣在第 3 格（施法）開始出現
@@ -409,7 +409,7 @@ window.Q = window.Q || {};
       P.horn.visible = true; P.horn.position.set(d * 0.5, 1.12, 0.4); P.horn.rotation.set(0, 0, d > 0 ? PI / 2 : -PI / 2);   // 窄口對嘴、喇叭口朝前
       P.horn.scale.setScalar(1 + (el > s.pop ? S(t * 40) * 0.08 : 0));
     }
-    if (P.pei && el >= s.pop && f.px) {   // 小耕從地上冒出來
+    if (P.pei && el >= s.pop && f.px) {   // 沛董從地上冒出來
       const u = Math.min(1, (el - s.pop) / 0.15), out = Math.min(1, f.sp * 6);
       P.pei.visible = true;
       P.pei.position.set(X(f.px) - X(f.x), Y(f.py) - Y(f.y) - (1 - u) * 1.2 - (1 - out) * 1.2, Z(f.pz) - Z(f.z) + 0.3);
@@ -811,7 +811,7 @@ window.Q = window.Q || {};
     if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
     if (e.k === 'pose') { flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.6, 0.4); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#ffffff', 2.4, 0.4, true); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
     if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
-    if (e.k === 'peiname') popText('陳翔沛', e.x, e.y, 'laugh', e.z);
+    if (e.k === 'peiname') popText('沛董', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     // ===== 最終魔王、寶物 =====
     if (e.k === 'line') bossLine(Q.STORY[e.n]);
@@ -1170,7 +1170,7 @@ window.Q = window.Q || {};
   };
 
   // ===== 大頭像（選單卡片、血量面板、結算）=====
-  // 有表情組的角色（小耕）用表情圖，並依戰況換表情；其他角色從全身圖裁頭部
+  // 有表情組的角色（沛董）用表情圖，並依戰況換表情；其他角色從全身圖裁頭部
   const drawHead = (el, c, key) => {
     const g = el.getContext('2d'), n = el.width, F = faceImg[c];
     g.clearRect(0, 0, n, n);
