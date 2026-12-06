@@ -159,7 +159,7 @@
     st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro');
-    battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'battle', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
+    battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'kart', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
