@@ -598,6 +598,9 @@
   // ===== 按鈕 =====
   document.addEventListener('pointerdown', Q.unlockAudio);
   document.addEventListener('keydown', Q.unlockAudio);
+  // 兩指同時操作不准縮放畫面：iOS Safari 不理 user-scalable=no，CSS touch-action 也擋不全，所以 JS 再擋一次
+  for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   // 選單點擊：音效＋點的位置冒出光圈與火花（對戰的觸控按鈕不算）。捕獲階段先跑：按鈕自己的處理可能把它從畫面換掉
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button, .slot[role=button]');

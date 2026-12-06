@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
   background: linear-gradient(#c9d4f6 0%, #e6ebfb 55%, #f3f1ea 100%);
-  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; touch-action: manipulation; }
+  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; touch-action: pan-x pan-y; }   /* 只准單指捲動：雙指縮放、雙擊放大都關掉 */
 [hidden] { display: none !important; }
 #game { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; z-index: 0; }
 
