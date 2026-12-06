@@ -492,6 +492,8 @@
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：門的畫面轉著縮進隧道（3D 在 world3d.js warpRender）、凱哥講一句；done = 捲完全白，等下一章開打
     box.classList.toggle('vortex', kai);
+    if (kai && !$('#pzKai').children.length) $('#pzKai').replaceChildren(el('div', 'talk', Q.bodyEl(Q.KAI, 'wave', 384), Q.bodyEl(Q.KAI, 'cheer', 384)));   // 兩個動作輪流 = 邊講邊比手勢
+    if (!kai) $('#pzKai').replaceChildren();
     const o = q.opts[k];
     if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }
     else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）

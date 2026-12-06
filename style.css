@@ -625,9 +625,17 @@ body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 3
 body:has(#pz.vortex) #hud { visibility: hidden; }   /* 穿越時血條先收起來 */
 #pz::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #pz.vortex #pzPic { transform-origin: 50% 38.2%; animation: pzSuck 1.2s ease-in forwards; }
-#pz.vortex::after { animation: pzWhite 3s ease-in forwards; }
+#pz.vortex::after { animation: pzWhite 4s ease-in forwards; }
+/* 凱哥：站在隧道前講話（揮手／歡呼兩張輪流＋身體晃），1.6 秒後整層轉著縮進消失點 = 跟著被吸進去 */
+#pzKai { position: absolute; inset: 0; pointer-events: none; }
+#pz.vortex #pzKai { transform-origin: 50% 38.2%; animation: pzSuck 1.4s ease-in 1.6s forwards; }
+#pzKai .talk { position: absolute; left: 8.333%; bottom: 38.2%; height: 50%; transform-origin: 50% 100%; animation: pzTalk .32s ease-in-out infinite alternate; }
+#pzKai .body { display: block; height: 100% !important; width: auto !important; filter: drop-shadow(0 8px 0 rgba(0,0,0,.35)); animation: pzFlip .8s steps(1) infinite; }
+#pzKai .body + .body { position: absolute; left: 0; bottom: 0; animation-delay: -.4s; }
+@keyframes pzTalk { from { transform: rotate(-2deg); } to { transform: rotate(2deg) translateY(-8px) scaleY(1.02); } }
+@keyframes pzFlip { 50% { opacity: 0; } }
 @keyframes pzSuck { to { transform: rotate(540deg) scale(0); opacity: 0; } }
-@keyframes pzWhite { 85% { opacity: 0; } to { opacity: 1; } }
+@keyframes pzWhite { 88% { opacity: 0; } to { opacity: 1; } }
 .pzBox { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); min-height: calc(38.2% - var(--s2)); padding: var(--s2) var(--s3);
   background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 16px; box-shadow: var(--edge); display: flex; flex-direction: column; gap: var(--s1); }
 #pzWho { position: absolute; top: -24px; left: var(--s3); padding: 4px var(--s2); background: var(--yellow); border: 4px solid var(--ink); border-radius: 8px; font-size: 1rem; line-height: 1.25; }
@@ -651,5 +659,6 @@ body.pzOn #touch { display: none; }
   #pzOpts button { min-height: 40px; font-size: .8rem; padding: 4px var(--s1); }
   #pzWho { font-size: .8rem; top: -20px; }
     #bossIntro small { font-size: 1rem; }
+  #pzKai .talk { height: 38.2%; }
   #pzPic .head { width: 96px !important; height: 96px !important; border-width: 4px; }
 }

@@ -218,7 +218,7 @@ window.Q = window.Q || {};
         { n: '「你知道社宅嗎？」', who: '屋主', say: '哦？那是什麼？', ok: 1 },
       ] },
   ];
-  Q.PZ = { bad: 0.1, show: 3, kai: 3, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、漩渦捲入秒數（＝CSS pzSuck 動畫長度）、連珠炮每句間隔、講完停留
+  Q.PZ = { bad: 0.1, show: 3, kai: 4, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、穿越秒數（＝CSS pzWhite 動畫長度）、連珠炮每句間隔、講完停留
   Q.CHAPTERS = [
     { k: 'puz', map: 3, title: '第一章', place: '行政大樓' },
     { k: 'boss', map: 1, title: '最終章', place: '開彰祖廟' },
