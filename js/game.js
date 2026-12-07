@@ -750,6 +750,29 @@ window.Q = window.Q || {};
     return [y, k, c];
   };
   Q.trackHgt = (s) => hill(s)[0];
+  // s 往前到 at 還有多遠（一圈內，0～L）
+  const ahead = (s, at) => ((at - s) % TP.L + TP.L) % TP.L;
+  // 跳台：起飛點 at 前 len 公尺，從路面彎彎地升到 h（越接近頂越陡，像滑板的 kicker）；只在路面寬度內
+  const rampH = (s, lat) => {
+    if (Math.abs(lat) >= Q.TRACK.w / 2) return 0;
+    for (const r of Q.TRACK.ramps) { const d = ahead(s, r.at * TP.L); if (d < r.len) return r.h * (1 - d / r.len) ** 1.8; }
+    return 0;
+  };
+  Q.rampH = rampH;
+  // 民生地下道：s0～s1 是下凹那段；裡面兩側擋土牆貼著路緣（車子中心最多到 inner），前後 funnel 公尺護欄慢慢收進來；
+  // 右邊分隔島隔出機車道：車子中心在 (lo, hi) 之間就是撞到分隔島
+  const UND = (() => {
+    const U = Q.TRACK.under, KC = Q.KART, HW = Q.TRACK.w / 2, s0 = U.at * TP.L, s1 = (U.at + U.len) * TP.L, wall = HW + 1.2;   // 擋土牆在路緣石外側
+    const dR = -(wall - U.moto), dL = dR + U.div;
+    return { s0, s1, wall, dR, dL, lo: dR - KC.r, hi: dL + KC.r, inner: wall - KC.r, outer: HW + KC.wall };
+  })();
+  const under = (s, m = 0) => ahead(UND.s0 - m, s) <= UND.s1 - UND.s0 + 2 * m;   // s 在地下道（含前後 m 公尺）裡
+  const wallAt = (s) => {   // 這個位置車子中心離中心線最多幾公尺
+    if (under(s)) return UND.inner;
+    const d = Math.min(ahead(s, UND.s0), ahead(UND.s1, s)), F = Q.TRACK.under.funnel;
+    return d < F ? UND.inner + (UND.outer - UND.inner) * d / F : UND.outer;
+  };
+  Q.kartUnder = { ...UND, under, wallAt };
   // 中心線路程 s、往左 lat 公尺的位置（畫面放加速板、道具箱也用這個）
   const trackPt = (s, lat = 0) => {
     const S = TP.S, M = S.length; s = ((s % TP.L) + TP.L) % TP.L;
@@ -801,7 +824,7 @@ window.Q = window.Q || {};
       if (f.gone) continue;   // 斷線：車子留在原地、不算進結束條件
       for (const k of ['spin', 'ksh', 'boost', 'wall']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
       const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
-      const n0 = trackNear(f.x, f.z, f.ti), [g0, k0, c0] = hill(n0.s), air = !!f.fly;   // fly：騰空中（跳台、衝過坡頂）
+      const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
       f.sw = (f.sw || 0) + Math.max(-KC.steerR * DT, Math.min(KC.steerR * DT, steer - (f.sw || 0)));   // 方向盤：按鍵是 0／1，慢慢打到底、慢慢回正，鍵盤開起來才不會一頓一頓
       // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速。甩尾中氮氣漲得快
@@ -810,34 +833,47 @@ window.Q = window.Q || {};
       if (f.nb < NI.max) { f.n += (NI.fill + (f.dr ? NI.drift : 0)) * DT; if (f.n >= 1) { f.n = 0; f.nb++; } }
       if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
-      const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? 0.4 : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
+      const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
-        if (f.v < 0) f.v = Math.min(0, f.v + KC.brake * DT);
+        if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
         else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
-      } else if (inp & K.D) f.v = f.v > 0 ? Math.max(0, f.v - KC.brake * DT) : Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);   // 煞車，停了再按就倒車
+      } else if (inp & K.D) f.v = f.v > 0 ? f.v - KC.brake * DT : Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);   // 煞車，停了再按就倒車
       else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
       if (!air) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
       const kd = Math.max(0, 1 - KC.knock * DT); f.kx *= kd; f.kz *= kd;
-      const n = trackNear(f.x, f.z, f.ti), [g1] = hill(n.s), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
-      if (air) { f.vy -= KC.g * DT; f.y += f.vy * DT; if (f.y <= g1) { f.y = g1; f.vy = 0; f.fly = 0; ev(st, 'kland', f.x, f.y, f.z, f.slot); } }
+      const n = trackNear(f.x, f.z, f.ti), g1 = hill(n.s)[0] + rampH(n.s, n.lat), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
+      if (air) {
+        f.vy -= (f.fly === 2 ? KC.airG : KC.g) * DT; f.y += f.vy * DT;
+        if (f.y <= g1) {
+          if (f.fly === 2) { f.boost = Math.max(f.boost, KC.landBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 跳台落地：送一小段加速
+          f.y = g1; f.vy = 0; f.fly = 0; ev(st, 'kland', f.x, f.y, f.z, f.slot);
+        }
+      }
       else if (va * va * c0 < -KC.g) { f.vy = va * k0; f.y = g0; f.fly = 1; ev(st, 'kjump', f.x, f.y, f.z, f.slot); }   // 衝太快過坡頂：路面往下彎得比重力快，車子飛起來
       else f.y = g1;
       f.gy = g1;
-      if (Math.abs(n.lat) > HW + KC.wall) {   // 撞牆：推回牆內、掉速
-        const k = (Math.abs(n.lat) - HW - KC.wall) * Math.sign(n.lat);
-        f.x -= n.fz * k; f.z += n.fx * k; f.kx = f.kz = 0;
-        if (!(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, f.y, f.z, f.slot); }
+      // 撞牆（地下道裡是擋土牆、分隔島）：推回、掉速
+      const wl = wallAt(n.s), mid = (UND.lo + UND.hi) / 2;
+      const push = Math.abs(n.lat) > wl ? (Math.abs(n.lat) - wl) * Math.sign(n.lat)
+        : under(n.s) && n.lat > UND.lo && n.lat < UND.hi ? n.lat - (n0.lat <= mid ? UND.lo : UND.hi) : 0;   // 分隔島：從哪邊來就推回哪邊
+      if (push) {
+        const into = Math.sign(push) * ((Math.sin(f.h) * f.v + f.kx) * n.fz - (Math.cos(f.h) * f.v + f.kz) * n.fx);   // 往牆裡衝的速度
+        f.x -= n.fz * push; f.z += n.fx * push; f.kx = f.kz = 0;
+        if (into > 2 && !(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, f.y, f.z, f.slot); }   // 正面撞上才掉速
+        else f.v *= 1 - 0.8 * DT;                                                                              // 貼著牆擦過去：一點點摩擦
       }
       // 加速板、跳台：往前開、中心線路程跨過該點才算（倒車經過不算）
       const s0 = n0.s, s1 = n.s; let ds = s1 - s0; if (ds < -TP.L / 2) ds += TP.L; if (ds > TP.L / 2) ds -= TP.L;
       const crossed = (at) => { const q = ((at * TP.L - s0) % TP.L + TP.L) % TP.L; return ds > 0 && q > 0 && q <= ds; };
-      for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < 3) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }
-      for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) { f.vy = KC.jump; f.fly = 1; ev(st, 'kjump', f.x, f.y, f.z, f.slot); }
+      for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < p.w / 2) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }
+      for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) {   // 衝出跳台頂：越快飛越高
+        f.y = hill(n.s)[0] + r.h; f.vy = KC.jump + Math.max(0, va) * KC.jumpK; f.fly = 2; ev(st, 'kjump', f.x, f.y, f.z, f.slot);
+      }
       // 道具箱：吃到就拿一個（手上已經有就只打掉箱子）；香蕉皮：踩到打轉
       BOXES.forEach((b, j) => {
         if (st.kb[j] > 0 || (b.x - f.x) ** 2 + (b.z - f.z) ** 2 > KC.box.r ** 2 || f.y - b.y > 2) return;

@@ -28,15 +28,16 @@ window.Q = window.Q || {};
   function aiKart(st, f, m) {
     const P = Q.trackPath, M = P.S.length, seg = P.L / M, KC = Q.KART, rnd = Math.random;
     if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off = (rnd() - 0.5) * Q.TRACK.w * 0.5; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
-    const look = Math.round((7 + f.v * 0.55) / seg), a = P.S[(f.ti + look) % M], b = P.S[(f.ti + look + 1) % M];
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, tx = a[0] + dz / len * m.off, tz = a[1] - dx / len * m.off;
+    const look = Math.round((7 + f.v * 0.55) / seg), a = P.S[(f.ti + look) % M], b = P.S[(f.ti + look + 1) % M], U = Q.kartUnder;
+    const off = U.under(P.cum[(f.ti + look) % M], 40) ? Math.min(U.inner - 3, Math.max(U.hi + 1.5, m.off)) : m.off;   // 地下道（含前後 40 公尺）：走汽車道中間，不鑽機車道
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, tx = a[0] + dz / len * off, tz = a[1] - dx / len * off;
     const want = Math.atan2(tx - f.x, tz - f.z), d = Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h)), dead = 0.04 + (m.lazy || 0) * 0.25;
     let bits = d > dead ? K.L : d < -dead ? K.R : 0;
     bits |= Math.abs(d) > 0.5 && f.v > KC.vmax * 0.75 ? K.D : K.U;   // 自己踩油門；急彎先煞
     // 卡住（撞成橫的、頂著別台車）：倒車 1 秒、方向盤打反
-    m.slow = f.v < 2 && !(f.spin > 0) ? (m.slow || 0) + Q.DT : 0;
-    if (m.slow > 1.5) { m.rev = st.t + 1; m.slow = 0; }
     if (st.t < (m.rev || 0)) return K.D | (d > 0 ? K.R : K.L);
+    m.slow = f.v < 2 && !(f.spin > 0) ? (m.slow || 0) + Q.DT : 0;   // 倒車中不算（不然倒完又判卡住，一路倒退）
+    if (m.slow > 1.5) { m.rev = st.t + 1; m.slow = -1; }               // 倒完給 2.5 秒重新起步
     const straight = Math.abs(d) < 0.15;
     if (f.nb > 0 && straight && !(f.boost > 0) && f.v > KC.vmax * 0.6) bits |= K.V;   // 直線用掉加速
     if (f.it) {   // 道具：拿到後過一下才用（不會一拿就丟）

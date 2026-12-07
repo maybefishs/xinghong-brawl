@@ -740,6 +740,15 @@ console.log('qi ok');
   // 道具箱
   [s, A, B] = mk(); const bx = Q.kartBoxes[0]; Object.assign(A, { x: bx.x, z: bx.z }); A.ti = Q.trackNear(bx.x, bx.z).i;
   go(s, 1, () => ({})); assert(A.it in Q.KITEMS && s.kb[0] > 0, 'item box gives an item');
+  // 加速帶：在板寬內順向跨過才加速。
+  const pad = Q.TRACK.pads[0];
+  for (const [reverse, offset, expected] of [[false, 0, true], [true, 0, false], [false, pad.w / 2 + 0.5, false]]) {
+    [s, A, B] = mk();
+    const p = Q.trackPt(pad.at * L + (reverse ? 1 : -1), pad.lat + offset);
+    Object.assign(A, { x: p.x, z: p.z, h: p.h + (reverse ? Math.PI : 0), v: 20, y: p.y, ti: Q.trackNear(p.x, p.z).i });
+    const crossedPad = go(s, 8, () => ({ 0: K.U })).some((e) => e.k === 'kboost' && e.n === 0);
+    assert(crossedPad === expected, 'boost pad direction and width');
+  }
   // 互撞：從後面撞上去，前車被往前推、後車掉速
   [s, A, B] = mk(); Object.assign(B, { x: A.x + Math.sin(A.h) * 2.4, z: A.z + Math.cos(A.h) * 2.4, h: A.h }); A.v = 20; B.v = 0;
   const bump = go(s, 10, () => ({ 0: K.U })); assert(bump.some((e) => e.k === 'kbump') && A.v < 20 && Math.hypot(B.kx, B.kz) > 1, 'bump pushes');
@@ -752,6 +761,21 @@ console.log('qi ok');
   const H2 = Q.TRACK.hills[1], c2 = Q.trackPt((H2.at + H2.len * 0.3) * L);
   [s, A, B] = mk(); Object.assign(A, { x: c2.x, z: c2.z, h: c2.h, v: 33, y: c2.y, boost: 3 }); A.ti = Q.trackNear(c2.x, c2.z).i;
   const fl = go(s, 120, () => ({ 0: K.U })); assert(fl.some((e) => e.k === 'kjump' && e.n === 0) && fl.some((e) => e.k === 'kland' && e.n === 0), 'crest launch');
+  // 跳台：衝上去飛 1.1 秒以上、落地送加速
+  const R = Q.TRACK.ramps[0], r0 = Q.trackPt(R.at * L - R.len - 4);
+  [s, A, B] = mk(); Object.assign(A, { x: r0.x, z: r0.z, h: r0.h, v: 24, y: r0.y }); A.ti = Q.trackNear(r0.x, r0.z).i;
+  let air = 0; const jv = go(s, 200, () => { if (A.fly === 2) air++; return { 0: K.U }; });
+  const ij = jv.findIndex((e) => e.k === 'kjump' && e.n === 0), il = jv.findIndex((e) => e.k === 'kland' && e.n === 0);
+  assert(ij >= 0 && il > ij && jv.slice(il - 1, il + 1).some((e) => e.k === 'kboost') && air > 66, 'ramp flight ' + (air / 60).toFixed(2) + 's');
+  // 民生地下道：卡在分隔島裡被推回汽車道那側；機車道開得過；停在上坡踩油門起得來
+  const U = Q.kartUnder, um = Q.trackPt((U.s0 + U.s1) / 2, -5), uo = Q.trackPt((U.s0 + U.s1) / 2, -7.5);
+  [s, A, B] = mk(); Object.assign(A, { x: um.x, z: um.z, h: um.h, v: 5, y: um.y }); A.ti = Q.trackNear(um.x, um.z).i;
+  go(s, 1, () => ({ 0: K.U })); assert(Math.abs(Q.trackNear(A.x, A.z, A.ti).lat - U.hi) < 0.05, 'divider pushes back to the car lane');
+  [s, A, B] = mk(); Object.assign(A, { x: uo.x, z: uo.z, h: uo.h, v: 15, y: uo.y }); A.ti = Q.trackNear(uo.x, uo.z).i;
+  const ul = go(s, 20, () => ({ 0: K.U })); assert(!ul.some((e) => e.k === 'kwall') && A.v > 14, 'scooter lane fits one kart');
+  const uh = Q.trackPt(U.s0 + (U.s1 - U.s0) * 0.7);
+  [s, A, B] = mk(); Object.assign(A, { x: uh.x, z: uh.z, h: uh.h, v: -0.01, y: uh.y }); A.ti = Q.trackNear(uh.x, uh.z).i;
+  go(s, 60, () => ({ 0: K.U })); assert(A.v > 3, 'throttle pulls away uphill ' + A.v.toFixed(2));
   // 方向盤漸進：剛按的那一格只轉一點點，1/steerR 秒後打到底；放開也慢慢回正
   [s, A, B] = mk(); A.v = 20; const h0 = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const d1 = Math.abs(A.h - h0);
   go(s, Math.ceil(60 / KC.steerR), () => ({ 0: K.U | K.L })); const hA = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const dF = Math.abs(A.h - hA);

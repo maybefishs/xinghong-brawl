@@ -553,7 +553,7 @@
     if (n) $('#pzSay').replaceChildren(...o.say.slice(0, n).map((x) => el('span', 'ln', x)));
     else $('#pzSay').textContent = kai ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : P.ph === 'ask' && why.includes('wait') ? '你這輪選過了，等隊友選。' : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
-      const b = el('button', why[i] === 'lock' || why[i] === 'wait' ? why[i] : '', `${why[i] === 'lock' ? '🔒 ' : ''}${i + 1}. ${x.n}${why[i] === 'lock' ? '（其他選項都試過才開）' : ''}`);
+      const b = el('button', why[i] === 'lock' || why[i] === 'wait' ? why[i] : '', `${why[i] === 'lock' ? '🔒 ' : ''}${i + 1}. ${x.n}`);
       b.disabled = !!why[i]; b.onclick = () => pzChoose(i); return b;
     })));
   }
@@ -604,12 +604,16 @@
     const rows = v.kart
       ? [['前進', ['W'], ['↑']], ['煞車（停下再按＝倒車）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
       : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
-    $('#keysBox').replaceChildren(
+    const close = el('button', 'keysClose', '✕ 關閉'); close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
+    $('#keysBox').replaceChildren(close,
       el('h3', '', v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明'),
       ...(v.puz ? [el('p', '', '選選項：按 1～4，或直接點選項。看反應時：按 Enter、空白鍵，或點畫面繼續。')] : [
         el('table', '', el('tr', '', el('th', '', '動作'), el('th', '', '玩家 1'), el('th', '', '玩家 2')), ...rows.map(([n, a, b]) => el('tr', '', el('td', '', n), td(a), td(b)))),
         el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。')]));
   });
+  // 瀏覽器會在 click 前收起外點的操作說明，先記下同一次按壓開始時的狀態。
+  let quitPressedWithKeys = false;
+  $('#btnQuit').addEventListener('pointerdown', () => { quitPressedWithKeys = $('#keysBox').matches(':popover-open'); });
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && f.team === 0).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
@@ -849,7 +853,7 @@
   }
   // Esc：對戰中離開，其他畫面按「返回／離開」
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || screen === 'title') return;
+    if (e.key !== 'Escape' || screen === 'title' || $('#keysBox').matches(':popover-open')) return;   // 操作說明開著：Esc 只關說明
     const b = screen === 'battle' ? $('#btnQuit') : [...document.querySelectorAll(`#${screen} [data-back], #${screen} #btnLeave`)].find((x) => x.offsetParent);
     if (b) b.click();
   });
@@ -873,7 +877,18 @@
     try { if (navigator.share) return await navigator.share({ title: '星鴻彰化大亂鬥', text, url }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { /* 不能複製就算了，連結字還在畫面上 */ }
   });
-  on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
+  on('#btnQuit', (event) => {
+    const keysBox = $('#keysBox');
+    const keysOpen = keysBox.matches(':popover-open');
+    const closeHelp = keysOpen || (event.detail > 0 && quitPressedWithKeys);
+    quitPressedWithKeys = false;
+    if (closeHelp) {
+      if (keysOpen) keysBox.hidePopover();
+      return;
+    }
+    if (room) leaveRoom();
+    show('title');
+  });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
   on('#btnLoot', () => startLoot(st));
   on('#btnLootH', () => startLoot(st));
