@@ -73,6 +73,8 @@ window.Q = window.Q || {};
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
   const hpMax = (f) => f.hpMax || HP_MAX;
   const teamUp = (st, tm) => st.fighters.filter((m) => m.team === tm && !m.out && m.of === undefined);   // 還站著的隊員（不含黑化分身）   // 血量上限：一般角色 = TUNE.hp，魔王另外給
+  const humansUp = (st, tm) => teamUp(st, tm).filter((m) => !m.cpu);
+  const breakRefl = (st, t) => { const R = Q.BOSS.refl; t.refl = 0; t.stun = R.weak; t.expo = R.expo; ev(st, 'broke', t.x, t.y - 120, t.z); };   // 反射法陣破了：凱哥硬直＋露出破綻
   const foe = (a, b) => a.team !== b.team;   // 大亂鬥每人一隊（team = slot）；合作關卡玩家同隊
   Q.hpMax = hpMax;
 
@@ -95,14 +97,12 @@ window.Q = window.Q || {};
     if (a && a.dmgX) dmg = Math.round(dmg * a.dmgX);   // 魔王、黃金武器、黑化分身
     if (t.expo > 0) dmg = Math.round(dmg * BS.expoX);   // 魔王破綻：受傷加重
     if (t.listen > 0 && a && a !== t) { hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot); return 1; }   // 玩家凱哥聽大於說：短暫反彈（魔王版在下面，要合作才破得了）
-    if (t.boss && t.refl > 0 && a) {   // 聽大於說（反射法陣）：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣
+    if (t.boss && t.refl > 0 && a) {   // 聽大於說（反射法陣）：傷害全彈回攻擊者；存活真人 ≥2 人在 win 秒內各打中一下就破陣（只剩一人：滑鏟撞他，見 stepFighter）
       hurt(st, a, dmg); ev(st, 'reflect', a.x, a.y - 80, a.z, a.slot);
       if (!a.cpu) {
         t.rh[a.slot] = st.t;
-        const H = teamUp(st, a.team).filter((m) => !m.cpu);
-        if (H.length >= 2 && H.every((m) => st.t - (t.rh[m.slot] ?? -99) <= BS.refl.win)) {
-          t.refl = 0; t.stun = BS.refl.weak; t.expo = BS.refl.expo; ev(st, 'broke', t.x, t.y - 120, t.z);
-        }
+        const H = humansUp(st, a.team);
+        if (H.length >= 2 && H.every((m) => st.t - (t.rh[m.slot] ?? -99) <= BS.refl.win)) breakRefl(st, t);
       }
       return 1;
     }
@@ -188,7 +188,7 @@ window.Q = window.Q || {};
   function startSkill(st, f, n) {
     const s = kitOf(f.c, f.boss)['s' + n];
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
-    if (f.boss && n === 1) kaiCut(st, f, 'sofa');   // 技一跟沙發同名「從容不迫」算同一招；技二「聽大於說」的特寫在反射法陣播
+    if (f.boss && n === 1) kaiCut(st, f, 'sofa');   // 技一跟沙發同名「從容不迫」算同一招；技二「話中有話」沒有特寫；反射法陣「聽大於說」另外播
     ev(st, 'sk', f.x, f.y - 80, f.z, { c: f.c, s: s.n || Q.CHARS[f.c]['s' + n].n });   // 招名：魔王招式表有自己的名字
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
@@ -327,6 +327,10 @@ window.Q = window.Q || {};
       if (f.stun <= 0 && f.cc) { f.cc = 0; f.cimm = TU.ccImmune; }   // 硬控結束：一段時間內不會再被控
     } else if (f.slide > 0) {                    // 滑鏟中：照原速度滑出去，不能出招
       f.block = false;
+      if (!f.cpu && humansUp(st, f.team).length === 1) {   // 只剩一位真人：滑鏟撞到開著反射法陣的凱哥就破陣
+        const B = st.fighters.find((t) => t.boss && t.refl > 0 && foe(f, t));
+        if (B && Math.abs(B.x - f.x) < FW * Q.BOSS.scale && zIn(f.z, B, ZW)) breakRefl(st, B);
+      }
     } else {
       f.block = !!(inp & K.B) && f.ground && f.atk <= 0 && !busy;
       f.bt = f.block ? f.bt + DT : Math.max(0, f.bt - DT);   // 連續防禦超過 2 秒會被破防，避免一直龜著

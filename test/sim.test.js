@@ -476,6 +476,7 @@ console.log('qi ok');
   assert(B.refl > 0 && s.frz === S.cut && s.events.some((e) => e.k === 'kaicut' && e.n === 'refl') && !s.events.some((e) => e.k === 'line'), 'first reflect: cut-in instead of banner');
   for (const k of Object.keys(Q.KAI_CUT)) { const K = Q.KAI_CUT[k]; assert(K.n && K.say && K.mean && K.pose, 'cut data ' + k); }
   assert(Q.KAI_CUT.refl.n === '聽大於說' && Q.KAI_CUT.refl.n === Q.CHARS[Q.KAI].s2.n && !Q.KAI_CUT.s2, 'reflect field is skill 2 聽大於說');
+  assert(Q.KIT.kaiBoss.s2.n === '話中有話' && Q.KAI_CUT.refl.info.includes(`${S.refl.win} 秒內`) && Q.KAI_CUT.refl.info.includes('滑鏟'), 'boss s2 renamed; reflect info from Q.BOSS numbers');
   // 從容不迫
   [s, B, F] = mk(1);
   B.cdS = 0; F[0].x = B.x - 120; F[0].z = B.z; run(s, 1, idle);
@@ -508,13 +509,19 @@ console.log('qi ok');
   assert(F[0].dmg === 0 && F[0].mute > 0, 'door B: muted');
   [B, F] = gate((g, F) => { F[0].x = F[1].x = 800; });
   assert(F[0].dmg === 30 && F[0].mute > 0, 'no door: both');
-  // 聽大於說：反射；兩位真人 1 秒內各打一下就破
+  // 聽大於說：反射；兩位真人 win 秒內各打一下就破；只剩一位真人時滑鏟撞他才破
   [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
   assert(B.refl === S.refl.t, 'reflect field'); const bd = B.dmg;
   poke(s, B, 0); assert(B.dmg === bd && F[0].dmg === 10, 'damage reflected');
   run(s, 30, idle); poke(s, B, 1); assert(B.refl === 0 && B.expo > 0 && B.stun > 0, 'both humans within 1s break it');
   poke(s, B, 0, 10); assert.strictEqual(B.dmg, bd + 13, 'exposed: ×1.3');
   [s, B, F] = mk(1); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle); assert.strictEqual(B.refl, S.refl.solo, 'solo reflect is short');
+  poke(s, B, 0); assert(B.refl > 0, 'solo: hitting alone does not break it');
+  F[0].x = B.x - 160; F[0].z = B.z; F[0].dg = 0; run(s, 1, () => ({ 0: K.V | K.R })); run(s, 20, idle);
+  assert(B.refl === 0 && B.expo > 0 && B.stun > 0, 'solo: slide into kai breaks reflect');
+  [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
+  F[0].x = B.x - 160; F[0].z = B.z; run(s, 1, () => ({ 0: K.V | K.R })); run(s, 20, idle);
+  assert(B.refl > 0, 'two humans: sliding does not break it');
   [s, B, F] = mk(2, true); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle); poke(s, B, 0); run(s, 10, idle); poke(s, B, 1);
   assert(B.refl > 0, 'cpu allies cannot break reflect');
   // 戰勝自己 → 分身 → 認真了

@@ -569,13 +569,15 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 .kaicut .say { margin: 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; animation: kcIn var(--d) both; }
 .kaicut .mean { margin: 0; padding-top: var(--s2); border-top: 4px solid rgba(255,255,255,.24); font-size: 1rem; line-height: 1.5; color: #ddd6ea;
   animation: kcIn2 var(--d) both; }
-.kaicut .mean::before { content: '寓意'; display: block; margin-bottom: var(--s1); font-size: .8rem; font-weight: 900; color: var(--yellow); letter-spacing: 4px; }
+.kaicut .mean::before { content: '提示'; display: block; margin-bottom: var(--s1); font-size: .8rem; font-weight: 900; color: var(--yellow); letter-spacing: 4px; }
+.kaicut .info::before { content: '效果'; }
 @keyframes kcZoom { 0% { transform: translateX(-50%) scale(1.236); opacity: 0 } 12% { transform: translateX(-50%) scale(1); opacity: 1 } 100% { transform: translateX(-50%) scale(1.04) } }
 @keyframes kcSlide { 0% { transform: translateX(100%) } 12%, 100% { transform: none } }
 @keyframes kcIn { 0%, 16% { opacity: 0; transform: translateY(16px) } 24%, 100% { opacity: 1; transform: none } }
 @keyframes kcIn2 { 0%, 28% { opacity: 0; transform: translateY(16px) } 36%, 100% { opacity: 1; transform: none } }
 @media (max-height: 480px) {
-  .kaicut .kcTxt { gap: var(--s1); padding: var(--s3) var(--s2); }
+  .kaicut .kcTxt { gap: var(--s1); padding: var(--s2); }
+  .kaicut .mean::before { display: inline; margin: 0 var(--s1) 0 0; }   /* 矮螢幕：提示／效果標籤跟內文同一行，省高度 */
   .kaicut .kcTxt small { font-size: .8rem; } .kaicut .kcTxt b { font-size: 1.953rem; } .kaicut .say { font-size: 1.25rem; } .kaicut .mean { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .kaicut .body, .kaicut .kcTxt, .kaicut .say, .kaicut .mean, .kaicut .kcArt::before { animation: none; } }

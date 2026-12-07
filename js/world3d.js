@@ -673,7 +673,7 @@ window.Q = window.Q || {};
   }
 
   // 凱哥每招在這場第一次出現的特寫（規則同時全場靜止 Q.BOSS.cut 秒，收掉跟必殺過場共用 cutEl）：
-  // 左 61.8% 出招圖（凱哥站畫面左三分線）、右 38.2% 招名＋台詞＋寓意。文字一律 textContent
+  // 左 61.8% 出招圖（凱哥站畫面左三分線）、右 38.2% 招名＋台詞＋提示（＋效果）。文字一律 textContent
   function kaiCutIn(k) {
     const K = Q.KAI_CUT[k];
     if (!K || (cutEl && cutEl.isConnected)) return;
@@ -682,6 +682,7 @@ window.Q = window.Q || {};
     box.style.setProperty('--cc', CH_COL[Q.KAI]); box.style.setProperty('--d', Q.BOSS.cut + 's');
     art.append(Q.bodyEl(Q.KAI, K.pose, 512));
     txt.append(mk('small', '', Q.nameOf(Q.KAI) + '・新招'), mk('b', '', K.n), mk('p', 'say', `「${K.say}」`), mk('p', 'mean', K.mean));
+    if (K.info) txt.append(mk('p', 'mean info', K.info));
     box.append(art, txt);
     document.getElementById('fxLayer').append(box); cutEl = box;
     if (Q.sfx) Q.sfx('line');
