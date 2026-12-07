@@ -61,7 +61,7 @@
     const cards = players.map((p) => {
       // 玩家卡：角色卡圖（名字畫在圖上）；隨機用玩家色底圖＋「？ 隨機」
       const rnd = p.c === Q.RND, who = Q.label(p) + (p.you ? '（你）' : ''),
-        d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who), rnd ? el('b', 'rnd', '？ 隨機') : '');
+        d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who), rnd ? el('b', 'rnd', '？ 隨機') : '', el('span', 'nm', Q.nameOf(p.c)));   // nm：手機縮成小籤時才顯示（大卡的名字畫在圖上）
       d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
       d.style.backgroundImage = `url(art/cards/${rnd ? 'p' + (p.slot + 1) : Q.CHARS[p.c].id}.webp)`;
       d.setAttribute('aria-label', `${who}：${Q.nameOf(p.c)}`);
@@ -78,14 +78,14 @@
     if (h.add) { const a = el('button', 'slot add', '＋ 加入電腦'); a.onclick = h.add; cards.push(a); }
     box.replaceChildren(...cards);
   }
-  // 選中角色的招式介紹（名字可被玩家改，一律用 textContent）
-  function kitInfo(el, i) {
-    if (i < 0) return el.replaceChildren();
-    if (i === Q.RND) return el.replaceChildren(Object.assign(document.createElement('b'), { textContent: '隨機' }), '｜開戰時從場上還沒有的角色裡抽一位，每局重抽。');
-    const C = Q.CHARS[i], n = (t) => Object.assign(document.createElement('i'), { textContent: t });
-    el.replaceChildren(Object.assign(document.createElement('b'), { textContent: Q.nameOf(i) }),
-      '｜攻擊 ', n(C.atk.n), '・技一 ', n(C.s1.n), '・技二 ', n(C.s2.n), '・必殺 ', n(C.spName),
-      document.createElement('br'), `${C.role}。技一：${C.s1.d}。技二：${C.s2.d}。必殺：${C.spDesc}。弱點：${C.weak}。`);
+  // 選中角色的招式介紹（名字可被玩家改，一律用 textContent）：第一行 名字＋定位＋弱點，下面攻擊／技一／技二／必殺各一行（標籤一欄、說明換行對齊）
+  function kitInfo(box, i) {
+    if (i < 0) return box.replaceChildren();
+    const head = (...k) => el('div', 'kHead', ...k);
+    if (i === Q.RND) return box.replaceChildren(head(el('b', '', '隨機')), el('p', 'kRnd', '開戰時從場上還沒有的角色裡抽一位，每局重抽。'));
+    const C = Q.CHARS[i], row = (lab, n, d) => [el('dt', '', lab), el('dd', '', el('i', '', n), d)];
+    box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', C.role), el('span', 'weak', '弱點：' + C.weak)),
+      el('dl', '', ...row('攻擊', C.atk.n, C.atk.d), ...row('技一', C.s1.n, C.s1.d), ...row('技二', C.s2.n, C.s2.d), ...row('必殺', C.spName, C.spDesc)));
   }
 
 
@@ -459,7 +459,7 @@
     const host = mode === 'host' && room, t = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
     chap = { team: t, ch, carry };
     if (!host) mode = 'local';
-    cpus = Object.fromEntries(t.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(3)]));
+    cpus = Object.fromEntries(t.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew('ally')]));
     if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);

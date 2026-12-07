@@ -6,11 +6,12 @@ window.Q = window.Q || {};
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.75, hit: 0.25, skill: 0.12, block: 0, idle: 0.42, za: 60 },      // 簡單（12/6 從太弱往回調一半，介於前兩版之間）
-    2: { think: 0.52, hit: 0.35, skill: 0.16, block: 0.08, idle: 0.28, za: 52 },   // 普通
-    3: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 },    // 困難
+    1: { think: 0.6, hit: 0.4, skill: 0.18, block: 0.05, idle: 0.25, za: 52 },     // 簡單（12/7 使用者嫌太簡單：三級整體往上調，約等於舊的普通）
+    2: { think: 0.4, hit: 0.55, skill: 0.28, block: 0.15, idle: 0.12, za: 44 },    // 普通（約等於舊的困難）
+    3: { think: 0.24, hit: 0.75, skill: 0.5, block: 0.35, idle: 0.04, za: 36 },    // 困難
+    ally: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 }, // 章節的電腦隊友（舊的困難）：固定這組，調上面三級不會讓魔王戰變簡單
     ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
-    boss: { think: 0.35, hit: 0.45, skill: 0.3, block: 0, idle: 0.15, za: 40 },   // 最終魔王：反應快、不防禦（霸體）
+    boss: { think: 0.28, hit: 0.6, skill: 0.4, block: 0, idle: 0.08, za: 40 },    // 最終魔王：反應快、不防禦（霸體）；12/7 調兇
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
@@ -19,6 +20,7 @@ window.Q = window.Q || {};
   const skillRange = (s) => s.gate ? 2000 : s.belle ? s.belle.r : s.p ? reach(s) : s.box ? s.box[1] : s.ring || (s.z ? (s.z.k === 'ai' ? s.r : (s.z.ahead || 0) + s.z.r) : s.r || 0);
 
   Q.aiNew = (level) => ({ lv: LV[level] || LV[2], next: 0, move: 0 });
+  const STALL = 1.5;   // 超過這麼久沒出招：不再發呆、對準就打（避免電腦在對手旁邊站著不動好幾秒）
 
   // 清版動作遊戲式：先走到跟對手同一條縱深線，再左右接近出手
   // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先放油門。難度：idle 越高越常晚轉（開大彎）
@@ -66,7 +68,9 @@ window.Q = window.Q || {};
     const d = (t) => Math.abs(t.x - f.x) + Math.abs(t.z - f.z) * 1.5;
     const t = pool.reduce((a, b) => (d(b) < d(a) ? b : a));
     const dx = t.x - f.x, dz = t.z - f.z, dist = Math.abs(dx), kit = Q.kitOf(f.c, f.boss), rnd = Math.random;
-    if (rnd() < (m.lv.idle || 0)) return (m.move = 0);   // 發呆：站著不動一下（亂走會越走越遠，反而拖很久）
+    if (m.acted === undefined) m.acted = st.t;
+    const bored = st.t - m.acted > STALL;
+    if (!bored && rnd() < (m.lv.idle || 0)) return (m.move = 0);   // 發呆：站著不動一下（亂走會越走越遠，反而拖很久）
 
     // 防守：同一條線附近有人正在出招朝向我
     const threat = foes.some((e) => (e.atk > 0 || e.sp > 0 || e.sk > 0) && Math.abs(e.x - f.x) < 200 && Math.abs(e.z - f.z) < 64 && Math.sign(f.x - e.x) === e.face);
@@ -86,8 +90,9 @@ window.Q = window.Q || {};
     else {
       const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
       if (n && rnd() < m.lv.skill * 0.4) act = n === 1 ? K.Q : K.E;
-      else if (lined && dist < reach(kit.atk) && rnd() < m.lv.hit) act = K.A;
+      else if (lined && dist < reach(kit.atk) && (bored || rnd() < m.lv.hit)) act = K.A;
     }
+    if (act & (K.A | K.Q | K.E | K.S)) m.acted = st.t;
     if (act) move = facing ? 0 : face;                    // 出招前先轉向（同一格轉身再出手）
     else {
       if (!lined) move |= dz > 0 ? K.U : K.D;              // 先對齊縱深
