@@ -509,6 +509,11 @@ console.log('qi ok');
   assert(F[0].dmg === 0 && F[0].mute > 0, 'door B: muted');
   [B, F] = gate((g, F) => { F[0].x = F[1].x = 800; });
   assert(F[0].dmg === 30 && F[0].mute > 0, 'no door: both');
+  [B, F] = gate((g, F) => { F[0].x = F[1].x = g.ax; F[0].shield = F[1].shield = 30; });   // 卡丁車名次護盾不能吸掉門的懲罰
+  assert(F[0].dmg === 30 && F[1].dmg === 30 && F[0].shield === 30, 'door A ignores shield');
+  { const [s, B4] = mk(4), F4 = s.fighters.filter((f) => !f.boss); B4.dmg = Q.hpMax(B4) * 0.35; B4.cdG = 0; run(s, 1, idle);   // 4 人 3:1 不平均 → A 門 3 人扣血、B 門 1 人封技
+    F4.forEach((f, i) => { f.x = i < 3 ? s.gate.ax : s.gate.bx; }); run(s, 60 * S.gate.t, idle);
+    assert(F4.slice(0, 3).every((f) => f.dmg === 30) && F4[3].dmg === 0 && F4[3].mute > 0 && !(B4.expo > 0), '3:1 uneven → punished'); }
   // 聽大於說：反射；兩位真人 win 秒內各打一下就破；只剩一位真人時滑鏟撞他才破
   [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
   assert(B.refl === S.refl.t, 'reflect field'); const bd = B.dmg;
@@ -546,7 +551,7 @@ console.log('qi ok');
 }
 { const r = require('./boss.js').sim(12);   // 魔王難度防呆（6 場時 4 人全勝的機率約三分之一，太容易誤擋）：數值改壞（太難或太簡單）會擋下來；正式調整用 node test/boss.js 30
   assert(r[0] <= 0.7, 'solo vs boss too easy ' + r[0]);
-  assert(r[3] >= 0.2 && r[3] <= 0.95, 'four vs boss ' + r[3]);
+  assert(r[3] > 0 && r[3] <= 0.95, 'four vs boss ' + r[3]);   // 12/7 二度調強後基準電腦 4 人約 30%：12 場至少要贏 1 場（全輸機率約 1.4%）
   console.log('boss ok', r.map((x) => Math.round(x * 100) + '%').join(' ')); }
 // 13. 平衡防呆：困難電腦互打每組 10 場，沒有角色總勝率超過 80% 或低於 20%（實戰開場必殺只充一半）
 { Q.TUNE.spStart = 0.5; const { rate } = require('./balance.js').sim(10); Q.TUNE.spStart = 0;

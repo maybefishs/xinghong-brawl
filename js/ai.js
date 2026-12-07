@@ -6,12 +6,12 @@ window.Q = window.Q || {};
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.6, hit: 0.4, skill: 0.18, block: 0.05, idle: 0.25, za: 52 },     // 簡單（12/7 使用者嫌太簡單：三級整體往上調，約等於舊的普通）
-    2: { think: 0.4, hit: 0.55, skill: 0.28, block: 0.15, idle: 0.12, za: 44 },    // 普通（約等於舊的困難）
-    3: { think: 0.24, hit: 0.75, skill: 0.5, block: 0.35, idle: 0.04, za: 36 },    // 困難
+    1: { think: 0.45, hit: 0.5, skill: 0.25, block: 0.12, idle: 0.15, za: 46 },    // 簡單（12/7 使用者兩度嫌太簡單：第二次再往上調一級）
+    2: { think: 0.3, hit: 0.68, skill: 0.4, block: 0.28, idle: 0.06, za: 38 },     // 普通（約等於上一版的困難）
+    3: { think: 0.18, hit: 0.88, skill: 0.62, block: 0.48, idle: 0.02, za: 30 },   // 困難
     ally: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 }, // 章節的電腦隊友（舊的困難）：固定這組，調上面三級不會讓魔王戰變簡單
     ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
-    boss: { think: 0.28, hit: 0.6, skill: 0.4, block: 0, idle: 0.08, za: 40 },    // 最終魔王：反應快、不防禦（霸體）；12/7 調兇
+    boss: { think: 0.22, hit: 0.7, skill: 0.5, block: 0, idle: 0.05, za: 36 },    // 最終魔王：反應快、不防禦（霸體）；12/7 兩度調兇
   };
   Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔

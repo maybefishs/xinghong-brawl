@@ -505,7 +505,8 @@ window.Q = window.Q || {};
         else {
           for (const m of P) {
             const a = inA(m), b = inB(m);
-            if (a || !b) hurt(st, m, Math.round((hpMax(m) - m.dmg) * S.gate.cut));
+            // 門的懲罰是規則代價，不經過護盾（卡丁車名次護盾會整個吸掉，看起來就像沒扣血）；跳數字讓大家看得到
+            if (a || !b) { const n = Math.round((hpMax(m) - m.dmg) * S.gate.cut); m.dmg = Math.min(hpMax(m) - 1, m.dmg + n); ev(st, 'gpay', m.x, m.y - 160, m.z, n); }
             if (b || !a) m.mute = S.gate.mute;
           }
           line('choice');
