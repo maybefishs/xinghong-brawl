@@ -100,6 +100,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .codeLabel { font-size: 1.563rem; margin: 0 0 var(--s1); }
 #roomCode { font-size: 3.052rem; font-weight: 900; color: var(--yellow); letter-spacing: 8px; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
 .link { word-break: break-all; }
+#btnShare { margin-top: var(--s1); }
 #qr { width: 160px; height: 160px; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
 #qr svg { width: 100%; height: 100%; }
 

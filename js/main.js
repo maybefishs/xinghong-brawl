@@ -225,7 +225,7 @@
     });
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
-  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
+  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
@@ -260,7 +260,7 @@
         if (m.t === 'you') room.you = m.slot;
         if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
-          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max });
+          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit });
           mode = null; st = null; msg('');
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
@@ -287,7 +287,8 @@
   function renderLobby() {
     if (!room || screen !== 'lobby') return;
     $('#roomCode').textContent = room.code || '----';
-    $('#roomMode').textContent = room.max === 2 ? '線上 1v1' : '線上大亂鬥（最多 4 人）';
+    $('#roomMode').textContent = room.recruit ? '找真人隊友：一起闖神秘關卡（最多 4 人）' : room.max === 2 ? '線上 1v1' : '線上大亂鬥（最多 4 人）';
+    $('#btnShare').hidden = !room.host || !location.protocol.startsWith('http');
     const url = location.href.split('#')[0] + '#' + room.code;   // 內嵌框架裡 location.origin 會是 "null"
     const qr = $('#qr');
     if (room.host && location.protocol.startsWith('http') && window.qrcode && qr.dataset.code !== room.code) {
@@ -312,11 +313,16 @@
       renderLobby();
     });
     $('#btnStart').hidden = !room.host;
-    $('#btnStart').disabled = room.players.length < 2;
+    $('#btnStart').disabled = !room.recruit && room.players.length < 2;   // 招募房：自己一個人也能出發
+    $('#btnStart').textContent = room.recruit ? '出發！' : '開始對戰';
+    $('#btnLeave').textContent = room.recruit && room.host ? '不找了，回去選' : '離開房間';
+    $('.mapRow').hidden = !!room.recruit;   // 章節有自己的地圖
     $('#cpuCtl').hidden = !room.host || !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
-    $('#lobbyWait').textContent = room.host
+    $('#lobbyWait').textContent = room.recruit
+      ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : '等房主出發，一起闖凱哥的關卡…')
+      : room.host
       ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
     renderInvite();
@@ -423,7 +429,8 @@
     const T = $('#twistTitle'), box = $('#twistBtns');
     if (n === 1 && mode === 'local') {   // 單人：可以找電腦隊友，但不強制
       T.textContent = '神秘任務開啟';
-      const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '招募隊友'), back = el('button', '', '改天再說');
+      const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '找電腦隊友'), real = el('button', '', '找真人隊友（線上）'), back = el('button', '', '改天再說');
+      real.onclick = recruitRoom;
       solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go.solo);
       help.onclick = () => {   // 加 1～3 位電腦隊友（場上還沒有的角色）
         const me = loot.team.filter((p) => !p.cpu), pick = [1, 2, 3].map((k) => el('button', k === 1 ? 'big' : '', `${k} 位電腦隊友`));
@@ -435,7 +442,7 @@
         box.replaceChildren(...pick, back); pick[0].focus({ preventScroll: true });
       };
       back.onclick = () => show('title');
-      box.replaceChildren(solo, help, back);
+      box.replaceChildren(solo, help, real, back);
     } else {
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
@@ -444,6 +451,19 @@
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });
+  }
+  // 找真人隊友：單人打完大亂鬥後，當場開一間「招募房」（最多 4 人）：房號／QR／分享連結給朋友、邀請在線玩家，也能補電腦；
+  // 房主按「出發！」就帶全隊進第一章（線上章節接力：房主跑規則、廣播 start）
+  function recruitRoom() {
+    const me = loot.team.find((p) => !p.cpu) || { c: 0 };
+    hostRoom(4);
+    room.recruit = true; room.players[0].c = me.c;
+    $('#twistTap').textContent = '建立房間中…'; $('#twistTap').hidden = false;
+  }
+  function recruitGo() {
+    const team = roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })));
+    mode = 'host';
+    startChapter(team, 0, {}, '#btnStart');
   }
   // 隊伍定好：凱哥補一句（線上客戶端也看到），點一下才進第一章卡丁車
   function kaiSay(line) {
@@ -843,8 +863,16 @@
   on('#btnHost4', () => hostRoom(4));
   on('#btnJoin', () => joinRoom($('#codeInput').value.trim()));
   $('#codeInput').onkeydown = (e) => { if (e.key === 'Enter') joinRoom(e.target.value.trim()); };
-  on('#btnStart', () => { if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
-  on('#btnLeave', () => { leaveRoom(); show('online'); msg(''); });
+  on('#btnStart', () => { if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
+  on('#btnLeave', () => {
+    if (room && room.host && room.recruit && loot) { leaveRoom(); mode = 'local'; show('twist'); $('#twistTap').hidden = true; twistChoices(1); return; }   // 招募房不找了：回到神秘任務的選項
+    leaveRoom(); show('online'); msg('');
+  });
+  on('#btnShare', async () => {   // 手機叫出分享選單（LINE 等）；電腦版複製連結
+    const url = location.href.split('#')[0] + '#' + room.code, text = room.recruit ? '來幫我打凱哥！星鴻彰化大亂鬥' : '來跟我對戰！星鴻彰化大亂鬥';
+    try { if (navigator.share) return await navigator.share({ title: '星鴻彰化大亂鬥', text, url }); } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { /* 不能複製就算了，連結字還在畫面上 */ }
+  });
   on('#btnQuit', () => { if (room) leaveRoom(); show('title'); });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
   on('#btnLoot', () => startLoot(st));
