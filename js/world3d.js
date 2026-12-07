@@ -1359,14 +1359,19 @@ window.Q = window.Q || {};
     const hillStart=P.shared.findIndex((p) => p[1]<-19*scale);
     const hillEnd=P.shared.findIndex((p) => p[0]>41*scale);
     const hillside=P.shared.slice(hillStart,hillEnd+1);
+    const [porchX,porchZ]=P.office.at(-1);
     const slopePos=[], slopeIndices=[];
     for (const side of [-1,1]) {
       for (let i=0;i<hillside.length;i++) {
         const [x,z,y]=hillside[i], a=hillside[Math.max(i-1,0)], b=hillside[Math.min(i+1,hillside.length-1)];
         const dx=b[0]-a[0], dz=b[1]-a[1], offset=side*15.96*scale/Math.hypot(dx,dz);
         const top=Math.max(land.position.y,y-5.63*scale);
+        const edgeX=x+dz*offset, edgeZ=z-dx*offset;
+        // Leave the passage and the five-metre canopy clear below the hillside.
+        const overPorch=Math.abs(edgeX-porchX)<7.2*scale && Math.abs(edgeZ-porchZ)<8*scale;
+        const foot=overPorch ? Math.min(top,6*scale) : land.position.y;
         const vertex=slopePos.length/3;
-        slopePos.push(x+dz*offset,top,z-dx*offset,x+dz*offset,land.position.y,z-dx*offset);
+        slopePos.push(edgeX,top,edgeZ,edgeX,foot,edgeZ);
         if (i) slopeIndices.push(vertex-2,vertex-1,vertex,vertex-1,vertex+1,vertex);
       }
     }
