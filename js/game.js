@@ -338,7 +338,7 @@ window.Q = window.Q || {};
       let dir = (inp & K.R ? 1 : 0) - (inp & K.L ? 1 : 0), dz = (inp & K.U ? 1 : 0) - (inp & K.D ? 1 : 0);
       if (f.block || busy || (f.atk > 0 && f.ground)) dir = dz = 0;
       if (dir) f.face = dir;
-      const spd = (f.spd || C.spd) * (f.slow > 0 ? f.slowF : 1), acc = Math.min(1, (f.ground ? 16 : 5) * DT);
+      const spd = (f.spd || C.spd) * (f.slow > 0 ? f.slowF : 1), acc = Math.min(1, (f.ground ? 20 : 6) * DT);   // 起步、煞車約 0.15 秒到位（原 16：0.19 秒偏滑；24 會讓凱哥平衡測試勝率超過 80%）
       f.vx += (dir * spd - f.vx) * acc;
       f.vz += (dz * spd * 0.6 - f.vz) * acc;   // 上下走（縱深）比左右慢一點
       if (pressed & K.J && (f.ground || f.jn < TU.jumps) && !f.block && !busy && f.slow <= 0) {   // 地上跳、空中再跳一次（二段跳）

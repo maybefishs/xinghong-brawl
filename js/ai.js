@@ -6,9 +6,10 @@ window.Q = window.Q || {};
   // think 反應間隔（秒）、hit 進入射程後出手率、skill 用技能率、block 看到攻擊時防禦率
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
-    1: { think: 0.45, hit: 0.5, skill: 0.25, block: 0.12, idle: 0.15, za: 46 },    // 簡單（12/7 使用者兩度嫌太簡單：第二次再往上調一級）
-    2: { think: 0.3, hit: 0.68, skill: 0.4, block: 0.28, idle: 0.06, za: 38 },     // 普通（約等於上一版的困難）
-    3: { think: 0.18, hit: 0.88, skill: 0.62, block: 0.48, idle: 0.02, za: 30 },   // 困難
+    // dodge：躲投射物、走出對手預警圈／煙霧／法陣、對手被暈時追打的機率（只有這三級有；基準、魔王不變）
+    1: { think: 0.3, hit: 0.68, skill: 0.4, block: 0.28, idle: 0.06, za: 38, dodge: 0.3 },     // 簡單（12/7 第三次嫌太簡單：≈ 上一版普通＋會躲）
+    2: { think: 0.16, hit: 0.88, skill: 0.62, block: 0.55, idle: 0.02, za: 30, dodge: 0.55 },  // 普通（≈ 上一版困難＋會躲、多擋）
+    3: { think: 0.09, hit: 0.96, skill: 0.8, block: 0.75, idle: 0, za: 26, dodge: 0.85 },      // 困難（對上一版困難 40 場約贏 31～33 場）
     ally: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 }, // 章節的電腦隊友（舊的困難）：固定這組，調上面三級不會讓魔王戰變簡單
     ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
     boss: { think: 0.22, hit: 0.7, skill: 0.5, block: 0, idle: 0.05, za: 36 },    // 最終魔王：反應快、不防禦（霸體）；12/7 兩度調兇
@@ -84,6 +85,17 @@ window.Q = window.Q || {};
     const bored = st.t - m.acted > STALL;
     if (!bored && rnd() < (m.lv.idle || 0)) return (m.move = 0);   // 發呆：站著不動一下（亂走會越走越遠，反而拖很久）
 
+    if (m.lv.dodge && f.ground && !(f.sk > 0 || f.sp > 0)) {
+      // 躲投射物：同一條縱深線、朝我飛來、0.35 秒內會到 → 換線（偶爾跳）
+      const p = (st.projs || []).find((p) => p.tm !== f.team && Math.abs(p.z - f.z) < 40 && Math.sign(f.x - p.x) === Math.sign(p.vx) && Math.abs(f.x - p.x) < Math.abs(p.vx) * 0.35);
+      if (p && rnd() < m.lv.dodge) { m.next = st.t + 0.15; return (m.move = f.z > Q.ZC ? K.D : K.U) | (rnd() < 0.3 ? K.J : 0); }
+      // 走出對手的預警圈、煙霧、法陣（往圈外、離牆遠的那邊）
+      const z = (st.zones || []).find((z) => z.tm !== f.team && z.r && z.k !== 'kgate' && Math.abs(z.x - f.x) < z.r + 24 && Math.abs(z.z - f.z) < Math.max(40, z.r / 2));
+      if (z && rnd() < m.lv.dodge) {
+        const left = f.x < z.x, wall = left ? f.x - Q.FLOOR.x0 < 80 : Q.FLOOR.x1 - f.x < 80;
+        m.next = st.t + 0.1; return (m.move = left !== wall ? K.L : K.R);
+      }
+    }
     // 防守：同一條線附近有人正在出招朝向我
     const threat = foes.some((e) => (e.atk > 0 || e.sp > 0 || e.sk > 0) && Math.abs(e.x - f.x) < 200 && Math.abs(e.z - f.z) < 64 && Math.sign(f.x - e.x) === e.face);
     if (threat) {
@@ -102,7 +114,7 @@ window.Q = window.Q || {};
     else {
       const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
       if (n && rnd() < m.lv.skill * 0.4) act = n === 1 ? K.Q : K.E;
-      else if (lined && dist < reach(kit.atk) && (bored || rnd() < m.lv.hit)) act = K.A;
+      else if (lined && dist < reach(kit.atk) && (bored || (m.lv.dodge && t.stun > 0 && rnd() < m.lv.dodge) || rnd() < m.lv.hit)) act = K.A;   // 對手被暈：追打
     }
     if (act & (K.A | K.Q | K.E | K.S)) m.acted = st.t;
     if (act) move = facing ? 0 : face;                    // 出招前先轉向（同一格轉身再出手）

@@ -381,6 +381,38 @@ window.Q = window.Q || {};
     });
     r.fx.stamp.visible = !!f && f.stamp > 0;
     if (r.fx.stamp.visible) r.fx.stamp.rotation.z = -0.25;
+    auras(r, f, t);
+  }
+  // 持續狀態的造型（跟著角色）：聽不到＝頭上戴大耳罩、音符飛過來被彈開；午休＝頭上一個個 Z 往上飄
+  function auras(r, f, t) {
+    const A = r.stFx || (r.stFx = (() => {   // r.aura 已被必殺氣場用掉
+      const muff = new T.Group(), cup = basic('#e53935'), band = basic('#37474f');
+      for (const s of [-1, 1]) mesh(new T.CylinderGeometry(0.12, 0.12, 0.08, 24).rotateX(PI / 2), cup, muff, s * 0.21, 0, 0);
+      mesh(new T.TorusGeometry(0.21, 0.03, 8, 24, PI), band, muff, 0, 0.02, -0.02);
+      const notes = [0, 1, 2].map(() => mesh(new T.PlaneGeometry(0.28, 0.28), basic('#ffffff', { map: txtTex('♪', '#ffd54f'), transparent: true, depthWrite: false }), muff));
+      const zs = [0, 1, 2].map(() => mesh(new T.PlaneGeometry(0.34, 0.34), basic('#ffffff', { map: txtTex('Z', '#b39ddb'), transparent: true, depthWrite: false }), r.root));
+      muff.position.set(0, CH * 0.9, 0.34); r.body.add(muff);
+      [muff, ...zs].forEach((o) => o.traverse((m) => { m.castShadow = false; m.renderOrder = 4; }));
+      return { muff, notes, zs };
+    })());
+    const tough = !!f && f.tough > 0 && !f.out;
+    if (tough && !A.muff.visible) A.on = t;   // 剛戴上：從小彈出來
+    A.muff.visible = tough;
+    if (tough) {
+      A.muff.scale.setScalar(pop(Math.min(1, (t - A.on) / 0.5)));
+      A.notes.forEach((m, i) => {   // 音符從兩側飛向耳朵 → 碰到耳罩往外彈、淡掉
+        const q = (t * 1.2 + i / 3) % 1, s = i % 2 ? 1 : -1, x = q < 0.5 ? 0.9 - q * 1.2 : 0.3 + (q - 0.5) * 1.4;
+        m.position.set(s * x, 0.1 + (q < 0.5 ? 0 : (q - 0.5) * 0.8), 0.05); m.rotation.z = q < 0.5 ? 0 : s * (q - 0.5) * 4;
+        m.material.opacity = q < 0.5 ? Math.min(1, q * 6) : 1 - (q - 0.5) * 2;
+      });
+    }
+    const nap = !!f && f.nap > 0 && !f.out;
+    A.zs.forEach((m, i) => {
+      m.visible = nap; if (!nap) return;
+      const q = (t * 0.7 + i / 3) % 1, d = f.face;
+      m.position.set(d * (-0.1 + q * 0.5), 0.75 + q * 1.1, 0.4); m.scale.setScalar(0.6 + q * 0.8); m.rotation.z = S(t * 3 + i) * 0.3;
+      m.material.opacity = Math.min(1, q * 5) * (1 - q);
+    });
   }
 
   // 必殺技道具動畫（位置都相對於角色腳底）
@@ -452,7 +484,15 @@ window.Q = window.Q || {};
       mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('星', '#fff8e1'), transparent: true, depthWrite: false }), g, 0, 0, 0.03); return g; },
     gateA:   () => gateMesh('#e53935', 'A 扣 30% 血'),
     gateB:   () => gateMesh('#1e88e5', 'B 封技 10 秒'),
-    listen:  () => mesh(new T.IcosahedronGeometry(1, 1), basic('#ce93d8', { wireframe: true, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })),
+    listen:  () => {   // 聽大於說：柔光＋三圈往身上收的聲波（在「聽」）＋兩側聲波弧線流向耳朵＋地上紫圈＋頭上一隻耳朵
+      const g = new T.Group(), A = { transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide };
+      const soft = new T.Sprite(sprMat(glowTex, '#9c4dcc')); soft.name = 'soft'; soft.material = soft.material.clone(); g.add(soft);
+      for (let i = 0; i < 3; i++) mesh(new T.TorusGeometry(1, 0.03, 6, 64), basic('#ab47bc', { ...A }), g).name = 'w' + i;
+      for (let i = 0; i < 6; i++) { const a = mesh(new T.TorusGeometry(0.22 + (i % 3) * 0.1, 0.028, 6, 20, PI * 0.55).rotateZ(-PI * 0.275), basic('#ce93d8', { ...A }), g); a.name = 'a' + i; }   // 「)))」形
+      mesh(new T.RingGeometry(0.85, 1, 48).rotateX(-PI / 2), basic('#ce93d8', { ...A, opacity: 0.6 }), g).name = 'base';
+      mesh(new T.PlaneGeometry(0.7, 0.7), basic('#ffffff', { map: txtTex('👂', '#ffffff'), transparent: true, depthWrite: false }), g).name = 'ear';
+      return g;
+    },
     gateQ:   () => gateMesh('#8e24aa', '？ 選一圈'),   // 玩家凱哥的給你選擇：哪圈扣血要等揭曉
     ai:      () => {
       const g = new T.Group();
@@ -478,8 +518,16 @@ window.Q = window.Q || {};
       o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;   // 快消失時閃爍
       return;
     }
-    if (it.k === 'listen') {   // 玩家凱哥聽大於說：身上一顆轉動的紫色網球（跟魔王反射法陣同款、小一號）
-      o.position.set(X(it.x), Y(it.y) + CH * 0.55, Z(it.z) + 0.2); o.scale.setScalar(CH * 0.7 * (1 + S(t * 8) * 0.03)); o.rotation.set(t * 0.4, t * 0.9, 0);
+    if (it.k === 'listen') {   // 玩家凱哥聽大於說：聲波罩跟著人
+      o.position.set(X(it.x), Y(it.y) + CH * 0.55, Z(it.z) + 0.2); o.scale.setScalar(CH * 0.62);
+      const soft = o.getObjectByName('soft'); soft.scale.setScalar(2.4 + S(t * 5) * 0.12); soft.material.opacity = 0.35 + 0.1 * S(t * 6);
+      for (let i = 0; i < 3; i++) { const w = o.getObjectByName('w' + i), q = (t * 0.9 + i / 3) % 1; w.scale.setScalar(1.6 - q * 1.1); w.material.opacity = Math.min(1, q * 4) * (1 - q) * 0.9; }   // 由外往內收
+      for (let i = 0; i < 6; i++) {   // 兩側各三道聲波弧從外面流進耳朵：左邊「(((」右邊「)))」
+        const a = o.getObjectByName('a' + i), s = i < 3 ? -1 : 1, q = (t * 1.1 + (i % 3) / 3) % 1;
+        a.position.set(s * (1.5 - q * 1.2), 0.45, 0.3); a.rotation.set(0, 0, s > 0 ? 0 : PI); a.material.opacity = Math.min(1, q * 4) * (1 - q);
+      }
+      const base = o.getObjectByName('base'); base.position.y = -CH * 0.55 / (CH * 0.62) + 0.02; base.scale.set(1.1, 1, 0.55); base.material.opacity = 0.45 + 0.2 * S(t * 4);
+      const ear = o.getObjectByName('ear'); ear.position.set(S(t * 2) * 0.08, 1.3 + S(t * 4) * 0.05, 0.4); ear.rotation.z = S(t * 3) * 0.15;
       return;
     }
     o.position.set(X(it.x), Y(Q.GY), Z(Q.ZC));
@@ -724,27 +772,112 @@ window.Q = window.Q || {};
     box.append(txt);
     document.getElementById('fxLayer').append(box); cineEl = box;   // 規則的靜止時間結束才收（render3d）
   }
-  // 各技能出手的招牌特效（疊在共同的角色色光圈上）：at(前方距離, 高度) = 施放者前方某點、g = 腳下貼地
+  // ===== 造型特效：一次性的立體道具（大印章、黑板、拍立得、光柱、準星…），各自一支動畫函式 =====
+  // anim(物件, 秒數, upd(物件, 進度 0→1, dt), 延遲秒數)；結束自動移除並釋放幾何與材質（貼圖是共用快取，不釋放）
+  let anims = [];
+  function anim(o, life, upd, delay = 0) {
+    o.traverse((m) => { m.castShadow = false; m.renderOrder = 6; });
+    o.visible = !delay; scene.add(o); anims.push({ o, l: life, l0: life, d: delay, upd }); if (!delay) upd(o, 0, 0);
+  }
+  const addMat = (color, o) => new T.MeshBasicMaterial({ color, side: T.DoubleSide, ...add, ...o });
+  const fade = (o, a) => o.traverse((m) => { if (m.material) m.material.opacity = a; });
+  const ease = (q) => 1 - (1 - q) ** 3;
+  const pop = (q, a = 0.18) => (q < a ? ease(q / a) * 1.15 : q < a * 1.6 ? 1.15 - 0.15 * (q - a) / (a * 0.6) : 1);   // 彈出：0 → 1.15 → 1
+  // 偷補一槍：準星從大鎖到小、轉半圈，鎖定後閃一下
+  function reticle(p, col) {
+    const g = new T.Group(), m = addMat(col);
+    g.add(new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), m), new T.Mesh(new T.RingGeometry(0.08, 0.13, 20), m));
+    for (let i = 0; i < 4; i++) { const a = i * PI / 2, b = new T.Mesh(new T.PlaneGeometry(0.06, 0.32), m); b.position.set(Cs(a) * 0.68, S(a) * 0.68, 0); b.rotation.z = a + PI / 2; g.add(b); }
+    g.position.copy(p);
+    anim(g, 0.55, (o, q) => { const k = Math.min(1, q / 0.5); o.scale.setScalar(2.4 - 1.6 * ease(k)); o.rotation.z = (1 - ease(k)) * PI; m.opacity = q < 0.7 ? 1 : (1 - q) / 0.3; });
+  }
+  // 命盤法陣：圈上一根根紫色光柱往上長，再慢慢淡掉
+  function pillars(g0, col, r, n) {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * PI * 2, m = new T.Mesh(new T.PlaneGeometry(0.32, 3.2).translate(0, 1.6, 0), addMat(col, { map: auraTex }));
+      m.position.set(g0.x + Cs(a) * r, g0.y, g0.z + S(a) * r * 0.5);
+      anim(m, 1.4, (o, q) => { o.scale.set(1 - q * 0.5, ease(Math.min(1, q * 4)), 1); o.material.opacity = q < 0.5 ? 0.9 : 0.9 * (1 - q) / 0.5; }, i * 0.04);
+    }
+  }
+  // 公司章：一顆大印章從天上砸下來（落地壓扁、地震），地上留下紅色「星鴻」印
+  function bigStamp(g0) {
+    const g = new T.Group(), red = new T.MeshStandardMaterial({ color: '#c62828', roughness: 0.5, transparent: true }), wood = new T.MeshStandardMaterial({ color: '#6d4c41', roughness: 0.7, transparent: true });
+    mesh(new T.BoxGeometry(0.96, 0.24, 0.64), red, g, 0, 0.12); mesh(new T.CylinderGeometry(0.12, 0.17, 0.56, 16), wood, g, 0, 0.52); mesh(new T.SphereGeometry(0.2, 16, 12), wood, g, 0, 0.88);
+    g.position.copy(g0);
+    anim(g, 1, (o, q) => {
+      const fall = Math.min(1, q / 0.22);
+      o.position.y = g0.y + (1 - fall * fall) * 3 + (q > 0.6 ? (q - 0.6) * 3 : 0);
+      o.scale.set(1, q > 0.22 && q < 0.32 ? 0.7 : 1, 1);
+      if (q > 0.22 && !o.userData.hit) { o.userData.hit = 1; shake = Math.max(shake, 0.22); burst(g0, 14, partGeo, '#8d6e63', 7, 0.4, 14, 1.4); }
+      fade(o, q < 0.7 ? 1 : (1 - q) / 0.3);
+    });
+    const ink = new T.Mesh(new T.PlaneGeometry(1.2, 1.2).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: stampTex, transparent: true, depthWrite: false }));
+    ink.position.set(g0.x, g0.y + 0.02, g0.z);
+    anim(ink, 1.8, (o, q) => { o.scale.setScalar(q < 0.06 ? 1.3 - q * 5 : 1); o.material.opacity = q < 0.6 ? 1 : (1 - q) / 0.4; }, 0.22);
+  }
+  // 教學：前方「啪」一聲彈出一塊黑板，寫著上課規矩，最後粉筆灰散掉
+  const boardTex = canvasTex(320, 200, (g) => {
+    g.fillStyle = '#8d6e63'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#2e5d3a'; g.fillRect(12, 12, 296, 176);
+    g.fillStyle = '#ffffff'; g.font = '900 52px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('上課了！', 160, 72); g.font = '700 32px "Microsoft JhengHei", sans-serif'; g.fillStyle = '#fff59d'; g.fillText('不准放技能', 160, 140);
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 168); g.lineTo(260, 168); g.stroke();
+  });
+  function blackboard(p) {
+    const m = new T.Mesh(new T.PlaneGeometry(1.6, 1), new T.MeshBasicMaterial({ map: boardTex, transparent: true, depthWrite: false, side: T.DoubleSide }));
+    m.position.copy(p);
+    anim(m, 1.4, (o, q) => {
+      o.scale.setScalar(pop(q)); o.rotation.z = S(q * 40) * 0.06 * (1 - Math.min(1, q * 3));
+      o.material.opacity = q < 0.75 ? 1 : (1 - q) / 0.25;
+      if (q > 0.75 && !o.userData.dust) { o.userData.dust = 1; glow(o.position, 14, '#ffffff', 3, 0.6, 0.4, -1, puffTex, false, 0.3); }
+    });
+  }
+  // 網紅 Pose：拍立得照片從閃光裡跳出來，轉一點角度往上飄
+  const photoTex = canvasTex(200, 240, (g) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 200, 240); g.clearRect(16, 16, 168, 168);
+    g.fillStyle = '#ec407a'; g.font = '900 34px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥ 讚 ♥', 100, 214);
+  });
+  function polaroid(p) {
+    const m = new T.Mesh(new T.PlaneGeometry(1.3, 1.56), new T.MeshBasicMaterial({ map: photoTex, transparent: true, depthWrite: false, side: T.DoubleSide }));
+    m.position.copy(p);
+    anim(m, 1.5, (o, q) => { o.scale.setScalar(q < 0.12 ? 1.6 - q * 5 : 1); o.rotation.z = -0.18 * ease(Math.min(1, q * 3)); o.position.y = p.y + ease(q) * 0.9; o.material.opacity = q < 0.7 ? 1 : (1 - q) / 0.3; });
+  }
+  // 聽大於說擋下、反彈：紫色六角盾一閃
+  function hexFlash(p, col) {
+    const m = new T.Mesh(new T.RingGeometry(0.7, 1, 6), addMat(col)); m.position.copy(p);
+    anim(m, 0.4, (o, q) => { o.scale.setScalar(0.5 + ease(q) * 1.2); o.rotation.z = q * 0.8; o.material.opacity = 1 - q; });
+  }
+  // 慢半拍爆炸：往上冒的火柱＋地上一圈焦黑
+  function blast(p, g0) {
+    glow(p, 14, '#ff7043', 1.6, 0.9, 0.8, -5, puffTex, false, 1.4); glow(p, 10, '#ffd54f', 2, 0.5, 0.5, -3);
+    const m = new T.Mesh(new T.CircleGeometry(1, 32).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#3e2723', transparent: true, depthWrite: false }));
+    m.position.set(g0.x, g0.y + 0.015, g0.z); m.scale.set(1.3, 1, 0.65);
+    anim(m, 2.2, (o, q) => { o.material.opacity = 0.55 * (q < 0.1 ? q * 10 : (1 - q) / 0.9); });
+  }
+  // 浮起來的小圖示（愛心、音符）：非加亮，看得到原色
+  const icons = (p, n, ch, col, speed, life, size) => glow(p, n, '#ffffff', speed, life, size, -1, txtTex(ch, col), false, 1);
+
+  // 各技能出手的招牌特效（疊在共同的角色色閃光上）：at(前方距離, 高度) = 施放者前方某點、g = 腳下貼地
+  // 有持續狀態的招（聽不到、午休、聽大於說）主要造型在角色身上一直跟著（auras、MAKE.listen）
   const SK_FX = {
-    xin1: (at) => { glow(at(0), 10, '#e1f5fe', 5, 0.3, 0.3, 0, starTex); },                                                         // 偷補一槍：準星一閃
-    xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 10, paperGeo, '#ffee58', 7, 0.5, 8); },                  // 貼紙機吐紙
-    niu1: (at, g) => { shock(at(0), '#ffd54f', 2.6, 0.5); shock(g(0), '#ffd54f', 2.4, 0.55, true); glow(at(0), 18, '#ffe082', 3, 0.8, 0.4, -3); },   // 聽不到：金色硬氣光罩
+    xin1: (at) => reticle(at(0), '#4fc3f7'),                                                                                       // 偷補一槍：先在自己身上亮準星（瞬移到對手背後再鎖一次）
+    xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 12, paperGeo, '#ffee58', 7, 0.5, 8); },                  // 貼紙機吐紙
+    niu1: (at) => { flash(at(0, -40), '#ffd54f', 2, 0.16); icons(at(0, -60), 6, '♪', '#ffd54f', 3, 0.7, 0.4); },                  // 聽不到：戴上耳罩（身上），音符被彈開
     niu2: (at) => { burst(at(0, -60), 14, dropGeo, '#4fc3f7', 5, 0.6, 14, 1.2); },                                                // 爆哭：先噴淚
-    geng1: (at) => { glow(at(0), 20, '#ff80ab', 5, 0.7, 0.36, -2, starTex); flash(at(0), '#ffffff', 2, 0.18); },                  // 佳麗團：粉色星光
-    geng2: (at, g) => { shock(g(0), '#b388ff', 3, 0.6, true); shock(g(0), '#ffffff', 1.8, 0.4, true); glow(g(0), 18, '#d1c4e9', 3, 0.9, 0.3, -2, starTex); },   // 命盤法陣：紫色地圈＋星點升起
-    jing1: (at) => { glow(at(0, -40), 12, '#e1f5fe', 2, 1.0, 0.5, -1, puffTex, false, 0.4); },                                    // 午休：睡意煙霧
-    jing2: (at) => { flash(at(60), '#ff5252', 1.4, 0.12); },                                                                       // 公司章：舉章紅光
+    geng1: (at) => { glow(at(0), 16, '#ff80ab', 4, 0.7, 0.36, -2, starTex); icons(at(0, -40), 5, '♥', '#ff80ab', 3, 0.8, 0.35); },   // 佳麗團：粉色星光＋愛心（女神在身上繞）
+    geng2: (at, g) => { pillars(g(0), '#b388ff', 2.2, 8); glow(g(0), 18, '#d1c4e9', 3, 0.9, 0.3, -2, starTex); },                  // 命盤法陣：八根紫光柱＋星點升起
+    jing1: (at) => { glow(at(0, -40), 12, '#e1f5fe', 2, 1.0, 0.5, -1, puffTex, false, 0.4); },                                    // 午休：睡意煙霧（Zzz 在身上）
+    jing2: (at, g) => bigStamp(g(110)),                                                                                            // 公司章：大印章砸下來
     ami1: (at) => { flash(at(0, -60), '#4fc3f7', 1.8, 0.16); burst(at(0, -60), 12, partGeo, '#4fc3f7', 6, 0.4, 4); },               // AI 拖鞋：電腦視窗跳出來
     ami2: (at) => { glow(at(120), 20, '#bdbdbd', 3, 1.1, 0.8, -1, puffTex, false, 0.5); },                                         // 吐菸：前方一團灰煙
-    xian1: (at) => { flash(at(50), '#ff80ab', 1.8, 0.14); glow(at(50), 12, '#ff80ab', 4, 0.5, 0.35, -2, starTex); },               // 媚眼：粉紅愛心閃
-    xian2: (at, g) => { shock(g(240), '#ff7043', 2.2, 0.5, true); flash(g(240), '#ffab40', 1.2, 0.16); },                           // 慢半拍：前方地上預警
-    wen1: (at) => { shock(at(120), '#fff176', 2.2, 0.35); flash(at(120), '#fff176', 1.8, 0.14); },                                  // 教學：前方一圈黃光
+    xian1: (at) => { flash(at(50), '#ff80ab', 1.8, 0.14); icons(at(50), 8, '♥', '#ff4f8b', 4, 0.6, 0.32); },                       // 媚眼：拋出一把愛心
+    xian2: (at, g) => { flash(g(240), '#ffab40', 1.2, 0.16); },                                                                     // 慢半拍：前方地上預警（圈在場地區域）
+    wen1: (at) => blackboard(at(150, -30)),                                                                                        // 教學：黑板彈出來
     wen2: (at, g) => { shock(g(0), '#ffb74d', 3.6, 0.6, true); for (const c of ['#ef5350', '#ffee58', '#66bb6a', '#42a5f5']) burst(at(0, -80), 5, paperGeo, c, 8, 1, 6); },   // 發起活動：大地圈＋彩帶
-    qi1: (at) => { flash(at(0), '#ffffff', 1.6, 0.1); },                                                                           // 網紅 Pose：補光
-    kai1: (at) => { glow(at(0, -80), 16, '#ce93d8', 4, 0.6, 0.36, -1, starTex); },                                                  // 給你選擇：紫光
-    kai2: (at, g) => { shock(at(0), '#ce93d8', 2.6, 0.55); shock(g(0), '#ce93d8', 2.4, 0.55, true); glow(at(0), 14, '#e1bee7', 3, 0.8, 0.4, -2); },   // 聽大於說：紫色反彈罩
+    qi1: (at) => { flash(at(0), '#ffffff', 1.6, 0.1); },                                                                           // 網紅 Pose：補光（拍立得在 pose 事件）
+    kai1: (at) => { glow(at(0, -80), 16, '#ce93d8', 4, 0.6, 0.36, -1, starTex); icons(at(0, -100), 4, '?', '#ce93d8', 3, 0.8, 0.4); },   // 給你選擇：紫光＋問號
+    kai2: (at) => { hexFlash(at(0), '#ce93d8'); },                                                                                  // 聽大於說：張開六角盾（持續的聲波罩在 MAKE.listen）
     boss1: (at, g) => { shock(g(0), '#ce93d8', 2.8, 0.5, true); glow(g(0), 14, '#d7ccc8', 3, 0.6, 0.5, -1, puffTex, false, 0.2); },   // 從容不迫：蓄力地震
-    boss2: (at, g) => { shock(g(240), '#ab47bc', 2.2, 0.5, true); flash(g(240), '#ce93d8', 1.2, 0.16); },                           // 話中有話：前方預警圈
+    boss2: (at, g) => { flash(g(240), '#ce93d8', 1.2, 0.16); },                                                                     // 話中有話：前方預警圈
   };
   Q.fx = (e) => {
     if (!scene) return;
@@ -769,10 +902,7 @@ window.Q = window.Q || {};
       if (C >= 0) {   // 技能：角色色閃光＋直立與貼地兩層衝擊波＋星光與碎片（招名由規則帶過來：魔王凱哥的招式表名字不同）
         const col = CH_COL[C];
         popText(e.n.s, e.x, e.y - 140, 'skn', e.z);
-        flash(p, col, 2.2, 0.18); flash(p, '#ffffff', 1.4, 0.12);
-        glow(p, 20, col, 4.5, 0.45, 0.34, -2); glow(p, 8, '#ffffff', 4, 0.4, 0.3, 0, starTex);
-        shock(p, col, 1.8, 0.35); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), col, 1.8, 0.4, true);
-        burst(p, 10, partGeo, col, 7, 0.45);
+        flash(p, col, 2, 0.16); glow(p, 10, col, 3.5, 0.4, 0.3, -2);   // 共同部分只留角色色閃一下；主要造型交給各招 SK_FX（不再每招都一樣的光圈）
         const F = e.n.f || 1, own = SK_FX[e.n.b ? 'boss' + e.n.k : Q.CHARS[C].id + e.n.k];
         if (own) own((dx, dy = 0) => new T.Vector3(X(e.x + F * dx), Y(e.y + dy), z0 + 0.4), (dx) => new T.Vector3(X(e.x + F * dx), Y(Q.GY) + 0.05, z0 + 0.2));
       }
@@ -831,11 +961,11 @@ window.Q = window.Q || {};
     if (e.k === 'slide') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.4, 0.35, 0.45, -1, puffTex, false, 0.15); const r = nearestRig(new T.Vector3(p.x, p.y + 0.8, z0 + 0.4)); if (r) ghost(r); }
     if (e.k === 'dodge') popText('閃！', e.x, e.y, 'skn', e.z);
     if (e.k === 'whiff') popText('沒人？', e.x, e.y, 'miss', e.z);
-    if (e.k === 'blink') { flash(p, '#4fc3f7', 1.8, 0.16); glow(p, 22, '#b3e5fc', 5, 0.4, 0.34); glow(p, 8, '#ffffff', 4, 0.35, 0.3, 0, starTex); shock(p, '#4fc3f7', 1.8, 0.3); burst(p, 8, partGeo, '#81d4fa', 7, 0.4); }
+    if (e.k === 'blink') { reticle(p, '#4fc3f7'); flash(p, '#4fc3f7', 1.8, 0.16); glow(p, 22, '#b3e5fc', 5, 0.4, 0.34); glow(p, 8, '#ffffff', 4, 0.35, 0.3, 0, starTex); shock(p, '#4fc3f7', 1.8, 0.3); burst(p, 8, partGeo, '#81d4fa', 7, 0.4); }
     if (e.k === 'slipper') { flash(p, '#ffffff', 2.4, 0.14); flash(p, '#9ccc65', 1.8, 0.2); shock(p, '#9ccc65', 2, 0.3); burst(p, 16, partGeo, '#8d6e63', 9, 0.5); glow(p, 8, '#ffffff', 5, 0.35, 0.3, 0, starTex); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.18); }
     if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
-    if (e.k === 'boom') { flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
-    if (e.k === 'pose') { flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.6, 0.4); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#ffffff', 2.4, 0.4, true); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
+    if (e.k === 'boom') { blast(p, new T.Vector3(p.x, Y(Q.GY), z0 + 0.2)); flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
+    if (e.k === 'pose') { polaroid(new T.Vector3(p.x, p.y + 0.6, z0 + 0.6)); flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.2, 0.35); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
     if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
     if (e.k === 'peiname') popText('沛董', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
@@ -852,7 +982,7 @@ window.Q = window.Q || {};
     if (e.k === 'kgate') { popText(e.n === 'bad' ? '扣血圈' : '沒事圈', e.x, e.y, e.n === 'bad' ? 'stamp' : 'skn', e.z); if (e.n === 'bad') { flash(p, '#e53935', 2.4, 0.2); shake = Math.max(shake, 0.2); } }
     if (e.k === 'gpay') { popText('-' + e.n, e.x, e.y, 'stamp', e.z); flash(p, '#e53935', 1.6, 0.14); }
     if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); burst(p, 20, partGeo, '#ffd54f', 10, 0.6); glow(p, 14, '#ffffff', 6, 0.5, 0.36, 0, starTex); }
-    if (e.k === 'reflect') { flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
+    if (e.k === 'reflect') { hexFlash(p, '#ce93d8'); flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
     if (e.k === 'bossland') { shake = Math.max(shake, 0.5); punch = 0.6; flash(p, '#ffd23c', 3, 0.2); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffd23c', 3.2, 0.5, true); glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 18, '#d7ccc8', 4, 0.6, 0.6, -1, puffTex, false, 0.15); }   // 凱哥落地
     if (e.k === 'clone') { glow(p, 20, '#4a148c', 5, 0.6, 0.5, 0, puffTex, false); flash(p, '#6a1b9a', 2.4, 0.2); }
@@ -989,6 +1119,12 @@ window.Q = window.Q || {};
       const u = g.userData; u.l -= dt; if (u.l <= 0) { scene.remove(g); u.m.dispose(); return false; }
       u.m.opacity = 0.55 * u.l / 0.28; return true;
     });
+    anims = anims.filter((a) => {
+      if (a.d > 0) { a.d -= dt; if (a.d > 0) return true; a.o.visible = true; }
+      a.l -= dt;
+      if (a.l <= 0) { scene.remove(a.o); a.o.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); return false; }
+      a.upd(a.o, 1 - a.l / a.l0, dt); return true;
+    });
   }
 
   // 離開對戰／新的一局開始：清掉還在飄的特效、跳字與鏡頭震動
@@ -996,6 +1132,7 @@ window.Q = window.Q || {};
     if (cineEl) { cineEl.remove(); cineEl = null; }
     comboEls.clear(); spfxEl = null;
     for (const a of [parts, rings, ghosts]) for (const m of a) m.userData.l = 0;
+    for (const a of anims) { a.l = 0; a.d = 0; }
     tickFx(0); shake = punch = 0;
     document.getElementById('fxLayer').replaceChildren();
   };

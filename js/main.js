@@ -8,7 +8,7 @@
     return;
   }
   let screen = 'title', mode = null, battleMusic = 'battle'; // mode: local | host | client；battleMusic：對戰畫面放哪首（begin 依關卡決定）
-  let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0;
+  let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0, prevF = null;
   let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
   let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
   const cfg = { vsCpu: false, n: 0, lv: 2, map: Q.MAP0 };   // 本機：是否對戰電腦、電腦台數、難度、地圖（線上房主也用這些）
@@ -158,7 +158,7 @@
   }
   function begin(state, coop, chIn) {
     if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
-    st = state; acc = 0; tick = 0; clearTimeout(resultTimer); resultTimer = null;
+    st = state; acc = 0; tick = 0; prevF = null; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro');
     battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'kart', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
@@ -744,6 +744,15 @@
       return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k, gy: o.gy + (f.gy - o.gy) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
     }) };
   }
+  // 規則固定 60Hz，螢幕 120／144Hz 或 rAF 抖動時，有的畫面跑 0 步、有的跑 2 步 → 角色一頓一頓。
+  // 畫面改畫「上一步 → 這一步」之間的位置（晚 1 步 ≈ 16ms，換來等速移動）；瞬移（>200px）、卡丁車、靜止中不補間
+  function smooth(s, a) {
+    if (!prevF || s.kart || s.frz > 0 || a <= 0) return s;
+    const b = 1 - a;
+    return { ...s,
+      fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && Math.abs(f.x - o.x) < 200 && Math.abs(f.y - o.y) < 200 ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
+      projs: (s.projs || []).map((p) => ({ ...p, x: p.x - p.vx * Q.DT * b, y: p.y - (p.vy || 0) * Q.DT * b })) };
+  }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
   function frame(now) {
     requestAnimationFrame(frame);
@@ -761,6 +770,7 @@
         if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) inputs[p.slot] = performance.now() - (p.inpT || 0) < 500 ? p.inp : 0;
         for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 'ref');   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：用基準電腦
         for (const k in cpus) inputs[k] = Q.ai(st, +k, cpus[k]);
+        prevF = new Map(st.fighters.map((f) => [f.slot, { x: f.x, y: f.y, z: f.z, walk: f.walk }]));
         Q.step(st, inputs);
         for (const e of st.events) { Q.fx(e); if (mode === 'host') pendingEv.push(e); }
         st.events = [];
@@ -769,6 +779,7 @@
           pendingEv = [];
         }
       }
+      view = smooth(st, acc / Q.DT);
     } else if (mode === 'client') {
       const b = Q.inputAny();
       if (b !== lastBits || now - lastSend > 150) { Q.net.send({ t: 'in', b }); lastBits = b; lastSend = now; }
