@@ -39,13 +39,14 @@ window.Q = window.Q || {};
   const loadImg = (url) => new Promise((ok) => {
     artN++;
     const img = new Image(), end = (v) => { if (bootEl && !bootEl.dataset.err) bootEl.textContent = `載入中… ${Math.round(++artDone / artN * 100)}%`; ok(v); };
-    img.onload = () => end(img); img.onerror = () => end(null); img.src = url;
+    img.onload = () => end(img); img.onerror = () => end(null);
+    img.src = ART_VERSION && url.startsWith('art/') ? url + '?v=' + ART_VERSION : url;
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
-  // 圖分兩批：首頁、選角只用到待機和揮手（約 1MB）；其餘動作圖 2.4MB 進首頁後才在背景下載（Q.battleArt）
+  // 首頁和選角先載入待機、揮手；其餘動作圖由 Q.battleArt 在背景載入。
   const MENU_POSES = ['idle', 'wave'];
   const posesWhere = (want) => Object.entries(Q.POSES || {}).flatMap(([c, P]) => Object.entries(P).filter(([k]) => k !== 'stand' && want(k)).map(([k, p]) =>
-    loadImg(k === 'idle' && p.url.startsWith('art/') && ART_VERSION ? `${p.url}?v=${ART_VERSION}` : p.url)
+    loadImg(p.url)
       .then((img) => { if (img) ((poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }); })));
   Q.artReady = Promise.all([
     ...Q.SPRITES.map((s, i) => loadImg(s.url).then((img) => { if (img) { sprImg[i] = img; sprTex[i] = toTex(img); } })),
