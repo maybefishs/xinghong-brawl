@@ -715,6 +715,46 @@ window.Q = window.Q || {};
   }
   Q.trackNear = trackNear;
   const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // 坡：中心線路程 s 處的路面高度 y、坡度 k（dy/ds）、彎曲 c（d²y/ds²，負的＝坡頂）。整條路連護欄一起抬高，路寬方向是平的
+  const hill = (s) => {
+    let y = 0, k = 0, c = 0;
+    for (const H of Q.TRACK.hills) {
+      const L = H.len * TP.L, u = (s - H.at * TP.L) / L, w = 2 * Math.PI * u;
+      if (u > 0 && u < 1) { y += H.h * (1 - Math.cos(w)) / 2; k += H.h * Math.PI / L * Math.sin(w); c += 2 * H.h * (Math.PI / L) ** 2 * Math.cos(w); }
+    }
+    return [y, k, c];
+  };
+  Q.trackHgt = (s) => hill(s)[0];
+  // 中心線路程 s、往左 lat 公尺的位置（畫面放加速板、道具箱也用這個）
+  const trackPt = (s, lat = 0) => {
+    const S = TP.S, M = S.length; s = ((s % TP.L) + TP.L) % TP.L;
+    let i = 0; while (i < M - 1 && TP.cum[i + 1] <= s) i++;
+    const a = S[i], b = S[(i + 1) % M], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, u = (s - TP.cum[i]) / len;
+    return { x: a[0] + dx * u + dz / len * lat, z: a[1] + dz * u - dx / len * lat, h: Math.atan2(dx, dz), y: hill(s)[0] };
+  };
+  Q.trackPt = trackPt;
+  const BOXES = Q.TRACK.boxes.flatMap((b) => Q.TRACK.boxLat.map((lat) => trackPt(b.at * TP.L, lat)));
+  Q.kartBoxes = BOXES;
+  // 拿道具：名次越後面，odds 越偏向最後一名那欄
+  const rollItem = (rank, n) => {
+    const u = n > 1 ? (rank - 1) / (n - 1) : 0, E = Object.entries(Q.KITEMS), w = E.map(([, I]) => I.odds[0] * (1 - u) + I.odds[1] * u);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < E.length; i++) if ((r -= w[i]) < 0) return E[i][0];
+    return E[0][0];
+  };
+  // 被香蕉皮或罰單打中：有護身公文就擋掉，不然打轉（不能操作、掉速）
+  const kHit = (st, f) => {
+    if (f.ksh > 0) { f.ksh = 0; ev(st, 'kblock', f.x, f.y, f.z, f.slot); return; }
+    Object.assign(f, { spin: Q.KART.spin, v: f.v * 0.3, dr: 0, dc: 0, boost: 0 }); ev(st, 'khit', f.x, f.y, f.z, f.slot);
+  };
+  function useItem(st, f) {
+    const KC = Q.KART, fx = Math.sin(f.h), fz = Math.cos(f.h), k = f.it; f.it = '';
+    if (k === 'peel') { st.kp.push({ x: f.x - fx * 2.6, y: f.gy, z: f.z - fz * 2.6, arm: st.t + 0.4 }); if (st.kp.length > KC.peel.max) st.kp.shift(); }
+    else if (k === 'ticket') { const tg = st.fighters.find((t) => t.rank === f.rank - 1 && !t.gone); st.kt.push({ x: f.x + fx * 2, y: f.y + 1, z: f.z + fz * 2, h: f.h, tg: tg ? tg.slot : -1, o: f.slot, life: KC.ticket.life }); }
+    else if (k === 'coffee') { f.boost = Math.max(f.boost, KC.coffee); ev(st, 'kboost', f.x, f.y, f.z, f.slot); return; }
+    else if (k === 'shield') f.ksh = KC.shield;
+    ev(st, 'kuse', f.x, f.y, f.z, f.slot);
+  }
   // team = 玩家隊（[{ slot, c, cpu, item }]）；沒被選的角色（不含凱哥）補成電腦對手到 KART.n 台，對手排在前面
   Q.newKart = (team) => {
     const KC = Q.KART, used = new Set(team.map((p) => p.c)), free = Q.CAST.filter((c) => !used.has(c) && c !== Q.KAI);
@@ -724,48 +764,83 @@ window.Q = window.Q || {};
     const fighters = list.map((p, i) => {
       const back = 6 + Math.floor(i / 2) * 7, side = i % 2 ? -3.5 : 3.5;   // 兩排發車：side 左正右負
       const x = S[0][0] - fx * back + fz * side, z = S[0][1] - fz * back - fx * side;
-      return { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team, item: p.item, x, y: 0, z, vy: 0, h: Math.atan2(fx, fz), v: 0, prog: -back, ti: trackNear(x, z).i,
-        dr: 0, dc: 0, boost: 0, place: 0, rank: i + 1, fin: 0, dmg: 0, out: false, wall: 0 };
+      return { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team, item: p.item, x, y: 0, gy: 0, z, vy: 0, h: Math.atan2(fx, fz), v: 0, prog: -back, ti: trackNear(x, z).i,
+        dr: 0, dc: 0, boost: 0, place: 0, rank: i + 1, fin: 0, dmg: 0, out: false, wall: 0, it: '', n: 0, nb: 0, spin: 0, ksh: 0, kx: 0, kz: 0 };
     });
-    return { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], kart: 1, done: 0, fighters };
+    return { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], kart: 1, done: 0, fighters, kb: BOXES.map(() => 0), kp: [], kt: [] };
   };
   function stepKart(st, inputs) {
-    const KC = Q.KART, TK = Q.TRACK, HW = TK.w / 2, fs = st.fighters;
+    const KC = Q.KART, TK = Q.TRACK, HW = TK.w / 2, fs = st.fighters, NI = KC.nitro;
     st.t += DT;
     for (const f of fs) {
       if (f.gone) continue;   // 斷線：車子留在原地、不算進結束條件
-      const inp = inputs[f.slot] | 0, n0 = trackNear(f.x, f.z, f.ti);
-      const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0), air = f.y > 0;
-      // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速
-      if (inp & (K.J | K.V) && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, 0, f.z, f.slot); } f.dc += DT; }
-      else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = KC.driftBoost; ev(st, 'kboost', f.x, 0, f.z, f.slot); } f.dr = 0; f.dc = 0; }
-      const turn = KC.turn * Math.min(1, f.v / KC.turnV) * (air ? 0.4 : 1);
+      for (const k of ['spin', 'ksh', 'boost', 'wall']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+      const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
+      const n0 = trackNear(f.x, f.z, f.ti), [g0, k0, c0] = hill(n0.s), air = !!f.fly;   // fly：騰空中（跳台、衝過坡頂）
+      const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
+      // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速。甩尾中氮氣漲得快
+      if (inp & K.J && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, f.y, f.z, f.slot); } f.dc += DT; }
+      else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = Math.max(f.boost, KC.driftBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); } f.dr = 0; f.dc = 0; }
+      if (f.nb < NI.max) { f.n += (NI.fill + (f.dr ? NI.drift : 0)) * DT; if (f.n >= 1) { f.n = 0; f.nb++; } }
+      if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
+      if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
+      const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? 0.4 : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : steer));
-      const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1);
-      if (inp & (K.B | K.D)) f.v = Math.max(0, f.v - KC.brake * DT);
-      else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
-      else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
-      if (f.boost > 0) f.boost = Math.max(0, f.boost - DT);
-      f.x += Math.sin(f.h) * f.v * DT; f.z += Math.cos(f.h) * f.v * DT;
-      if (air || f.vy > 0) { f.vy -= KC.g * DT; f.y += f.vy * DT; if (f.y <= 0) { f.y = 0; f.vy = 0; ev(st, 'kland', f.x, 0, f.z, f.slot); } }
-      const n = trackNear(f.x, f.z, f.ti);
+      const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
+      if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
+      else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
+        if (f.v < 0) f.v = Math.min(0, f.v + KC.brake * DT);
+        else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
+        else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
+      } else if (inp & K.D) f.v = f.v > 0 ? Math.max(0, f.v - KC.brake * DT) : Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);   // 煞車，停了再按就倒車
+      else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
+      if (!air) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
+      f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
+      const kd = Math.max(0, 1 - KC.knock * DT); f.kx *= kd; f.kz *= kd;
+      const n = trackNear(f.x, f.z, f.ti), [g1] = hill(n.s), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
+      if (air) { f.vy -= KC.g * DT; f.y += f.vy * DT; if (f.y <= g1) { f.y = g1; f.vy = 0; f.fly = 0; ev(st, 'kland', f.x, f.y, f.z, f.slot); } }
+      else if (va * va * c0 < -KC.g) { f.vy = va * k0; f.y = g0; f.fly = 1; ev(st, 'kjump', f.x, f.y, f.z, f.slot); }   // 衝太快過坡頂：路面往下彎得比重力快，車子飛起來
+      else f.y = g1;
+      f.gy = g1;
       if (Math.abs(n.lat) > HW + KC.wall) {   // 撞牆：推回牆內、掉速
         const k = (Math.abs(n.lat) - HW - KC.wall) * Math.sign(n.lat);
-        f.x -= n.fz * k; f.z += n.fx * k;
-        if (!(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, 0, f.z, f.slot); }
+        f.x -= n.fz * k; f.z += n.fx * k; f.kx = f.kz = 0;
+        if (!(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, f.y, f.z, f.slot); }
       }
-      if (f.wall > 0) f.wall -= DT;
-      // 加速板、跳台：中心線路程跨過該點才算（每圈各一次）
-      const s0 = n0.s, s1 = n.s, crossed = (at) => { const p = at * TP.L; return s1 >= s0 ? s0 < p && s1 >= p : s0 < p || s1 >= p; };
-      for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < 3) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, 0, f.z, f.slot); }
-      for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) { f.vy = KC.jump; f.y = 0.01; ev(st, 'kjump', f.x, 0, f.z, f.slot); }
-      let ds = s1 - s0; if (ds < -TP.L / 2) ds += TP.L; if (ds > TP.L / 2) ds -= TP.L;
+      // 加速板、跳台：往前開、中心線路程跨過該點才算（倒車經過不算）
+      const s0 = n0.s, s1 = n.s; let ds = s1 - s0; if (ds < -TP.L / 2) ds += TP.L; if (ds > TP.L / 2) ds -= TP.L;
+      const crossed = (at) => { const q = ((at * TP.L - s0) % TP.L + TP.L) % TP.L; return ds > 0 && q > 0 && q <= ds; };
+      for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < 3) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }
+      for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) { f.vy = KC.jump; f.fly = 1; ev(st, 'kjump', f.x, f.y, f.z, f.slot); }
+      // 道具箱：吃到就拿一個（手上已經有就只打掉箱子）；香蕉皮：踩到打轉
+      BOXES.forEach((b, j) => {
+        if (st.kb[j] > 0 || (b.x - f.x) ** 2 + (b.z - f.z) ** 2 > KC.box.r ** 2 || f.y - b.y > 2) return;
+        st.kb[j] = KC.box.respawn;
+        if (!f.it) { f.it = rollItem(f.rank, fs.length); ev(st, 'kitem', f.x, f.y, f.z, f.slot); }
+      });
+      st.kp = st.kp.filter((p) => { if (st.t < p.arm || (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > KC.peel.r ** 2 || f.y - p.y > 1) return true; kHit(st, f); return false; });
       f.prog += ds; f.ti = n.i;
-      if (!f.fin && f.prog >= KC.laps * TP.L) { f.fin = st.t; f.place = ++st.done; ev(st, 'kfin', f.x, 0, f.z, f.slot); }
+      if (!f.fin && f.prog >= KC.laps * TP.L) { f.fin = st.t; f.place = ++st.done; ev(st, 'kfin', f.x, f.y, f.z, f.slot); }
     }
-    for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開
+    st.kb = st.kb.map((t) => Math.max(0, t - DT));
+    st.kt = st.kt.filter((t) => {   // 罰單：追著目標飛（沒有目標就直直飛），打中或時間到就消失
+      const g = fs.find((f) => f.slot === t.tg && !f.gone), TV = KC.ticket.v;
+      if (g) { const a = Math.atan2(g.x - t.x, g.z - t.z); t.h += Math.max(-6 * DT, Math.min(6 * DT, wrapA(a - t.h))); t.y += (g.y + 1 - t.y) * Math.min(1, 4 * DT); }
+      t.x += Math.sin(t.h) * TV * DT; t.z += Math.cos(t.h) * TV * DT; t.life -= DT;
+      const hit = fs.find((f) => f.slot !== t.o && !f.gone && (f.x - t.x) ** 2 + (f.z - t.z) ** 2 < KC.ticket.r ** 2 && Math.abs(f.y + 1 - t.y) < 2);
+      if (hit) kHit(st, hit);
+      return !hit && t.life > 0;
+    });
+    for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
-      if (d > 0 && d < m && Math.abs(a.y - b.y) < 1) { const k = (m - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+      if (a.gone || b.gone || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
+      const nx = dx / d, nz = dz / d, k = (m - d) / 2; a.x -= nx * k; a.z -= nz * k; b.x += nx * k; b.z += nz * k;
+      const va = (Math.sin(a.h) * a.v + a.kx) * nx + (Math.cos(a.h) * a.v + a.kz) * nz, vb = (Math.sin(b.h) * b.v + b.kx) * nx + (Math.cos(b.h) * b.v + b.kz) * nz, c = va - vb;
+      if (c <= 0) continue;   // 已經在分開
+      const J = (c + KC.bump) / 2;
+      a.kx -= nx * J; a.kz -= nz * J; b.kx += nx * J; b.kz += nz * J;
+      if (va > 0) a.v -= Math.min(Math.abs(a.v), c * 0.4) * Math.sign(a.v); if (vb < 0) b.v -= Math.min(Math.abs(b.v), c * 0.4) * Math.sign(b.v);
+      if (c > 2) { ev(st, 'kbump', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, a.slot); ev(st, 'kbump', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, b.slot); }
     }
     const order = [...fs].sort((a, b) => (a.fin && b.fin ? a.place - b.place : a.fin ? -1 : b.fin ? 1 : b.prog - a.prog));
     order.forEach((f, i) => { f.rank = i + 1; });

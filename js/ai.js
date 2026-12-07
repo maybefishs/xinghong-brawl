@@ -23,7 +23,7 @@ window.Q = window.Q || {};
   const STALL = 1.5;   // 超過這麼久沒出招：不再發呆、對準就打（避免電腦在對手旁邊站著不動好幾秒）
 
   // 清版動作遊戲式：先走到跟對手同一條縱深線，再左右接近出手
-  // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先放油門。難度：idle 越高越常晚轉（開大彎）
+  // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先煞車；卡住倒車；直線用加速、道具過一下才用。難度：idle 越高越常晚轉（開大彎）
   function aiKart(st, f, m) {
     const P = Q.trackPath, M = P.S.length, seg = P.L / M, KC = Q.KART, rnd = Math.random;
     if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off = (rnd() - 0.5) * Q.TRACK.w * 0.5; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
@@ -31,7 +31,19 @@ window.Q = window.Q || {};
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, tx = a[0] + dz / len * m.off, tz = a[1] - dx / len * m.off;
     const want = Math.atan2(tx - f.x, tz - f.z), d = Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h)), dead = 0.04 + (m.lazy || 0) * 0.25;
     let bits = d > dead ? K.L : d < -dead ? K.R : 0;
-    if (Math.abs(d) > 0.5 && f.v > KC.vmax * 0.75) bits |= K.B;
+    bits |= Math.abs(d) > 0.5 && f.v > KC.vmax * 0.75 ? K.D : K.U;   // 自己踩油門；急彎先煞
+    // 卡住（撞成橫的、頂著別台車）：倒車 1 秒、方向盤打反
+    m.slow = f.v < 2 && !(f.spin > 0) ? (m.slow || 0) + Q.DT : 0;
+    if (m.slow > 1.5) { m.rev = st.t + 1; m.slow = 0; }
+    if (st.t < (m.rev || 0)) return K.D | (d > 0 ? K.R : K.L);
+    const straight = Math.abs(d) < 0.15;
+    if (f.nb > 0 && straight && !(f.boost > 0) && f.v > KC.vmax * 0.6) bits |= K.V;   // 直線用掉加速
+    if (f.it) {   // 道具：拿到後過一下才用（不會一拿就丟）
+      if (!m.itT) m.itT = st.t + 0.8 + rnd() * 1.5;
+      const behind = st.fighters.some((t) => t !== f && t.prog < f.prog && f.prog - t.prog < 25);
+      const use = st.t > m.itT && (f.it === 'ticket' ? f.rank > 1 : f.it === 'peel' ? behind || st.t > m.itT + 6 : f.it === 'coffee' ? straight : true);
+      if (use) { bits |= K.A; m.itT = 0; }
+    }
     return bits;
   }
 

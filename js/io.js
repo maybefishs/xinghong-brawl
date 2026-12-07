@@ -148,6 +148,11 @@ window.Q = window.Q || {};
     kjump: () => tone(300, 700, 0.2, 'triangle', 0.1),
     kland: () => { tone(110, 50, 0.12, 'sine', 0.3); hiss(0.08, 0.12, 900, 300, 'lowpass'); },
     kfin: () => SFX.win(),
+    kitem: () => { tone(660, 990, 0.08, 'triangle', 0.1); tone(990, 1320, 0.1, 'triangle', 0.08, 0.08); },   // 吃到道具箱
+    kuse: () => hiss(0.25, 0.15, 600, 2400, 'bandpass'),                                                    // 丟出道具
+    khit: () => { tone(500, 120, 0.5, 'sawtooth', 0.12); hiss(0.4, 0.2, 2000, 400, 'bandpass'); },          // 打轉
+    kblock: () => tone(880, 1760, 0.15, 'square', 0.08),                                                    // 護身公文擋掉
+    kbump: () => { tone(140, 70, 0.12, 'square', 0.18); hiss(0.08, 0.2, 1000, 300, 'lowpass'); },           // 互撞
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音

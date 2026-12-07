@@ -533,7 +533,7 @@
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && f.team === 0).map((f) => f.slot) : [0]);
-  // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖；開場顯示操作說明 =====
+  // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
   let kMap = null;
   function kartHud(s) {
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
@@ -545,20 +545,26 @@
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
-      el('div', 'kHint', Q.isTouch ? '搖桿左右轉向　按住甩尾＋轉彎，放開加速　煞車鍵減速' : 'A D／← → 轉向　空白鍵／J＋方向 甩尾，放開加速　S／↓ 煞車'));
+      el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
+      el('div', 'kHint', Q.isTouch ? '搖桿往上前進、往下後退、左右轉　按住甩尾＋轉彎，放開衝刺　加速鍵用掉一格藍條　道具鍵丟出道具'
+        : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
         P.S.forEach(([x, z], i) => path[i ? 'lineTo' : 'moveTo'](ox + x * k, oz - z * k)); path.closePath();
         kMap = { k, ox, oz, path };
       }
-      if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="B"]').textContent = '煞車'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
+      if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="V"]').textContent = '加速'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
     }
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Math.min(KC.laps, Math.floor(Math.max(0, F.prog) / P.L) + 1)}／${KC.laps} 圈`);
     box.querySelector('.kHint').hidden = !(s.intro > 0 || s.t < 6);
+    const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
+    ki.classList.toggle('has', !!I); setTxt(ki.firstChild, I ? I.ic : ''); setTxt(ki.lastChild, I ? I.n : '道具');
+    box.querySelectorAll('.kNitro i').forEach((e, i) => setVar(e, 'f', (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0).toFixed(2)));
+    if (Q.isTouch) setTxt($('.pad [data-k="A"]'), I ? I.ic : '道具');
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
     g.strokeStyle = 'rgba(35,34,46,.6)'; g.lineWidth = 24; g.stroke(M.path); g.strokeStyle = '#fff'; g.lineWidth = 12; g.stroke(M.path);
@@ -676,7 +682,7 @@
     const a = snaps[0], k = Math.min(1, (now - b.t) / Math.max(16, b.t - a.t));
     return { ...b.st, fighters: b.st.fighters.map((f) => {
       const o = a.st.fighters.find((x) => x.slot === f.slot);
-      return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
+      return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k, gy: o.gy + (f.gy - o.gy) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
     }) };
   }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
