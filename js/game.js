@@ -189,7 +189,7 @@ window.Q = window.Q || {};
     const s = kitOf(f.c, f.boss)['s' + n];
     f.sk = n; f.skT = s.t; f.stage = 0; f.hit = []; f['cd' + n] = s.cd; f.inv = 0;   // 出手就結束復活無敵
     if (f.boss && n === 1) kaiCut(st, f, 'sofa');   // 技一跟沙發同名「從容不迫」算同一招；技二「話中有話」沒有特寫；反射法陣「聽大於說」另外播
-    ev(st, 'sk', f.x, f.y - 80, f.z, { c: f.c, s: s.n || Q.CHARS[f.c]['s' + n].n });   // 招名：魔王招式表有自己的名字
+    ev(st, 'sk', f.x, f.y - 80, f.z, { c: f.c, s: s.n || Q.CHARS[f.c]['s' + n].n, k: n, f: f.face, b: f.boss ? 1 : 0 });   // 招名：魔王招式表有自己的名字；k／f／b 給各招專屬特效、音效用
     if (s.buff) for (const [k, v] of Object.entries(s.buff)) f[k] = v;
   }
   function startSpecial(st, f) {

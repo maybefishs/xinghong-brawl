@@ -57,6 +57,7 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 /* 收到邀請：畫面上方中間（上三分線上方），20 秒沒回應自己收起來 */
 .invBox { position: fixed; z-index: 8; left: 50%; top: var(--s2); translate: -50% 0; width: min(400px, calc(100vw - var(--s4))); padding: var(--s2) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.94); color: #fff; box-shadow: 0 8px 32px rgba(0,0,0,.4); text-align: center; }
+.invBox .invHi { display: block; margin-bottom: var(--s1); font-size: 1.25rem; color: var(--yellow); }
 .invBox p { margin: 0 0 var(--s2); font-size: 1rem; font-weight: 700; }
 .invBox .row { justify-content: center; }
 .mapRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: var(--s2); font-size: 1rem; }

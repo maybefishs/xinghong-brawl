@@ -724,6 +724,28 @@ window.Q = window.Q || {};
     box.append(txt);
     document.getElementById('fxLayer').append(box); cineEl = box;   // 規則的靜止時間結束才收（render3d）
   }
+  // 各技能出手的招牌特效（疊在共同的角色色光圈上）：at(前方距離, 高度) = 施放者前方某點、g = 腳下貼地
+  const SK_FX = {
+    xin1: (at) => { glow(at(0), 10, '#e1f5fe', 5, 0.3, 0.3, 0, starTex); },                                                         // 偷補一槍：準星一閃
+    xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 10, paperGeo, '#ffee58', 7, 0.5, 8); },                  // 貼紙機吐紙
+    niu1: (at, g) => { shock(at(0), '#ffd54f', 2.6, 0.5); shock(g(0), '#ffd54f', 2.4, 0.55, true); glow(at(0), 18, '#ffe082', 3, 0.8, 0.4, -3); },   // 聽不到：金色硬氣光罩
+    niu2: (at) => { burst(at(0, -60), 14, dropGeo, '#4fc3f7', 5, 0.6, 14, 1.2); },                                                // 爆哭：先噴淚
+    geng1: (at) => { glow(at(0), 20, '#ff80ab', 5, 0.7, 0.36, -2, starTex); flash(at(0), '#ffffff', 2, 0.18); },                  // 佳麗團：粉色星光
+    geng2: (at, g) => { shock(g(0), '#b388ff', 3, 0.6, true); shock(g(0), '#ffffff', 1.8, 0.4, true); glow(g(0), 18, '#d1c4e9', 3, 0.9, 0.3, -2, starTex); },   // 命盤法陣：紫色地圈＋星點升起
+    jing1: (at) => { glow(at(0, -40), 12, '#e1f5fe', 2, 1.0, 0.5, -1, puffTex, false, 0.4); },                                    // 午休：睡意煙霧
+    jing2: (at) => { flash(at(60), '#ff5252', 1.4, 0.12); },                                                                       // 公司章：舉章紅光
+    ami1: (at) => { flash(at(0, -60), '#4fc3f7', 1.8, 0.16); burst(at(0, -60), 12, partGeo, '#4fc3f7', 6, 0.4, 4); },               // AI 拖鞋：電腦視窗跳出來
+    ami2: (at) => { glow(at(120), 20, '#bdbdbd', 3, 1.1, 0.8, -1, puffTex, false, 0.5); },                                         // 吐菸：前方一團灰煙
+    xian1: (at) => { flash(at(50), '#ff80ab', 1.8, 0.14); glow(at(50), 12, '#ff80ab', 4, 0.5, 0.35, -2, starTex); },               // 媚眼：粉紅愛心閃
+    xian2: (at, g) => { shock(g(240), '#ff7043', 2.2, 0.5, true); flash(g(240), '#ffab40', 1.2, 0.16); },                           // 慢半拍：前方地上預警
+    wen1: (at) => { shock(at(120), '#fff176', 2.2, 0.35); flash(at(120), '#fff176', 1.8, 0.14); },                                  // 教學：前方一圈黃光
+    wen2: (at, g) => { shock(g(0), '#ffb74d', 3.6, 0.6, true); for (const c of ['#ef5350', '#ffee58', '#66bb6a', '#42a5f5']) burst(at(0, -80), 5, paperGeo, c, 8, 1, 6); },   // 發起活動：大地圈＋彩帶
+    qi1: (at) => { flash(at(0), '#ffffff', 1.6, 0.1); },                                                                           // 網紅 Pose：補光
+    kai1: (at) => { glow(at(0, -80), 16, '#ce93d8', 4, 0.6, 0.36, -1, starTex); },                                                  // 給你選擇：紫光
+    kai2: (at, g) => { shock(at(0), '#ce93d8', 2.6, 0.55); shock(g(0), '#ce93d8', 2.4, 0.55, true); glow(at(0), 14, '#e1bee7', 3, 0.8, 0.4, -2); },   // 聽大於說：紫色反彈罩
+    boss1: (at, g) => { shock(g(0), '#ce93d8', 2.8, 0.5, true); glow(g(0), 14, '#d7ccc8', 3, 0.6, 0.5, -1, puffTex, false, 0.2); },   // 從容不迫：蓄力地震
+    boss2: (at, g) => { shock(g(240), '#ab47bc', 2.2, 0.5, true); flash(g(240), '#ce93d8', 1.2, 0.16); },                           // 話中有話：前方預警圈
+  };
   Q.fx = (e) => {
     if (!scene) return;
     if (KEV.has(e.k)) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(e.k, e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
@@ -751,6 +773,8 @@ window.Q = window.Q || {};
         glow(p, 20, col, 4.5, 0.45, 0.34, -2); glow(p, 8, '#ffffff', 4, 0.4, 0.3, 0, starTex);
         shock(p, col, 1.8, 0.35); shock(new T.Vector3(p.x, p.y - 0.75, z0 + 0.2), col, 1.8, 0.4, true);
         burst(p, 10, partGeo, col, 7, 0.45);
+        const F = e.n.f || 1, own = SK_FX[e.n.b ? 'boss' + e.n.k : Q.CHARS[C].id + e.n.k];
+        if (own) own((dx, dy = 0) => new T.Vector3(X(e.x + F * dx), Y(e.y + dy), z0 + 0.4), (dx) => new T.Vector3(X(e.x + F * dx), Y(Q.GY) + 0.05, z0 + 0.2));
       }
     }
     const spC = Q.CHARS[e.n] ? e.n : -1;   // sp／spgo／sp3：n = 施放者的角色（不要用必殺種類反查，會查到別人）
@@ -824,18 +848,18 @@ window.Q = window.Q || {};
     if (e.k === 'nope') popText('沒用', e.x, e.y, 'miss', e.z);
     if (e.k === 'immune') popText('免疫', e.x, e.y, 'miss', e.z);
     if (e.k === 'coin') { flash(p, '#ffd54f', 2, 0.16); glow(p, 14, '#ffe082', 5, 0.4, 0.3, 0, starTex); popText('清醒了！', e.x, e.y - 120, 'skn', e.z); }
-    if (e.k === 'gate') popText('給你選擇', e.x, e.y, 'stamp', e.z);
+    if (e.k === 'gate') { popText('給你選擇', e.x, e.y, 'stamp', e.z); flash(p, '#ce93d8', 2.4, 0.2); glow(p, 18, '#e1bee7', 5, 0.6, 0.36, 0, starTex); }
     if (e.k === 'kgate') { popText(e.n === 'bad' ? '扣血圈' : '沒事圈', e.x, e.y, e.n === 'bad' ? 'stamp' : 'skn', e.z); if (e.n === 'bad') { flash(p, '#e53935', 2.4, 0.2); shake = Math.max(shake, 0.2); } }
-    if (e.k === 'gpay') popText('-' + e.n, e.x, e.y, 'stamp', e.z);
-    if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); }
+    if (e.k === 'gpay') { popText('-' + e.n, e.x, e.y, 'stamp', e.z); flash(p, '#e53935', 1.6, 0.14); }
+    if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); burst(p, 20, partGeo, '#ffd54f', 10, 0.6); glow(p, 14, '#ffffff', 6, 0.5, 0.36, 0, starTex); }
     if (e.k === 'reflect') { flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
     if (e.k === 'bossland') { shake = Math.max(shake, 0.5); punch = 0.6; flash(p, '#ffd23c', 3, 0.2); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffd23c', 3.2, 0.5, true); glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 18, '#d7ccc8', 4, 0.6, 0.6, -1, puffTex, false, 0.15); }   // 凱哥落地
     if (e.k === 'clone') { glow(p, 20, '#4a148c', 5, 0.6, 0.5, 0, puffTex, false); flash(p, '#6a1b9a', 2.4, 0.2); }
     if (e.k === 'revive') { flash(p, '#fff59d', 3, 0.25); glow(p, 20, '#ffe082', 6, 0.6, 0.36, -2, starTex); popText('復活！', e.x, e.y - 60, 'stamp', e.z); }
-    if (e.k === 'feather') popText('羽毛發動', e.x, e.y, 'skn', e.z);
+    if (e.k === 'feather') { popText('羽毛發動', e.x, e.y, 'skn', e.z); flash(p, '#ffffff', 2, 0.18); glow(p, 14, '#ffffff', 3, 0.8, 0.3, -2, starTex); }
     if (e.k === 'potion') { flash(p, '#ef5350', 2, 0.16); popText('喝下藥水 +40%', e.x, e.y, 'skn', e.z); }
-    if (e.k === 'shieldOff') popText('護盾破了', e.x, e.y, 'miss', e.z);
+    if (e.k === 'shieldOff') { popText('護盾破了', e.x, e.y, 'miss', e.z); flash(p, '#90caf9', 1.6, 0.14); burst(p, 14, partGeo, '#bbdefb', 9, 0.5); }
     if (e.k === 'stampSwing') { burst(p, 12, partGeo, '#e53935', 6, 0.35); flash(p, '#ff5252', 1.6, 0.14); shock(p, '#ff5252', 1.4, 0.25); }
     lifeK = 1;
     Q.sfx && Q.sfx(e.k, e);
