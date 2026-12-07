@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
 <title>星鴻彰化大亂鬥</title>
-<link rel="stylesheet" href="style.css?v=1206r">
+<link rel="stylesheet" href="style.css?v=1206s">
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="boot" class="boot" role="status">載入中…（第一次約需幾秒）</div>
+<div id="boot" class="boot" role="status">載入中…（第一次會花幾秒）</div>
 
 <section id="title" class="screen" hidden>
   <div class="titleCol">
@@ -70,11 +70,11 @@
         <h3 style="--pc:#e53935">同一台電腦一起玩</h3>
         <ol class="how">
           <li>兩人共用一個鍵盤，看同一個畫面</li>
-          <li>P1：WASD 移動、空白鍵跳、F 攻擊、R／T 技能、G 必殺</li>
-          <li>P2：方向鍵移動、J 跳、K 攻擊、O／P 技能、L 必殺</li>
+          <li>P1：WASD 移動、空白鍵跳、F 攻擊、R／T 技能、G 必殺、H 防禦、左 Shift 閃避</li>
+          <li>P2：方向鍵移動、J 跳、K 攻擊、O／P 技能、L 必殺、; 防禦、I 閃避</li>
           <li>還可以加電腦，湊滿 4 人大亂鬥</li>
         </ol>
-        <p class="sub tkeys">手機、平板只有一組觸控按鈕：兩人請各拿一台，改用右邊的線上對戰</p>
+        <p class="sub tkeys">手機、平板只有一組觸控按鈕：兩人請各拿一台，改用線上對戰</p>
         <button id="btnLocal" class="big">開始選角</button>
       </div>
       <div class="way">
@@ -113,7 +113,7 @@
     <p id="kitL" class="kit"></p>
     <div id="players" class="slots"></div>
     <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
-    <p class="sub tkeys">左下搖桿上下左右走，右下按鈕跳、攻、防、技、必</p>
+    <p class="sub tkeys">左下搖桿上下左右走，右下按鈕：攻擊、技能、必殺、跳、閃避、防禦</p>
     <div id="cpuCtl" class="opts">
       <span>電腦難度</span><div id="optLvL" class="chips"></div>
     </div>
@@ -220,17 +220,17 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1206r"></script>
-<script src="js/game.js?v=1206r"></script>
-<script src="js/ai.js?v=1206r"></script>
-<script src="js/sprites.js?v=1206r"></script>
-<script src="js/poses_xiaogeng.js?v=1206r"></script>
-<script src="js/poses.js?v=1206r"></script>
-<script src="js/world3d.js?v=1206r"></script>
-<script src="js/io.js?v=1206r"></script>
-<script src="js/net.js?v=1206r"></script>
-<script src="js/icons.js?v=1206r"></script>
-<script src="js/chat.js?v=1206r"></script>
-<script src="js/main.js?v=1206r"></script>
+<script src="js/data.js?v=1206s"></script>
+<script src="js/game.js?v=1206s"></script>
+<script src="js/ai.js?v=1206s"></script>
+<script src="js/sprites.js?v=1206s"></script>
+<script src="js/poses_xiaogeng.js?v=1206s"></script>
+<script src="js/poses.js?v=1206s"></script>
+<script src="js/world3d.js?v=1206s"></script>
+<script src="js/io.js?v=1206s"></script>
+<script src="js/net.js?v=1206s"></script>
+<script src="js/icons.js?v=1206s"></script>
+<script src="js/chat.js?v=1206s"></script>
+<script src="js/main.js?v=1206s"></script>
 </body>
 </html>

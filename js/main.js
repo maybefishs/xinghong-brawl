@@ -49,8 +49,8 @@
       b.append(tk);
       const locked = C && C.hidden && !Q.kaiOpen();
       if (locked) { b.classList.add('locked'); b.querySelector('b').textContent = '？？？'; }
-      b.title = locked ? '隱藏角色：打贏最終魔王解鎖' : C ? `${C.title}｜必殺：${C.spName}\n${C.spDesc}` : '開戰時從場上還沒有的角色裡隨機抽一位';
-      b.setAttribute('aria-label', locked ? '隱藏角色，打贏最終魔王解鎖' : C ? `${Q.nameOf(i)}，${C.title}` : '隨機');
+      b.title = locked ? '神秘人物：打贏最終魔王解鎖' : C ? `${C.title}｜必殺：${C.spName}\n${C.spDesc}` : '開戰時從場上還沒有的角色裡隨機抽一位';
+      b.setAttribute('aria-label', locked ? '神秘人物：打贏最終魔王解鎖' : C ? `${Q.nameOf(i)}，${C.title}` : '隨機');
       b.disabled = !onPick || locked;
       if (onPick) b.onclick = () => { onPick(i); };
       return b;
@@ -333,7 +333,7 @@
         const li = document.createElement('li'); li.style.setProperty('--pc', Q.PCOLORS[f.slot]);
         li.textContent = `${Q.label(f)} ${Q.nameOf(f.c)}` + (f.item ? `　${Q.ITEMS[f.item].n}` : ''); return li;
       }));
-      $('#resLine').textContent = `凱哥：「${won ? Q.STORY.win : Q.STORY.lose}」` + (first ? '　★ 解鎖隱藏角色：凱哥' : '');
+      $('#resLine').textContent = `凱哥：「${won ? Q.STORY.win : Q.STORY.lose}」` + (first ? '　★ 解鎖神秘人物：凱哥' : '');
     } else {
       const rank = Q.ranking(s), w = rank[0];
       Q.sfx('win');
@@ -421,13 +421,13 @@
     if (n === 1 && mode === 'local') {   // 單人：可以找電腦隊友，但不強制
       T.textContent = '神秘任務開啟';
       const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '招募隊友'), back = el('button', '', '改天再說');
-      solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go[1]);
+      solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go.solo);
       help.onclick = () => {   // 加 1～3 位電腦隊友（場上還沒有的角色）
         const me = loot.team.filter((p) => !p.cpu), pick = [1, 2, 3].map((k) => el('button', k === 1 ? 'big' : '', `${k} 位電腦隊友`));
         pick.forEach((b, k) => { b.onclick = () => {
           const team = [...me];
           for (let j = 0; team.length < me.length + k + 1; j++) if (!team.some((p) => p.slot === j)) team.push({ slot: j, c: freeChar(team), cpu: true });
-          kaiGo(team, Q.STORY.go[0]);
+          kaiGo(team, Q.STORY.go.team);
         }; });
         box.replaceChildren(...pick, back); pick[0].focus({ preventScroll: true });
       };
@@ -437,7 +437,7 @@
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
       go.disabled = mode === 'client';
-      go.onclick = () => kaiGo(loot.team, Q.STORY.go[0]);
+      go.onclick = () => kaiGo(loot.team, Q.STORY.go.multi);
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });
@@ -545,7 +545,7 @@
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
-      el('div', 'kHint', Q.isTouch ? '搖桿左右轉向　按住甩尾＋轉彎，放開加速　煞車鍵減速' : 'A D／← → 轉向　空白鍵／J 按住甩尾，放開加速　S／↓ 煞車'));
+      el('div', 'kHint', Q.isTouch ? '搖桿左右轉向　按住甩尾＋轉彎，放開加速　煞車鍵減速' : 'A D／← → 轉向　空白鍵／J＋方向 甩尾，放開加速　S／↓ 煞車'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
