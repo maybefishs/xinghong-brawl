@@ -645,10 +645,21 @@ window.Q = window.Q || {};
     ev(st, 'pzpick', 800, GY - 200, ZC, { id: P.ids[P.i], k, by: slot });
     return true;
   };
+  // 看完反應要有人點一下才往下走（12/7 使用者：自動跳回去來不及看圖）。台詞還沒講完就點 = 一次全部顯示，再點才繼續
+  Q.puzNext = (st, slot) => {
+    const P = st.puz, f = bySlot(st, slot);
+    if (!P || st.over || P.ph !== 'show' || !f || f.out || f.team !== 0) return false;
+    if (P.t > 0.1) P.t = 0; else puzResolve(st);   // 0.1：快照四捨五入到 0.1，客戶端看到「點一下繼續」時房主可能還剩一點點
+    return true;
+  };
   function stepPuzzle(st) {
-    const P = st.puz, Z = Q.PZ;
-    if (st.over || P.ph === 'ask' || (P.t -= DT) > 1e-6) return;
-    const q = puzOf(st);
+    const P = st.puz;
+    if (st.over || P.ph === 'ask') return;
+    if (P.ph === 'show') { P.t = Math.max(0, P.t - DT); return; }   // 停在最後一句，等 puzNext
+    if ((P.t -= DT) <= 1e-6) puzResolve(st);
+  }
+  function puzResolve(st) {
+    const P = st.puz, Z = Q.PZ, q = puzOf(st);
     if (P.ph === 'show' && !q.opts[P.pick].ok) {   // 選錯：全隊扣血（不會扣到倒），這個選項變灰，重選
       for (const m of st.fighters) if (!m.out && m.team === 0) m.dmg = Math.min(hpMax(m) - 1, m.dmg + hpMax(m) * Z.bad);
       P.used.push(P.pick); P.tries++; Object.assign(P, { ph: 'ask', pick: -1 });

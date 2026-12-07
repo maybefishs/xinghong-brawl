@@ -632,17 +632,19 @@ console.log('qi ok');
   const q = Q.puzOf(s), bad = q.opts.findIndex((o) => !o.ok), good = q.opts.findIndex((o) => o.ok), H = Q.hpMax(s.fighters[0]);
   assert(Q.puzChoose(s, 1, bad) && !Q.puzChoose(s, 0, good), 'first pick wins, second ignored while showing');
   run(s, 30, () => ({ 0: K.R | K.A })); assert(s.fighters[0].x === 416 && s.fighters[0].atk === 0, 'nobody moves during the puzzle');
-  run(s, sec(Z.show), idle);
-  assert(s.puz.ph === 'ask' && s.puz.used.includes(bad) && s.puz.tries === 1, 'wrong: back to asking, option greyed');
+  run(s, sec(Z.show) + 600, idle); assert(s.puz.ph === 'show' && s.puz.t === 0, 'reaction stays until someone clicks');   // 12/7：不再自動跳回去
+  assert(!Q.puzNext(s, 7) && !Q.puzNext(s, 4), 'only a living teammate can continue');
+  assert(Q.puzNext(s, 0) && s.puz.ph === 'ask' && s.puz.used.includes(bad) && s.puz.tries === 1, 'wrong: click → back to asking, option greyed');
   assert(s.fighters.every((f) => Math.abs(f.dmg - Q.hpMax(f) * Z.bad) < 0.01), 'wrong: whole team loses 10%');
   assert(!Q.puzChoose(s, 0, bad), 'greyed option cannot be picked again');
   assert(!Q.puzChoose(s, 0, 9) && !Q.puzChoose(s, 7, good) && !Q.puzChoose(s, 0, 1.5), 'invalid picks rejected');
-  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(s.puz.t0), idle);   // 這個選項可能是連珠炮（比較久）
+  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(s.puz.t0), idle); Q.puzNext(s, 0);   // 這個選項可能是連珠炮（比較久）
   assert(!s.fighters[0].out && H - s.fighters[0].dmg >= 1, 'puzzle never KOs');
-  Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle);
-  assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: kai speaks first');
+  Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle); Q.puzNext(s, 1);
+  assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: click → kai speaks first');
+  assert(!Q.puzNext(s, 0), 'kai/vortex cannot be clicked through');
   run(s, sec(Z.kai), idle); assert(s.puz.i === 1 && s.puz.ph === 'ask' && !s.puz.used.length, 'next question, greys cleared');
-  Q.puzChoose(s, 2, good); run(s, sec(Z.show + Z.kai), idle);
+  Q.puzChoose(s, 2, good); Q.puzNext(s, 2); assert(s.puz.ph === 'show' && s.puz.t === 0, 'early click shows the whole reaction first'); Q.puzNext(s, 2); run(s, sec(Z.kai), idle);
   assert(s.over && s.winTeam === 0 && s.puz.ph === 'done', 'all answered: chapter cleared');
   const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
   assert(d.puz.ids.join() === 'door', 'default: only the door question');

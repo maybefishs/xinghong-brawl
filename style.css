@@ -671,6 +671,15 @@ body:has(#pz.vortex) #hud { visibility: hidden; }   /* 穿越時血條先收起�
 #pzOpts button { min-height: 48px; font-size: 1rem; text-align: left; padding: var(--s1) var(--s2); }
 #pzOpts button:disabled { opacity: .4; text-decoration: line-through; }
 body.pzOn #touch { display: none; }
+/* 看反應（ph = show）：圖片佔對話框上方剩下的高度、整張縮進去不裁切（兩側用同一張放大模糊圖填），對話框只有台詞高、不蓋圖；點一下繼續 */
+#pz.pzShow { display: flex; flex-direction: column; cursor: pointer; pointer-events: auto; }   /* #battle 整層不吃點擊，這裡要打開 */
+body:has(#pz.pzShow) #hud { visibility: hidden; }   /* 血條會蓋到圖的上緣：看反應時先收起來，回到題目再出現（答錯扣的血那時看得到） */
+#pz.pzShow #pzPic { position: relative; inset: auto; flex: 1 1 0; min-height: 0; overflow: hidden; }
+#pz.pzShow #pzPic > img:not(.pzBlur) { object-fit: contain; }
+#pzPic .pzBlur { filter: blur(16px) brightness(.6); transform: scale(1.1); }
+#pz.pzShow .pzBox { position: relative; left: auto; right: auto; bottom: auto; flex: none; min-height: 0; margin: var(--s3) var(--s2) var(--s2); }
+#pzNext { align-self: flex-end; font-size: .8rem; font-weight: 900; color: #c62828; animation: pzBlink 1s steps(2) infinite; }
+@keyframes pzBlink { 50% { opacity: .35; } }
 #bossIntro small { display: block; margin-top: var(--s1); font-size: 1.25rem; color: #fff; }
 @media (max-height: 480px) {
   .pzBox { left: var(--s1); right: var(--s1); bottom: var(--s1); padding: var(--s1) var(--s2); }
@@ -679,6 +688,7 @@ body.pzOn #touch { display: none; }
   #pzOpts { gap: var(--s1); }
   #pzOpts button { min-height: 40px; font-size: .8rem; padding: 4px var(--s1); }
   #pzWho { font-size: .8rem; top: -20px; }
+  #pz.pzShow .pzBox { margin: var(--s3) var(--s1) var(--s1); }
     #bossIntro small { font-size: 1rem; }
   #pzKai .talk { height: 38.2%; }
   #pzPic .head { width: 96px !important; height: 96px !important; border-width: 4px; }

@@ -209,7 +209,7 @@
         if (!p) return;
         if (m.t === 'in') { p.inp = m.b | 0; p.inpT = performance.now(); }
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
-        if (m.t === 'pz' && st && mode === 'host' && st.puz) Q.puzChoose(st, slot, m.k);   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
+        if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
@@ -490,7 +490,7 @@
   }
   function pzChoose(k) {
     if (mode === 'client') Q.net.send({ t: 'pz', k });
-    else if (st && st.puz) Q.puzChoose(st, mode === 'host' ? room.you : 0, k);
+    else if (st && st.puz) (k === -1 ? Q.puzNext : Q.puzChoose)(st, mode === 'host' ? room.you : 0, k);   // k = -1：看完反應，點一下繼續
   }
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
@@ -500,15 +500,20 @@
     if (!q) return;
     const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
     const o0 = P.pick >= 0 && q.opts[P.pick], n0 = o0 && Array.isArray(o0.say) ? Math.floor((P.t0 - P.t) / Q.PZ.rant) : 0;
-    const key = [u, P.ph, P.pick, n0, P.used.join('.'), pzArt[u]].join('|');
+    const wait = P.ph === 'show' && P.t <= 1e-6;   // 台詞講完，等人點一下
+    const key = [u, P.ph, P.pick, n0, wait, P.used.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：門的畫面轉著縮進隧道（3D 在 world3d.js warpRender）、凱哥講一句；done = 捲完全白，等下一章開打
     box.classList.toggle('vortex', kai);
+    box.classList.toggle('pzShow', P.ph === 'show');   // 看反應：圖片在對話框上方整張顯示（不被蓋住），點畫面繼續
+    $('#pzNext').hidden = P.ph !== 'show'; $('#pzNext').textContent = wait ? '點一下繼續 ▼' : '點一下看完';
     if (kai && !$('#pzKai').children.length) $('#pzKai').replaceChildren(el('div', 'talk', Q.bodyEl(Q.KAI, 'wave', 384), Q.bodyEl(Q.KAI, 'cheer', 384)));   // 兩個動作輪流 = 邊講邊比手勢
     if (!kai) $('#pzKai').replaceChildren();
     const o = q.opts[k];
-    if (pzArt[u] === 'ok') { const im = new Image(); im.src = u + '?v=' + VER; im.alt = ''; $('#pzPic').replaceChildren(im); }
+    if (pzArt[u] === 'ok') {   // 第一張是放大模糊的同一張圖：整張圖縮在框裡時，兩側空白用它填
+      const im = new Image(), bl = new Image(); im.src = bl.src = u + '?v=' + VER; im.alt = bl.alt = ''; bl.className = 'pzBlur'; $('#pzPic').replaceChildren(bl, im);
+    }
     else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）
       const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS.find((c) => c.k === 'puz').map].url; bg.className = 'pzBg'; bg.alt = '';
       $('#pzPic').replaceChildren(bg, ...(o && by ? [Q.headEl(by.c, 160, o.ok ? 'laugh' : 'cry')] : []));
@@ -523,7 +528,12 @@
       const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
     })));
   }
-  document.addEventListener('keydown', (e) => { if (screen === 'battle' && !$('#pz').hidden && /^[1-4]$/.test(e.key)) pzChoose(+e.key - 1); });   // 鍵盤：1～4 選
+  document.addEventListener('keydown', (e) => {   // 鍵盤：1～4 選；看反應時 Enter／空白鍵繼續
+    if (screen !== 'battle' || $('#pz').hidden) return;
+    if (/^[1-4]$/.test(e.key)) pzChoose(+e.key - 1);
+    else if ((e.key === 'Enter' || e.key === ' ') && $('#pz').classList.contains('pzShow')) { e.preventDefault(); pzChoose(-1); }
+  });
+  $('#pz').addEventListener('click', () => { if ($('#pz').classList.contains('pzShow')) pzChoose(-1); });   // 點對話框（或圖）繼續
 
   // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
   // 血條 = 剩餘血量 / 各自血量上限 Q.hpMax（規則在 game.js）；白色殘影慢一拍才追上（看得出剛剛被打掉多少）
