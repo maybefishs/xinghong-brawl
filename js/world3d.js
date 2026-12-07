@@ -1292,6 +1292,22 @@ window.Q = window.Q || {};
     const k = Q.CHARS[c].id + '-' + v;
     return kTex[k] || (kTex[k] = new T.TextureLoader().load(`art/kart/${k}.webp?v=${ART_VERSION}`, (t) => { t.encoding = T.sRGBEncoding; t.needsUpdate = true; }));
   };
+  function addTrackGrain(material, strength) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.trackGrain = { value: strength };
+      shader.vertexShader = 'varying vec3 vTrackPosition; varying float vTrackDepth;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrackPosition = position; vTrackDepth = length((modelViewMatrix * vec4(position, 1.0)).xyz);');
+      shader.fragmentShader = 'varying vec3 vTrackPosition; varying float vTrackDepth;\nuniform float trackGrain;\n' + shader.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 grid = floor(vTrackPosition * 36.0);
+          float grain = fract(sin(dot(grid, vec3(33.31, 67.13, 17.37))) * 11837.13);
+          float wear = sin(vTrackPosition.x * 2.4 + sin(vTrackPosition.z * 1.7))
+                     * sin(vTrackPosition.y * 1.8 + vTrackPosition.z * 0.77);
+          float fade = 1.0 - smoothstep(15.0, 85.0, vTrackDepth);
+          diffuseColor.rgb *= 1.0 + ((grain - 0.5) * fade + wear * 0.44) * trackGrain;
+        `);
+    };
+  }
   // Colab 匯出的場景按材質合併，每個材質只提交一次繪製。
   let trackArt;
   function loadTrackArt() {
@@ -1318,7 +1334,10 @@ window.Q = window.Q || {};
           const paint=new T.MeshLambertMaterial({
             color:new T.Color().setRGB(...m.color),emissive:new T.Color().setRGB(...m.emissive),side:m.double ? T.DoubleSide : T.FrontSide,
           });
-          model.add(new T.Mesh(geo,paint));
+          if (m.grain) addTrackGrain(paint, m.grain);
+          const surface=new T.Mesh(geo,paint);
+          surface.userData.trackView=m.view;
+          model.add(surface);
         }
         model.scale.setScalar(Q.TRACK.scale);
         model.name='ChanghuaThreeLapTrack';
@@ -1334,6 +1353,13 @@ window.Q = window.Q || {};
   const wrapA=(a) => Math.atan2(S(a),Cs(a));
   let kart=null; Q._kart=() => kart;
 
+  function setTrackVisibility(track, zone, last) {
+    for (const surface of track.art?.children || []) {
+      const view=surface.userData.trackView;
+      surface.visible=view==='office' ? last && zone!=='street' : view!=='outdoor' || zone!=='office';
+    }
+  }
+
   function kartBuild() {
     const s=new T.Scene(), cam=new T.PerspectiveCamera(62,16/9,.15,680), P=Q.trackPath;
     s.background=canvasTex(4,256,(g) => {
@@ -1347,39 +1373,14 @@ window.Q = window.Q || {};
     const scale=Q.TRACK.scale, place=(obj,x,y,z) => { obj.position.set(x*scale,z*scale,-y*scale); s.add(obj); return obj; };
     const crest=P.shared.reduce((highest,p) => p[2]>highest[2] ? p : highest);
     const summit=Q.trackNear(crest[0],crest[1]).s;
-    const buddha=new T.Vector3(-34*scale,19.5*scale,-55*scale);
+    const buddha=new T.Vector3(-35*scale,20.2*scale,-53*scale);
     const summitLight=new T.DirectionalLight('#f6dfc4',0);
-    summitLight.position.set(-95,64,-112); s.add(summitLight);
+    summitLight.position.set(-74,42,-82); s.add(summitLight);
     const tunnelLight=place(new T.PointLight('#ffc584',1.15,34,1),0,-7,3.5);
     const windowLight=place(new T.PointLight('#edf8ff',.80,76,1),6,25,9);
     place(new T.PointLight('#ffcf92',.55,32,1),-12.6,45,5.5);
     const land=new T.Mesh(new T.PlaneGeometry(820,820).rotateX(-PI/2),new T.MeshLambertMaterial({color:'#697a60'}));
     land.position.y=-4.6; s.add(land);
-    // Connect the Colab hillside mesh to the street-level terrain.
-    const hillStart=P.shared.findIndex((p) => p[1]<-19*scale);
-    const hillEnd=P.shared.findIndex((p) => p[0]>41*scale);
-    const hillside=P.shared.slice(hillStart,hillEnd+1);
-    const [porchX,porchZ]=P.office.at(-1);
-    const slopePos=[], slopeIndices=[];
-    for (const side of [-1,1]) {
-      for (let i=0;i<hillside.length;i++) {
-        const [x,z,y]=hillside[i], a=hillside[Math.max(i-1,0)], b=hillside[Math.min(i+1,hillside.length-1)];
-        const dx=b[0]-a[0], dz=b[1]-a[1], offset=side*15.96*scale/Math.hypot(dx,dz);
-        const top=Math.max(land.position.y,y-5.63*scale);
-        const edgeX=x+dz*offset, edgeZ=z-dx*offset;
-        // Leave the passage and the five-metre canopy clear below the hillside.
-        const overPorch=Math.abs(edgeX-porchX)<7.2*scale && Math.abs(edgeZ-porchZ)<8*scale;
-        const foot=overPorch ? Math.min(top,6*scale) : land.position.y;
-        const vertex=slopePos.length/3;
-        slopePos.push(edgeX,top,edgeZ,edgeX,foot,edgeZ);
-        if (i) slopeIndices.push(vertex-2,vertex-1,vertex,vertex-1,vertex+1,vertex);
-      }
-    }
-    const slopeGeometry=new T.BufferGeometry();
-    slopeGeometry.setAttribute('position',new T.Float32BufferAttribute(slopePos,3));
-    slopeGeometry.setIndex(slopeIndices);
-    slopeGeometry.computeVertexNormals();
-    s.add(new T.Mesh(slopeGeometry,new T.MeshLambertMaterial({color:'#819267',side:T.DoubleSide})));
     const roadMaterial=new T.MeshLambertMaterial({color:'#525961',side:T.DoubleSide});
     function strip(pts,width,paint,lift=0) {
       const positions=[],index=[];
@@ -1395,9 +1396,7 @@ window.Q = window.Q || {};
     const fallback=new T.Group();
     for (const pts of [P.shared,P.loop,P.office]) fallback.add(strip(pts,Q.TRACK.w,roadMaterial));
     s.add(fallback);
-    loadTrackArt().then((model) => {
-      if (model) { s.add(model); s.remove(fallback); }
-    });
+
 
     const board=(copy,w,h,x,y,z,heading=0,bg='#295969') => {
       const tex=canvasTex(512,128,(g) => {
@@ -1410,12 +1409,6 @@ window.Q = window.Q || {};
       mesh.rotation.y=heading;
       return mesh;
     };
-    board('星鴻盃・稅務局',20,2.4,-62,-47,4.25,0,'#6c3429');
-    board('彰化戶政事務所',11,2.0,-70,-30,4.6,0);
-    board('開彰祖廟',8,1.7,-51,-13,5.0,0,'#673334');
-    board('星鴻大樓',9,1.8,-70,2,5.9,0);
-    board('八卦山',9,1.85,-62,23.23,8.32,0,'#673334');
-    board('民生地下道',10.8,1.45,0,-16.48,4.90,0);
     const turnBoard=board('← 回稅務局',10,1.58,0,-6.8,2.90);
     const officeBoard=board('↑ 直行',7.5,1.30,0,-6.8,2.90,0,'#56683a');
     const shutter=Q.TRACK.shutter, shutterW=shutter.half*scale*2, shutterH=shutter.height*scale;
@@ -1472,7 +1465,11 @@ window.Q = window.Q || {};
       g.fillStyle = '#90a4ae'; for (const y of [88, 104]) g.fillRect(24, y, 48, 4);
     });
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    return { s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    loadTrackArt().then((model) => {
+      if (model) { track.art=model; s.add(model); s.remove(fallback); }
+    });
+    return track;
   }
   function kartCar(K3, c) {
     const g = new T.Group(), spr = new T.Sprite(new T.SpriteMaterial({ transparent: true, alphaTest: 0.05, fog: true }));
@@ -1529,14 +1526,18 @@ window.Q = window.Q || {};
       const nearCrest=Math.max(0,1-Math.abs(localDistance-K3.summit+6)/37);
       const vista=nearCrest*nearCrest*(3-2*nearCrest);
       K3.turnBoard.visible=K3.barrier.visible=!last; K3.officeBoard.visible=last;
+      setTrackVisibility(K3,zone,last);
       K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;
-      K3.summitLight.intensity=vista*.8;
+      K3.summitLight.intensity=vista*1.1;
       K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
       const air=o.air || 0, a=fwd+PI*sw*sw, back=(interior ? 5.6 : 6.4)+6*sw+3.5*air;
       const up=(zone==='office' ? 1.87 : 2.6)+2.4*sw+1.4*air, gy=F.gy || 0;
       const cy=Math.max(gy-1.35,Q.trackHgt(F.prog-back)+(F.y-gy)*(.6+.35*air));
 
-      cam.position.set(F.x - S(a) * back, cy + up, F.z - Cs(a) * back);
+      const eyeX=F.x-S(a)*back, eyeZ=F.z-Cs(a)*back;
+      const eye=Q.trackNear(eyeX,eyeZ,F.ti), limit=Q.kartUnder.wallAt(eye.s);
+      const inset=eye.lat-Math.max(-limit,Math.min(limit,eye.lat));
+      cam.position.set(eyeX-eye.fz*inset,cy+up,eyeZ+eye.fx*inset);
       if (k === 0 && K3.shake > 0 && !CALM) { cam.position.x += (Math.random() - 0.5) * K3.shake; cam.position.y += (Math.random() - 0.5) * K3.shake; }
       const statueAngle=Math.atan2(K3.buddha.x-cam.position.x,K3.buddha.z-cam.position.z);
       const aim=fwd+Math.max(-.8,Math.min(.8,wrapA(statueAngle-fwd)))*vista*.90;

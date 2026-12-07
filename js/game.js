@@ -780,15 +780,15 @@ window.Q = window.Q || {};
   const shutterHalf=TK.shutter.half*KS+Q.KART.r;
   const dividerStart=distance(shared.slice(0,-10));
   const dividerEnd=sharedLength-4;
-  const tunnelWall=4.32*KS-Q.KART.r, dR=-2.85*KS-.19, dL=-2.85*KS+.19;
+  const tunnelWall=TK.tunnelEdge*KS-Q.KART.r, dR=(-TK.dividerX-TK.dividerHalf)*KS, dL=(-TK.dividerX+TK.dividerHalf)*KS;
   const under=(s,m=0) => s < branch+3 && lapDistance(s)>=tunnelStart-m && lapDistance(s)<=tunnelEnd+m;
   const officeStart=branch+10*KS;
   Q.kartZone=(s) => s>=officeStart ? 'office' : s>=branch || under(s) ? 'tunnel' : 'street';
   const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
   const wallAt=(s) => {
-    if (s>=branch) return s<officeStart ? TK.w/2-.35 : TK.w/2-.85;
+    if (s>=branch) return (s<officeStart ? TK.tunnelEdge : TK.officeEdge)*KS-Q.KART.r;
     if (under(s)) return tunnelWall;
-    return TK.w/2+.3;
+    return TK.roadEdge*KS-Q.KART.r;
   };
   const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
   const BOXES=TK.boxes.flatMap((b) => TK.boxLat.map((lat) => trackPt(b.at*L,lat)));

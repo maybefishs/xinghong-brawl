@@ -793,10 +793,19 @@ console.log('qi ok');
     const [x,z]=P.shared[ix*8];
     return Q.trackNear(x,z).s;
   };
-  const up=Q.trackPt(roadAt(5)), peak=Q.trackPt(roadAt(7)), down=Q.trackPt(roadAt(12));
+  const up=Q.trackPt(roadAt(9)), peak=Q.trackPt(roadAt(11)), down=Q.trackPt(roadAt(16));
   assert(peak.y>up.y && peak.y>down.y && down.y>Q.trackHgt(Q.kartUnder.s1),'climb, summit, descent, underpass');
   [s,A,B]=mk(); Object.assign(A,{x:up.x,z:up.z,h:up.h,v:10,y:up.y,ti:up.i});
   go(s,30,()=>({})); assert(A.v<10-KC.coast*.5-1 && A.y===A.gy,'uphill slows, kart stays grounded');
+  const roadLimit = Q.TRACK.roadEdge * Q.TRACK.scale - KC.r;
+  const curve = roadAt(2);
+  const edge = Q.trackPt(curve, roadLimit - 0.06);
+  [s,A,B]=mk();
+  s.fighters=[A];
+  Object.assign(A,{x:edge.x,z:edge.z,y:edge.y,gy:edge.y,prog:curve,ti:edge.i,h:edge.h+Math.PI/2,v:18});
+  assert(go(s,1,()=>({0:K.U})).some((e)=>e.k==='kwall'),'street curb stops an outward steering input');
+  assert(Math.abs(Q.trackNear(A.x,A.z,A.ti).lat)<=roadLimit+.01,'street collision clamps to the curb clearance');
+
   // 跳台：衝上去飛 1.1 秒以上、落地送加速
   const R = Q.TRACK.ramps[0], r0 = Q.trackPt(R.at * L - R.len - 4);
   [s, A, B] = mk(); Object.assign(A, { x: r0.x, z: r0.z, h: r0.h, v: 24, y: r0.y }); A.ti = Q.trackNear(r0.x, r0.z).i;
