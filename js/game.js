@@ -439,9 +439,9 @@ window.Q = window.Q || {};
       ev(st, 'laugh', f.px, f.py - 80, f.pz);
       for (const t of others) if (circleHits(f.px, f.py - 75, f.pz, s.r, t)) hs(t, s.d, 250, 9, 82, dirTo(t, f.px));
     }
-    if (kind === 'strip') {   // 脫掉：鎖定最近一人，先扒掉聽不到、午休再打
+    if (kind === 'strip') {   // 脫掉：鎖定最近一人，先扒掉身上所有免疫（聽不到、午休、凱哥聽大於說、護盾、解控免疫、無敵、滑鏟、防禦）再打；魔王的大招機制（沙發、反射法陣、自我感動）不算
       const t = nearest(f, others, s.r);
-      if (t) { Object.assign(t, { tough: 0, nap: 0 }); ev(st, 'strip', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
+      if (t) { Object.assign(t, { tough: 0, nap: 0, listen: 0, shield: 0, cimm: 0, inv: 0, slide: 0, block: false }); ev(st, 'strip', t.x, t.y - 80, t.z); hs(t, s.d, 300, 9, 72, dirTo(t)); }
     }
     if (kind === 'incense') {
       ev(st, 'ash', f.x + f.face * 170, f.y - 210, f.z);

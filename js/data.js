@@ -37,7 +37,7 @@ window.Q = window.Q || {};
       atk: { n: '嘲諷', d: '「略略略」音波' }, s1: { n: '教學', d: '前方的人 10 傷害，1 秒內不能用技能和必殺' }, s2: { n: '發起活動', d: '0.8 秒內把周圍的人拉到她身邊' } },
     { id: 'qi', def: '琪琪', title: '網紅', role: '控場續航型', spd: 470, jmp: 960, wt: 1,
       weak: '單挑傷害普通，被動只對沛董有用',
-      sp: 'strip',   spName: '脫掉', spDesc: '鎖定最近的對手，先扒掉他的聽不到、午休，再打 30 傷害',
+      sp: 'strip',   spName: '脫掉', spDesc: '脫掉最近的對手衣服造成 30 羞恥傷害；就算有任何免疫狀態也照樣脫掉',
       atk: { n: '專櫃化妝品', d: '丟出口紅' }, s1: { n: '網紅 Pose', d: '擺 Pose 拍照，身邊的人定格 2 秒（3 傷害）' }, s2: { n: '沛董你不懂', d: '被動，不用按：靠近沛董就每秒吸他 3 血補自己，對其他人沒效果' } },
     // 隱藏角色兼最終魔王（打贏合作關卡才解鎖）。當魔王時另外套 Q.BOSS 與 game.js 的魔王機制
     { id: 'kai', def: '凱哥', title: '神秘人物', role: '神秘人物', spd: 460, jmp: 940, wt: 1.2, hidden: true,
@@ -181,7 +181,7 @@ window.Q = window.Q || {};
     sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
     awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
     gate: { at: 0.7, cd: 20, t: 5, r: 96, cut: 0.3, mute: 10 },        // 給你選擇：血量 ≤at；A 門扣目前血量 cut、B 門封技能 mute 秒
-    refl: { at: 0.4, cd: 25, t: 8, solo: 5, win: 1, weak: 2, expo: 5 }, // 聽大於說（技二同名）：反射 t 秒（只有一位真人 solo 秒）；真人都在 win 秒內打中就破
+    refl: { at: 0.4, cd: 25, t: 8, solo: 5, win: 2, weak: 2, expo: 5 }, // 聽大於說（技二同名）：反射 t 秒（只有一位真人 solo 秒）；真人都在 win 秒內打中就破
     dark: { at: 0.2, cloneX: 1.5, cloneHp: 0.35, cloneMin: 20 },       // 戰勝自己：血量到 at 強制一次；黑化分身攻擊 ×cloneX、血量 = 本人剩餘血量 × cloneHp（至少 cloneMin）
     rage: { cdX: 0.5, spdX: 1.2 },                                     // 凱哥認真了：冷卻 ×cdX、移動 ×spdX
     gap: 5,                                                            // 沙發、自我感動、給你選擇、聽大於說：一招結束後至少 gap 秒才出下一招（認真了減半）

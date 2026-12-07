@@ -379,9 +379,11 @@ console.log('ai levels ok');
   assert(x.foe === 0 && x.qi === 40 && !x.ev.includes('peiname') && x.lit === 0, 'no effect on others');
   assert(g.sk === 0 && g.cd2 === 0 && x.sk === 0, 'skill-two button does nothing (passive)');
   s = duel(GENG); s.fighters[1].x = 1400; run(s, 120, () => ({})); assert(s.fighters[1].dmg === 0, 'far from geng: no drain');
-  s = duel(GENG); s.fighters[0].cd = 0; s.fighters[1].tough = 1.5;
-  run(s, 200, (i) => ({ 0: i === 0 ? K.S : 0 }));
-  assert(s.fighters[1].dmg >= 30 && !(s.fighters[1].tough > 0), 'strip removes tough then hits: ' + s.fighters[1].dmg);
+  for (const st of [{ tough: 1.5 }, { nap: 1.5 }, { listen: 1.5 }, { shield: 20 }, { inv: 1 }]) {   // 任何免疫狀態都照樣脫掉
+    s = duel(GENG); s.fighters[0].cd = 0; Object.assign(s.fighters[1], st);
+    run(s, 200, (i) => ({ 0: i === 0 ? K.S : 0 }));
+    assert(s.fighters[1].dmg >= 30 && !(s.fighters[1][Object.keys(st)[0]] > 0) && !(s.fighters[0].dmg > 0), 'strip ignores ' + JSON.stringify(st) + ': ' + s.fighters[1].dmg);
+  }
 }
 // 12. 羅盤護盾已移除：沒有技能帶 shield，fighter 也沒有 guard 欄位
 for (const [id, k] of Object.entries(Q.KIT)) for (const n of ['s1', 's2']) assert(!k[n].shield && !(k[n].buff && 'guard' in k[n].buff), id + ' ' + n + ' has no shield');
