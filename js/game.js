@@ -617,7 +617,7 @@ window.Q = window.Q || {};
     const up = new Set(fs.filter((f) => !f.out || f.revT > 0).map((f) => f.team));   // 等復活的人也算還在
     if (!st.over && new Set(fs.map((f) => f.team)).size > 1 && up.size <= 1) {   // 只剩一隊（大亂鬥：一人）還站著
       const w = fs.find((f) => !f.out && f.of === undefined) || fs.find((f) => !f.out);   // 分身打贏也算召喚的人贏
-      st.over = true; st.winner = w ? w.slot : -1; st.winTeam = w ? w.team : -1;
+      st.over = true; st.winner = w ? (w.by ?? w.slot) : -1; st.winTeam = w ? w.team : -1;
     }
   };
 
@@ -923,6 +923,10 @@ window.Q = window.Q || {};
   // 排名：勝者第一，其餘依淘汰時間由晚到早
   Q.ranking = (st) => st.fighters.filter((f) => f.of === undefined).sort((a, b) =>
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
+
+  // 大亂鬥有真人勝出才開放挑寶。劇情章節與平手各有自己的結算。
+  Q.canClaimMatchLoot = (st) => !!(st?.over && st.winner >= 0 && !st.coop && !st.kart && !st.puz && st.ch === undefined &&
+    st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone));
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
   const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad']);

@@ -161,6 +161,7 @@
     st = state; acc = 0; tick = 0; prevF = null; clearTimeout(resultTimer); resultTimer = null;
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro');
+    if (ch === undefined && !(state ? state.coop : coop)) loot = null;
     battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'kart', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
@@ -266,8 +267,11 @@
           show('lobby'); renderLobby();
         }
         if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop, Number.isInteger(m.ch) ? m.ch : undefined); }
-        if (m.t === 'loot' && mode === 'client' && m.loot && Array.isArray(m.loot.order) && m.loot.taken) { loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot(); }
-        if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot) twist(m.n);
+        if (m.t === 'loot' && mode === 'client' && ['battle', 'result', 'loot'].includes(screen) &&
+            Q.canClaimMatchLoot(resultState()) && m.loot && Array.isArray(m.loot.order) && m.loot.taken) {
+          loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot();
+        }
+        if (m.t === 'twist' && mode === 'client' && screen === 'loot' && Number.isInteger(m.n) && loot) twist(m.n);
         if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
@@ -329,8 +333,9 @@
   }
 
   // ===== 結算 =====
+  const resultState = () => mode === 'client' ? snaps[snaps.length - 1]?.st : st;
   function showResult() {
-    const s = mode === 'client' ? snaps[snaps.length - 1].st : st;
+    const s = resultState();
     Q.music.play('menu');
     if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
       const won = s.winTeam === 0, first = won && !Q.kaiOpen();
@@ -357,26 +362,32 @@
       }));
       $('#resLine').textContent = '';
     }
-    const story = !!s.coop || s.ch !== undefined;
-    $('#btnLoot').hidden = $('#btnLootH').hidden = story;   // 大亂鬥打完：先領獎勵（劇情從這裡接下去）
+    const story = !!s.coop || s.ch !== undefined, canClaim = Q.canClaimMatchLoot(s);
+    $('#btnLoot').hidden = $('#btnLootH').hidden = !canClaim;
     $('#btnAgain').textContent = $('#btnHostAgain').textContent = story ? '再挑戰一次' : '再來一局';
-    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', story);
+    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', !canClaim);
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
     show('result');
   }
 
-  // ===== 大亂鬥獎勵：真人依名次輪流挑一件（電腦不佔名額）；單人依名次給評級 =====
+  // ===== 大亂鬥獎勵：真人勝出後，真人依名次輪流挑一件（電腦不佔名額） =====
   // loot = { order: [slot…], taken: { slot: item }, grade, team: [{ slot, c, cpu }] }；線上由房主決定、廣播給大家
   let loot = null, chap = null;   // chap = { team, ch, carry }：目前章節、隊伍、進這章時的血量（重來這章用）
-  const GRADES = ['S', 'A', 'B'];
   function makeLoot(s) {
-    const rank = Q.ranking(s), people = rank.filter((f) => !f.cpu);
-    return { order: people.map((f) => f.slot), taken: {}, grade: people.length === 1 ? GRADES[Math.min(2, rank.indexOf(people[0]))] : null,
-      team: s.fighters.map((f) => ({ slot: f.slot, c: f.c, cpu: f.cpu })) };
+    const people = Q.ranking(s).filter((f) => !f.cpu && !f.gone &&
+      (mode !== 'host' || room.players.some((p) => p.slot === f.slot)));
+    return { order: people.map((f) => f.slot), taken: {}, grade: people.length === 1 ? 'S' : null,
+      team: s.fighters.filter((f) => f.of === undefined && (f.cpu || people.includes(f)))
+        .map((f) => ({ slot: f.slot, c: f.c, cpu: f.cpu })) };
   }
-  function startLoot(s) { loot = makeLoot(s); if (mode === 'host') pushLoot(); show('loot'); renderLoot(); }
+  function startLoot() {
+    if (screen !== 'result' || (mode !== 'local' && (mode !== 'host' || !room)) || !Q.canClaimMatchLoot(st)) return;
+    loot = makeLoot(st);
+    if (mode === 'host') pushLoot();
+    show('loot'); renderLoot();
+  }
   const lootTurn = () => loot.order.find((s) => !loot.taken[s]);
   function renderLoot() {
     if (!loot || screen !== 'loot') return;
@@ -399,8 +410,12 @@
     if (turn === undefined && mode !== 'client') $('#btnLootDone').focus({ preventScroll: true });
   }
   function takeItem(slot, k) {   // 本機直接拿；線上：客戶端送給房主，房主驗證輪到他、東西還在才算
-    if (mode === 'client') return Q.net.send({ t: 'take', item: k });
-    if (!loot || lootTurn() !== slot || !Q.ITEMS[k] || Object.values(loot.taken).includes(k)) return;
+    if (screen !== 'loot' || !loot || slot === undefined || lootTurn() !== slot ||
+        !Q.ITEMS[k] || Object.values(loot.taken).includes(k)) return;
+    if (mode === 'client') {
+      if (slot === room?.you) Q.net.send({ t: 'take', item: k });
+      return;
+    }
     loot.taken[slot] = k; Q.sfx('pick');
     if (mode === 'host') pushLoot();
     renderLoot();
@@ -890,9 +905,11 @@
     show('title');
   });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
-  on('#btnLoot', () => startLoot(st));
-  on('#btnLootH', () => startLoot(st));
-  on('#btnLootDone', () => twist(loot.order.length));
+  on('#btnLoot', startLoot);
+  on('#btnLootH', startLoot);
+  on('#btnLootDone', () => {
+    if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist(loot.order.length);
+  });
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
   on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : hostStart()));
   on('#btnHostLobby', hostToLobby);

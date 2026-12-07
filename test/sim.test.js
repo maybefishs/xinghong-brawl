@@ -8,6 +8,42 @@ const { K } = Q;
 Q.TUNE.spStart = 0;   // 規則測試：開場必殺就能放（實戰開場只充一半，另有測試）
 const run = (st, n, inp) => { for (let i = 0; i < n; i++) { Q.step(st, inp(i)); st.events = []; } };
 
+// 對戰獎勵以實際勝者為準，房主與客戶端的快照判定一致。
+{
+  const check = (s, eligible) => {
+    assert.strictEqual(Q.canClaimMatchLoot(s), eligible);
+    assert.strictEqual(Q.canClaimMatchLoot(JSON.parse(Q.snapshot(s))), eligible);
+  };
+  const settle = (s, slot) => {
+    for (const f of s.fighters) if (f.slot !== slot) f.out = true;
+    Q.step(s, {});
+  };
+  for (const expected of [0, 1, 2, -1]) {
+    const s = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }]);
+    check(s, false);
+    settle(s, expected);
+    assert.strictEqual(s.winner, expected);
+    check(s, expected === 0 || expected === 1);
+  }
+
+  const clones = Q.newGame([{ slot: 0, c: 0, cpu: true }, { slot: 1, c: Q.KAI }]);
+  clones.fighters.push({ ...clones.fighters[0], slot: 5, of: 0, by: 1, team: 1 });
+  settle(clones, 5);
+  assert.strictEqual(clones.winner, 1, 'clone victory belongs to its summoner');
+  assert.strictEqual(Q.ranking(clones)[0].slot, 1);
+  check(clones, true);
+  clones.fighters[1].gone = true;
+  check(clones, false);
+
+  const team = [{ slot: 0, c: 0 }];
+  for (const s of [Q.newCoop(team), ...Q.CHAPTERS.map((_, ch) => Q.newChapter(team, ch, {}))]) {
+    Object.assign(s, { over: true, winner: 0 });
+    check(s, false);
+  }
+  check(null, false);
+  console.log('reward eligibility ok');
+}
+
 // 0. 必殺過場：全場靜止 Q.SUPER 秒，期間誰都不動、按鍵不算；結束發 spgo 後招式才照常進行
 {
   const s = Q.newGame([{ slot: 0, c: 3 }, { slot: 1, c: 2 }]);
