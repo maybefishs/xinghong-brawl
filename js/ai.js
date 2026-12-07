@@ -26,19 +26,22 @@ window.Q = window.Q || {};
   // 清版動作遊戲式：先走到跟對手同一條縱深線，再左右接近出手
   // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先煞車；卡住倒車；直線用加速、道具過一下才用。難度：idle 越高越常晚轉（開大彎）
   function aiKart(st, f, m) {
-    const P = Q.trackPath, M = P.S.length, seg = P.L / M, KC = Q.KART, rnd = Math.random;
-    if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off = (rnd() - 0.5) * Q.TRACK.w * 0.5; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
-    const look = Math.round((7 + f.v * 0.55) / seg), a = P.S[(f.ti + look) % M], b = P.S[(f.ti + look + 1) % M], U = Q.kartUnder;
-    const off = U.under(P.cum[(f.ti + look) % M], 40) ? Math.min(U.inner - 3, Math.max(U.hi + 1.5, m.off)) : m.off;   // 地下道（含前後 40 公尺）：走汽車道中間，不鑽機車道
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, tx = a[0] + dz / len * off, tz = a[1] - dx / len * off;
+    const KC=Q.KART, rnd=Math.random;
+    if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off=(rnd()-0.5)*Q.TRACK.w*.30; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
+    const preview=f.prog+8+Math.max(0,f.v)*.32, zone=Q.kartZone(preview);
+    const off=zone==='street' && !Q.kartUnder.under(preview,20) ? m.off : 0;
+    const {x:tx,z:tz,h:targetHeading}=Q.trackPt(preview,off);
     const want = Math.atan2(tx - f.x, tz - f.z), d = Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h)), dead = 0.04 + (m.lazy || 0) * 0.25;
     let bits = d > dead ? K.L : d < -dead ? K.R : 0;
-    bits |= Math.abs(d) > 0.5 && f.v > KC.vmax * 0.75 ? K.D : K.U;   // 自己踩油門；急彎先煞
+    const bend=Math.abs(Math.atan2(Math.sin(targetHeading-f.h),Math.cos(targetHeading-f.h)));
+    const targetSpeed=zone==='office' ? 16 : bend>.58 ? 14 : bend>.32 ? 20 : KC.vmax;
+    bits |= f.v>targetSpeed+1 ? K.D : K.U;
+
     // 卡住（撞成橫的、頂著別台車）：倒車 1 秒、方向盤打反
     if (st.t < (m.rev || 0)) return K.D | (d > 0 ? K.R : K.L);
     m.slow = f.v < 2 && !(f.spin > 0) ? (m.slow || 0) + Q.DT : 0;   // 倒車中不算（不然倒完又判卡住，一路倒退）
     if (m.slow > 1.5) { m.rev = st.t + 1; m.slow = -1; }               // 倒完給 2.5 秒重新起步
-    const straight = Math.abs(d) < 0.15;
+    const straight = zone==='street' && bend<.13 && Math.abs(d)<.15;
     if (f.nb > 0 && straight && !(f.boost > 0) && f.v > KC.vmax * 0.6) bits |= K.V;   // 直線用掉加速
     if (f.it) {   // 道具：拿到後過一下才用（不會一拿就丟）
       if (!m.itT) m.itT = st.t + 0.8 + rnd() * 1.5;

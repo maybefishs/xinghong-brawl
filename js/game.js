@@ -712,77 +712,87 @@ window.Q = window.Q || {};
   };
 
   // ===== 第一章：稅務局卡丁車。平面座標 x、z（公尺），h = 車頭方向（0 = 往 +z，往左轉 h 變大：前進方向 = (sin h, cos h)），y = 跳台騰空高度 =====
-  // 賽道：Q.TRACK 控制點用 Catmull-Rom 取樣成一圈折線 TP.S，TP.cum = 每點離起點的路程，TP.L = 一圈長
-  const TP = (() => {
-    const P = Q.TRACK.pts, n = P.length, N = Q.TRACK.seg, S = [], cum = [];
-    const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-    for (let i = 0; i < n; i++) {
-      const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
-      for (let k = 0; k < N; k++) S.push([cr(a[0], b[0], c[0], d[0], k / N), cr(a[1], b[1], c[1], d[1], k / N)]);
+  // 距離從第一圈起點算起。同一段街道在每圈各有自己的索引，第三圈的索引不含折返支線。
+  const TK = Q.TRACK, KS = TK.scale;
+  const sample = (controls) => {
+    const pts = controls.map(([x,y,z]) => [x*KS,-y*KS,z*KS]), out = [];
+    const cr = (a,b,c,d,t) => 0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+    for (let i=0; i<pts.length-1; i++) {
+      const a=pts[Math.max(0,i-1)], b=pts[i], c=pts[i+1], d=pts[Math.min(pts.length-1,i+2)];
+      for (let k=0; k<8; k++) out.push(b.map((v,j) => cr(a[j],v,c[j],d[j],k/8)));
     }
-    let L = 0;
-    for (let i = 0; i < S.length; i++) { cum.push(L); const q = S[(i + 1) % S.length]; L += Math.hypot(q[0] - S[i][0], q[1] - S[i][1]); }
-    return { S, cum, L };
-  })();
-  Q.trackPath = TP;
-  // 離車子最近的中心線位置：在上次的取樣點附近找（ti），回傳 { i, s：一圈中的路程, lat：離中心線多遠（左正右負）}
-  function trackNear(x, z, ti) {
-    const S = TP.S, M = S.length, span = ti === undefined ? M : 24;
-    let best = Infinity, bi = 0;
-    for (let k = -span; k <= span; k++) {
-      const i = (((ti || 0) + k) % M + M) % M, d = (S[i][0] - x) ** 2 + (S[i][1] - z) ** 2;
-      if (d < best) { best = d; bi = i; }
-      if (ti === undefined && k >= M - span - 1) break;
-    }
-    const a = S[bi], b = S[(bi + 1) % M], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
-    const u = Math.max(0, Math.min(len, ((x - a[0]) * dx + (z - a[1]) * dz) / len));
-    return { i: bi, s: TP.cum[bi] + u, lat: ((x - a[0]) * dz - (z - a[1]) * dx) / len, fx: dx / len, fz: dz / len };   // lat：往左為正（前進方向 (fx,fz) 的左手邊 = (fz,-fx)… 這裡取 (dz,-dx)·(p-a)）
-  }
-  Q.trackNear = trackNear;
-  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  // 坡：中心線路程 s 處的路面高度 y、坡度 k（dy/ds）、彎曲 c（d²y/ds²，負的＝坡頂）。整條路連護欄一起抬高，路寬方向是平的
-  const hill = (s) => {
-    let y = 0, k = 0, c = 0;
-    for (const H of Q.TRACK.hills) {
-      const L = H.len * TP.L, u = (s - H.at * TP.L) / L, w = 2 * Math.PI * u;
-      if (u > 0 && u < 1) { y += H.h * (1 - Math.cos(w)) / 2; k += H.h * Math.PI / L * Math.sin(w); c += 2 * H.h * (Math.PI / L) ** 2 * Math.cos(w); }
-    }
-    return [y, k, c];
+    return [...out,pts.at(-1)];
   };
-  Q.trackHgt = (s) => hill(s)[0];
-  // s 往前到 at 還有多遠（一圈內，0～L）
-  const ahead = (s, at) => ((at - s) % TP.L + TP.L) % TP.L;
-  // 跳台：起飛點 at 前 len 公尺，從路面彎彎地升到 h（越接近頂越陡，像滑板的 kicker）；只在路面寬度內
-  const rampH = (s, lat) => {
-    if (Math.abs(lat) >= Q.TRACK.w / 2) return 0;
-    for (const r of Q.TRACK.ramps) { const d = ahead(s, r.at * TP.L); if (d < r.len) return r.h * (1 - d / r.len) ** 1.8; }
+  const distance = (pts) => pts.slice(1).reduce((n,p,i) => n+Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]),0);
+  const shared=sample(TK.shared), loop=sample(TK.loop), office=sample(TK.office);
+  const oneLap=[...shared,...loop.slice(1)], L=distance(oneLap), sharedLength=distance(shared);
+  const grid=loop.slice(-9,-1), S=[...grid];
+  for (let lap=1; lap<Q.KART.laps; lap++) S.push(...oneLap.slice(0,-1));
+  S.push(...shared,...office.slice(1));
+  const cum=[-distance([...grid,shared[0]])];
+  for (let i=1; i<S.length; i++) cum.push(cum[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const branch=(Q.KART.laps-1)*L+sharedLength;
+  const TP=Q.trackPath={ S, cum, L, shared, loop, office, branch, finish:cum.at(-1) };
+  const wrapA=(a) => Math.atan2(Math.sin(a),Math.cos(a));
+  const clamp=(value,lo,hi) => Math.min(hi,Math.max(lo,value));
+  const trackLap=(s) => clamp(Math.floor(s/L)+1,1,Q.KART.laps);
+  Q.trackLap=trackLap;
+  const lapDistance=(s) => s-(trackLap(s)-1)*L;
+  const segmentAt=(s) => {
+    let lo=0, hi=S.length-1;
+    while (hi-lo>1) { const mid=(lo+hi)>>1; if (cum[mid]<=s) lo=mid; else hi=mid; }
+    return lo;
+  };
+  function trackNear(x,z,ti) {
+    const start=ti===undefined ? 0 : Math.max(0,ti-9), end=ti===undefined ? S.length-1 : Math.min(S.length-1,ti+10);
+    let score=Infinity,result;
+    for (let i=start; i<end; i++) {
+      const [ax,az]=S[i], [bx,bz]=S[i+1], dx=bx-ax, dz=bz-az, len=cum[i+1]-cum[i];
+      const fx=dx/len, fz=dz/len, px=x-ax, pz=z-az;
+      const u=clamp(px*fx+pz*fz,0,len), d=(px-u*fx)**2+(pz-u*fz)**2;
+      if (d<score-1e-8) {
+        score=d; result={ i,s:cum[i]+u,lat:px*fz-pz*fx,fx,fz };
+      }
+    }
+    return result;
+  }
+  Q.trackNear=trackNear;
+  const trackPt=(s,lat=0) => {
+    const i=segmentAt(s), a=S[i], b=S[i+1], len=cum[i+1]-cum[i];
+    const dx=b[0]-a[0], dz=b[1]-a[1], u=clamp((s-cum[i])/len,0,1);
+    return { x:a[0]+dx*u+dz/len*lat, z:a[1]+dz*u-dx/len*lat, y:a[2]+(b[2]-a[2])*u, h:Math.atan2(dx,dz), i };
+  };
+  Q.trackPt=trackPt;
+  Q.trackHgt=(s) => trackPt(s).y;
+  const hill=(s) => {
+    const h=Q.trackHgt(s), delta=3, a=Q.trackHgt(s-delta), b=Q.trackHgt(s+delta);
+    return [h,(b-a)/(2*delta),(a+b-2*h)/(delta*delta)];
+  };
+  const rampH=(s,lat) => {
+    if (Math.abs(lat)>=TK.w/2 || s>=branch) return 0;
+    for (const r of TK.ramps) { const d=r.at*L-lapDistance(s); if (d>0 && d<r.len) return r.h*(1-d/r.len)**1.8; }
     return 0;
   };
-  Q.rampH = rampH;
-  // 民生地下道：s0～s1 是下凹那段；裡面兩側擋土牆貼著路緣（車子中心最多到 inner），前後 funnel 公尺護欄慢慢收進來；
-  // 右邊分隔島隔出機車道：車子中心在 (lo, hi) 之間就是撞到分隔島
-  const UND = (() => {
-    const U = Q.TRACK.under, KC = Q.KART, HW = Q.TRACK.w / 2, s0 = U.at * TP.L, s1 = (U.at + U.len) * TP.L, wall = HW + 1.2;   // 擋土牆在路緣石外側
-    const dR = -(wall - U.moto), dL = dR + U.div;
-    return { s0, s1, wall, dR, dL, lo: dR - KC.r, hi: dL + KC.r, inner: wall - KC.r, outer: HW + KC.wall };
-  })();
-  const under = (s, m = 0) => ahead(UND.s0 - m, s) <= UND.s1 - UND.s0 + 2 * m;   // s 在地下道（含前後 m 公尺）裡
-  const wallAt = (s) => {   // 這個位置車子中心離中心線最多幾公尺
-    if (under(s)) return UND.inner;
-    const d = Math.min(ahead(s, UND.s0), ahead(UND.s1, s)), F = Q.TRACK.under.funnel;
-    return d < F ? UND.inner + (UND.outer - UND.inner) * d / F : UND.outer;
+  Q.rampH=rampH;
+  const tunnelStart=distance(shared.slice(0,-16));
+  const tunnelEnd=sharedLength+1;
+  const shutterFront=(-TK.shutter.y+TK.shutter.depth/2)*KS+Q.KART.r;
+  const shutterHalf=TK.shutter.half*KS+Q.KART.r;
+  const dividerStart=distance(shared.slice(0,-10));
+  const dividerEnd=sharedLength-4;
+  const tunnelWall=4.32*KS-Q.KART.r, dR=-2.85*KS-.19, dL=-2.85*KS+.19;
+  const under=(s,m=0) => s < branch+3 && lapDistance(s)>=tunnelStart-m && lapDistance(s)<=tunnelEnd+m;
+  const officeStart=branch+10*KS;
+  Q.kartZone=(s) => s>=officeStart ? 'office' : s>=branch || under(s) ? 'tunnel' : 'street';
+  const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
+  const wallAt=(s) => {
+    if (s>=branch) return s<officeStart ? TK.w/2-.35 : TK.w/2-.85;
+    if (under(s)) return tunnelWall;
+    return TK.w/2+.3;
   };
-  Q.kartUnder = { ...UND, under, wallAt };
-  // 中心線路程 s、往左 lat 公尺的位置（畫面放加速板、道具箱也用這個）
-  const trackPt = (s, lat = 0) => {
-    const S = TP.S, M = S.length; s = ((s % TP.L) + TP.L) % TP.L;
-    let i = 0; while (i < M - 1 && TP.cum[i + 1] <= s) i++;
-    const a = S[i], b = S[(i + 1) % M], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1, u = (s - TP.cum[i]) / len;
-    return { x: a[0] + dx * u + dz / len * lat, z: a[1] + dz * u - dx / len * lat, h: Math.atan2(dx, dz), y: hill(s)[0] };
-  };
-  Q.trackPt = trackPt;
-  const BOXES = Q.TRACK.boxes.flatMap((b) => Q.TRACK.boxLat.map((lat) => trackPt(b.at * TP.L, lat)));
-  Q.kartBoxes = BOXES;
+  const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
+  const BOXES=TK.boxes.flatMap((b) => TK.boxLat.map((lat) => trackPt(b.at*L,lat)));
+  Q.kartBoxes=BOXES;
   // 拿道具：名次越後面，odds 越偏向最後一名那欄
   const rollItem = (rank, n) => {
     const u = n > 1 ? (rank - 1) / (n - 1) : 0, E = Object.entries(Q.KITEMS), w = E.map(([, I]) => I.odds[0] * (1 - u) + I.odds[1] * u);
@@ -808,11 +818,10 @@ window.Q = window.Q || {};
     const KC = Q.KART, used = new Set(team.map((p) => p.c)), free = Q.CAST.filter((c) => !used.has(c) && c !== Q.KAI);
     const rivals = free.slice(0, Math.max(0, KC.n - team.length)).map((c, i) => ({ slot: 4 + i, c, cpu: true, team: 1 }));
     const list = [...rivals, ...team.map((p) => ({ ...p, team: 0 }))];
-    const S = TP.S, f0 = trackNear(S[0][0], S[0][1]), fx = f0.fx, fz = f0.fz;
     const fighters = list.map((p, i) => {
-      const back = 6 + Math.floor(i / 2) * 7, side = i % 2 ? -3.5 : 3.5;   // 兩排發車：side 左正右負
-      const x = S[0][0] - fx * back + fz * side, z = S[0][1] - fz * back - fx * side;
-      return { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team, item: p.item, x, y: 0, gy: 0, z, vy: 0, h: Math.atan2(fx, fz), v: 0, prog: -back, ti: trackNear(x, z).i,
+      const back = 6 + Math.floor(i / 2) * 7, side = i % 2 ? -2.6 : 2.6;
+      const q=trackPt(-back,side);
+      return { slot: p.slot, c: p.c, cpu: !!p.cpu, team: p.team, item: p.item, x:q.x,y:q.y,gy:q.y,z:q.z,vy:0,h:q.h,v:0,prog:-back,ti:q.i,
         dr: 0, dc: 0, boost: 0, place: 0, rank: i + 1, fin: 0, dmg: 0, out: false, wall: 0, it: '', n: 0, nb: 0, spin: 0, ksh: 0, kx: 0, kz: 0 };
     });
     return { t: 0, over: false, winner: -1, winTeam: -1, events: [], projs: [], zones: [], kart: 1, done: 0, fighters, kb: BOXES.map(() => 0), kp: [], kt: [] };
@@ -821,7 +830,7 @@ window.Q = window.Q || {};
     const KC = Q.KART, TK = Q.TRACK, HW = TK.w / 2, fs = st.fighters, NI = KC.nitro;
     st.t += DT;
     for (const f of fs) {
-      if (f.gone) continue;   // 斷線：車子留在原地、不算進結束條件
+      if (f.gone || f.fin) continue;   // 斷線或抵達紅門的車停在原地。
       for (const k of ['spin', 'ksh', 'boost', 'wall']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
       const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
       const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
@@ -835,7 +844,7 @@ window.Q = window.Q || {};
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
       const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
-      const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
+      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
@@ -845,6 +854,12 @@ window.Q = window.Q || {};
       else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
       if (!air) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
+      // 前兩圈的閘門封住直行支線，左轉折返仍可通行。
+      if (trackLap(n0.s)<KC.laps && f.z<shutterFront && f.z>shutterFront-3 && Math.abs(f.x)<shutterHalf) {
+        f.z=shutterFront;
+        f.kz=0;
+        if (!(f.wall>0) && Math.cos(f.h)*f.v< -2) { f.v*=.6; f.wall=.4; ev(st,'kwall',f.x,f.y,f.z,f.slot); }
+      }
       const kd = Math.max(0, 1 - KC.knock * DT); f.kx *= kd; f.kz *= kd;
       const n = trackNear(f.x, f.z, f.ti), g1 = hill(n.s)[0] + rampH(n.s, n.lat), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
       if (air) {
@@ -860,7 +875,7 @@ window.Q = window.Q || {};
       // 撞牆（地下道裡是擋土牆、分隔島）：推回、掉速
       const wl = wallAt(n.s), mid = (UND.lo + UND.hi) / 2;
       const push = Math.abs(n.lat) > wl ? (Math.abs(n.lat) - wl) * Math.sign(n.lat)
-        : under(n.s) && n.lat > UND.lo && n.lat < UND.hi ? n.lat - (n0.lat <= mid ? UND.lo : UND.hi) : 0;   // 分隔島：從哪邊來就推回哪邊
+        : divider(n.s) && n.lat > UND.lo && n.lat < UND.hi ? n.lat - (n0.lat <= mid ? UND.lo : UND.hi) : 0;   // 分隔島：從哪邊來就推回哪邊
       if (push) {
         const into = Math.sign(push) * ((Math.sin(f.h) * f.v + f.kx) * n.fz - (Math.cos(f.h) * f.v + f.kz) * n.fx);   // 往牆裡衝的速度
         f.x -= n.fz * push; f.z += n.fx * push; f.kx = f.kz = 0;
@@ -868,8 +883,11 @@ window.Q = window.Q || {};
         else f.v *= 1 - 0.8 * DT;                                                                              // 貼著牆擦過去：一點點摩擦
       }
       // 加速板、跳台：往前開、中心線路程跨過該點才算（倒車經過不算）
-      const s0 = n0.s, s1 = n.s; let ds = s1 - s0; if (ds < -TP.L / 2) ds += TP.L; if (ds > TP.L / 2) ds -= TP.L;
-      const crossed = (at) => { const q = ((at * TP.L - s0) % TP.L + TP.L) % TP.L; return ds > 0 && q > 0 && q <= ds; };
+      const s0=n0.s, s1=n.s;
+      const crossed=(at) => {
+        const mark=(trackLap(s1)-1)*TP.L+at*TP.L;
+        return s1<branch && s0<mark && mark<=s1;
+      };
       for (const p of TK.pads) if (crossed(p.at) && Math.abs(n.lat - p.lat) < p.w / 2) { f.boost = Math.max(f.boost, KC.padBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }
       for (const r of TK.ramps) if (crossed(r.at) && !air && Math.abs(n.lat) < HW) {   // 衝出跳台頂：越快飛越高
         f.y = hill(n.s)[0] + r.h; f.vy = KC.jump + Math.max(0, va) * KC.jumpK; f.fly = 2; ev(st, 'kjump', f.x, f.y, f.z, f.slot);
@@ -881,8 +899,12 @@ window.Q = window.Q || {};
         if (!f.it) { f.it = rollItem(f.rank, fs.length); ev(st, 'kitem', f.x, f.y, f.z, f.slot); }
       });
       st.kp = st.kp.filter((p) => { if (st.t < p.arm || (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > KC.peel.r ** 2 || f.y - p.y > 1) return true; kHit(st, f); return false; });
-      f.prog += ds; f.ti = n.i;
-      if (!f.fin && f.prog >= KC.laps * TP.L) { f.fin = st.t; f.place = ++st.done; ev(st, 'kfin', f.x, f.y, f.z, f.slot); }
+      f.prog = n.s; f.ti = n.i;
+      if (f.prog >= TP.finish - 1e-6) {
+        const stop=trackPt(TP.finish,clamp(n.lat,-1.9,1.9));
+        Object.assign(f,{x:stop.x,z:stop.z,y:stop.y,gy:stop.y,h:stop.h,v:0,kx:0,kz:0,prog:TP.finish});
+        f.fin=st.t; f.place=++st.done; ev(st,'kfin',f.x,f.y,f.z,f.slot);
+      }
     }
     st.kb = st.kb.map((t) => Math.max(0, t - DT));
     st.kt = st.kt.filter((t) => {   // 罰單：追著目標飛（沒有目標就直直飛），打中或時間到就消失
@@ -895,7 +917,7 @@ window.Q = window.Q || {};
     });
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
-      if (a.gone || b.gone || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
+      if (a.gone || b.gone || a.fin || b.fin || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
       const nx = dx / d, nz = dz / d, k = (m - d) / 2; a.x -= nx * k; a.z -= nz * k; b.x += nx * k; b.z += nz * k;
       const va = (Math.sin(a.h) * a.v + a.kx) * nx + (Math.cos(a.h) * a.v + a.kz) * nz, vb = (Math.sin(b.h) * b.v + b.kx) * nx + (Math.cos(b.h) * b.v + b.kz) * nz, c = va - vb;
       if (c <= 0) continue;   // 已經在分開

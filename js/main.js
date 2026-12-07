@@ -649,15 +649,17 @@
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
-        P.S.forEach(([x, z], i) => path[i ? 'lineTo' : 'moveTo'](ox + x * k, oz - z * k)); path.closePath();
-        kMap = { k, ox, oz, path };
+        const draw=(p,pts) => pts.forEach(([x,z],i) => p[i?'lineTo':'moveTo'](ox+x*k,oz-z*k));
+        const loop=new Path2D(), office=new Path2D();
+        draw(path,P.shared); draw(loop,P.loop); draw(office,P.office);
+        kMap = { k, ox, oz, path, loop, office };
       }
       if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="V"]').textContent = '加速'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
     }
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
-    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Math.min(KC.laps, Math.floor(Math.max(0, F.prog) / P.L) + 1)}／${KC.laps} 圈`);
+    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Q.trackLap(F.prog)}／${KC.laps} 圈`);
     box.querySelector('.kHint').hidden = !(s.intro > 0 || s.t < 6);
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
     ki.classList.toggle('has', !!I); setTxt(ki.firstChild, I ? I.ic : ''); setTxt(ki.lastChild, I ? I.n : '道具');
@@ -665,7 +667,10 @@
     if (Q.isTouch) setTxt($('.pad [data-k="A"]'), I ? I.ic : '道具');
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(35,34,46,.6)'; g.lineWidth = 24; g.stroke(M.path); g.strokeStyle = '#fff'; g.lineWidth = 12; g.stroke(M.path);
+    g.strokeStyle = 'rgba(35,34,46,.6)'; g.lineWidth = 24; g.stroke(M.path);
+    const branch=Q.trackLap(F.prog)===KC.laps ? M.office : M.loop;
+    g.stroke(branch); g.strokeStyle='#fff'; g.lineWidth=12; g.stroke(M.path);
+    g.strokeStyle=branch===M.office ? '#dce978' : '#fff'; g.stroke(branch);
     for (const f of [...s.fighters].sort((a, b) => (a === F) - (b === F))) {   // 自己畫在最上面
       g.beginPath(); g.arc(M.ox + f.x * M.k, M.oz - f.z * M.k, f === F ? 16 : 10, 0, 7);
       g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();

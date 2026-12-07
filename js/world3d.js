@@ -1292,398 +1292,164 @@ window.Q = window.Q || {};
     const k = Q.CHARS[c].id + '-' + v;
     return kTex[k] || (kTex[k] = new T.TextureLoader().load(`art/kart/${k}.webp?v=${ART_VERSION}`, (t) => { t.encoding = T.sRGBEncoding; t.needsUpdate = true; }));
   };
-  // 賽道場景圖（Colab 做的地標立牌、遠山、草地、路面）；onTex：圖到了才做的事（已經到了就馬上做）
-  const sTex = {};
-  const sceneTex = (k) => sTex[k] || (sTex[k] = new T.TextureLoader().load(`art/kart/scene/${k}.webp?v=${ART_VERSION}`, (t) => {
-    t.encoding = T.sRGBEncoding; t.needsUpdate = true; t.userData.ok = 1; for (const f of t.userData.cb || []) f(t);
-  }));
-  const onTex = (t, f) => (t.userData.ok ? f(t) : (t.userData.cb = t.userData.cb || []).push(f));
-  const SCENE = ['lm_tax', 'lm_huzheng', 'lm_temple', 'lm_xinghong', 'pano', 'pano_nb', 'tex_grass', 'tex_road'];
-  Q.kartPreload = (cs) => { for (const c of cs) for (const v of ['f', 'fl', 'l', 'b', 'br']) kartTex(c, v); for (const k of SCENE) sceneTex(k); };   // 敲門那章就先載，進賽道不用等圖
-  const wrapA = (a) => Math.atan2(S(a), Cs(a));
-  let kart = null; Q._kart = () => kart;   // 測試用
+  // Colab 匯出的場景按材質合併，每個材質只提交一次繪製。
+  let trackArt;
+  function loadTrackArt() {
+    if (!trackArt) trackArt=fetch(`art/kart/scene/changhua.bin?v=${ART_VERSION}`)
+      .then((res) => {
+        if (!res.ok) throw new Error('賽道模型 HTTP '+res.status);
+        return res.arrayBuffer();
+      })
+      .then((raw) => {
+        const header=new DataView(raw), decode=new TextDecoder();
+        if (decode.decode(new Uint8Array(raw,0,4))!=='XKM1') throw new Error('賽道模型格式錯誤');
+        const size=header.getUint32(4,true), info=JSON.parse(decode.decode(new Uint8Array(raw,8,size)));
+        let offset=(8+size+3)&~3;
+        const model=new T.Group();
+        for (const m of info) {
+          const geo=new T.BufferGeometry(), count=m.n*3;
+          geo.setAttribute('position',new T.BufferAttribute(new Float32Array(raw,offset,count),3));
+          offset+=count*4;
+          geo.setAttribute('normal',new T.BufferAttribute(new Int8Array(raw,offset,count),3,true));
+          offset=(offset+count+3)&~3;
+          geo.setIndex(new T.BufferAttribute(new Uint32Array(raw,offset,m.i),1));
+          offset+=m.i*4;
+          geo.computeBoundingSphere();
+          const paint=new T.MeshLambertMaterial({
+            color:new T.Color().setRGB(...m.color),emissive:new T.Color().setRGB(...m.emissive),side:m.double ? T.DoubleSide : T.FrontSide,
+          });
+          model.add(new T.Mesh(geo,paint));
+        }
+        model.scale.setScalar(Q.TRACK.scale);
+        model.name='ChanghuaThreeLapTrack';
+        return model;
+      })
+      .catch((err) => { trackArt=undefined; console.warn(err); return null; });
+    return trackArt;
+  }
+  Q.kartPreload=(cs) => {
+    for (const c of cs) for (const v of ['f','fl','l','b','br']) kartTex(c,v);
+    loadTrackArt();
+  };
+  const wrapA=(a) => Math.atan2(S(a),Cs(a));
+  let kart=null; Q._kart=() => kart;
+
   function kartBuild() {
-    const s = new T.Scene(), cam = new T.PerspectiveCamera(62, 16 / 9, 0.3, 800);
-    const P = Q.trackPath, P2 = P.S, M = P2.length, HW = Q.TRACK.w / 2, WALL = HW + Q.KART.wall, rnd = Math.random;
-    s.background = canvasTex(4, 256, (g) => { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#6fb6ff'); gr.addColorStop(0.6, '#bfe3ff'); gr.addColorStop(1, '#eef7ff'); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); });
-    s.fog = new T.Fog('#d6ecff', 140, 420);
-    s.add(new T.HemisphereLight('#ffffff', '#6d8f4e', 0.95));
-    const sun = new T.DirectionalLight('#fff3dc', 0.7); sun.position.set(80, 120, 40); s.add(sun);
-    const rep = (t, x, y) => { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(x, y); t.anisotropy = 4; return t; };
-    const lam = (map, o) => new T.MeshLambertMaterial({ map, side: T.DoubleSide, ...o });
-    const grass = rep(canvasTex(128, 128, (g) => {
-      g.fillStyle = '#7cb342'; g.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 500; i++) { g.fillStyle = rnd() < 0.5 ? '#8bc34a' : '#689f38'; g.fillRect(rnd() * 128, rnd() * 128, 4, 4); }
-    }), 120, 120);
-    const at3 = (o, x, y, z) => { o.position.set(x, y, z); return o; };
-    const grassM = lam(grass);
-    const U = Q.kartUnder, UF = Q.TRACK.under.funnel;
-    // 從地表挖出地下道口，讓低於街面的視線能看到入口與天空。
-    const groundX = 60, groundZ = 160, radius = 700;
-    const ground = new T.Shape([[-radius, -radius], [radius, -radius], [radius, radius], [-radius, radius]].map(([x, y]) => new T.Vector2(x, y)));
-    const tunnelSamples = [U.s0, ...P.cum.filter((sv) => sv > U.s0 && sv < U.s1), U.s1];
-    const groundEdge = (sv, sd) => {
-      const p = Q.trackPt(sv, sd * U.wall);
-      return new T.Vector2(p.x - groundX, groundZ - p.z);
-    };
-    ground.holes.push(new T.Path([
-      ...tunnelSamples.map((sv) => groundEdge(sv, 1)),
-      ...tunnelSamples.slice().reverse().map((sv) => groundEdge(sv, -1)),
-    ]));
-    const groundGeo = new T.ShapeGeometry(ground), groundUV = groundGeo.getAttribute('uv'), groundPos = groundGeo.getAttribute('position');
-    for (let i = 0; i < groundUV.count; i++) groundUV.setXY(i, groundPos.getX(i) / (2 * radius) + 0.5, groundPos.getY(i) / (2 * radius) + 0.5);
-    s.add(at3(new T.Mesh(groundGeo.rotateX(-PI / 2), grassM), groundX, -0.05, groundZ));
-    // 沿中心線的帶狀面：lat a→b（往左為正）、高度 ya→yb；貼圖每 vLen 公尺重複一次（路面、路緣、護欄共用）
-    // 坡：兩邊各自加上路面高度 × la／lb；wb：b 邊再往外延伸 坡高 × wb 公尺（坡的土堤）
-    const HG = P2.map((_, i) => Q.trackHgt(P.cum[i]));
-    // o.street：路面以外的東西（草地、護欄）不跟著地下道往下挖（高度最低 0）；o.skip(i)：這一格不畫
-    const strip = (a, b, ya, yb, mat, vLen, la = 1, lb = 1, wb = 0, o = {}) => {
-      const pos = [], uv = [], idx = [];
-      for (let i = 0; i <= M; i++) {
-        const p = P2[i % M], q = P2[(i + 1) % M], o2 = P2[(i - 1 + M) % M], dx = q[0] - o2[0], dz = q[1] - o2[1], l = Math.hypot(dx, dz), lx = dz / l, lz = -dx / l, v = (i === M ? P.L : P.cum[i]) / vLen;
-        const hg = o.street ? Math.max(0, HG[i % M]) : HG[i % M], bb = b + Math.sign(b) * wb * hg;
-        pos.push(p[0] + lx * a, ya + hg * la, p[1] + lz * a, p[0] + lx * bb, yb + hg * lb, p[1] + lz * bb); uv.push(0, v, 1, v);
-        if (i < M && !(o.skip && o.skip(i))) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    const s=new T.Scene(), cam=new T.PerspectiveCamera(62,16/9,.15,680), P=Q.trackPath;
+    s.background=canvasTex(4,256,(g) => {
+      const sky=g.createLinearGradient(0,0,0,256);
+      sky.addColorStop(0,'#71b7dc'); sky.addColorStop(.67,'#c9e7ed'); sky.addColorStop(1,'#f5e5c7');
+      g.fillStyle=sky; g.fillRect(0,0,4,256);
+    });
+    s.fog=new T.Fog('#cfdfdb',84,360);
+    const hemi=new T.HemisphereLight('#fff9ea','#666e64',1.10), sun=new T.DirectionalLight('#fff0d7',1.0);
+    sun.position.set(-42,70,62); s.add(hemi,sun);
+    const scale=Q.TRACK.scale, place=(obj,x,y,z) => { obj.position.set(x*scale,z*scale,-y*scale); s.add(obj); return obj; };
+    const crest=P.shared.reduce((highest,p) => p[2]>highest[2] ? p : highest);
+    const summit=Q.trackNear(crest[0],crest[1]).s;
+    const buddha=new T.Vector3(-34*scale,19.5*scale,-55*scale);
+    const summitLight=new T.DirectionalLight('#f6dfc4',0);
+    summitLight.position.set(-95,64,-112); s.add(summitLight);
+    const tunnelLight=place(new T.PointLight('#ffc584',1.15,34,1),0,-7,3.5);
+    const windowLight=place(new T.PointLight('#edf8ff',.80,76,1),6,25,9);
+    place(new T.PointLight('#ffcf92',.55,32,1),-12.6,45,5.5);
+    const land=new T.Mesh(new T.PlaneGeometry(820,820).rotateX(-PI/2),new T.MeshLambertMaterial({color:'#697a60'}));
+    land.position.y=-4.6; s.add(land);
+    // Connect the Colab hillside mesh to the street-level terrain.
+    const hillStart=P.shared.findIndex((p) => p[1]<-19*scale);
+    const hillEnd=P.shared.findIndex((p) => p[0]>41*scale);
+    const hillside=P.shared.slice(hillStart,hillEnd+1);
+    const slopePos=[], slopeIndices=[];
+    for (const side of [-1,1]) {
+      for (let i=0;i<hillside.length;i++) {
+        const [x,z,y]=hillside[i], a=hillside[Math.max(i-1,0)], b=hillside[Math.min(i+1,hillside.length-1)];
+        const dx=b[0]-a[0], dz=b[1]-a[1], offset=side*15.96*scale/Math.hypot(dx,dz);
+        const top=Math.max(land.position.y,y-5.63*scale);
+        const vertex=slopePos.length/3;
+        slopePos.push(x+dz*offset,top,z-dx*offset,x+dz*offset,land.position.y,z-dx*offset);
+        if (i) slopeIndices.push(vertex-2,vertex-1,vertex,vertex-1,vertex+1,vertex);
       }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      s.add(new T.Mesh(g, mat));
-    };
-    // 路面：一格 = 路寬 16 × 長 16 公尺；Colab 柏油圖到了就換上，白線一樣自己畫
-    const lines = (g) => { g.fillStyle = '#f5f5f5'; g.fillRect(16, 0, 16, 512); g.fillRect(480, 0, 16, 512); g.fillRect(248, 0, 16, 256); };   // 兩側白線、中間虛線
-    const road = canvasTex(512, 512, (g) => {
-      g.fillStyle = '#5d6168'; g.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 2800; i++) { g.fillStyle = rnd() < 0.5 ? '#686c73' : '#53575e'; g.fillRect(rnd() * 512, rnd() * 512, 8, 8); }
-      lines(g);
-    });
-    onTex(sceneTex('tex_road'), (t) => {   // 原圖鋪 4×4（一小格 4 公尺），石塊才不會大得像巨石
-      const g = road.image.getContext('2d');
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.drawImage(t.image, i * 128, j * 128, 128, 128);
-      lines(g); road.needsUpdate = true;
-    });
-    rep(road, 1, 1); strip(-HW, HW, 0, 0, lam(road), 16);
-    const curb = rep(canvasTex(8, 64, (g) => { g.fillStyle = '#e53935'; g.fillRect(0, 0, 8, 32); g.fillStyle = '#fafafa'; g.fillRect(0, 32, 8, 32); }), 1, 1);
-    strip(HW, HW + 1.2, 0.02, 0.02, lam(curb), 3); strip(-HW - 1.2, -HW, 0.02, 0.02, lam(curb), 3);
-    const wall = rep(canvasTex(64, 32, (g) => { g.fillStyle = '#1e88e5'; g.fillRect(0, 0, 64, 32); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 32, 32); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 24, 64, 8); }), 1, 1);
-    const nearU = (i) => U.under(P.cum[i], UF);
-    for (const w of [WALL + 0.6, -WALL - 0.6]) strip(w, w, 0, 1.2, lam(wall), 4, 1, 1, 0, { street: 1, skip: nearU });   // 護欄：規則的撞牆線外一點（車身寬）；地下道那段另外做（收進來）
-    const turf = lam(rep(canvasTex(64, 64, (g) => { g.fillStyle = '#7cb342'; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 120; i++) { g.fillStyle = rnd() < 0.5 ? '#8bc34a' : '#689f38'; g.fillRect(rnd() * 64, rnd() * 64, 4, 4); } }), 1, 1));
-    for (const sd of [1, -1]) {   // 路邊草地跟著坡抬高；護欄外面是斜下去的土堤（平地時就是貼地的一條）；地下道那段草地留在街面
-      strip(sd * (HW + 1.2), sd * (WALL + 0.6), 0.01, 0.01, turf, 8, 1, 1, 0, { street: 1 });
-      strip(sd * (WALL + 0.6), sd * (WALL + 2.6), 0, -0.03, turf, 8, 1, 0, 3, { street: 1 });
     }
-    onTex(sceneTex('tex_grass'), (t) => {   // Colab 草地圖：大草皮一格約 7 公尺、路邊草一格 8 公尺
-      for (const [m, n] of [[grassM, 200], [turf, 1]]) { const c = rep(t.clone(), n, n); c.needsUpdate = true; m.map = c; m.needsUpdate = true; }
-    });
-    const at = (k) => { const d = k * P.L; let i = 0; while (i < M - 1 && P.cum[i + 1] <= d) i++; const p = P2[i], q = P2[(i + 1) % M], h = Math.atan2(q[0] - p[0], q[1] - p[1]); return { x: p[0], z: p[1], h, lx: Cs(h), lz: -S(h) }; };
-    const flat = (w, l, map, x, z, h, y = 0.04, o) => { const m = new T.Mesh(new T.PlaneGeometry(w, l).rotateX(-PI / 2), new T.MeshBasicMaterial({ map, transparent: true, ...o })); m.position.set(x, y, z); m.rotation.y = h; s.add(m); return m; };
-    // 起終點：黑白格線＋拱門
-    const a0 = at(0), chk = canvasTex(128, 16, (g) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#212121' : '#fafafa'; g.fillRect(i * 8, j * 8, 8, 8); } });
-    flat(HW * 2, 2, chk, a0.x, a0.z, a0.h, 0.03);
-    const arch = new T.Group(); arch.position.set(a0.x, 0, a0.z); arch.rotation.y = a0.h; s.add(arch);
-    for (const sd of [-1, 1]) arch.add(at3(new T.Mesh(new T.BoxGeometry(0.8, 7, 0.8), lam(null, { color: '#37474f' })), sd * (HW + 1.6), 3.5, 0));
-    const ban = canvasTex(512, 64, (g) => { g.fillStyle = '#c62828'; g.fillRect(0, 0, 512, 64); g.fillStyle = '#fff'; g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('星鴻盃 卡丁車大賽', 256, 34); });
-    arch.add(at3(new T.Mesh(new T.BoxGeometry(HW * 2 + 4, 2, 0.6), [0, 0, 0, 0, 1, 1].map((k) => (k ? lam(ban) : lam(null, { color: '#b71c1c' })))), 0, 7.4, 0));
-    // ===== 四座地標（都在護欄外 15 公尺以上、正面朝賽道）＋觀眾席、旗子、遠山、雲；樹和房子避開它們 =====
-    const far = (x, z, d) => { for (const p of P2) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < d * d) return false; return true; };
-    const txt = (g, str, x, y, px, c = '#fff') => { g.fillStyle = c; g.font = `900 ${px}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(str, x, y); };
-    const site = (x, z, ry) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; s.add(g); return g; };
-    const part = (par, geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); par.add(o); return o; };
-    const cube = (par, w, h, d, m, x, y, z) => part(par, new T.BoxGeometry(w, h, d), m, x, y, z);
-    const col = (c) => lam(null, { color: c });
-    const pillars = (par, xs, r, h, z, c = '#fafafa') => { for (const x of xs) part(par, new T.CylinderGeometry(r, r, h, 12), col(c), x, h / 2, z); };
-    // 地標立牌：Colab 從劇情地圖摳出來的圖（底邊貼地、alphaTest 去背、不吃光但吃霧），正面 +z 朝賽道；
-    // 後面塞一塊比輪廓小的量體（寬 bw 高 bh 深 bd），從側面、背面看才不是一張紙
-    const stand = (g, k, W, z, [bw, bh, bd, c]) => {
-      const t = sceneTex(k), m = part(g, new T.PlaneGeometry(1, 1).translate(0, 0.5, 0), new T.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: T.DoubleSide }), 0, 0, z);
-      m.visible = false; onTex(t, () => { m.scale.set(W, W * t.image.height / t.image.width, 1); m.visible = true; });
-      cube(g, bw, bh, bd, col(c), 0, bh / 2, z - bd / 2 - 0.2);
-    };
-    const keep = [];   // [x, z, 半徑]：樹和房子不放這裡
-    { const g = site(40, -WALL - 24, 0); keep.push([40, -WALL - 24, 44]); stand(g, 'lm_tax', 64, 9, [40, 16, 18, '#efe6d2']); }   // 稅務局（起跑直線南邊）
-    { const g = site(-WALL - 106, 170, PI / 2); keep.push([-WALL - 106, 170, 46]); stand(g, 'lm_huzheng', 60, 9, [38, 15, 18, '#eadcc3']); }   // 戶政事務所（西邊直線外）
-    { const g = site(110, 380, PI); g.scale.setScalar(1.4); keep.push([110, 380, 46]); stand(g, 'lm_temple', 40, 6, [20, 6, 12, '#b71c1c']); }   // 開彰祖廟（北邊彎道外，放大 1.4 倍）
-    { const g = site(234, 36, -PI / 2); keep.push([234, 36, 38]); stand(g, 'lm_xinghong', 48, 10, [28, 18, 20, '#4a90c2']); }   // 星鴻辦公室（起跑直線正前方遠處）
-    // 起跑直線旁的觀眾席（看台斜面貼滿人頭）＋遮雨棚
-    {
-      const g = site(40, WALL + 14, PI); keep.push([40, WALL + 14, 32]);
-      for (let i = 0; i < 5; i++) cube(g, 48, 1.2 * (i + 1), 2, col('#90a4ae'), 0, 0.6 * (i + 1), 4 - i * 2);
-      const crowd = canvasTex(1024, 240, (c) => {   // 看台斜面 48×11 公尺
-        c.fillStyle = '#78909c'; c.fillRect(0, 0, 1024, 240);
-        const shirt = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#fb8c00', '#8e24aa', '#fafafa'];
-        for (let row = 0; row < 5; row++) for (let x = 8 + (row % 2) * 8; x < 1024; x += 16 + rnd() * 6) {
-          const y = 22 + row * 46; c.fillStyle = shirt[(rnd() * shirt.length) | 0]; c.fillRect(x - 6, y + 7, 12, 20);
-          c.fillStyle = ['#ffe0bd', '#f1c27d', '#e0ac69'][(rnd() * 3) | 0]; c.beginPath(); c.arc(x, y, 6, 0, PI * 2); c.fill();
-          c.fillStyle = '#3e2723'; c.fillRect(x - 6, y - 7, 12, 5);
-        }
+    const slopeGeometry=new T.BufferGeometry();
+    slopeGeometry.setAttribute('position',new T.Float32BufferAttribute(slopePos,3));
+    slopeGeometry.setIndex(slopeIndices);
+    slopeGeometry.computeVertexNormals();
+    s.add(new T.Mesh(slopeGeometry,new T.MeshLambertMaterial({color:'#819267',side:T.DoubleSide})));
+    const roadMaterial=new T.MeshLambertMaterial({color:'#525961',side:T.DoubleSide});
+    function strip(pts,width,paint,lift=0) {
+      const positions=[],index=[];
+      pts.forEach(([x,z,y],i) => {
+        const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)], dx=b[0]-a[0], dz=b[1]-a[1], k=width/(2*Math.hypot(dx,dz));
+        positions.push(x+dz*k,y+lift,z-dx*k,x-dz*k,y+lift,z+dx*k);
+        if (i) index.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i);
       });
-      // 斜面從第一階前緣 (z 5, y 1.2) 到最後一階後緣 (z -5, y 6)
-      part(g, new T.PlaneGeometry(48, Math.hypot(10, 4.8)), lam(crowd), 0, 3.7, 0).rotation.x = -Math.atan2(10, 4.8);
-      cube(g, 50, 0.4, 12, col('#c62828'), 0, 9.2, 0);   // 棚頂（紅色：底面被草地反光染綠時才不會像一塊綠板）
-      pillars(g, [-24, 24], 0.3, 9, -5, '#b0bec5');
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(positions,3)); geo.setIndex(index); geo.computeVertexNormals();
+      return new T.Mesh(geo,paint);
     }
-    // 路邊旗子：兩側交錯，紅藍黃綠，印「星鴻」
-    {
-      const NF = LITE ? 36 : 72, flagT = canvasTex(64, 40, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 40); txt(c, '星鴻', 32, 22, 24, '#263238'); });
-      const pole = new T.InstancedMesh(new T.CylinderGeometry(0.08, 0.08, 5, 5), col('#eceff1'), NF), flag = new T.InstancedMesh(new T.PlaneGeometry(1.8, 1.1).translate(0.9, 0, 0), lam(flagT), NF);
-      const m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), C = ['#e53935', '#1e88e5', '#fdd835', '#43a047'].map((c) => new T.Color(c));
-      let nf = 0;
-      for (let i = 0; i < NF; i++) {
-        const sv = (i + 0.5) / NF * P.L; if (U.under(sv, UF + 70)) continue;   // 地下道那段是街景，不插旗
-        const sd = i % 2 ? 1 : -1, p = Q.trackPt(sv, sd * (WALL + 1.2)), y = Q.trackHgt(sv) * 0.8;
-        q.setFromAxisAngle(up, p.h);
-        pole.setMatrixAt(nf, m4.compose(new T.Vector3(p.x, y + 2.3, p.z), q, new T.Vector3(1, 1, 1)));
-        flag.setMatrixAt(nf, m4.compose(new T.Vector3(p.x, y + 4.1, p.z), q, new T.Vector3(sd, 1, 1)));
-        flag.setColorAt(nf++, C[i % 4]);
-      }
-      pole.count = flag.count = nf; s.add(pole, flag);
-    }
-    // ===== 沿賽道的帶狀面（任一段 sA→sB）：兩邊各給 [lat, y]，隨 s 變；擋土牆、分隔島、人行道、跳台都用這個 =====
-    const roadY = (sv) => Q.trackHgt(sv), streetY = (sv) => Math.max(0, Q.trackHgt(sv));
-    const ribbon = (sA, sB, A, B, mat, vLen = 4, step = 1) => {
-      const pos = [], uv = [], idx = [], n = Math.max(1, Math.ceil((sB - sA) / step));
-      for (let k = 0; k <= n; k++) {
-        const sv = sA + (sB - sA) * k / n, [la, ya] = A(sv), [lb, yb] = B(sv), pa = Q.trackPt(sv, la), pb = Q.trackPt(sv, lb), v = (sv - sA) / vLen;
-        pos.push(pa.x, ya, pa.z, pb.x, yb, pb.z); uv.push(0, v, 1, v);
-        if (k < n) { const j = k * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
-      }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new T.Mesh(g, mat); s.add(m); return m;
+    const fallback=new T.Group();
+    for (const pts of [P.shared,P.loop,P.office]) fallback.add(strip(pts,Q.TRACK.w,roadMaterial));
+    s.add(fallback);
+    loadTrackArt().then((model) => {
+      if (model) { s.add(model); s.remove(fallback); }
+    });
+
+    const board=(copy,w,h,x,y,z,heading=0,bg='#295969') => {
+      const tex=canvasTex(512,128,(g) => {
+        g.fillStyle=bg; g.fillRect(0,0,512,128);
+        g.strokeStyle='#f6e4ad'; g.lineWidth=8; g.strokeRect(12,12,488,104);
+        g.fillStyle='#fff6dc'; g.font='bold 56px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+        g.fillText(copy,256,66,470);
+      });
+      const mesh=place(new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide})),x,y,z);
+      mesh.rotation.y=heading;
+      return mesh;
     };
-    const glow = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
-    const add2 = { transparent: true, blending: T.AdditiveBlending, depthWrite: false };
-    const glowSp = (c, sc) => { const sp = new T.Sprite(new T.SpriteMaterial({ map: glow, color: c, ...add2 })); sp.scale.setScalar(sc); return sp; };
-    const hazard = canvasTex(64, 64, (g) => { g.fillStyle = '#212121'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffca28'; for (let i = -1; i < 3; i++) { g.beginPath(); g.moveTo(i * 32, 64); g.lineTo(i * 32 + 16, 64); g.lineTo(i * 32 + 48, 0); g.lineTo(i * 32 + 32, 0); g.fill(); } });
-    const signTex = (w, h, bg, str, px, fg = '#fff', border = '#fff') => canvasTex(w, h, (g) => {
-      g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = border; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16); txt(g, str, w / 2, h / 2 + 4, px, fg);
-    });
-
-    // ===== 加速板（規則：中心線跨過那一點、橫向在板寬內）：深色底板＋霓虹框、往前流動的箭頭、兩側發光導軌和光幕 =====
-    // 平放的 PlaneGeometry 畫布上方朝「後」，所以箭頭尖畫在下方 = 朝前進方向；render 把貼圖往前捲
-    const padBase = canvasTex(128, 128, (g) => { g.fillStyle = '#1a1033'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#ff9100'; g.lineWidth = 8; g.strokeRect(4, 4, 120, 120); g.strokeStyle = 'rgba(255,213,79,.5)'; g.lineWidth = 4; g.strokeRect(16, 16, 96, 96); });
-    const padArrow = canvasTex(64, 64, (g) => {
-      g.beginPath();
-      g.moveTo(6, 10); g.lineTo(32, 32); g.lineTo(58, 10);
-      g.lineTo(58, 28); g.lineTo(32, 52); g.lineTo(6, 28);
-      g.closePath(); g.fillStyle = '#fff59d'; g.fill();
-      g.strokeStyle = '#ff9100'; g.lineWidth = 4; g.stroke();
-    });
-    const finTex = canvasTex(8, 64, (g) => { const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,171,64,.85)'); gr.addColorStop(1, 'rgba(255,171,64,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 64); });
-    const pads = Q.TRACK.pads.map((p) => {
-      const sv = p.at * P.L, a = Q.trackPt(sv, p.lat), w = p.w, L = 5, g = new T.Group();
-      const rise = roadY(sv + L / 2) - roadY(sv - L / 2);
-      g.position.set(a.x, a.y, a.z); g.rotation.y = a.h; g.rotateX(-Math.atan2(rise, L)); s.add(g);
-      part(g, new T.PlaneGeometry(w, L).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: padBase }), 0, 0.04, 0);
-      const t = padArrow.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1, 2); t.needsUpdate = true;
-      const arr = part(g, new T.PlaneGeometry(w - 0.8, L - 0.6).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), 0, 0.06, 0);
-      for (const sd of [-1, 1]) {
-        part(g, new T.BoxGeometry(0.16, 0.16, L), new T.MeshBasicMaterial({ color: '#ffab40' }), sd * w / 2, 0.08, 0);
-        part(g, new T.PlaneGeometry(L, 1.6).rotateY(PI / 2), new T.MeshBasicMaterial({ map: finTex, side: T.DoubleSide, ...add2 }), sd * w / 2, 0.8, 0);
+    board('星鴻盃・稅務局',20,2.4,-62,-47,4.25,0,'#6c3429');
+    board('彰化戶政事務所',11,2.0,-70,-30,4.6,0);
+    board('開彰祖廟',8,1.7,-51,-13,5.0,0,'#673334');
+    board('星鴻大樓',9,1.8,-70,2,5.9,0);
+    board('八卦山',9,1.85,-62,23.23,8.32,0,'#673334');
+    board('民生地下道',10.8,1.45,0,-16.48,4.90,0);
+    const turnBoard=board('← 回稅務局',10,1.58,0,-6.8,2.90);
+    const officeBoard=board('↑ 直行',7.5,1.30,0,-6.8,2.90,0,'#56683a');
+    const shutter=Q.TRACK.shutter, shutterW=shutter.half*scale*2, shutterH=shutter.height*scale;
+    const steel=new T.MeshLambertMaterial({color:'#343f44'});
+    const barrier=place(new T.Group(),0,shutter.y,shutter.height/2);
+    barrier.add(new T.Mesh(new T.BoxGeometry(shutterW,shutterH,shutter.depth*scale),steel));
+    const shutterTex=canvasTex(512,256,(g) => {
+      g.fillStyle='#46535b'; g.fillRect(0,0,512,256);
+      for (let y=8;y<256;y+=16) { g.fillStyle='#27353b'; g.fillRect(0,y,512,4); }
+      g.fillStyle='#efc370'; g.fillRect(0,194,512,42);
+      for (let x=-24;x<512;x+=64) {
+        g.fillStyle='#383c3a'; g.beginPath(); g.moveTo(x,194); g.lineTo(x+24,194); g.lineTo(x+64,236); g.lineTo(x+40,236); g.fill();
       }
-      return { arr, t };
     });
-
-    // ===== 跳台：弧形 kicker（規則 Q.rampH 同一條曲線）、黃黑斜紋側牆＋跑馬燈、跳台頂 LED 燈條、兩側噴火、探照燈塔、入口拱門、前方降落區 =====
-    const rampTop = canvasTex(256, 256, (g) => {   // 帶狀面 v 往前 = 畫布上方，箭頭尖朝上
-      g.fillStyle = '#263238'; g.fillRect(0, 0, 256, 256);
-      g.fillStyle = '#37474f'; for (let y = 0; y < 256; y += 16) g.fillRect(0, y, 256, 4);
-      g.fillStyle = '#ffca28'; for (const y of [32, 144]) { g.beginPath(); g.moveTo(40, y + 72); g.lineTo(128, y); g.lineTo(216, y + 72); g.lineTo(184, y + 72); g.lineTo(128, y + 32); g.lineTo(72, y + 72); g.closePath(); g.fill(); }
-      g.fillStyle = '#ff7043'; g.fillRect(0, 0, 16, 256); g.fillRect(240, 0, 16, 256);
+    const shutterFace=new T.Mesh(new T.PlaneGeometry(shutterW,shutterH),new T.MeshLambertMaterial({map:shutterTex}));
+    shutterFace.position.z=shutter.depth*scale/2+.015;
+    barrier.add(shutterFace);
+    const checkTex=canvasTex(256,32,(g) => {
+      for (let i=0;i<16;i++) for (let j=0;j<2;j++) {
+        g.fillStyle=(i+j)%2 ? '#303333' : '#fff3d4'; g.fillRect(i*16,j*16,16,16);
+      }
     });
-    const bulbT = canvasTex(16, 64, (g) => { g.fillStyle = '#111'; g.fillRect(0, 0, 16, 64); for (let i = 0; i < 4; i++) { const gr = g.createRadialGradient(8, 8 + i * 16, 0, 8, 8 + i * 16, 8); gr.addColorStop(0, i % 2 ? '#fff176' : '#ff5252'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, i * 16, 16, 16); } });
-    const landT = canvasTex(256, 256, (g) => {
-      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fafafa' : '#e53935'; g.fillRect(0, i * 32, 16, 32); g.fillRect(240, i * 32, 16, 32); }
-      g.save(); g.translate(128, 128); txt(g, '降落區', 0, 0, 64, 'rgba(255,255,255,.85)'); g.restore();
-    });
-    const rampFx = [];
+    for (const d of [0,P.finish]) {
+      const q=Q.trackPt(d), line=new T.Mesh(new T.PlaneGeometry(Q.TRACK.w*.93,1.15).rotateX(-PI/2),new T.MeshBasicMaterial({map:checkTex}));
+      line.position.set(q.x,q.y+.06,q.z); line.rotation.y=q.h; s.add(line);
+    }
+    for (const p of Q.TRACK.pads) {
+      const distance=p.at*P.L, q=Q.trackPt(distance,p.lat);
+      const glow=new T.Mesh(new T.PlaneGeometry(p.w,4).rotateX(-PI/2),new T.MeshBasicMaterial({color:'#65dce6',transparent:true,opacity:.74}));
+      const a=Q.trackPt(distance-2), b=Q.trackPt(distance+2);
+      const pad=new T.Group();
+      glow.rotation.x=Math.atan2(a.y-b.y,4); pad.rotation.y=q.h; pad.position.set(q.x,q.y+.065,q.z); pad.add(glow); s.add(pad);
+    }
     for (const r of Q.TRACK.ramps) {
-      const sT = r.at * P.L, sS = sT - r.len, top = (sv) => roadY(sv) + r.h * Math.max(0, (sv - sS) / r.len) ** 1.8;
-      ribbon(sS, sT, (sv) => [-HW, top(sv) + 0.02], (sv) => [HW, top(sv) + 0.02], lam(rampTop), r.len, 0.5);
-      const bt = rep(bulbT.clone(), 1, 1); bt.needsUpdate = true;
-      for (const sd of [-1, 1]) {
-        ribbon(sS, sT, (sv) => [sd * HW, roadY(sv)], (sv) => [sd * HW, top(sv)], lam(hazard), 2, 0.5);
-        ribbon(sS + 1, sT, (sv) => [sd * (HW + 0.02), top(sv) - 0.32], (sv) => [sd * (HW + 0.02), top(sv) - 0.04], new T.MeshBasicMaterial({ map: bt, side: T.DoubleSide }), 1, 0.5);
-      }
-      const pT = Q.trackPt(sT), lip = site(pT.x, pT.z, pT.h); lip.position.y = roadY(sT);
-      part(lip, new T.PlaneGeometry(HW * 2, r.h), lam(hazard), 0, r.h / 2, 0);                                     // 跳台正面（落差）
-      const led = part(lip, new T.BoxGeometry(HW * 2, 0.18, 0.3), new T.MeshBasicMaterial({ color: '#80deea' }), 0, r.h + 0.04, -0.15);   // 頂端燈條
-      const fx = { bt, led, flames: [], beams: [] };
-      for (const sd of [-1, 1]) {
-        cube(lip, 0.8, r.h + 0.6, 0.8, col('#37474f'), sd * (HW + 0.6), (r.h + 0.6) / 2, -0.4);                   // 噴火口底座
-        const fl = glowSp('#ff6d00', 2.4); fl.position.set(sd * (HW + 0.6), r.h + 1.6, -0.4); lip.add(fl); fx.flames.push(fl);
-        pillars(lip, [sd * (HW + 3)], 0.25, 11, -2, '#455a64');                                                     // 探照燈塔
-        const bc = glowSp('#ffee58', 3); bc.position.set(sd * (HW + 3), 11.4, -2); lip.add(bc); fx.beams.push(bc);
-      }
-      rampFx.push(fx);
-      // 入口拱門：星鴻飛躍台
-      const pS = Q.trackPt(sS - 3), gate = site(pS.x, pS.z, pS.h); gate.position.y = roadY(sS - 3);
-      for (const sd of [-1, 1]) cube(gate, 0.8, 7.5, 0.8, col('#4a148c'), sd * (HW + 1.6), 3.75, 0);
-      const gban = canvasTex(512, 64, (g) => { const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#6a1b9a'); gr.addColorStop(0.5, '#d81b60'); gr.addColorStop(1, '#6a1b9a'); g.fillStyle = gr; g.fillRect(0, 0, 512, 64); txt(g, '★ 星鴻飛躍台 ★ 加速衝！', 256, 34, 36, '#fff59d'); });
-      gate.add(at3(new T.Mesh(new T.BoxGeometry(HW * 2 + 4, 2, 0.6), [0, 0, 0, 0, 1, 1].map((k) => (k ? lam(gban) : col('#4a148c')))), 0, 8, 0));
-      // 降落區：跳台頂前方 18～36 公尺
-      ribbon(sT + 18, sT + 36, (sv) => [-HW, roadY(sv) + 0.03], (sv) => [HW, roadY(sv) + 0.03], new T.MeshBasicMaterial({ map: landT, transparent: true, depthWrite: false }), 18, 1);
-    }
-
-    // ===== 民生地下道：彰化車站旁的鐵路地下道，路往下挖、鐵路橋從上面過；右邊分隔島隔出機車道；兩旁是透天厝街屋 =====
-    const underFx = {};
-    {
-      const sA = U.s0, sB = U.s1, sM = (sA + sB) / 2, DK = Q.TRACK.under.deck / 2, EXT = 60;
-      const guardLat = (sv) => U.wallAt(sv) + (U.under(sv) ? Q.KART.r : 0.6);   // 護欄／擋土牆（跟規則 wallAt 同一個來源）
-      const concrete = canvasTex(128, 128, (g) => {
-        g.fillStyle = '#9e9e9e'; g.fillRect(0, 0, 128, 128);
-        for (let i = 0; i < 300; i++) { g.fillStyle = rnd() < 0.5 ? '#a8a8a8' : '#8f8f8f'; g.fillRect(rnd() * 128, rnd() * 128, 4, 4); }
-        g.fillStyle = '#757575'; g.fillRect(0, 0, 128, 4); g.fillRect(0, 0, 4, 128);
-        g.fillStyle = 'rgba(70,60,40,.22)'; for (let i = 0; i < 6; i++) g.fillRect(rnd() * 128, 0, 4, 40 + rnd() * 80);
+      const pts=Array.from({length:13},(_,i) => {
+        const d=r.at*P.L-r.len+r.len*i/12, q=Q.trackPt(d);
+        return [q.x,q.z,q.y+(i===12 ? r.h : Q.rampH(d,0))];
       });
-      const cM = lam(concrete);
-      // 擋土牆：路面 → 街面上 1 公尺（女兒牆）；漏斗護欄：外面的護欄線收到擋土牆
-      for (const sd of [1, -1]) {
-        ribbon(sA, sB, (sv) => [sd * U.wall, roadY(sv)], (sv) => [sd * U.wall, streetY(sv) + 1], cM, 4);
-        ribbon(sA, sB, (sv) => [sd * U.wall, streetY(sv) + 1], (sv) => [sd * (U.wall + 0.4), streetY(sv) + 1], col('#bdbdbd'), 4);
-        for (const [a, b] of [[sA - UF, sA], [sB, sB + UF]]) ribbon(a, b, (sv) => [sd * guardLat(sv), streetY(sv)], (sv) => [sd * guardLat(sv), streetY(sv) + 1.2], lam(wall), 4);
-      }
-      // 地下道裡的路緣蓋掉（左邊排水溝、右邊整條是機車道）
-      ribbon(sA, sB, (sv) => [HW, roadY(sv) + 0.025], (sv) => [U.wall, roadY(sv) + 0.025], col('#6d6d6d'), 4);
-      const motoT = canvasTex(128, 256, (g) => {
-        g.fillStyle = '#4f535a'; g.fillRect(0, 0, 128, 256);
-        for (let i = 0; i < 400; i++) { g.fillStyle = rnd() < 0.5 ? '#5a5e66' : '#464a50'; g.fillRect(rnd() * 128, rnd() * 256, 4, 4); }
-        g.fillStyle = '#fafafa'; g.fillRect(0, 0, 8, 256); g.fillRect(120, 0, 8, 256);
-        txt(g, '車', 64, 72, 56); txt(g, '機', 64, 152, 56);   // 路面字：近的字在下面（由近往遠讀「機車」）
-      });
-      ribbon(sA, sB, (sv) => [-U.wall, roadY(sv) + 0.03], (sv) => [U.dR, roadY(sv) + 0.03], lam(motoT), 14);
-      // 分隔島：黃色緣石＋水泥頂；兩頭黃黑擋板＋閃燈
-      const divT = canvasTex(64, 32, (g) => { g.fillStyle = '#bdbdbd'; g.fillRect(0, 0, 64, 32); g.fillStyle = '#ffca28'; g.fillRect(0, 0, 64, 12); });
-      const dTop = (sv) => roadY(sv) + 0.9;
-      for (const la of [U.dR, U.dL]) ribbon(sA, sB, (sv) => [la, roadY(sv)], (sv) => [la, dTop(sv)], lam(divT), 2);
-      ribbon(sA, sB, (sv) => [U.dR, dTop(sv)], (sv) => [U.dL, dTop(sv)], col('#9e9e9e'), 4);
-      underFx.blink = [];
-      for (const sv of [sA, sB]) {
-        const p = Q.trackPt(sv, (U.dR + U.dL) / 2), g = site(p.x, p.z, p.h); g.position.y = roadY(sv);
-        cube(g, U.div + 0.6, 1.3, 0.5, lam(hazard), 0, 0.65, 0);
-        const bl = glowSp('#ffd600', 1.6); bl.position.set(0, 1.6, 0); g.add(bl); underFx.blink.push(bl);
-      }
-      // 鐵路橋：橋面底 -1、頂 +0.4，跨過兩側擋土牆；橋上兩條軌道往兩邊延伸；正面掛「民生地下道」
-      const pM = Q.trackPt(sM), span = U.wall + 3, RL = span + 80, br = site(pM.x, pM.z, pM.h);   // 橋的 local：+x = 往左（lat 正）、+z = 前進方向
-      cube(br, span * 2, 1.4, DK * 2, cM, 0, -0.3, 0);
-      for (const z of [-DK, DK]) cube(br, span * 2, 1.1, 0.3, cM, 0, 0.95, z + (z < 0 ? 0.15 : -0.15));   // 橋上女兒牆
-      for (const x of [-4, 0, 4, 8]) cube(br, 0.5, 0.08, DK * 2 - 1, new T.MeshBasicMaterial({ color: '#e0f7fa' }), x, -1.04, 0);   // 地下道日光燈
-      for (const sd of [-1, 1]) cube(br, RL - span, 0.6, 10, col('#8d8072'), sd * (span + (RL - span) / 2), 0.1, 0);   // 橋外的道碴路堤
-      const railM = col('#90a4ae'), TR = [-2.2, 2.2];
-      for (const tz of TR) for (const o of [-0.75, 0.75]) cube(br, RL * 2, 0.16, 0.1, railM, 0, 0.62, tz + o);
-      const NS = Math.floor(RL * 2 / 0.9), sl = new T.InstancedMesh(new T.BoxGeometry(0.24, 0.12, 2.3), col('#5d4037'), NS * 2), mS = new T.Matrix4();
-      for (let i = 0; i < NS; i++) for (let k = 0; k < 2; k++) sl.setMatrixAt(i * 2 + k, mS.makeTranslation(-RL + i * 0.9, 0.5, TR[k]));
-      br.add(sl);
-      for (let x = -RL + 10; x < RL; x += 30) { if (Math.abs(x) < span) continue; cube(br, 0.3, 7, 0.3, col('#607d8b'), x, 3.5, -5); cube(br, 0.2, 0.2, 7, col('#607d8b'), x, 6.8, -2); }   // 電車線桿
-      const mainS = signTex(640, 96, '#0d47a1', '民生地下道', 64), motoS = signTex(160, 96, '#1565c0', '🛵 機車', 40), limS = canvasTex(96, 96, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.strokeStyle = '#d32f2f'; g.lineWidth = 12; g.stroke(); txt(g, '4.2m', 48, 52, 28, '#212121'); });
-      for (const [z, ry] of [[-DK - 0.05, PI], [DK + 0.05, 0]]) {   // 進口那面朝來車、出口那面朝後
-        const sg = (tex, w, h, x, y) => { const m = part(br, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex }), x, y, z); m.rotation.y = ry; };
-        sg(mainS, 8, 1.2, 1.5, -0.3); sg(motoS, 2, 1.2, (U.dR - U.wall) / 2, -0.3); sg(limS, 1.1, 1.1, 7.2, -0.3);
-      }
-      // 火車：三節白色電聯車沿鐵軌來回（render 依時間移動）
-      const trainT = canvasTex(256, 64, (g) => {
-        g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#263238'; g.fillRect(0, 12, 256, 18);
-        g.fillStyle = '#90caf9'; for (let x = 8; x < 256; x += 32) g.fillRect(x, 14, 24, 14);
-        g.fillStyle = '#1565c0'; g.fillRect(0, 36, 256, 8); g.fillStyle = '#ff9800'; g.fillRect(0, 44, 256, 4);
-      });
-      const train = new T.Group(); br.add(train); train.position.set(0, 0.7, TR[0]);
-      for (let k = 0; k < 3; k++) cube(train, 19, 3.2, 2.9, [lam(trainT), lam(trainT), col('#cfd8dc'), col('#37474f'), lam(trainT), lam(trainT)], k * 20 - 20, 1.6, 0);
-      underFx.train = train; underFx.RL = RL;
-      // 兩旁街景：人行道（紅磚）、透天厝（騎樓、招牌、鐵窗、冷氣、水塔）、電線桿、停在騎樓前的機車；鐵路那段留空
-      const brick = canvasTex(64, 64, (g) => { g.fillStyle = '#b5523b'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#9c4331'; for (let y = 0; y < 64; y += 16) for (let x = (y / 16) % 2 * 16; x < 64; x += 32) g.fillRect(x, y, 16, 16); g.fillStyle = '#d7ccc8'; for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 64, 2); });
-      const SHOP = ['阿嬤肉圓', '爌肉飯', '機車行', '五金行', '早餐店', '手搖茶飲', '眼鏡行', '中藥行', '牙醫診所', '通訊行', '意麵', '水果行', '冰果室', '布莊', '鐘錶行', '貓鼠麵'];
-      const WALLC = ['#e8dcc6', '#d7ccc8', '#cfd8dc', '#f3e5f5', '#e0f2f1', '#fff3e0', '#d9c7b0', '#c5cae9'];
-      const SIGNC = ['#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00838f'];
-      const VERT = ['旅社', '診所', '補習班', '當舖', '銀樓', '卡拉OK'];
-      const face = (i, fl) => canvasTex(128, fl * 80, (g) => {   // 一層 80px ≈ 3.2 公尺
-        const H = fl * 80, wc = WALLC[i % WALLC.length];
-        g.fillStyle = wc; g.fillRect(0, 0, 128, H);
-        g.fillStyle = 'rgba(0,0,0,.06)'; for (let y = 0; y < H; y += 8) g.fillRect(0, y, 128, 2);     // 磁磚縫
-        g.fillStyle = '#3e2723'; g.fillRect(0, H - 80, 128, 80);                                          // 騎樓
-        const gr = g.createLinearGradient(0, H - 72, 0, H); gr.addColorStop(0, '#ffe0b2'); gr.addColorStop(1, '#ffb74d'); g.fillStyle = gr; g.fillRect(16, H - 60, 96, 60);   // 店裡亮燈
-        g.fillStyle = 'rgba(62,39,35,.55)'; for (let x = 24; x < 112; x += 16) g.fillRect(x, H - 52, 8, 40);   // 貨架
-        g.fillStyle = wc; g.fillRect(0, H - 80, 12, 80); g.fillRect(116, H - 80, 12, 80);                 // 騎樓柱子
-        g.fillStyle = SIGNC[i % SIGNC.length]; g.fillRect(4, H - 104, 120, 28); txt(g, SHOP[i % SHOP.length], 64, H - 89, 20);   // 橫招牌
-        for (let f = 1; f < fl; f++) {
-          const y = H - 80 - f * 80 + 16;
-          for (const x of [16, 72]) {
-            g.fillStyle = '#546e7a'; g.fillRect(x, y, 40, 40); g.fillStyle = '#b0bec5'; for (let k = 0; k < 6; k++) g.fillRect(x + 4 + k * 6, y, 2, 40);   // 窗＋鐵窗
-          }
-          if ((i + f) % 2) { g.fillStyle = '#eceff1'; g.fillRect(84, y + 44, 24, 12); g.fillStyle = '#90a4ae'; g.fillRect(88, y + 48, 16, 4); }   // 冷氣室外機
-        }
-        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, 128, 6);
-      });
-      const vSign = (i) => canvasTex(32, 128, (g) => { g.fillStyle = SIGNC[(i + 3) % SIGNC.length]; g.fillRect(0, 0, 32, 128); g.strokeStyle = '#fff59d'; g.lineWidth = 4; g.strokeRect(2, 2, 28, 124); const w = [...VERT[i % VERT.length]]; w.forEach((ch, k) => txt(g, ch, 16, 64 + (k - (w.length - 1) / 2) * 28, 20, '#fff')); });
-      const faceC = {}, faceOf = (i, fl) => faceC[i + '_' + fl] || (faceC[i + '_' + fl] = face(i, fl));
-      const scoot = (() => { const t = canvasTex(128, 128, (g) => { g.font = '96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🛵', 64, 72); }); return () => { const sp = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true })); sp.center.set(0.5, 0.1); sp.scale.setScalar(1.6); return sp; }; })();
-      const tank = new T.CylinderGeometry(0.7, 0.7, 1.4, 10), poleG = new T.CylinderGeometry(0.14, 0.18, 9, 6), wireM = new T.LineBasicMaterial({ color: '#263238' });
-      for (const sd of [1, -1]) {
-        ribbon(sA - EXT, sB + EXT, (sv) => [sd * guardLat(sv), streetY(sv) + 0.05], (sv) => [sd * (guardLat(sv) + 4), streetY(sv) + 0.05], lam(rep(brick, 2, 1)), 2, 2);
-        let sv = sA - EXT, hi = 0; const tops = [];
-        while (sv < sB + EXT) {
-          const w = 4.5 + rnd() * 2, c = sv + w / 2; sv += w + 0.1;
-          if (Math.abs(c - sM) < DK + 8) continue;   // 鐵路那段不蓋房子
-          const i = (hi++ * 7 + (sd > 0 ? 3 : 0)) % 16, fl = 3 + (i + hi) % 3, d = 10, lat = sd * (guardLat(c) + 4 + d / 2), p = Q.trackPt(c, lat);
-          const ry = sd > 0 ? Math.atan2(-Cs(p.h), S(p.h)) : Math.atan2(Cs(p.h), -S(p.h)), h = fl * 3.2;
-          const g = site(p.x, p.z, ry); g.position.y = streetY(c);
-          const sideM = col(WALLC[i % WALLC.length]);
-          cube(g, w, h, d, [sideM, sideM, col('#9e9e9e'), sideM, lam(faceOf(i, fl)), sideM], 0, h / 2, 0);
-          cube(g, w, 0.25, 2.2, col('#efebe9'), 0, 3.2, d / 2 + 1.1);   // 騎樓上的雨遮
-          if ((i + hi) % 3 === 0) part(g, tank, col('#cfd8dc'), w / 4, h + 0.7, -d / 4);   // 屋頂水塔
-          if ((i + hi) % 4 === 1) cube(g, w * 0.8, 2.4, d * 0.5, col('#90a4ae'), 0, h + 1.2, -d / 4);   // 頂樓加蓋鐵皮
-          if ((i + hi) % 3 === 1) { const v = part(g, new T.PlaneGeometry(0.9, 3.4), new T.MeshBasicMaterial({ map: vSign(i), side: T.DoubleSide }), w / 2 - 0.3, 6.2, d / 2 + 0.6); v.rotation.y = PI / 2; }   // 直立招牌
-          if (rnd() < 0.7) { const sc = scoot(); sc.position.set(-w / 4 + rnd() * w / 2, 0, d / 2 + 2.6); g.add(sc); }
-          keep.push([p.x, p.z, 8]);
-        }
-        for (let pv = sA - EXT; pv <= sB + EXT; pv += 22) {   // 電線桿＋電線
-          if (Math.abs(pv - sM) < DK + 4) continue;
-          const p = Q.trackPt(pv, sd * (guardLat(pv) + 3.6)), y = streetY(pv);
-          const m = new T.Mesh(poleG, col('#9e9e9e')); m.position.set(p.x, y + 4.5, p.z); s.add(m); tops.push(new T.Vector3(p.x, y + 8.6, p.z));
-        }
-        for (let k = 1; k < tops.length; k++) for (const dy of [0, -0.5]) s.add(new T.Line(new T.BufferGeometry().setFromPoints([tops[k - 1].clone().setY(tops[k - 1].y + dy), tops[k].clone().setY(tops[k].y + dy)]), wireM));
-      }
-      for (let sv = sA - EXT - 20; sv <= sB + EXT + 20; sv += 10) { const p = Q.trackPt(sv); keep.push([p.x, p.z, 30]); }   // 樹和亂數房子避開
-      for (let x = -RL; x <= RL; x += 15) keep.push([pM.x + Cs(pM.h) * x, pM.z - S(pM.h) * x, 10]);
-    }
-
-    // 遠山：Colab 全景（八卦山＋大佛）一圈分三段，只有一段有大佛；不吃霧，整體罩一層薄霧、底部淡成霧色接地平線
-    {
-      const haze = (k) => {
-        const tx = canvasTex(2048, 512, () => {});
-        onTex(sceneTex(k), (t) => {
-          const g = tx.image.getContext('2d'); g.drawImage(t.image, 0, 0, 2048, 512); g.globalCompositeOperation = 'source-atop';
-          g.fillStyle = 'rgba(214,236,255,.28)'; g.fillRect(0, 0, 2048, 512);
-          const fg = g.createLinearGradient(0, 328, 0, 512); fg.addColorStop(0, 'rgba(214,236,255,0)'); fg.addColorStop(1, '#d6ecff'); g.fillStyle = fg; g.fillRect(0, 328, 2048, 184);
-          tx.needsUpdate = true;
-        });
-        return tx;
-      };
-      const withB = haze('pano'), noB = haze('pano_nb'), A3 = PI * 2 / 3;
-      for (let i = 0; i < 3; i++) {   // 大佛在圖的 u ≈ 0.585 → 擺在 θ = 0.4π（起跑往前偏左，不被星鴻辦公室擋住）
-        const m = new T.Mesh(new T.CylinderGeometry(470, 470, 120, 16, 1, true, 0.4 * PI - 0.585 * A3 + i * A3, A3), new T.MeshBasicMaterial({ map: i ? noB : withB, side: T.BackSide, transparent: true, fog: false, depthWrite: false }));
-        m.position.set(60, 45, 160); s.add(m);
-      }
-      const cloud = canvasTex(256, 128, (c) => { for (const [x, y, r] of [[70, 80, 40], [120, 60, 52], [176, 78, 42], [214, 92, 28], [40, 96, 26]]) { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.7, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 256, 128); } });
-      for (let i = 0; i < (LITE ? 6 : 10); i++) {
-        const a = i / (LITE ? 6 : 10) * PI * 2 + rnd() * 0.4, r = 300 + rnd() * 120, cl = new T.Sprite(new T.SpriteMaterial({ map: cloud, fog: false, depthWrite: false }));
-        cl.position.set(60 + S(a) * r, 110 + rnd() * 60, 160 + Cs(a) * r); cl.scale.set(90 + rnd() * 50, 45 + rnd() * 20, 1); s.add(cl);
-      }
-    }
-    const kept = (x, z, pad) => keep.some(([kx, kz, r]) => (kx - x) ** 2 + (kz - z) ** 2 < (r + pad) ** 2);
-    const N = LITE ? 90 : 180, trunk = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.4, 2.4, 6), lam(null, { color: '#6d4c41' }), N), crown = new T.InstancedMesh(new T.ConeGeometry(2.2, 5, 7), lam(null, { color: '#2e7d32' }), N);
-    const m4 = new T.Matrix4(); let n = 0;
-    for (let k = 0; k < N * 20 && n < N; k++) {
-      const x = -140 + rnd() * 400, z = -80 + rnd() * 480;
-      if (!far(x, z, WALL + 6) || kept(x, z, 2)) continue;
-      const sc = 0.8 + rnd() * 0.6;
-      trunk.setMatrixAt(n, m4.makeScale(sc, sc, sc).setPosition(x, 1.2 * sc, z)); crown.setMatrixAt(n, m4.makeScale(sc, sc, sc).setPosition(x, 4.6 * sc, z)); n++;
-    }
-    trunk.count = crown.count = n; s.add(trunk, crown);
-    const win = rep(canvasTex(32, 32, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#b0bec5'; g.fillRect(8, 8, 16, 16); }), 1, 1);
-    for (let k = 0, b = 0; k < 400 && b < 14; k++) {
-      const x = -160 + rnd() * 440, z = -100 + rnd() * 520, w = 12 + rnd() * 16, h = 8 + rnd() * 24, d = 12 + rnd() * 12;
-      if (!far(x, z, WALL + 24 + w) || kept(x, z, w)) continue;
-      const t = win.clone(); t.needsUpdate = true; t.repeat.set(Math.round(w / 4), Math.round(h / 4));
-      const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(t, { color: ['#ffe0b2', '#e1f5fe', '#f8bbd0', '#dcedc8'][b % 4] })); m.position.set(x, h / 2, z); s.add(m); b++;
+      s.add(strip(pts,Q.TRACK.w*.998,new T.MeshLambertMaterial({color:'#87463b',side:T.DoubleSide}),.04));
     }
     const glowT = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
     // 道具箱：半透明的彩色問號方塊（規則位置 Q.kartBoxes），被吃掉時藏起來
@@ -1701,7 +1467,7 @@ window.Q = window.Q || {};
       g.fillStyle = '#90a4ae'; for (const y of [88, 104]) g.fillRect(24, y, 48, 4);
     });
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    return { s, cam, cars: new Map(), pads, rampFx, underFx, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    return { s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
   }
   function kartCar(K3, c) {
     const g = new T.Group(), spr = new T.Sprite(new T.SpriteMaterial({ transparent: true, alphaTest: 0.05, fog: true }));
@@ -1719,15 +1485,6 @@ window.Q = window.Q || {};
     if (!follow.length) follow.push(fs.find((f) => f.rank === 1) || fs[0]);
     const sw = st.intro > 0 ? Math.min(1, Math.max(0, (st.intro - E.count) / (E.fly + E.wait))) : 0;   // 開場字幕期間鏡頭從車頭繞到車尾
     K3.st = st;
-    for (const p of K3.pads) { p.t.offset.y = (t * 1.2) % 1; p.arr.material.opacity = 0.9 + 0.1 * S(t * 10); }   // 箭頭往前流
-    for (const r of K3.rampFx) {   // 跳台：跑馬燈往前跑、燈條變色、噴火閃動、探照燈換色
-      r.bt.offset.y = 1 - (t * 2) % 1; r.led.material.color.setHSL((t * 0.5) % 1, 0.8, 0.7);
-      for (const f of r.flames) f.scale.set(1.8 + Math.random() * 1.2, 2.6 + Math.random() * 1.6, 1);
-      r.beams.forEach((b, k) => { b.material.color.setHSL((t * 0.3 + k * 0.5) % 1, 1, 0.6); b.scale.setScalar(2.6 + S(t * 6 + k * 3) * 0.8); });
-    }
-    const UX = K3.underFx;
-    for (const b of UX.blink || []) b.visible = S(t * 7) > 0;   // 分隔島閃燈
-    if (UX.train) { const x = (t % 28) * 22 - UX.RL; UX.train.position.x = x; UX.train.visible = x < UX.RL; }   // 火車每 28 秒過一班
     // 小粒子（起飛彩帶、落地塵土）、落地衝擊圈
     K3.pp = K3.pp.filter((q) => { q.life -= dt; if (q.life <= 0) { s.remove(q.sp); q.sp.material.dispose(); return false; } q.vy -= 14 * dt; q.sp.position.x += q.vx * dt; q.sp.position.y += q.vy * dt; q.sp.position.z += q.vz * dt; q.sp.material.opacity = Math.min(1, q.life * 2); return true; });
     K3.rings = K3.rings.filter((q) => { q.life -= dt; if (q.life <= 0) { s.remove(q.m); q.m.material.dispose(); return false; } const k = 1 - q.life / 0.6; q.m.scale.setScalar(1 + k * 5); q.m.material.opacity = (1 - k) * 0.8; return true; });
@@ -1762,11 +1519,25 @@ window.Q = window.Q || {};
     follow.forEach((F, k) => {
       const o = K3.cars.get(F.slot), fwd = (o.hs = o.hs === undefined ? F.h : o.hs + wrapA(F.h - o.hs) * Math.min(1, dt * 5));   // 鏡頭方向慢一拍跟上車頭
       // 鏡頭跟著路面高度走，騰空只跟一半；跳台飛行時拉遠、拉高、跟足高度、視角放大 → 有飛起來的感覺
-      const air = o.air || 0, a = fwd + PI * sw * sw, back = 6.4 + 6 * sw + 3.5 * air, up = 2.6 + 2.4 * sw + 1.4 * air, gy = F.gy || 0, cy = gy + (F.y - gy) * (0.6 + 0.35 * air);
+      const zone=Q.kartZone(F.prog), interior=zone!=='street', lap=Q.trackLap(F.prog), last=lap===KC.laps;
+      const localDistance=F.prog-(lap-1)*Q.trackPath.L;
+      const nearCrest=Math.max(0,1-Math.abs(localDistance-K3.summit+6)/37);
+      const vista=nearCrest*nearCrest*(3-2*nearCrest);
+      K3.turnBoard.visible=K3.barrier.visible=!last; K3.officeBoard.visible=last;
+      K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;
+      K3.summitLight.intensity=vista*.8;
+      K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
+      const air=o.air || 0, a=fwd+PI*sw*sw, back=(interior ? 5.6 : 6.4)+6*sw+3.5*air;
+      const up=(zone==='office' ? 1.87 : 2.6)+2.4*sw+1.4*air, gy=F.gy || 0;
+      const cy=Math.max(gy-1.35,Q.trackHgt(F.prog-back)+(F.y-gy)*(.6+.35*air));
+
       cam.position.set(F.x - S(a) * back, cy + up, F.z - Cs(a) * back);
       if (k === 0 && K3.shake > 0 && !CALM) { cam.position.x += (Math.random() - 0.5) * K3.shake; cam.position.y += (Math.random() - 0.5) * K3.shake; }
-      cam.lookAt(F.x + S(fwd) * 3, cy + 1.1 - air * 0.6, F.z + Cs(fwd) * 3);
-      cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 12; cam.aspect = W / vh;
+      const statueAngle=Math.atan2(K3.buddha.x-cam.position.x,K3.buddha.z-cam.position.z);
+      const aim=fwd+Math.max(-.8,Math.min(.8,wrapA(statueAngle-fwd)))*vista*.90;
+      const lookAhead=4+vista*13;
+      cam.lookAt(F.x+S(aim)*lookAhead,gy+(zone==='office' ? 2.8 : 1.3)-air*.6+vista*4.1,F.z+Cs(aim)*lookAhead);
+      cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 12 + vista * 13; cam.aspect = W / vh;
       if (k === 0) kartWind(air); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
         const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - (c.vh ?? f.h)), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = kartTex(f.c, KV[i]), img = tex.image;

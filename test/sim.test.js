@@ -722,7 +722,7 @@ console.log('qi ok');
   go(1, {}); assert(s.intro === 0 && ev.at(-1) === 'count0', 'go');
   go(30, { 0: K.R }); assert(P.x > x0, 'players move after countdown');
   console.log('boss entry ok'); }
-// 26. 卡丁車：補電腦到 6 台、開場倒數期間不動；電腦都跑完 2 圈、不撞牆、名次 1～6 不重複；名次換回血；真人掛機也會結束
+// 26. 卡丁車：補電腦到 6 台、開場倒數期間不動；電腦完成三圈抵達紅門、名次 1～6 不重複；名次換回血；真人掛機也會結束
 { const KC = Q.KART, HW = Q.TRACK.w / 2, team = [{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }];
   const s = Q.newChapter(team, 0, {}), m = {}, x0 = s.fighters.map((f) => f.x);
   assert(s.kart && s.fighters.length === KC.n && new Set(s.fighters.map((f) => f.c)).size === KC.n && !s.fighters.some((f) => f.c === Q.KAI), 'six karts, no 凱哥');
@@ -734,8 +734,8 @@ console.log('qi ok');
     walls += s.events.filter((e) => e.k === 'kwall').length; s.events = [];
     for (const f of s.fighters) maxLat = Math.max(maxLat, Math.abs(Q.trackNear(f.x, f.z, f.ti).lat));
   }
-  assert(s.over && s.fighters.every((f) => f.fin > 0 || f.prog > 1.8 * Q.trackPath.L), 'everyone (nearly) finishes: t=' + s.t.toFixed(1));   // 道具、互撞會拉開差距：自己隊跑完 2 秒就收，後面的可能差一點點
-  assert(s.t > 60 && s.t < 130, 'race length ' + s.t.toFixed(1));
+  assert(s.over && s.fighters.every((f) => f.fin > 0 || f.prog > Q.trackPath.finish - .2 * Q.trackPath.L), 'everyone (nearly) finishes: t=' + s.t.toFixed(1));   // 道具、互撞會拉開差距：自己隊跑完 2 秒就收，後面的可能差一點點
+  assert(s.t > 85 && s.t < 155, 'race length ' + s.t.toFixed(1));
   assert(walls <= 3 && maxLat < HW + KC.wall + 0.1, 'AI stays on track: walls ' + walls + ' maxLat ' + maxLat.toFixed(1));
   assert(s.fighters.map((f) => f.place).sort().join() === '1,2,3,4,5,6', 'unique places');
   const cr = Q.carryOut(s), me = s.fighters.find((f) => f.slot === 0), H = Q.hpMax(me);
@@ -763,8 +763,8 @@ console.log('qi ok');
   [s, A, B] = mk(); A.n = 0.9995; go(s, 2, () => ({})); assert(A.nb === 1 && A.n < 0.1, 'nitro gauge fills a charge');
   // 香蕉皮：丟在車後，別台踩到打轉；護身公文擋掉一次
   [s, A, B] = mk(); A.it = 'peel'; go(s, 1, () => ({ 0: K.A }));
-  assert(!A.it && s.kp.length === 1, 'peel dropped'); const P = s.kp[0];
-  Object.assign(B, { x: P.x, z: P.z }); go(s, 30, () => ({})); assert(B.spin > 0 && !s.kp.length, 'peel spins');
+  assert(!A.it && s.kp.length === 1, 'peel dropped'); const peel = s.kp[0];
+  Object.assign(B, { x: peel.x, z: peel.z }); go(s, 30, () => ({})); assert(B.spin > 0 && !s.kp.length, 'peel spins');
   const ex = B.x; go(s, 20, () => ({ 1: K.U })); assert(Math.abs(B.x - ex) < 1, 'no control while spinning');
   [s, A, B] = mk(); A.it = 'peel'; B.ksh = 5; go(s, 1, () => ({ 0: K.A })); Object.assign(B, { x: s.kp[0].x, z: s.kp[0].z });
   assert(go(s, 30, () => ({})).some((e) => e.k === 'kblock') && !(B.spin > 0) && !(B.ksh > 0), 'shield blocks once');
@@ -789,14 +789,14 @@ console.log('qi ok');
   [s, A, B] = mk(); Object.assign(B, { x: A.x + Math.sin(A.h) * 2.4, z: A.z + Math.cos(A.h) * 2.4, h: A.h }); A.v = 20; B.v = 0;
   const bump = go(s, 10, () => ({ 0: K.U })); assert(bump.some((e) => e.k === 'kbump') && A.v < 20 && Math.hypot(B.kx, B.kz) > 1, 'bump pushes');
   // 坡度：路面高度跟著坡、上坡掉速
-  const Hl = Q.TRACK.hills[0], mid = Q.trackPt((Hl.at + Hl.len / 2) * L);
-  assert(Math.abs(Q.trackHgt((Hl.at + Hl.len / 2) * L) - Hl.h) < 0.01 && mid.y === Q.trackHgt((Hl.at + Hl.len / 2) * L), 'hill height');
-  [s, A, B] = mk(); const up = Q.trackPt((Hl.at + Hl.len * 0.25) * L); Object.assign(A, { x: up.x, z: up.z, h: up.h, v: 10, y: up.y }); A.ti = Q.trackNear(up.x, up.z).i;
-  go(s, 30, () => ({})); assert(A.v < 10 - KC.coast * 0.5 - 1 && Math.abs(A.y - A.gy) < 0.01 && A.gy > 0, 'uphill slows, kart sits on the slope ' + A.v.toFixed(2));
-  // 衝太快過小坡頂會飛起來
-  const H2 = Q.TRACK.hills[1], c2 = Q.trackPt((H2.at + H2.len * 0.3) * L);
-  [s, A, B] = mk(); Object.assign(A, { x: c2.x, z: c2.z, h: c2.h, v: 33, y: c2.y, boost: 3 }); A.ti = Q.trackNear(c2.x, c2.z).i;
-  const fl = go(s, 120, () => ({ 0: K.U })); assert(fl.some((e) => e.k === 'kjump' && e.n === 0) && fl.some((e) => e.k === 'kland' && e.n === 0), 'crest launch');
+  const P=Q.trackPath, roadAt=(ix) => {
+    const [x,z]=P.shared[ix*8];
+    return Q.trackNear(x,z).s;
+  };
+  const up=Q.trackPt(roadAt(5)), peak=Q.trackPt(roadAt(7)), down=Q.trackPt(roadAt(12));
+  assert(peak.y>up.y && peak.y>down.y && down.y>Q.trackHgt(Q.kartUnder.s1),'climb, summit, descent, underpass');
+  [s,A,B]=mk(); Object.assign(A,{x:up.x,z:up.z,h:up.h,v:10,y:up.y,ti:up.i});
+  go(s,30,()=>({})); assert(A.v<10-KC.coast*.5-1 && A.y===A.gy,'uphill slows, kart stays grounded');
   // 跳台：衝上去飛 1.1 秒以上、落地送加速
   const R = Q.TRACK.ramps[0], r0 = Q.trackPt(R.at * L - R.len - 4);
   [s, A, B] = mk(); Object.assign(A, { x: r0.x, z: r0.z, h: r0.h, v: 24, y: r0.y }); A.ti = Q.trackNear(r0.x, r0.z).i;
@@ -804,7 +804,9 @@ console.log('qi ok');
   const ij = jv.findIndex((e) => e.k === 'kjump' && e.n === 0), il = jv.findIndex((e) => e.k === 'kland' && e.n === 0);
   assert(ij >= 0 && il > ij && jv.slice(il - 1, il + 1).some((e) => e.k === 'kboost') && air > 66, 'ramp flight ' + (air / 60).toFixed(2) + 's');
   // 民生地下道：卡在分隔島裡被推回汽車道那側；機車道開得過；停在上坡踩油門起得來
-  const U = Q.kartUnder, um = Q.trackPt((U.s0 + U.s1) / 2, -5), uo = Q.trackPt((U.s0 + U.s1) / 2, -7.5);
+  const U=Q.kartUnder, midTunnel=(U.s0+U.s1)/2;
+  const um=Q.trackPt(midTunnel,U.hi-.15), uo=Q.trackPt(midTunnel,(U.lo-U.inner)/2);
+  assert(-U.inner<U.lo && U.divider(midTunnel),'scooter lane has clearance beyond the divider');
   [s, A, B] = mk(); Object.assign(A, { x: um.x, z: um.z, h: um.h, v: 5, y: um.y }); A.ti = Q.trackNear(um.x, um.z).i;
   go(s, 1, () => ({ 0: K.U })); assert(Math.abs(Q.trackNear(A.x, A.z, A.ti).lat - U.hi) < 0.05, 'divider pushes back to the car lane');
   [s, A, B] = mk(); Object.assign(A, { x: uo.x, z: uo.z, h: uo.h, v: 15, y: uo.y }); A.ti = Q.trackNear(uo.x, uo.z).i;
@@ -817,4 +819,33 @@ console.log('qi ok');
   go(s, Math.ceil(60 / KC.steerR), () => ({ 0: K.U | K.L })); const hA = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const dF = Math.abs(A.h - hA);
   assert(d1 > 0 && d1 < dF * 0.3 && Math.abs(A.sw - 1) < 1e-9, 'steering ramps in ' + d1.toFixed(4) + ' vs ' + dF.toFixed(4));
   go(s, 1, () => ({ 0: K.U })); assert(A.sw > 0 && A.sw < 1, 'steering ramps out');
+  // 分流只由每台車自己的進度決定，跨圈後仍留在同一世界。
+  const branch1=P.branch-2*P.L;
+  assert.equal(KC.laps,3);
+  for (let lap=1; lap<=3; lap++) {
+    const b=(lap-1)*P.L+branch1;
+    const same=Q.trackPt(b-.5), first=Q.trackPt(branch1-.5);
+    assert(Math.hypot(same.x-first.x,same.z-first.z)<.001,'all laps share the tunnel');
+    [s,A,B]=mk(); s.fighters=[A]; A.cpu=true;
+    const q=Q.trackPt(b-9); Object.assign(A,{x:q.x,z:q.z,y:q.y,gy:q.y,h:q.h,ti:q.i,prog:b-9});
+    const ai=Q.aiNew('ref');
+    const cross=go(s,225,()=>({0:Q.ai(s,0,ai)}));
+    assert(A.prog>b+15 && !A.fin && !cross.some((e)=>e.k==='kfin'),'branch is driveable without ending the race');
+    assert.equal(Q.kartZone(A.prog)==='office',lap===3);
+    assert.equal(Q.trackLap(JSON.parse(Q.snapshot(s)).fighters[0].prog),lap);
+    const shutter=Q.TRACK.shutter, front=(-shutter.y+shutter.depth/2)*Q.TRACK.scale+KC.r;
+    const entry=Q.trackPt(b+8);
+    [s,A,B]=mk(); s.fighters=[A];
+    Object.assign(A,{x:0,z:front+.05,h:Math.PI,v:12,ti:entry.i,prog:b+8});
+    const hit=go(s,1,()=>({0:K.U}));
+    assert.equal(hit.some((e)=>e.k==='kwall'),lap<3,'shutter blocks a straight approach only on the first two laps');
+    assert.equal(A.z>=front,lap<3);
+  }
+  [s,A,B]=mk(); s.fighters=[A];
+  const finish=Q.trackPt(P.finish-2), door=Q.trackPt(P.finish);
+  Object.assign(A,{x:finish.x,z:finish.z,y:finish.y,gy:finish.y,h:finish.h,ti:finish.i,prog:P.finish-2,v:12});
+  go(s,180,()=>({0:K.U}));
+  assert(s.over && A.fin && A.place===1 && A.v===0 && Math.hypot(A.x-door.x,A.z-door.z)<2,'last lap stops at the red gate and settles');
+  const puzzle=Q.newChapter([{slot:0,c:0}],1,Q.carryOut(s));
+  assert.equal(puzzle.puz.ids[0],'door');
   console.log('kart controls ok'); }
