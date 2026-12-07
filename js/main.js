@@ -26,6 +26,8 @@
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
     $('#skTip').hidden = true;   // 技能說明不帶到下一個畫面
     $('#boot').hidden = true;
+    Q.chat.where(id === 'battle' ? 'play' : room ? 'lobby' : '');   // 在線名單上的狀態：對戰中、在房間裡的人不能被邀請
+    renderInvite();
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
     if (id !== 'twist') Q.music.play(id === 'battle' ? battleMusic : 'menu');   // 反轉過場：沿用按下收下獎勵時換的反轉音樂
     if (id === 'battle') Q.sfx('start');
@@ -317,6 +319,7 @@
     $('#lobbyWait').textContent = room.host
       ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
+    renderInvite();
   }
 
   // ===== 結算 =====
@@ -488,9 +491,13 @@
       im.src = u + '?v=' + VER;
     }
   }
+  // 這台機器上的真人（同機雙人兩個都算）：選項由還沒輪到選的那個人選
+  const pzMine = (s) => (mode === 'client' || mode === 'host' ? [room.you] : s.fighters.filter((f) => f.team === 0 && !f.cpu && f.of === undefined).map((f) => f.slot));
   function pzChoose(k) {
-    if (mode === 'client') Q.net.send({ t: 'pz', k });
-    else if (st && st.puz) (k === -1 ? Q.puzNext : Q.puzChoose)(st, mode === 'host' ? room.you : 0, k);   // k = -1：看完反應，點一下繼續
+    if (mode === 'client') return Q.net.send({ t: 'pz', k });
+    if (!st || !st.puz) return;
+    const mine = pzMine(st), me = k === -1 ? mine[0] : mine.find((s) => !Q.puzCan(st, s, k));
+    if (me !== undefined) (k === -1 ? Q.puzNext : Q.puzChoose)(st, me, k);   // k = -1：看完反應，點一下繼續
   }
   function renderPuz(s) {
     const P = s.puz, box = $('#pz');
@@ -501,7 +508,8 @@
     const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
     const o0 = P.pick >= 0 && q.opts[P.pick], n0 = o0 && Array.isArray(o0.say) ? Math.floor((P.t0 - P.t) / Q.PZ.rant) : 0;
     const wait = P.ph === 'show' && P.t <= 1e-6;   // 台詞講完，等人點一下
-    const key = [u, P.ph, P.pick, n0, wait, P.used.join('.'), pzArt[u]].join('|');
+    const mine = pzMine(s), why = q.opts.map((_, i) => (mine.some((m) => !Q.puzCan(s, m, i)) ? '' : Q.puzCan(s, mine[0], i)));   // 每個選項：'' 能選、used、lock、wait
+    const key = [u, P.ph, P.pick, n0, wait, P.used.join('.'), why.join('.'), pzArt[u]].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：門的畫面轉著縮進隧道（3D 在 world3d.js warpRender）、凱哥講一句；done = 捲完全白，等下一章開打
@@ -523,9 +531,10 @@
     const n = !kai && o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
     $('.pzBox').classList.toggle('rant', n > 0);   // 連珠炮：一行一句往上堆，對話框高度固定，舊的從上面推出去
     if (n) $('#pzSay').replaceChildren(...o.say.slice(0, n).map((x) => el('span', 'ln', x)));
-    else $('#pzSay').textContent = kai ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : q.scene;
+    else $('#pzSay').textContent = kai ? `「${q.kai}」` : o ? (o.who ? `「${o.say}」` : o.say) : P.ph === 'ask' && why.includes('wait') ? '你這輪選過了，等隊友選。' : q.scene;
     $('#pzOpts').replaceChildren(...(P.ph !== 'ask' ? [] : q.opts.map((x, i) => {
-      const b = el('button', '', `${i + 1}. ${x.n}`); b.disabled = P.used.includes(i); b.onclick = () => pzChoose(i); return b;
+      const b = el('button', why[i] === 'lock' || why[i] === 'wait' ? why[i] : '', `${why[i] === 'lock' ? '🔒 ' : ''}${i + 1}. ${x.n}${why[i] === 'lock' ? '（其他選項都試過才開）' : ''}`);
+      b.disabled = !!why[i]; b.onclick = () => pzChoose(i); return b;
     })));
   }
   document.addEventListener('keydown', (e) => {   // 鍵盤：1～4 選；看反應時 Enter／空白鍵繼續
@@ -541,6 +550,46 @@
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  // ===== 邀請在線玩家：房主在大廳看在線名單（聊天室那條連線回報的暱稱、狀態），點名字送邀請；收到邀請的人上方跳出「加入」 =====
+  const invSent = {};
+  function renderInvite() {
+    const box = $('#invite'), ppl = Q.chat.others(), on = !!(ppl && room && room.host && room.code && screen === 'lobby' && room.phase === 'lobby' && room.players.length < room.max);
+    if (box.hidden === on) box.hidden = !on;
+    if (!on) return;
+    const now = Date.now();
+    $('#invList').replaceChildren(...(ppl.length ? ppl.map((x) => {
+      const sent = invSent[x.id] > now, b = el('button', '', (x.n || '訪客' + (x.id % 1000)) + (x.p === 'play' ? '（對戰中）' : x.p ? '（在房間）' : sent ? '（已邀請）' : ''));
+      b.disabled = !!x.p || sent;
+      b.onclick = () => { if (Q.chat.invite(x.id, room.code)) { invSent[x.id] = Date.now() + 10000; renderInvite(); setTimeout(renderInvite, 10100); } };   // 同一個人 10 秒內不重複邀
+      return b;
+    }) : [el('span', 'sub', '目前沒有其他人在線上')]),
+    ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱，對方才知道是誰邀請'), { onclick: () => Q.chat.openNick() })]));
+  }
+  Q.chat.onStat(renderInvite);
+  let invT = 0;
+  Q.chat.onInvite((o) => {
+    if (room && room.code === o.r) return;   // 已經在這個房間
+    $('#invTxt').textContent = `${o.n || '有玩家'} 邀請你加入線上房間 ${o.r}`;
+    $('#invBox').hidden = false; $('#invBox').dataset.r = o.r;
+    clearTimeout(invT); invT = setTimeout(() => { $('#invBox').hidden = true; }, 20000);
+    Q.sfx('line');
+  });
+  $('#invNo').onclick = () => { $('#invBox').hidden = true; };
+  $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
+  // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
+  let keysView = null;
+  $('#keysBox').addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
+    const rows = v.kart
+      ? [['前進', ['W'], ['↑']], ['煞車（停下再按＝倒車）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
+      : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
+    $('#keysBox').replaceChildren(
+      el('h3', '', v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明'),
+      ...(v.puz ? [el('p', '', '選選項：按 1～4，或直接點選項。看反應時：按 Enter、空白鍵，或點畫面繼續。')] : [
+        el('table', '', el('tr', '', el('th', '', '動作'), el('th', '', '玩家 1'), el('th', '', '玩家 2')), ...rows.map(([n, a, b]) => el('tr', '', el('td', '', n), td(a), td(b)))),
+        el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。')]));
+  });
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && f.team === 0).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
@@ -703,7 +752,7 @@
     let view = st;
     if (mode === 'local' || mode === 'host') {
       acc += dt;
-      if (mode === 'local' && portrait.matches) acc = 0;   // 手機直拿時畫面被「請轉橫向」蓋住：本機對戰先暫停（線上不能停）
+      if (mode === 'local' && (portrait.matches || $('#keysBox').matches(':popover-open'))) acc = 0;   // 手機直拿（被「請轉橫向」蓋住）、看操作說明：本機對戰先暫停（線上不能停）
       while (acc >= Q.DT) {
         acc -= Q.DT;
         // 對戰電腦時只有一個真人：兩組鍵盤都能操作 P1
@@ -729,6 +778,7 @@
       if ($('#waitHost').hidden === !!lag) $('#waitHost').hidden = !lag;
     }
     if (!view) { Q.renderMenu(now / 1000, dt); return; }
+    keysView = view;
     Q.render3d(view, now / 1000, dt, meSlots(view));
     Q.music.rate(view.rage ? 1.15 : 1);   // 凱哥認真了：音樂加速
     hud(view);
@@ -797,12 +847,12 @@
 
   // 掃 QR / 分享連結進來：#1234 自動加入
   // 頁面已經開著時再點房間連結只會改網址 # 後面，不會重新載入 → 也要監聽 hashchange
+  function joinCode(h) { if (room && room.code === h) return; show('online'); $('#codeInput').value = h; joinRoom(h); }   // 房間連結、收到邀請按加入
   const joinFromHash = () => {
     const h = location.hash.slice(1);
     if (!/^\d{4}$/.test(h)) return false;
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* 內嵌框架可能不允許 */ }
-    if (room && room.code === h) return true;     // 已經在這個房間
-    show('online'); $('#codeInput').value = h; joinRoom(h); return true;
+    joinCode(h); return true;
   };
   addEventListener('hashchange', joinFromHash);
   Q.artReady.then(() => { if (!joinFromHash()) show('title'); });   // 角色圖都到了才進標題，避免空場地、隱形角色

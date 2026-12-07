@@ -7,7 +7,9 @@
 // 兩邊連上都會先收到 ok。房主離線不踢玩家：玩家端 5 秒收不到心跳自己會斷，房主在那之前重連就能繼續。
 // 全站聊天室：/chat（本機測試 /chat?dev=1，另一間）。同一個 Room 類別、固定名字的實例，JSON 訊息：
 //   收 {t:'say', n:暱稱, s:內容}、{t:'played'}（每台裝置第一次開打送一次）
-//   送 {t:'hist', m:[{n,s,at}…]}（剛連上）、{t:'msg', n, s, at}、{t:'stat', on:線上連線數, all:累計玩過人數}
+//      {t:'me', n:暱稱, p:''|'lobby'|'play'}（自己的暱稱、在哪：首頁／房間大廳／對戰中）、{t:'inv', to:對方 id, r:房號}（邀請某人進房）
+//   送 {t:'hist', m:[{n,s,at}…]}（剛連上）、{t:'you', id}（自己在名單上的 id）、{t:'msg', n, s, at}
+//      {t:'stat', on:線上連線數, all:累計玩過人數, ppl:[{id, n, p}…]（在線名單，不含房號）}、{t:'inv', n:邀請人暱稱, r:房號}
 const ALLOW = ['https://maybefishs.github.io', 'http://localhost:8642'];
 
 export default {
@@ -45,10 +47,14 @@ export class Room {
   // ===== 全站聊天室 =====
   chatters(skip) { return this.ctx.getWebSockets('chat').filter((w) => w !== skip); }
   cast(o, skip) { const d = JSON.stringify(o); for (const w of this.chatters(skip)) try { w.send(d); } catch (e) { /* 正在斷線 */ } }
-  async stat(skip) { this.cast({ t: 'stat', on: this.chatters(skip).length, all: (await this.ctx.storage.get('all')) || 0 }, skip); }
+  async stat(skip) {
+    const cs = this.chatters(skip), ppl = cs.slice(0, 40).map((w) => { const a = w.deserializeAttachment() || {}; return { id: a.id, n: a.n || '', p: a.p || '' }; });   // ponytail: 名單最多 40 人，人多再分頁
+    this.cast({ t: 'stat', on: cs.length, all: (await this.ctx.storage.get('all')) || 0, ppl }, skip);
+  }
   async chatJoin() {
-    const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, ['chat']); server.serializeAttachment({ last: 0 });
+    const [client, server] = Object.values(new WebSocketPair()), id = 1 + Math.floor(Math.random() * 1e9);
+    this.ctx.acceptWebSocket(server, ['chat']); server.serializeAttachment({ last: 0, id });
+    server.send(JSON.stringify({ t: 'you', id }));
     server.send(JSON.stringify({ t: 'hist', m: (await this.ctx.storage.get('hist')) || [] }));
     await this.stat();
     return new Response(null, { status: 101, webSocket: client });
@@ -59,8 +65,21 @@ export class Room {
     if (o.t === 'played' && !a.played) {   // 每條連線最多算一次（裝置端也只送一次）
       ws.serializeAttachment({ ...a, played: 1 }); await this.ctx.storage.put('all', ((await this.ctx.storage.get('all')) || 0) + 1); return this.stat();
     }
-    if (o.t !== 'say' || now - (a.last || 0) < 1000) return;   // 每人每秒最多一則
     const clean = (x, max) => String(x || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+    if (o.t === 'me') {   // 暱稱、在哪：有變才更新名單
+      const n = clean(o.n, 8), p = ['lobby', 'play'].includes(o.p) ? o.p : '';
+      if (n === (a.n || '') && p === (a.p || '')) return;
+      ws.serializeAttachment({ ...a, n, p }); return this.stat();
+    }
+    if (o.t === 'inv') {   // 邀請：每人 2 秒最多一次，只送給指定那個人
+      if (!/^\d{4}$/.test(String(o.r)) || now - (a.inv || 0) < 2000) return;
+      const to = this.chatters().find((w) => w !== ws && (w.deserializeAttachment() || {}).id === o.to);
+      if (!to) return;
+      ws.serializeAttachment({ ...a, inv: now });
+      try { to.send(JSON.stringify({ t: 'inv', n: a.n || '', r: String(o.r) })); } catch (e) { /* 對方正在斷線 */ }
+      return;
+    }
+    if (o.t !== 'say' || now - (a.last || 0) < 1000) return;   // 每人每秒最多一則
     const n = clean(o.n, 8), s = clean(o.s, 80);
     if (!n || !s) return;
     ws.serializeAttachment({ ...a, last: now });

@@ -5,21 +5,25 @@ window.Q = window.Q || {};
 (function (Q) {
   const $ = (s) => document.querySelector(s);
   const dev = !location.hostname.endsWith('github.io');   // 本機測試用另一間，不灌正式聊天與數字
-  let ws = null, sent = 0, wait = 5000, unread = 0, statCb = null, last = null, playedQ = false;
+  let ws = null, sent = 0, wait = 5000, unread = 0, last = null, playedQ = false, myId = 0, where = '', said = '', invCb = null;
+  const statCbs = [];
   const nick = () => Q.store.get('qsj.nick') || '';
   const send = (o) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
+  const sayMe = () => { const k = nick() + '|' + where; if (k !== said && send({ t: 'me', n: nick(), p: where })) said = k; };   // 名單上的暱稱、在哪（有變才送）
 
   function connect() {
     if (!Q.NET || !Q.NET.relay) return;
     ws = new WebSocket(Q.NET.relay.replace(/\/$/, '') + '/chat' + (dev ? '?dev=1' : ''));
-    ws.onopen = () => { wait = 5000; status(); if (playedQ && send({ t: 'played' })) playedQ = false; };
+    ws.onopen = () => { wait = 5000; said = ''; sayMe(); status(); if (playedQ && send({ t: 'played' })) playedQ = false; };
     ws.onmessage = (e) => {
       let o; try { o = JSON.parse(e.data); } catch (err) { return; }
+      if (o.t === 'you' && Number.isInteger(o.id)) myId = o.id;
       if (o.t === 'hist' && Array.isArray(o.m)) { $('#chatList').replaceChildren(); o.m.forEach((m) => add(m, false)); }
       if (o.t === 'msg') add(o, true);
-      if (o.t === 'stat') { last = o; status(); if (statCb) statCb(o); }
+      if (o.t === 'stat') { last = o; status(); for (const f of statCbs) f(o); }
+      if (o.t === 'inv' && /^\d{4}$/.test(o.r) && invCb) invCb({ n: typeof o.n === 'string' ? o.n.slice(0, 8) : '', r: o.r });
     };
-    ws.onclose = () => { ws = null; last = null; status(); if (statCb) statCb(null); setTimeout(connect, wait); wait = Math.min(wait * 2, 60000); };   // 斷線：5 秒起跳、最多 1 分鐘重連
+    ws.onclose = () => { ws = null; last = null; myId = 0; status(); for (const f of statCbs) f(null); setTimeout(connect, wait); wait = Math.min(wait * 2, 60000); };   // 斷線：5 秒起跳、最多 1 分鐘重連
   }
   function add(m, fresh) {
     if (typeof m.n !== 'string' || typeof m.s !== 'string') return;
@@ -45,20 +49,25 @@ window.Q = window.Q || {};
   }
 
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
-  $('#chatNick').onclick = () => { Q.store.del('qsj.nick'); status(); $('#chatInput').focus(); };
+  $('#chatNick').onclick = () => { Q.store.del('qsj.nick'); sayMe(); status(); $('#chatInput').focus(); };
   $('#chatForm').onsubmit = (e) => {
     e.preventDefault();
     const inp = $('#chatInput'), v = inp.value.trim();
     if (!v) return;
-    if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); inp.value = ''; return status(); }
+    if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); inp.value = ''; sayMe(); return status(); }
     if (Date.now() - sent < 1000) return;   // 伺服器每人每秒限一則：太快就先留著字，不要被吃掉
     if (send({ t: 'say', n: nick(), s: v })) { inp.value = ''; sent = Date.now(); }
   };
   $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });   // Esc 只收聊天，不會離開對戰
 
   Q.chat = {
-    onStat(cb) { statCb = cb; cb(last); },                                  // 首頁人數；null = 連不上
+    onStat(cb) { statCbs.push(cb); cb(last); },                             // 首頁人數、在線名單；null = 連不上
     played() { if (!send({ t: 'played' })) playedQ = true; },               // 每台裝置第一次開打（呼叫端負責只叫一次）
+    where(p) { where = p; sayMe(); },                                       // 自己在哪：''（選單）、'lobby'（線上房間）、'play'（對戰中）
+    others() { return last && Array.isArray(last.ppl) ? last.ppl.filter((x) => x.id !== myId) : null; },   // 在線名單（不含自己）；null = 沒連上或伺服器是舊版（沒有名單）
+    invite(id, r) { return send({ t: 'inv', to: id, r }); },
+    onInvite(cb) { invCb = cb; },
+    openNick() { open(true); },                                             // 還沒取暱稱：打開聊天室讓他取
   };
   status(); connect();
 })(window.Q);

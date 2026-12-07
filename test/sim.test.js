@@ -629,23 +629,30 @@ console.log('qi ok');
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
 { const Z = Q.PZ, idle = () => ({}), sec = (t) => Math.ceil(t * 60) + 1;
   const s = Q.newPuzzle([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }], ['door', 'door']);
-  const q = Q.puzOf(s), bad = q.opts.findIndex((o) => !o.ok), good = q.opts.findIndex((o) => o.ok), H = Q.hpMax(s.fighters[0]);
-  assert(Q.puzChoose(s, 1, bad) && !Q.puzChoose(s, 0, good), 'first pick wins, second ignored while showing');
+  const q = Q.puzOf(s), bads = q.opts.map((o, k) => k).filter((k) => !q.opts[k].ok), bad = bads[0], good = q.opts.findIndex((o) => o.ok);
+  const pick = (slot, k) => { const ok = Q.puzChoose(s, slot, k); if (ok) { Q.puzNext(s, slot); Q.puzNext(s, slot); } return ok; };   // 選＋點兩下（先看完、再繼續）
+  assert(bads.length === 3 && Q.puzCan(s, 0, good) === 'lock' && !Q.puzChoose(s, 0, good), 'shezhai locked until the other three were tried');
+  assert(Q.puzChoose(s, 1, bad) && !Q.puzChoose(s, 0, bads[1]), 'first pick wins, second ignored while showing');
   run(s, 30, () => ({ 0: K.R | K.A })); assert(s.fighters[0].x === 416 && s.fighters[0].atk === 0, 'nobody moves during the puzzle');
   run(s, sec(Z.show) + 600, idle); assert(s.puz.ph === 'show' && s.puz.t === 0, 'reaction stays until someone clicks');   // 12/7：不再自動跳回去
   assert(!Q.puzNext(s, 7) && !Q.puzNext(s, 4), 'only a living teammate can continue');
   assert(Q.puzNext(s, 0) && s.puz.ph === 'ask' && s.puz.used.includes(bad) && s.puz.tries === 1, 'wrong: click → back to asking, option greyed');
-  assert(s.fighters.every((f) => Math.abs(f.dmg - Q.hpMax(f) * Z.bad) < 0.01), 'wrong: whole team loses 10%');
+  assert(s.fighters.every((f) => f.dmg === 0), 'wrong answers no longer cost HP (they are mandatory now)');
   assert(!Q.puzChoose(s, 0, bad), 'greyed option cannot be picked again');
   assert(!Q.puzChoose(s, 0, 9) && !Q.puzChoose(s, 7, good) && !Q.puzChoose(s, 0, 1.5), 'invalid picks rejected');
-  s.fighters[0].dmg = H - 1; Q.puzChoose(s, 0, q.opts.findIndex((o, k) => !o.ok && k !== bad)); run(s, sec(s.puz.t0), idle); Q.puzNext(s, 0);   // 這個選項可能是連珠炮（比較久）
-  assert(!s.fighters[0].out && H - s.fighters[0].dmg >= 1, 'puzzle never KOs');
+  assert(Q.puzCan(s, 1, bads[1]) === 'wait' && !Q.puzChoose(s, 1, bads[1]), 'turns: player 1 waits until player 0 has picked');
+  assert(pick(0, bads[1]) && Q.puzCan(s, 1, bads[2]) === '' && Q.puzCan(s, 0, bads[2]) === '', 'everyone picked → new round, both may pick');
+  assert(pick(1, bads[2]) && Q.puzCan(s, 1, good) === 'wait' && Q.puzCan(s, 0, good) === '', 'all three tried → shezhai opens, for whoever has not picked this round');
   Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle); Q.puzNext(s, 1);
   assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: click → kai speaks first');
   assert(!Q.puzNext(s, 0), 'kai/vortex cannot be clicked through');
-  run(s, sec(Z.kai), idle); assert(s.puz.i === 1 && s.puz.ph === 'ask' && !s.puz.used.length, 'next question, greys cleared');
-  Q.puzChoose(s, 2, good); Q.puzNext(s, 2); assert(s.puz.ph === 'show' && s.puz.t === 0, 'early click shows the whole reaction first'); Q.puzNext(s, 2); run(s, sec(Z.kai), idle);
+  run(s, sec(Z.kai), idle); assert(s.puz.i === 1 && s.puz.ph === 'ask' && !s.puz.used.length && !s.puz.who.length, 'next question, greys and turns cleared');
+  pick(0, bads[0]); pick(1, bads[1]); pick(0, bads[2]);
+  Q.puzChoose(s, 1, good); Q.puzNext(s, 1); assert(s.puz.ph === 'show' && s.puz.t === 0, 'early click shows the whole reaction first'); Q.puzNext(s, 1); run(s, sec(Z.kai), idle);
   assert(s.over && s.winTeam === 0 && s.puz.ph === 'done', 'all answered: chapter cleared');
+  const so = Q.newPuzzle([{ slot: 0, c: 0 }]);   // 單人：自己連選四次，不用等誰
+  for (const k of [...bads, good]) assert(Q.puzChoose(so, 0, k), 'solo picks every option in turn ' + k), Q.puzNext(so, 0), Q.puzNext(so, 0);
+  assert(so.puz.ph === 'kai', 'solo reaches the vortex');
   const d = Q.newPuzzle([{ slot: 0, c: 0 }]);
   assert(d.puz.ids.join() === 'door', 'default: only the door question');
   assert(JSON.parse(Q.snapshot(d)).puz.ph === 'ask', 'puzzle state reaches clients');
@@ -745,4 +752,9 @@ console.log('qi ok');
   const H2 = Q.TRACK.hills[1], c2 = Q.trackPt((H2.at + H2.len * 0.3) * L);
   [s, A, B] = mk(); Object.assign(A, { x: c2.x, z: c2.z, h: c2.h, v: 33, y: c2.y, boost: 3 }); A.ti = Q.trackNear(c2.x, c2.z).i;
   const fl = go(s, 120, () => ({ 0: K.U })); assert(fl.some((e) => e.k === 'kjump' && e.n === 0) && fl.some((e) => e.k === 'kland' && e.n === 0), 'crest launch');
+  // 方向盤漸進：剛按的那一格只轉一點點，1/steerR 秒後打到底；放開也慢慢回正
+  [s, A, B] = mk(); A.v = 20; const h0 = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const d1 = Math.abs(A.h - h0);
+  go(s, Math.ceil(60 / KC.steerR), () => ({ 0: K.U | K.L })); const hA = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const dF = Math.abs(A.h - hA);
+  assert(d1 > 0 && d1 < dF * 0.3 && Math.abs(A.sw - 1) < 1e-9, 'steering ramps in ' + d1.toFixed(4) + ' vs ' + dF.toFixed(4));
+  go(s, 1, () => ({ 0: K.U })); assert(A.sw > 0 && A.sw < 1, 'steering ramps out');
   console.log('kart controls ok'); }

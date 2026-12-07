@@ -554,7 +554,9 @@ window.Q = window.Q || {};
     for (const f of st.fighters) f.prev = inputs[f.slot] | 0;   // 開場中按的鍵不算「剛按下」，開打瞬間不會誤出招
     if (B && !B.ground) {
       const k = (el + DT) / E.fly > 1 - 1e-6 ? 1 : (el + DT) / E.fly;   // 最後一格浮點誤差：直接落地
-      Object.assign(B, { x: x0 + (X - x0) * k, y: GY - E.h * (1 - k) * (1 - k), ground: k >= 1, vy: k < 1 ? 1 : 0 });
+      // 前半段：從右上方滑到場中央上空（緩進緩出）；後半段：從上空慢慢降下，越接近地面越慢
+      const a = Math.min(1, k * 2), ea = a * a * (3 - 2 * a), u = Math.max(0, k * 2 - 1), hi = E.h * E.top;
+      Object.assign(B, { x: x0 + (X - x0) * ea, y: k < 0.5 ? GY - E.h + (E.h - hi) * ea : GY - hi * (1 - u) * (1 - u), ground: k >= 1, vy: k < 1 ? 1 : 0 });
       if (k >= 1) ev(st, 'bossland', B.x, GY, B.z);
     }
     const c0 = E.fly + E.wait;
@@ -634,14 +636,25 @@ window.Q = window.Q || {};
   Q.puzOf = puzOf;
   Q.newPuzzle = (team, ids) => {
     const st = Q.newGame(team.map((p, i) => ({ ...p, team: 0, spawn: [416 + i * 96, 128 + i * 64] })));
-    st.puz = { ids: ids || [Q.PUZZLES[0].id], i: 0, ph: 'ask', pick: -1, by: -1, used: [], t: 0, tries: 0 };
+    st.puz = { ids: ids || [Q.PUZZLES[0].id], i: 0, ph: 'ask', pick: -1, by: -1, used: [], who: [], t: 0, tries: 0 };
     return st;
+  };
+  // 12/7 使用者：多人時每個人都要輪到選一次（大家才看得到不同選項的反應）；答對的選項（社宅）要其他選項都選過才開
+  // 輪流：這一輪選過的真人（P.who）要等所有真人都選過才能再選。回傳 '' = 可以選、'used' 選過了、'lock' 還沒開、'wait' 等別人
+  const puzHumans = (st) => st.fighters.filter((m) => m.team === 0 && !m.cpu && !m.gone && !m.out && m.of === undefined).map((m) => m.slot);
+  Q.puzCan = (st, slot, k) => {
+    const P = st.puz, q = puzOf(st), who = P.who || [];
+    if (P.used.includes(k)) return 'used';
+    if (q.opts[k].ok && q.opts.some((o, j) => !o.ok && !P.used.includes(j))) return 'lock';
+    const hum = puzHumans(st);
+    return who.includes(slot) && !hum.every((s) => who.includes(s)) ? 'wait' : '';
   };
   Q.puzChoose = (st, slot, k) => {   // 回傳 true = 這次選擇算數（線上房主收到客戶端的選擇也走這裡驗證）
     const P = st.puz, f = bySlot(st, slot);
-    if (!P || st.over || P.ph !== 'ask' || !f || f.out || f.team !== 0 || !Number.isInteger(k) || !puzOf(st).opts[k] || P.used.includes(k)) return false;
+    if (!P || st.over || P.ph !== 'ask' || !f || f.out || f.team !== 0 || !Number.isInteger(k) || !puzOf(st).opts[k] || Q.puzCan(st, slot, k)) return false;
     const say = puzOf(st).opts[k].say, Z = Q.PZ, t = Array.isArray(say) ? say.length * Z.rant + Z.hold : Z.show;   // 多句台詞：一句一句講完才結束
-    Object.assign(P, { ph: 'show', pick: k, by: slot, t, t0: t });
+    const hum = puzHumans(st), who = (P.who || []).filter((s) => hum.includes(s));
+    Object.assign(P, { ph: 'show', pick: k, by: slot, t, t0: t, who: [...(hum.every((s) => who.includes(s)) ? [] : who), slot] });   // 全員都選過 → 新的一輪
     ev(st, 'pzpick', 800, GY - 200, ZC, { id: P.ids[P.i], k, by: slot });
     return true;
   };
@@ -669,7 +682,7 @@ window.Q = window.Q || {};
     if (P.ph === 'show' && q.kai) { Object.assign(P, { ph: 'kai', t: Z.kai }); ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]); return; }
     if (P.ph === 'show') ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]);
     if (++P.i >= P.ids.length) { st.over = true; st.winner = P.by; st.winTeam = 0; Object.assign(P, { ph: 'done' }); return; }
-    Object.assign(P, { ph: 'ask', pick: -1, by: -1, used: [] });
+    Object.assign(P, { ph: 'ask', pick: -1, by: -1, used: [], who: [] });
   }
 
   // ===== 章節接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
@@ -790,6 +803,7 @@ window.Q = window.Q || {};
       const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
       const n0 = trackNear(f.x, f.z, f.ti), [g0, k0, c0] = hill(n0.s), air = !!f.fly;   // fly：騰空中（跳台、衝過坡頂）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
+      f.sw = (f.sw || 0) + Math.max(-KC.steerR * DT, Math.min(KC.steerR * DT, steer - (f.sw || 0)));   // 方向盤：按鍵是 0／1，慢慢打到底、慢慢回正，鍵盤開起來才不會一頓一頓
       // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速。甩尾中氮氣漲得快
       if (inp & K.J && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, f.y, f.z, f.slot); } f.dc += DT; }
       else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = Math.max(f.boost, KC.driftBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); } f.dr = 0; f.dc = 0; }
@@ -797,7 +811,7 @@ window.Q = window.Q || {};
       if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
       const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? 0.4 : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
-      f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : steer));
+      f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       const off = Math.abs(n0.lat) > HW, vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）

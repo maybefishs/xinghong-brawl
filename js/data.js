@@ -49,7 +49,9 @@ window.Q = window.Q || {};
   ];
   // 共用數值：血量、控制上限、必殺能量、滑鏟、跳躍
   // 線上對戰中繼（relay-worker 部署到 Cloudflare 後的 wss:// 網址）；空白＝只用兩台直連
-  Q.NET = { relay: 'wss://xinghong-relay.xinghong-brawl.workers.dev' };
+  Q.NET = { relay: typeof location !== 'undefined' && location.hostname === 'localhost' && /[?&]relay=local\b/.test(location.search)
+    ? 'ws://127.0.0.1:8787'   // 開發用：本機頁面加 ?relay=local 連本機的 wrangler dev
+    : 'wss://xinghong-relay.xinghong-brawl.workers.dev' };
   Q.TUNE = {
     hp: 100,                     // 每個人的血量
     stunMax: 1, rootMax: 1.2,    // 暈眩、束縛最長秒數
@@ -175,9 +177,12 @@ window.Q = window.Q || {};
   Q.kaiOpen = () => Q.store.get('qsj.kai') === '1';   // 打贏最終魔王後解鎖（存在這台裝置）
   // 最終魔王：hp、dmgX 依玩家隊人數（索引 = 人數）；機制在 game.js 的 stepBoss
   // 2026-12-06 模擬（node test/boss.js 30，困難電腦組隊）：1 人 17%、2 人 47%、3 人 73%、4 人 67%。電腦破不了反射法陣，真人組隊會更好打
-  Q.BOSS = { cut: 3.2, slot: 4, hp: [0, 120, 170, 240, 300], dmgX: [0, 0.39, 0.48, 0.53, 0.6],   // 12/7 使用者兩度嫌魔王太簡單：第二次再血量 ×1.1、攻擊 ×1.1
+  Q.BOSS = { cut: 4.2,   // cut：每招第一次的特寫秒數（12/7 使用者：多一秒才看得完）
+ slot: 4, hp: [0, 120, 170, 240, 300], dmgX: [0, 0.39, 0.48, 0.53, 0.6],   // 12/7 使用者兩度嫌魔王太簡單：第二次再血量 ×1.1、攻擊 ×1.1
     spd: 520, scale: 1.35, poise: 2, flinch: 0.3,   // poise：兩次硬直最短間隔、flinch：硬直秒數
-    entry: { fly: 1.6, wait: 0.8, count: 3, go: 0.8, h: 900 },        // 魔王戰開場：凱哥從右上方飛 fly 秒落到場中央，停 wait 秒（等登場字幕 2.4 秒播完）再倒數 count 秒；「開始！」顯示 go 秒；起飛高度 h
+    // 魔王戰開場：凱哥從右上方花 fly 秒前半段飛到場中央上空（高度 h×top）、後半段緩緩落下，停 wait 秒（等登場字幕 3.4 秒播完）
+    // 12/7 使用者：飛慢一點、先到天空正中間再落下，字幕多一秒
+    entry: { fly: 2.8, wait: 0.6, count: 3, go: 0.8, h: 900, top: 0.55 },   // 之後倒數 count 秒；「開始！」顯示 go 秒；起飛高度 h
     hover: 5,                                                         // 空中漫步：跳起後滯空秒數
     sofa: { near: 200, t: 3, cd: 10, every: 1, r: 280, d: [6, 300, 4, 40] },   // 從容不迫：有人進 near 就坐沙發 t 秒免疫，每 every 秒彈指震波
     awe: { first: 8, cd: 12, win: 3, t: 10, life: 10 },                // 自我感動：開場 first 秒第一次；施放後 win 秒內打他的人 t 秒攻擊無效；金幣 life 秒消失
@@ -221,7 +226,8 @@ window.Q = window.Q || {};
         { n: '「你知道社宅嗎？」', who: '屋主', say: '哦？那是什麼？', ok: 1 },
       ] },
   ];
-  Q.PZ = { bad: 0.1, show: 3, kai: 4, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、穿越秒數（＝CSS pzWhite 動畫長度）、連珠炮每句間隔、講完停留
+  // bad：12/7 改成社宅要其他選項都選過才開 → 選錯變必經，不再扣血
+  Q.PZ = { bad: 0, show: 3, kai: 4, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、穿越秒數（＝CSS pzWhite 動畫長度）、連珠炮每句間隔、講完停留
   Q.CHAPTERS = [
     { k: 'kart', map: 2, title: '第一章', place: '稅務局' },
     { k: 'puz', map: 3, title: '第二章', place: '行政大樓' },
@@ -237,7 +243,7 @@ window.Q = window.Q || {};
     spin: 1.2, shield: 8, coffee: 2,  // 被打中打轉秒數（不能操作）、護身公文擋一次的有效秒數、提神咖啡加速秒數
     peel: { r: 1.3, max: 12 }, ticket: { v: 40, r: 1.6, life: 6 },   // 香蕉皮：踩到的距離、場上最多幾片；罰單：飛行速度、命中距離、幾秒後消失
     bump: 3, knock: 6,                // 互撞：至少彈開 bump 公尺／秒、彈開速度每秒衰減 knock
-    turn: 1.9, turnV: 6,              // 每秒最多轉幾弧度；速度低於 turnV 時轉得比較慢
+    turn: 1.9, turnV: 6, steerR: 8,   // 每秒最多轉幾弧度；速度低於 turnV 時轉得比較慢；方向盤每秒打 steerR（1/8 秒打到底）
     driftMin: 10, driftX: 1.45, driftCharge: 0.8, driftBoost: 1, // 甩尾：速度要超過 driftMin、轉向 ×driftX；甩滿 driftCharge 秒放開就加速 driftBoost 秒
     boostX: 1.35, padBoost: 1.2,      // 加速時極速倍率；踩到加速板加速幾秒
     offX: 0.55, offDec: 16,           // 開出路面：極速 ×offX，每秒多減 offDec

@@ -51,6 +51,14 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .chip, .opts > button { min-height: 48px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .chip.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
 /* 地圖選擇：16:9 縮圖（112×64）＋名稱；選中的換黃底。線上客戶端只顯示房主選的那張 */
+.invList { flex-wrap: wrap; }
+.invList button { min-height: 40px; font-size: .8rem; padding: 0 var(--s2); }
+.invList .sub { margin: 0; }
+/* 收到邀請：畫面上方中間（上三分線上方），20 秒沒回應自己收起來 */
+.invBox { position: fixed; z-index: 8; left: 50%; top: var(--s2); translate: -50% 0; width: min(400px, calc(100vw - var(--s4))); padding: var(--s2) var(--s3); border-radius: 16px;
+  background: rgba(35,34,46,.94); color: #fff; box-shadow: 0 8px 32px rgba(0,0,0,.4); text-align: center; }
+.invBox p { margin: 0 0 var(--s2); font-size: 1rem; font-weight: 700; }
+.invBox .row { justify-content: center; }
 .mapRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: var(--s2); font-size: 1rem; }
 .maps { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .mapBtn { display: flex; flex-direction: column; align-items: center; gap: var(--s1); min-height: 0; padding: var(--s1); font-size: 1rem; box-shadow: 0 4px 0 var(--ink); }
@@ -284,6 +292,19 @@ body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:
 /* 操作說明：觸控裝置顯示搖桿說明，其他顯示鍵盤說明 */
 .tkeys { display: none; }
 @media (pointer: coarse) { .keys { display: none; } .tkeys { display: inline; } p.tkeys { display: block; } }
+/* 對戰中左上「⌨」：電腦版才有，點開看目前這關的按鍵（格鬥／卡丁車／敲門各一張表） */
+.keysBtn { top: calc(var(--s2) + 48px + var(--s1)); }
+@media (pointer: coarse) { .keysBtn { display: none; } }
+.keysBox { width: min(480px, calc(100vw - var(--s4))); max-height: calc(100vh - var(--s4)); overflow: auto; padding: var(--s3); border: 0; border-radius: 16px;
+  background: rgba(35,34,46,.94); color: #fff; font-size: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.keysBox::backdrop { background: rgba(0,0,0,.4); }
+.keysBox h3 { margin: 0 0 var(--s2); font-size: 1.25rem; color: var(--yellow); }
+.keysBox table { width: 100%; border-collapse: collapse; }
+.keysBox th, .keysBox td { padding: var(--s1); text-align: left; border-bottom: 1px solid rgba(255,255,255,.12); }
+.keysBox th { color: #b0bec5; font-weight: 700; font-size: .8rem; }
+.keysBox kbd { display: inline-block; min-width: 24px; padding: 0 var(--s1); border-radius: 8px; background: #fff; color: #23222e; font: 900 .8rem/24px inherit; text-align: center; }
+.keysBox kbd + kbd { margin-left: 4px; }
+.keysBox p { margin: var(--s2) 0 0; font-size: .8rem; color: #cfd8dc; }
 .waitHost { position: absolute; left: 50%; top: 33.333%; transform: translate(-50%, -50%); padding: var(--s1) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.8); color: #fff; font-size: 1.25rem; font-weight: 900; white-space: nowrap; }
 
@@ -556,7 +577,7 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 
 /* 魔王登場字幕（上三分線） */
 #bossIntro { position: absolute; left: 0; right: 0; top: 33.333%; transform: translateY(-50%); text-align: center; font-size: 1.953rem; font-weight: 900; color: #fff;
-  paint-order: stroke fill; -webkit-text-stroke: 8px #000; animation: bossIn 2.4s ease-out both; pointer-events: none; }
+  paint-order: stroke fill; -webkit-text-stroke: 8px #000; animation: bossIn 3.4s ease-out both; pointer-events: none; }
 #bossIntro b { font-size: 3.815rem; color: #ffd23c; }
 @keyframes bossIn { from { opacity: 0; letter-spacing: 32px; } 20%, 80% { opacity: 1; letter-spacing: 0; } to { opacity: 0; } }
 @media (max-height: 480px) { #bossIntro { font-size: 1.25rem; } #bossIntro b { font-size: 2.441rem; } }
@@ -571,7 +592,7 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 
 /* 凱哥招式特寫：規則全場靜止 --d 秒（= Q.BOSS.cut）。左 61.8% 出招圖、右 38.2% 台詞（黃金比例）；
    凱哥站畫面左三分線 = 出招欄的 33.333 / 61.8 = 53.9%；字級 2.441 → 1.563 → 1，每級約 1.6 倍 */
-.kaicut { --d: 3.2s; position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+.kaicut { --d: 4.2s; position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
   display: grid; grid-template-columns: 61.8fr 38.2fr; background: #0e0a16; animation: cutDim var(--d) both; }
 .kaicut .kcArt { position: relative; overflow: hidden;
   background: radial-gradient(circle at 53.9% 38.2%, color-mix(in srgb, var(--cc) 61.8%, var(--ink)), #0e0a16 61.8%); }
@@ -670,6 +691,7 @@ body:has(#pz.vortex) #hud { visibility: hidden; }   /* 穿越時血條先收起�
 #pzOpts:empty { display: none; }
 #pzOpts button { min-height: 48px; font-size: 1rem; text-align: left; padding: var(--s1) var(--s2); }
 #pzOpts button:disabled { opacity: .4; text-decoration: line-through; }
+#pzOpts button.lock, #pzOpts button.wait { text-decoration: none; border-style: dashed; }   /* 還沒開（社宅）／等隊友選：不是選過，不畫刪除線 */
 body.pzOn #touch { display: none; }
 /* 看反應（ph = show）：圖片佔對話框上方剩下的高度、整張縮進去不裁切（兩側用同一張放大模糊圖填），對話框只有台詞高、不蓋圖；點一下繼續 */
 #pz.pzShow { display: flex; flex-direction: column; cursor: pointer; pointer-events: auto; }   /* #battle 整層不吃點擊，這裡要打開 */
