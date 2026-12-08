@@ -212,6 +212,14 @@
   // ===== 本機：單人（對戰電腦）／同一台雙人，最多 4 人 =====
   const humans = () => (cfg.vsCpu ? 1 : 2);
   const localPlayers = () => Array.from({ length: humans() + cfg.n }, (_, i) => ({ slot: i, c: picks[i], cpu: i >= humans() }));
+  const selectKit = $('#kitA');
+  const kitCue = $('#kitCue');
+  function syncKitCue() {
+    kitCue.hidden = selectKit.scrollTop + selectKit.clientHeight >= selectKit.scrollHeight - 2;
+  }
+  selectKit.addEventListener('scroll', syncKitCue, { passive: true });
+  new ResizeObserver(syncKitCue).observe(selectKit);
+
   function renderSelect(preview) {
     const nMin = cfg.vsCpu ? 1 : 0, nMax = 4 - humans();
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
@@ -220,10 +228,10 @@
     $('#selMode').textContent = cfg.vsCpu ? '單人遊玩：對戰電腦' : '多人遊玩：同一台電腦';
     $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(i); }, fighter);   // 選完輪到下一位，畫面仍展示剛選的角色
-    const kit = $('#kitA');
-    kitInfo(kit, fighter);
+    kitInfo(selectKit, fighter);
+    selectKit.scrollTop = 0;
+    syncKitCue();
     renderFighterStage($('#selectFighter'), fighter);
-    kit.scrollTop = 0;
     slotCards($('#slots'), list, cur, {
       pick: (p, test) => test || ((act = p.slot), renderSelect()),
       del: (p, test) => (test ? p.cpu && p.slot === list.length - 1 && cfg.n > nMin : (cfg.n--, renderSelect())),   // 從最後一台電腦開始拿掉
