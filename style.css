@@ -462,9 +462,17 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
            max(var(--s2), calc(var(--select-inset-bottom) + var(--s1))) max(var(--s2), calc(var(--select-inset-left) + var(--s1)));
 }
 .selPage { width: min(100%, 1096px); margin: auto; display: grid; min-width: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); grid-template-areas: 'top top' 'roster roster' 'kit scene' 'slots scene' 'bar bar'; gap: var(--s2); }
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-areas: 'top top top top top top top top top top top top'
+                       'roster roster roster roster roster roster roster roster roster roster roster roster'
+                       'focus focus focus focus focus focus focus focus focus focus focus focus'
+                       'slots slots slots slots slots slots slots slots slots slots slots slots'
+                       'bar bar bar bar bar bar bar bar bar bar bar bar';
+  gap: var(--s2); }
 .selTop { grid-area: top; } #roster { grid-area: roster; } #kitA { grid-area: kit; min-width: 0; } #slots { grid-area: slots; } .selBar { grid-area: bar; }
-.selFocus { display: contents; } .selScene { grid-area: scene; }
+.selFocus { grid-area: focus; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .618fr) minmax(0, 1.618fr);
+  grid-template-areas: 'kit fighter scene'; gap: var(--s1); min-width: 0; min-height: 0; }
+.selScene { grid-area: scene; }
 .selTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding-right: var(--s8); }   /* 右上角留給聊天按鈕 */
 .selTop .back { min-height: 48px; font-size: 1rem; }
 .selTop h2 { margin: 0; font-size: 1.953rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
@@ -475,6 +483,23 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   background: radial-gradient(circle at 50% 40%, #fffbe6 0 32px, transparent 48px), repeating-linear-gradient(45deg, #ffd65a 0 8px, #ffc93c 8px 16px); }
 .tile .head { width: 75% !important; height: auto !important; aspect-ratio: 1; margin-top: var(--s1); }   /* 格子變窄時頭像跟著縮 */
 .tile .head.rnd { font-size: 2.441rem !important; }
+#roster .tile, #lobbyPick .tile { overflow: visible; border-radius: var(--s2); transform: none;
+  background: linear-gradient(160deg, #fffbe6, #eadcbd); }
+#roster .tile b, #lobbyPick .tile b { z-index: 1; border-radius: 0 0 var(--s1) var(--s1); }
+#roster .tile.sel, #lobbyPick .tile.sel { border-color: var(--yellow); background: linear-gradient(160deg, #fffbe6, var(--yellow2));
+  box-shadow: 0 4px 0 var(--ink), 0 0 var(--s2) rgba(255,201,60,.55); }
+#roster .tile:focus-visible, #lobbyPick .tile:focus-visible { outline-offset: -4px; }
+.fighter-avatar { position: relative; display: grid; align-items: center; justify-items: center; isolation: isolate; pointer-events: none;
+  width: min(100%, var(--s8)); aspect-ratio: 1; margin-top: var(--s1); }
+.fighter-avatar::before { position: absolute; content: ''; inset: 12% 8% 0; border: 4px solid var(--ink); border-radius: 50%;
+  z-index: -1; background: radial-gradient(circle at 50% 24%, var(--paper), #cfd8eb);
+  box-shadow: inset 0 -4px 0 rgba(35,34,46,.16), 0 4px 0 rgba(35,34,46,.28); }
+.fighter-avatar img { position: absolute; width: 116%; height: 116%; bottom: -4%; left: -8%; object-fit: contain;
+  filter: drop-shadow(0 4px 4px rgba(35,34,46,.4)); }
+.fighter-avatar-symbol { font-size: 1.563rem; font-weight: 900; padding-top: 4px; }
+.tile .fighter-avatar .head { width: 88% !important; margin: 0; }
+.tile.locked .fighter-avatar::before { background: #9b9a9d; }
+.tile .tokens { z-index: 2; }
 .tile b { margin-top: auto; width: 100%; padding: 4px 0; background: var(--ink); color: #fff; line-height: 1.25; text-align: center; white-space: nowrap; }
 .tile:hover:not(:disabled) { transform: translateY(-4px) scale(1.04); box-shadow: 0 8px 0 #000; }
 .tile.sel { border-color: #fff; box-shadow: 0 0 0 4px var(--ink), 0 0 24px 8px var(--yellow); transform: translateY(-4px); }
@@ -488,7 +513,6 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .selPage .kit { line-height: 1.5; overflow-wrap: anywhere; }
 .selPage .kit:focus-visible { outline: 4px solid var(--yellow); outline-offset: -4px; }
 .selPage .kit .kHead { row-gap: 4px; }
-.selPage .kit .weak { flex-basis: 100%; }
 .selPage .kit dl { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s1); }
 .selPage .kit dd i { font-style: normal; white-space: nowrap; }
 .selScene { display: grid; grid-template-rows: minmax(216px, 1fr) auto; min-width: 0; min-height: 0;
@@ -508,7 +532,7 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 /* 招式說明：名字＋定位＋弱點一行，下面四招各一行（標籤一欄，說明換行時對齊） */
 .kit .kHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
 .kit .kHead b { font-size: 1.563rem; line-height: 1.25; }
-.kit .weak { color: #ef9a9a; } #lobby .kit .weak { color: #c62828; }
+.kit .weak { color: #ef9a9a; margin: var(--s1) 0 0; } #lobby .kit .weak { color: #c62828; }
 .kit .kRnd { margin: var(--s1) 0 0; }
 .kit dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); margin: var(--s2) 0 0; }
 .kit dt { align-self: start; padding: 0 var(--s1); border-radius: 8px; background: var(--yellow); color: var(--ink); font-size: .8rem; font-weight: 900; line-height: 1.5rem; }
@@ -533,21 +557,31 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .selBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; font-size: 1rem; font-weight: 900; }
 .selOpts { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s1) var(--s2); }
 .selBar #btnFight { margin-left: auto; min-width: 160px; }
-#btnKitDetail { display: none; }
-#kitDetail {
-  --kit-left: max(var(--s2), calc(var(--select-inset-left) + var(--s1))); --kit-right: max(var(--s2), calc(var(--select-inset-right) + var(--s1)));
-  --kit-top: max(var(--s2), calc(var(--select-inset-top) + var(--s1))); --kit-bottom: max(var(--s2), calc(var(--select-inset-bottom) + var(--s1)));
-  position: fixed; inset: var(--kit-top) var(--kit-right) var(--kit-bottom) var(--kit-left);
-  width: min(624px, calc(100% - var(--kit-left) - var(--kit-right))); max-height: calc(var(--view-height) - var(--kit-top) - var(--kit-bottom));
-  padding: var(--s2); background: #252430; color: #fff; overscroll-behavior: contain; }
-#kitDetail::backdrop { background: rgba(20,19,28,.72); }
-.kitDetailTop { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.kitDetailTop h2 { margin: 0; font-size: 1.563rem; }
-.kitDetailTop button { min-height: var(--s6); padding: 0 var(--s2); font-size: 1rem; }
-#kitDetail .kit { min-height: 0; color: #fff; font-size: 1rem; line-height: 1.5rem; }
-#kitDetail .kit b { color: var(--yellow); }
-#kitDetail .kit dd i { color: #ffd9a0; font-style: normal; white-space: nowrap; }
-#kitDetail .weak { flex-basis: 100%; }
+.fighter-stage { --fighter-hue: 225; grid-area: fighter; position: relative; isolation: isolate; overflow: hidden;
+  min-width: 0; min-height: 0; border: 4px solid var(--ink); border-radius: var(--s3);
+  background:
+    radial-gradient(ellipse at 50% 28%, hsl(var(--fighter-hue) 66% 63% / .64), transparent 59%),
+    linear-gradient(150deg, hsl(var(--fighter-hue) 38% 30%), var(--ink) 72%); }
+.fighter-stage::before, .fighter-stage::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+.fighter-stage::before { inset: 0;
+  background: repeating-linear-gradient(124deg, transparent 0 12px, rgba(255,255,255,.08) 12px 16px, transparent 16px 32px);
+  mask-image: linear-gradient(#000, transparent 76%); }
+.fighter-stage::after { bottom: 4%; left: 8%; right: 8%; height: 22%; border-radius: 50%; border: 4px solid hsl(var(--fighter-hue) 58% 75% / .66);
+  background: radial-gradient(ellipse, rgba(0,0,0,.58), var(--ink));
+  box-shadow: 0 4px 0 rgba(0,0,0,.78), 0 0 var(--s2) hsl(var(--fighter-hue) 68% 70% / .4); }
+.fighter-figure { position: absolute; inset: 0 0 4%; }
+.fighter-figure img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.fighter-random { position: absolute; display: grid; place-items: center; inset: 0 0 8%; color: var(--paper);
+  font-size: 3.052rem; text-shadow: 0 4px 0 var(--ink); }
+.fighter-motion { position: absolute; top: 4px; right: 4px; min-height: var(--s5); min-width: var(--s6); padding: 0 4px;
+  border-radius: var(--s1); color: var(--paper); background: var(--ink); font-size: .8rem; box-shadow: none; }
+.fighter-motion:hover:not(:disabled), .fighter-motion:active:not(:disabled) { transform: none; box-shadow: none; background: var(--paper); color: var(--ink); }
+.fighter-motion:focus-visible { outline-offset: -4px; }
+.lobby-fighter { display: grid; grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+  grid-template-areas: 'kit fighter'; gap: var(--s1); margin-top: var(--s1); }
+#kitL { grid-area: kit; min-width: 0; }
+#lobbyFighter { min-height: 144px; }
+#lobbyPick { grid-template-columns: repeat(var(--n, 9), minmax(48px, 96px)); overflow-x: auto; justify-content: safe center; }
 #lobby .roster { margin-top: var(--s2); }
 #lobby .slots { margin-top: var(--s2); justify-content: flex-start; }
 /* 手機橫向：角色格縮短，技能與場景並排，捲動限制在各自區塊。 */
@@ -559,25 +593,24 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
                          'focus focus focus focus focus focus focus focus focus focus focus focus'
                          'bar bar bar bar bar bar bar bar bar bar bar bar';
     gap: var(--s1); height: 100%; min-height: 288px; margin: 0; }
-  .selFocus { grid-area: focus; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); gap: var(--s1); min-height: 0; min-width: 0; }
-  .selFocus > #kitA, .selFocus > .selScene { grid-area: auto; }
+  .selFocus { grid-template-columns: minmax(0, 1fr) minmax(96px, .618fr) minmax(0, 1.25fr); }
   .selTop { padding-right: 0; } .selTop h2, .selHint { display: none; }
   .selTop .back { min-height: var(--s6); padding: 0 var(--s2); }
   #roster { grid-template-columns: repeat(var(--n, 9), minmax(48px, 88px)); gap: 4px;
     padding: 4px var(--s1); border-radius: var(--s2); overflow-x: auto; justify-content: safe center; scrollbar-width: thin; }
-  #roster .tile { height: 56px; aspect-ratio: auto; border-radius: var(--s1); }
-  #roster .tile .head { width: 24px !important; margin-top: 4px; }
-  #roster .tile .head.rnd { font-size: 1rem !important; }
+  #roster .tile { height: 72px; aspect-ratio: auto; border-radius: var(--s1); }
+  #roster .fighter-avatar { width: min(96%, var(--s6)); margin-top: 0; }
+  #roster .fighter-avatar-symbol { font-size: 1.25rem; }
   #roster .tile b { padding: 0; font-size: .8rem; }
   #roster .tile.sel { transform: none; border-color: var(--yellow); box-shadow: 0 4px 0 #000; }
   #roster .tokens { top: 0; right: 0; }
   #roster .tokens i { font-size: .64rem; line-height: 12px; border-width: 0; }
   .selPage .kit { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
-    padding: var(--s1) var(--s1) var(--s1) var(--s2); border-radius: var(--s2); font-size: .8rem; line-height: 1.5rem; }
+    padding: var(--s1) var(--s1) var(--s1) var(--s2); border-radius: var(--s2); font-size: .8rem; line-height: 1.25rem; scrollbar-color: rgba(255,255,255,.48) transparent; }
   .selPage .kit .kHead { column-gap: var(--s1); }
   .selPage .kit .kHead b { font-size: 1.25rem; }
   .selPage .kit dl { margin-top: var(--s1); row-gap: var(--s1); }
-  .selPage .kit dt { padding-inline: 4px; line-height: 1.5rem; }
+  .selPage .kit dt { padding-inline: 4px; line-height: 1.25rem; }
   .selScene { grid-template-columns: minmax(0, 1fr) clamp(112px, 24%, 144px); grid-template-rows: minmax(0, 1fr); border-radius: var(--s2); }
   #mapPreview { background-size: cover; }
   #mapPreview img { object-fit: cover; }
@@ -598,37 +631,58 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   .selBar { padding: 0 var(--s1); border-radius: var(--s2); font-size: .8rem; }
   .selOpts { display: flex; flex-wrap: wrap; gap: var(--s1); }
   .selBar .chip { min-height: var(--s5); padding: 0 var(--s1); font-size: .8rem; white-space: nowrap; }
-  #btnKitDetail { display: inline-block; margin-left: auto; min-height: var(--s5); padding: 0 var(--s1); font-size: .8rem; }
-  .selBar #btnFight { min-height: var(--s6); margin-left: 0; padding-block: 0; font-size: 1.25rem; min-width: 112px; }
+  .selBar #btnFight { min-height: var(--s6); padding-block: 0; font-size: 1.25rem; min-width: 112px; }
 }
 @media (orientation: landscape) and (min-height: 481px) and (max-height: 800px) {
-  #roster .tile { height: 80px; }
-  #roster .tile .head { width: 40px !important; }
-  #roster .tile .head.rnd { font-size: 1.563rem !important; }
-  .selPage .kit { font-size: 1rem; }
+  #roster .tile { height: 88px; }
+  #roster .fighter-avatar { width: min(96%, var(--s8)); }
+  .selPage .kit { font-size: 1rem; line-height: 1.5rem; }
+  #selectFighter .fighter-figure { inset-inline: -10%; bottom: 8%; }
+  #selectFighter::after { bottom: 8%; }
 }
 @media (orientation: landscape) and (max-height: 360px) {
   .selPage { grid-template-rows: auto auto minmax(112px, 1fr) auto; }
   #roster { padding-block: 0; }
-  #roster .tile { height: var(--s6); }
-  #roster .tile .head { margin-top: 0; }
+  #roster .tile { height: 56px; }
+  #roster .fighter-avatar { width: min(96%, 36px); }
+  .fighter-stage { border-radius: var(--s2); }
+}
+@media (orientation: landscape) and (max-height: 800px) and (max-width: 760px) {
+  .selScene { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .selScene .maps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .selScene .mapBtn { min-height: var(--s4); }
+  .selScene .mapBtn img { height: var(--s3); }
+  #mapPreviewName { bottom: 4px; left: 4px; padding: 0 var(--s1); font-size: .8rem; }
 }
 @media (pointer: coarse) and (orientation: landscape) {
   #select { padding-inline: max(var(--s4), calc(var(--select-inset-left) + var(--s1))) max(var(--s4), calc(var(--select-inset-right) + var(--s1))); }
 }
 @media (orientation: portrait) and (max-width: 680px) {
   .selPage { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas:
-    'top top top top' 'roster roster roster roster' 'slots slots slots slots' 'kit kit kit kit' 'scene scene scene scene' 'bar bar bar bar'; }
-  #roster { grid-template-columns: repeat(var(--n, 9), 48px); justify-content: safe center; overflow-x: auto; padding: var(--s1); }
+    'top top top top' 'roster roster roster roster' 'slots slots slots slots' 'focus focus focus focus' 'bar bar bar bar'; }
+  .selFocus { grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr); grid-template-areas: 'kit fighter' 'scene scene'; }
+  #selectFighter { align-self: start; aspect-ratio: .618; }
+  .selPage .kit { padding: var(--s1); }
+  .selPage .kit dl { column-gap: 4px; }
+  .selPage .kit dt { padding-inline: 4px; }
+  #roster { grid-template-columns: repeat(var(--n, 9), var(--s8)); justify-content: safe center; overflow-x: auto; padding: var(--s1); }
   #roster .tile b { font-size: .8rem; }
   .selScene { grid-template-rows: minmax(160px, auto) auto; }
   #mapPreview { aspect-ratio: 16 / 9; }
 }
 @media (max-height: 480px) {
-  #lobby .roster { padding: 4px var(--s1); border-radius: 16px; grid-template-columns: repeat(var(--n, 9), minmax(0, 64px)); }
+  #lobby { padding: max(var(--s1), env(safe-area-inset-top, 0px))
+                    max(var(--s1), env(safe-area-inset-right, 0px))
+                    max(var(--s1), env(safe-area-inset-bottom, 0px))
+                    max(var(--s1), env(safe-area-inset-left, 0px)); }
+  #lobby .panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding: 0; }
+  .lobby-content { min-width: 0; min-height: 0; overflow: auto; padding: var(--s1) var(--s2);
+    overscroll-behavior: contain; scrollbar-width: thin; }
+  #lobby .row.actions { position: static; margin: 0; padding: var(--s1) var(--s2); background: var(--paper); }
+  #lobby .row.actions button { min-height: var(--s6); padding-block: 0; font-size: 1rem; }
+  #lobby .roster { padding: 4px var(--s1); border-radius: 16px; grid-template-columns: repeat(var(--n, 9), minmax(48px, 64px)); }
   #lobby .tile { border-radius: 12px; }
-  #lobby .tile .head { width: 67% !important; margin-top: 4px; }
-  #lobby .tile .head.rnd { font-size: 1.563rem !important; }
+  #lobbyPick .fighter-avatar { width: min(96%, var(--s6)); margin-top: 0; }
   #lobby .tile b { font-size: .8rem; }
   #lobby .tokens i { font-size: .64rem; line-height: 12px; }
   #lobby .kit .kHead b { font-size: 1rem; }

@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
 <meta name="theme-color" content="#23222e">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1208j">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208j">
-<link rel="stylesheet" href="style.css?v=1208j">
+<link rel="manifest" href="app.webmanifest?v=1208k">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208k">
+<link rel="stylesheet" href="style.css?v=1208k">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -85,6 +85,7 @@
     <div id="slots" class="slots"></div>
     <div class="selFocus">
       <section id="kitA" class="kit" tabindex="0" aria-label="角色招式"></section>
+      <div id="selectFighter" class="fighter-stage"></div>
       <section class="selScene" aria-label="對戰地圖">
         <figure id="mapPreview">
           <img alt="">
@@ -97,17 +98,9 @@
       <div class="selOpts">
         <span id="difficultyLabel">電腦難度</span><div id="optLv" class="chips" role="group" aria-labelledby="difficultyLabel"></div>
       </div>
-      <button id="btnKitDetail" type="button" aria-haspopup="dialog">完整招式</button>
       <button id="btnFight" class="big">開戰！</button>
     </div>
   </div>
-  <dialog id="kitDetail" class="panel" aria-labelledby="kitDetailLabel">
-    <div class="kitDetailTop">
-      <h2 id="kitDetailLabel">角色招式</h2>
-      <form method="dialog"><button autofocus>關閉</button></form>
-    </div>
-    <div id="kitDetailBody" class="kit"></div>
-  </dialog>
 </section>
 
 <section id="online" class="screen" hidden>
@@ -150,26 +143,31 @@
 
 <section id="lobby" class="screen" hidden>
   <div class="panel">
-    <div class="lobbyTop">
-      <div>
-        <p class="sub" id="roomMode"></p>
-        <p class="codeLabel">房號 <span id="roomCode">----</span></p>
-        <p class="sub link" id="roomLink"></p>
-        <button id="btnShare" type="button" hidden>分享邀請連結</button>
+    <div class="lobby-content">
+      <div class="lobbyTop">
+        <div>
+          <p class="sub" id="roomMode"></p>
+          <p class="codeLabel">房號 <span id="roomCode">----</span></p>
+          <p class="sub link" id="roomLink"></p>
+          <button id="btnShare" type="button" hidden>分享邀請連結</button>
+        </div>
+        <div id="qr" hidden></div>
       </div>
-      <div id="qr" hidden></div>
+      <div id="lobbyPick" class="roster"></div>
+      <div class="lobby-fighter">
+        <div id="kitL" class="kit"></div>
+        <div id="lobbyFighter" class="fighter-stage" hidden></div>
+      </div>
+      <div id="players" class="slots"></div>
+      <div id="invite" class="opts invite" hidden><span>邀請在線玩家</span><div id="invList" class="chips invList"></div></div>
+      <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
+      <p class="sub tkeys">左下搖桿上下左右走，右下按鈕：攻擊、技能、必殺、跳、閃避、防禦</p>
+      <div id="cpuCtl" class="opts">
+        <span>電腦難度</span><div id="optLvL" class="chips"></div>
+      </div>
+      <div class="mapRow"><span>地圖</span><div id="optMapL" class="maps"></div></div>
+      <p id="lobbyWait" class="sub"></p>
     </div>
-    <div id="lobbyPick" class="roster"></div>
-    <div id="kitL" class="kit"></div>
-    <div id="players" class="slots"></div>
-    <div id="invite" class="opts invite" hidden><span>邀請在線玩家</span><div id="invList" class="chips invList"></div></div>
-    <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
-    <p class="sub tkeys">左下搖桿上下左右走，右下按鈕：攻擊、技能、必殺、跳、閃避、防禦</p>
-    <div id="cpuCtl" class="opts">
-      <span>電腦難度</span><div id="optLvL" class="chips"></div>
-    </div>
-    <div class="mapRow"><span>地圖</span><div id="optMapL" class="maps"></div></div>
-    <p id="lobbyWait" class="sub"></p>
     <div class="row actions">
       <button id="btnLeave">離開房間</button>
       <button id="btnStart" class="big">開始對戰</button>
@@ -287,22 +285,22 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1208j"></script>
+<script src="js/mobile.js?v=1208k"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208j"></script>
-<script src="js/game.js?v=1208j"></script>
-<script src="js/ai.js?v=1208j"></script>
-<script src="js/sprites.js?v=1208j"></script>
-<script src="js/poses_xiaogeng.js?v=1208j"></script>
-<script src="js/poses.js?v=1208j"></script>
-<script src="js/world3d.js?v=1208j"></script>
-<script src="js/io.js?v=1208j"></script>
-<script src="js/net.js?v=1208j"></script>
-<script src="js/icons.js?v=1208j"></script>
-<script src="js/chat.js?v=1208j"></script>
-<script src="js/main.js?v=1208j"></script>
+<script src="js/data.js?v=1208k"></script>
+<script src="js/game.js?v=1208k"></script>
+<script src="js/ai.js?v=1208k"></script>
+<script src="js/sprites.js?v=1208k"></script>
+<script src="js/poses_xiaogeng.js?v=1208k"></script>
+<script src="js/poses.js?v=1208k"></script>
+<script src="js/world3d.js?v=1208k"></script>
+<script src="js/io.js?v=1208k"></script>
+<script src="js/net.js?v=1208k"></script>
+<script src="js/icons.js?v=1208k"></script>
+<script src="js/chat.js?v=1208k"></script>
+<script src="js/main.js?v=1208k"></script>
 </body>
 </html>

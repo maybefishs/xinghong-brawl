@@ -20,10 +20,12 @@
   function show(id) {
     if (id === 'battle' || screen === 'battle') Q.clearFx();
     if (id !== 'battle') document.body.classList.remove('kartOn');   // 上一局的特效、跳字不帶到下一個畫面
+    if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
+    if (id !== screen && screen === 'lobby') renderFighterStage($('#lobbyFighter'), -1);
     screen = id;
     document.body.classList.toggle('battleOn', id === 'battle');
     if (id !== 'battle' && $('#keysBox').matches(':popover-open')) $('#keysBox').hidePopover();
-    if (id !== 'select' && $('#kitDetail').open) $('#kitDetail').close();
+
     if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
@@ -44,22 +46,94 @@
   // ===== 選角（格鬥遊戲式）：上排角色頭像格，下排每個玩家一張卡 =====
   // players = [{ slot, c, cpu, you }]；cur = 正在選的那位；頭像格上的色塊標出誰選了誰
   const short = (p) => (p.cpu ? '電' : 'P') + (p.slot + 1);
-  function roster(box, players, cur, onPick) {
+  const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const selectArt = (id, kind) => `art/select/${id}-${kind}.webp`;
+  const fighterTones = [210, 102, 282, 266, 200, 246, 164, 340, 232];
+  let pauseFighterMotion = false;
+  const fighterPlayback = new Map();
+
+  function renderFighterStage(stage, fighter) {
+    if (stage.dataset.fighter === String(fighter)) return;
+    fighterPlayback.delete(stage);
+    stage.dataset.fighter = fighter;
+    stage.hidden = fighter < 0;
+    if (fighter === Q.RND || fighter < 0) {
+      stage.replaceChildren(...(fighter === Q.RND ? [el('span', 'fighter-random', '？')] : []));
+      stage.querySelector('.fighter-random')?.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    const id = Q.CHARS[fighter].id;
+    stage.style.setProperty('--fighter-hue', fighterTones[fighter]);
+    const still = new Image(288, 384);
+    still.src = selectArt(id, 'still');
+    still.alt = '';
+    const motion = el('button', 'fighter-motion', '暫停');
+    motion.type = 'button';
+    const figure = el('div', 'fighter-figure', still);
+    stage.replaceChildren(figure, motion);
+    let loop;
+    const sync = () => {
+      if (!stage.contains(figure)) return;
+      const paused = pauseFighterMotion || stillMotion.matches || document.hidden;
+      motion.hidden = stillMotion.matches;
+      motion.textContent = pauseFighterMotion ? '播放' : '暫停';
+      motion.setAttribute('aria-label', pauseFighterMotion ? '播放角色動畫' : '暫停角色動畫');
+      if (paused) {
+        if (loop) figure.replaceChildren(still);
+        loop = null;
+        return;
+      }
+      if (loop) return;
+      const image = new Image(288, 384);
+      image.alt = '';
+      loop = image;
+      image.onload = () => { if (loop === image && stage.contains(figure)) figure.replaceChildren(image); };
+      image.onerror = () => { if (loop === image && stage.contains(figure)) motion.hidden = true; };
+      image.src = selectArt(id, 'idle');
+    };
+    motion.onclick = () => { pauseFighterMotion = !pauseFighterMotion; sync(); };
+    fighterPlayback.set(stage, sync);
+    sync();
+  }
+  const syncFighterPlayback = () => fighterPlayback.forEach((update) => update());
+  stillMotion.addEventListener?.('change', syncFighterPlayback);
+  document.addEventListener('visibilitychange', syncFighterPlayback);
+
+  function roster(box, players, cur, onPick, preview = cur?.c) {
     const list = [...Q.CAST, Q.KAI, Q.RND];   // 隱藏角色：沒解鎖時鎖住（黑影＋？？？）
     box.style.setProperty('--n', list.length);   // 一排放得下全部（格子寬度隨畫面縮）
-    box.replaceChildren(...list.map((i) => {
-      const C = Q.CHARS[i], b = el('button', 'tile' + (cur && cur.c === i ? ' sel' : ''), Q.headEl(i, 80), el('b', '', Q.nameOf(i)));
+    const scroll = box.scrollLeft;
+    box.replaceChildren(...list.map((i, position) => {
+      const C = Q.CHARS[i], locked = C && C.hidden && !Q.kaiOpen();
+      const avatar = el('span', 'fighter-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      if (!C) avatar.append(el('span', 'fighter-avatar-symbol', '?'));
+      else if (locked) avatar.append(el('span', 'fighter-avatar-symbol', '？'));
+      else {
+        const head = new Image(160, 160);
+        head.src = selectArt(C.id, 'head');
+        head.alt = '';
+        head.onerror = () => head.replaceWith(Q.headEl(i, 80));
+        avatar.append(head);
+      }
+      const b = el('button', 'tile' + (preview === i ? ' sel' : ''), avatar, el('b', '', Q.nameOf(i)));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', preview === i);
       const tk = el('span', 'tokens');
       for (const p of players) if (p.c === i) { const t = el('i', '', short(p)); t.style.setProperty('--pc', Q.PCOLORS[p.slot]); tk.append(t); }
       b.append(tk);
-      const locked = C && C.hidden && !Q.kaiOpen();
       if (locked) { b.classList.add('locked'); b.querySelector('b').textContent = '？？？'; }
       b.title = locked ? '神秘人物：打贏最終魔王解鎖' : C ? `${C.title}｜必殺：${C.spName}\n${C.spDesc}` : '開戰時從場上還沒有的角色裡隨機抽一位';
       b.setAttribute('aria-label', locked ? '神秘人物：打贏最終魔王解鎖' : C ? `${Q.nameOf(i)}，${C.title}` : '隨機');
       b.disabled = !onPick || locked;
-      if (onPick) b.onclick = () => { onPick(i); };
+      if (onPick) b.onclick = () => {
+        const focused = document.activeElement === b;
+        onPick(i);
+        if (focused) box.children[position]?.focus({ preventScroll: true });
+      };
       return b;
     }));
+    box.scrollLeft = scroll;
   }
   // h: { pick(p)：點卡片改成幫他選, del(p)：移除電腦, add()：加一台電腦 }，沒給就不能點
   function slotCards(box, players, cur, h) {
@@ -83,14 +157,15 @@
     if (h.add) { const a = el('button', 'slot add', '＋ 加入電腦'); a.onclick = h.add; cards.push(a); }
     box.replaceChildren(...cards);
   }
-  // 選中角色的招式介紹（名字可被玩家改，一律用 textContent）：第一行 名字＋定位＋弱點，下面攻擊／技一／技二／必殺各一行（標籤一欄、說明換行對齊）
+  // 選中角色的招式介紹：先顯示定位與四招，最後列出弱點。
   function kitInfo(box, i) {
     if (i < 0) return box.replaceChildren();
     const head = (...k) => el('div', 'kHead', ...k);
     if (i === Q.RND) return box.replaceChildren(head(el('b', '', '隨機')), el('p', 'kRnd', '開戰時從場上還沒有的角色裡抽一位，每局重抽。'));
     const C = Q.CHARS[i], row = (lab, n, d) => [el('dt', '', lab), el('dd', '', el('i', '', n), d)];
-    box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', C.role), el('span', 'weak', '弱點：' + C.weak)),
-      el('dl', '', ...row('攻擊', C.atk.n, C.atk.d), ...row('技一', C.s1.n, C.s1.d), ...row('技二', C.s2.n, C.s2.d), ...row('必殺', C.spName, C.spDesc)));
+    box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', C.role)),
+      el('dl', '', ...row('攻擊', C.atk.n, C.atk.d), ...row('技一', C.s1.n, C.s1.d), ...row('技二', C.s2.n, C.s2.d), ...row('必殺', C.spName, C.spDesc)),
+      el('p', 'weak', '弱點：' + C.weak));
   }
 
 
@@ -137,23 +212,24 @@
   // ===== 本機：單人（對戰電腦）／同一台雙人，最多 4 人 =====
   const humans = () => (cfg.vsCpu ? 1 : 2);
   const localPlayers = () => Array.from({ length: humans() + cfg.n }, (_, i) => ({ slot: i, c: picks[i], cpu: i >= humans() }));
-  function renderSelect() {
+  function renderSelect(preview) {
     const nMin = cfg.vsCpu ? 1 : 0, nMax = 4 - humans();
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
     const list = localPlayers(); act = Math.min(act, list.length - 1);
-    const cur = list[act];
+    const cur = list[act], fighter = preview ?? cur.c;
     $('#selMode').textContent = cfg.vsCpu ? '單人遊玩：對戰電腦' : '多人遊玩：同一台電腦';
     $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
-    roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(); });   // 選完自動換下一位
+    roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(i); }, fighter);   // 選完輪到下一位，畫面仍展示剛選的角色
     const kit = $('#kitA');
-    kitInfo(kit, cur.c);
+    kitInfo(kit, fighter);
+    renderFighterStage($('#selectFighter'), fighter);
     kit.scrollTop = 0;
     slotCards($('#slots'), list, cur, {
       pick: (p, test) => test || ((act = p.slot), renderSelect()),
       del: (p, test) => (test ? p.cpu && p.slot === list.length - 1 && cfg.n > nMin : (cfg.n--, renderSelect())),   // 從最後一台電腦開始拿掉
       add: cfg.n < nMax ? () => { cfg.n++; act = list.length; picks[act] = Q.RND; renderSelect(); } : null,
     });
-    chips($('#optLv'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderSelect(); });
+    chips($('#optLv'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderSelect(fighter); });
     renderSelectMap();
   }
   const freeChar = (list) => {             // 隨機挑一個場上還沒有的角色
@@ -335,6 +411,7 @@
       add: room.players.length < room.max ? addCpu : null,
     });
     kitInfo($('#kitL'), cur ? cur.c : -1);
+    renderFighterStage($('#lobbyFighter'), cur ? cur.c : -1);
     roster($('#lobbyPick'), list, cur, (i) => {
       if (!room || !cur) return;
       const p = room.players.find((x) => x.slot === cur.slot);
@@ -956,12 +1033,6 @@
     show('title');
   });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
-  on('#btnKitDetail', () => {
-    kitInfo($('#kitDetailBody'), picks[act]);
-    const detail = $('#kitDetail');
-    detail.showModal();
-    detail.scrollTop = 0;
-  });
   on('#btnLoot', startLoot);
   on('#btnLootH', startLoot);
   on('#btnLootDone', () => {
