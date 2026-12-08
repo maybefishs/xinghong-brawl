@@ -791,7 +791,7 @@ window.Q = window.Q || {};
   };
   const tunnelStart=positionOnStraight(shared,UP.approach), tunnelEnd=positionOnStraight(shared,UP.daylight);
   const roofStart=positionOnStraight(shared,UP.entry), roofEnd=positionOnStraight(shared,UP.exit);
-  const mergeStart=positionOnStraight(shared,UP.mergeStart), mergeEnd=sharedLength+(UP.mergeEnd-TK.loop[0][1])*KS;
+  const mergeStart=positionOnStraight(shared,UP.mergeStart), mergeEnd=positionOnStraight(shared,UP.mergeEnd);
   const shutterFront=(-TK.shutter.y+TK.shutter.depth/2)*KS+Q.KART.r;
   const shutterHalf=TK.shutter.half*KS+Q.KART.r;
   const dividerStart=positionOnStraight(shared,UP.dividerStart), dividerEnd=positionOnStraight(shared,UP.dividerEnd);
@@ -808,7 +808,7 @@ window.Q = window.Q || {};
     const taper=clamp((local-mergeStart)/(mergeEnd-mergeStart),0,1);
     return tunnelWall-(TK.tunnelEdge-TK.roadEdge)*KS*taper;
   };
-  const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,roofStart,roofEnd,dividerStart,dividerEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
+  const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,roofStart,roofEnd,dividerStart,dividerEnd,split:sharedLength,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
   const BOXES=TK.boxes.flatMap((b) => TK.boxLat.map((lat) => trackPt(b.at*L,lat)));
   Q.kartBoxes=BOXES;
   Q.kartChaseEye = (f, heading, back, lift, air) => {

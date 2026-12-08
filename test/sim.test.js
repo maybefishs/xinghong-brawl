@@ -899,6 +899,18 @@ console.log('qi ok');
     assert(A.prog>=U.s1 && drift<.04 && start.y-low>5 && A.gy-low>2,
       'both lanes descend and climb straight through the daylight boundary without pinching the kart');
   }
+  const crest = Q.trackNear(0, -Q.TRACK.underpass.crest * Q.TRACK.scale).s;
+  assert(U.split-crest > 11,
+    'cross the crest and drive at least eleven metres in daylight before the fork');
+  for (let s=U.s0; s<U.split-.05; s+=.35) {
+    const p=Q.trackPt(s);
+    assert(Math.abs(p.x)<1e-8 && Math.abs(Math.sin(p.h))<1e-8,
+      'underpass and its daylight approach to the fork share one straight heading');
+  }
+  const left = Q.trackPt(U.split+4*Q.TRACK.scale);
+  const forward = Q.trackPt(Q.trackPath.branch+4*Q.TRACK.scale);
+  assert(left.x<-.7*Q.TRACK.scale && Math.abs(forward.x)<1e-8,
+    'the first two laps turn left outside and the final lap continues straight');
   const uh = Q.trackPt(U.s0 + (U.s1 - U.s0) * 0.7);
   [s, A, B] = mk(); Object.assign(A, { x: uh.x, z: uh.z, h: uh.h, v: -0.01, y: uh.y }); A.ti = Q.trackNear(uh.x, uh.z).i;
   go(s, 60, () => ({ 0: K.U })); assert(A.v > 3, 'throttle pulls away uphill ' + A.v.toFixed(2));
