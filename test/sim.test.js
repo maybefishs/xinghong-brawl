@@ -21,8 +21,11 @@ const run = (st, n, inp) => { for (let i = 0; i < n; i++) { Q.step(st, inp(i)); 
   for (const expected of [0, 1, 2, -1]) {
     const s = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }]);
     check(s, false);
+    assert.strictEqual(Q.isFinishedBrawl(s), false);
     settle(s, expected);
     assert.strictEqual(s.winner, expected);
+    assert.strictEqual(Q.isFinishedBrawl(s), true);
+    assert.strictEqual(Q.isFinishedBrawl(JSON.parse(Q.snapshot(s))), true);
     check(s, expected === 0 || expected === 1);
   }
 
@@ -39,6 +42,7 @@ const run = (st, n, inp) => { for (let i = 0; i < n; i++) { Q.step(st, inp(i)); 
   for (const s of [Q.newCoop(team), ...Q.CHAPTERS.map((_, ch) => Q.newChapter(team, ch, {}))]) {
     Object.assign(s, { over: true, winner: 0 });
     check(s, false);
+    assert.strictEqual(Q.isFinishedBrawl(s), false);
   }
   check(null, false);
   console.log('reward eligibility ok');

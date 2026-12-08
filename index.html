@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#23222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1208o">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208o">
-<link rel="stylesheet" href="style.css?v=1208o">
+<link rel="manifest" href="app.webmanifest?v=1208p">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208p">
+<link rel="stylesheet" href="style.css?v=1208p">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -200,7 +200,7 @@
   <div id="hud"></div>
   <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
   <button id="btnKeys" class="quit keysBtn" popovertarget="keysBox" aria-label="操作說明" title="操作說明"><span class="keys" aria-hidden="true">⌨</span><span class="tkeys" aria-hidden="true">?</span></button>
-  <div id="keysBox" class="keysBox" popover></div>
+  <div id="keysBox" class="keysBox" role="dialog" aria-labelledby="keysTitle" popover></div>
   <div id="rotate">請把手機轉成橫向</div>
 </section>
 
@@ -212,18 +212,20 @@
     <p id="resLine" class="sub resLine"></p>
     <div id="resLocal" class="row">
       <button id="btnLoot" class="big">領取獎勵</button>
+      <button id="btnStoryLocal" class="big" hidden>前往下一關</button>
       <button id="btnAgain" class="big">再來一局</button>
       <button id="btnRepick">重新選角</button>
       <button data-back>回標題</button>
     </div>
     <div id="resHost" class="row">
       <button id="btnLootH" class="big">領取獎勵</button>
+      <button id="btnStoryHost" class="big" hidden>前往下一關</button>
       <button id="btnHostAgain" class="big">再來一局</button>
       <button id="btnHostLobby">回大廳換角</button>
       <button data-back>離開房間</button>
     </div>
     <div id="resClient" class="row">
-      <p class="sub">等待房主決定下一局…</p>
+      <p id="resClientWait" class="sub">等待房主決定下一步…</p>
       <button data-back>離開房間</button>
     </div>
   </div>
@@ -292,22 +294,22 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1208o"></script>
+<script src="js/mobile.js?v=1208p"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208o"></script>
-<script src="js/game.js?v=1208o"></script>
-<script src="js/ai.js?v=1208o"></script>
-<script src="js/sprites.js?v=1208o"></script>
-<script src="js/poses_xiaogeng.js?v=1208o"></script>
-<script src="js/poses.js?v=1208o"></script>
-<script src="js/world3d.js?v=1208o"></script>
-<script src="js/io.js?v=1208o"></script>
-<script src="js/net.js?v=1208o"></script>
-<script src="js/icons.js?v=1208o"></script>
-<script src="js/chat.js?v=1208o"></script>
-<script src="js/main.js?v=1208o"></script>
+<script src="js/data.js?v=1208p"></script>
+<script src="js/game.js?v=1208p"></script>
+<script src="js/ai.js?v=1208p"></script>
+<script src="js/sprites.js?v=1208p"></script>
+<script src="js/poses_xiaogeng.js?v=1208p"></script>
+<script src="js/poses.js?v=1208p"></script>
+<script src="js/world3d.js?v=1208p"></script>
+<script src="js/io.js?v=1208p"></script>
+<script src="js/net.js?v=1208p"></script>
+<script src="js/icons.js?v=1208p"></script>
+<script src="js/chat.js?v=1208p"></script>
+<script src="js/main.js?v=1208p"></script>
 </body>
 </html>

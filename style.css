@@ -356,15 +356,18 @@ body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:
 /* 對戰中左上操作說明：鍵盤對照，或手機角色的招式。 */
 .keysBtn { top: calc(var(--s2) + 48px + var(--s1)); }
 @media (pointer: coarse) { body.kartOn .keysBtn, body:has(#pz:not([hidden])) .keysBtn { display: none; } }
-.keysBox { width: min(480px, calc(100vw - var(--s4))); max-height: calc(var(--view-height) - var(--s4)); overflow: auto; padding: var(--s3); border: 0; border-radius: 16px;
-  background: rgba(35,34,46,.94); color: #fff; font-size: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.keysBox { width: min(480px, calc(100vw - var(--s4))); max-height: calc(var(--view-height) - var(--s4)); overflow: hidden; padding: var(--s2); border: 0; border-radius: 16px;
+  pointer-events: auto; touch-action: pan-y; background: rgba(35,34,46,.94); color: #fff; font-size: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.keysBox:popover-open { display: flex; flex-direction: column; gap: var(--s1); }
+.keysHeader { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s2); }
+.keysBody { min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
 .keysBox .skillHelp { margin: var(--s1) 0 0; padding: 0; list-style: none; }
 .skillHelp li { display: grid; gap: 4px; padding: var(--s1) 0; border-top: 1px solid #ffffff26; }
 .skillHelp b { color: var(--yellow); }
 body:has(#keysBox:popover-open) #touch { visibility: hidden; }
 .keysBox::backdrop { background: rgba(0,0,0,.4); }
-.keysBox h3 { margin: 0 0 var(--s2); font-size: 1.25rem; color: var(--yellow); }
-.keysBox .keysClose { float: right; min-height: 40px; padding: 0 var(--s2); font-size: .8rem; }
+.keysBox h3 { margin: 0; font-size: 1.25rem; color: var(--yellow); }
+.keysBox .keysClose { flex: none; min-height: 40px; padding: 0 var(--s2); font-size: .8rem; }
 .keysBox table { width: 100%; border-collapse: collapse; }
 .keysBox th, .keysBox td { padding: var(--s1); text-align: left; border-bottom: 1px solid rgba(255,255,255,.12); }
 .keysBox th { color: #b0bec5; font-weight: 700; font-size: .8rem; }

@@ -8,7 +8,7 @@
     return;
   }
   let screen = 'title', mode = null, battleMusic = 'battle'; // mode: local | host | client；battleMusic：對戰畫面放哪首（begin 依關卡決定）
-  let st = null, acc = 0, last = performance.now(), resultTimer = null, tick = 0, prevF = null;
+  let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
   let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
   const cfg = { vsCpu: false, n: 0, lv: 2, map: Q.MAP0 };   // 本機：是否對戰電腦、電腦台數、難度、地圖（線上房主也用這些）
@@ -18,6 +18,7 @@
   let snaps = [], pendingEv = [], lastBits = -1, lastSend = 0;
 
   function show(id) {
+    if (twistTimer !== null) { clearTimeout(twistTimer); twistTimer = null; document.body.classList.remove('glitch'); }
     if (id === 'battle' || screen === 'battle') Q.clearFx();
     if (id !== 'battle') document.body.classList.remove('kartOn');   // 上一局的特效、跳字不帶到下一個畫面
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
@@ -377,10 +378,14 @@
         }
         if (m.t === 'start') { if (Q.okMap(m.map)) Q.setMap(m.map); room.phase = 'battle'; mode = 'client'; snaps = []; begin(null, !!m.coop, Number.isInteger(m.ch) ? m.ch : undefined); }
         if (m.t === 'loot' && mode === 'client' && ['battle', 'result', 'loot'].includes(screen) &&
-            Q.canClaimMatchLoot(resultState()) && m.loot && Array.isArray(m.loot.order) && m.loot.taken) {
-          loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot();
+            m.loot && Array.isArray(m.loot.order) && Array.isArray(m.loot.team) && m.loot.taken) {
+          const result = resultState();
+          if (Q.canClaimMatchLoot(result)) {
+            loot = m.loot; if (screen !== 'loot') show('loot'); renderLoot();
+          } else if (canContinueWithoutLoot(result) && !m.loot.order.length) loot = m.loot;
         }
-        if (m.t === 'twist' && mode === 'client' && screen === 'loot' && Number.isInteger(m.n) && loot) twist(m.n);
+        if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot &&
+            (screen === 'loot' || (['battle', 'result'].includes(screen) && canContinueWithoutLoot(resultState())))) twist(m.n);
         if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
@@ -444,8 +449,11 @@
 
   // ===== 結算 =====
   const resultState = () => mode === 'client' ? snaps[snaps.length - 1]?.st : st;
+  const isMultiplayer = () => mode === 'host' || mode === 'client' || (mode === 'local' && !cfg.vsCpu);
+  const canContinueWithoutLoot = (s) => isMultiplayer() && Q.isFinishedBrawl(s) && !Q.canClaimMatchLoot(s);
   function showResult() {
     const s = resultState();
+    if (mode === 'host') pushBattleState();
     Q.music.play('menu');
     if (s.coop) {   // 合作關卡：只分成功／失敗，列出隊員和帶的寶物；打贏就解鎖凱哥（存在這台裝置）
       const won = s.winTeam === 0, first = won && !Q.kaiOpen();
@@ -472,10 +480,14 @@
       }));
       $('#resLine').textContent = '';
     }
-    const story = !!s.coop || s.ch !== undefined, canClaim = Q.canClaimMatchLoot(s);
+    const story = !!s.coop || s.ch !== undefined, canClaim = Q.canClaimMatchLoot(s), canContinue = canContinueWithoutLoot(s);
     $('#btnLoot').hidden = $('#btnLootH').hidden = !canClaim;
+    $('#btnLoot').textContent = $('#btnLootH').textContent = isMultiplayer() ? '領獎並前往下一關' : '領取獎勵';
+    $('#btnStoryLocal').hidden = $('#btnStoryHost').hidden = !canContinue;
+    $('#resClientWait').textContent = canClaim ? '等待房主開啟獎勵，挑完會接續下一關…'
+      : canContinue ? '等待房主前往下一關…' : '等待房主決定下一步…';
     $('#btnAgain').textContent = $('#btnHostAgain').textContent = story ? '再挑戰一次' : '再來一局';
-    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', !canClaim);
+    for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', !(canClaim || canContinue));
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
@@ -488,7 +500,8 @@
   function makeLoot(s) {
     const people = Q.ranking(s).filter((f) => !f.cpu && !f.gone &&
       (mode !== 'host' || room.players.some((p) => p.slot === f.slot)));
-    return { order: people.map((f) => f.slot), taken: {}, grade: people.length === 1 ? 'S' : null,
+    const order = Q.canClaimMatchLoot(s) ? people.map((f) => f.slot) : [];
+    return { order, taken: {}, grade: order.length === 1 ? 'S' : null,
       team: s.fighters.filter((f) => f.of === undefined && (f.cpu || people.includes(f)))
         .map((f) => ({ slot: f.slot, c: f.c, cpu: f.cpu })) };
   }
@@ -497,6 +510,12 @@
     loot = makeLoot(st);
     if (mode === 'host') pushLoot();
     show('loot'); renderLoot();
+  }
+  function continueWithoutLoot() {
+    if (screen !== 'result' || mode === 'client' || !canContinueWithoutLoot(st) || twistTimer !== null) return;
+    loot = makeLoot(st);
+    pushLoot();
+    twist();
   }
   const lootTurn = () => loot.order.find((s) => !loot.taken[s]);
   function renderLoot() {
@@ -516,8 +535,11 @@
       b.onclick = () => takeItem(turn, k);
       return b;
     }));
-    $('#btnLootDone').hidden = turn !== undefined || mode === 'client';
-    if (turn === undefined && mode !== 'client') $('#btnLootDone').focus({ preventScroll: true });
+    $('#btnLootDone').hidden = turn !== undefined || mode === 'client' || isMultiplayer();
+    if (turn === undefined && mode !== 'client') {
+      if (isMultiplayer()) twist();
+      else $('#btnLootDone').focus({ preventScroll: true });
+    }
   }
   function takeItem(slot, k) {   // 本機直接拿；線上：客戶端送給房主，房主驗證輪到他、東西還在才算
     if (screen !== 'loot' || !loot || slot === undefined || lootTurn() !== slot ||
@@ -534,16 +556,18 @@
 
   // ===== 劇情反轉：訊號干擾 → 藏鏡人台詞（依真人人數）→ 選擇 =====
   function twist(n) {
-    if (mode === 'host') Q.net.broadcast({ t: 'twist', n });
+    if (!loot || twistTimer !== null) return;
+    const people = n ?? loot.team.filter((p) => !p.cpu && (mode !== 'host' || room.players.some((r) => r.slot === p.slot))).length;
+    if (mode === 'host') Q.net.broadcast({ t: 'twist', n: people });
     document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.play('twist'); Q.kartPreload([...Q.CAST, ...loot.team.map((p) => p.c)]);   // 劇情對話時先載卡丁車圖（下一關）   // 從收下獎勵到凱哥剪影結束都是反轉音樂
-    setTimeout(() => {
-      document.body.classList.remove('glitch'); show('twist');
-      const lines = [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, n))]];
+    twistTimer = setTimeout(() => {
+      twistTimer = null; document.body.classList.remove('glitch'); show('twist');
+      const lines = [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, people))]];
       let i = 0; $('#twistEnd').hidden = true; $('#twistTap').hidden = false; $('#twistTap').textContent = '點一下繼續';
       const next = () => {
         if (screen !== 'twist') return;
         if (i < lines.length) { $('#twistLine').textContent = `「${lines[i++]}」`; return; }
-        $('#twist').onclick = null; $('#twistTap').hidden = true; twistChoices(n);
+        $('#twist').onclick = null; $('#twistTap').hidden = true; twistChoices(people);
       };
       $('#twist').onclick = (e) => { if (!e.target.closest('button')) next(); };   // 點畫面下一句
       next();
@@ -552,7 +576,7 @@
   function twistChoices(n) {
     $('#twistEnd').hidden = false;
     const T = $('#twistTitle'), box = $('#twistBtns');
-    if (n === 1 && mode === 'local') {   // 單人：可以找電腦隊友，但不強制
+    if (n === 1 && mode === 'local' && cfg.vsCpu) {   // 單人：可以找電腦隊友，但不強制
       T.textContent = '神秘任務開啟';
       const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '找電腦隊友'), real = el('button', '', '找真人隊友（線上）'), back = el('button', '', '改天再說');
       real.onclick = recruitRoom;
@@ -723,24 +747,31 @@
   $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
   // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
   let keysView = null;
-  $('#keysBox').addEventListener('beforetoggle', (e) => {
-    if (e.newState !== 'open') return;
+  const keysBox = $('#keysBox');
+  keysBox.addEventListener('beforetoggle', (e) => {
     Q.resetTouch();
+    if (e.newState !== 'open') return;
     const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
     const rows = v.kart
       ? [['前進', ['W'], ['↑']], ['煞車（停下再按＝倒車）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
       : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
-    const close = el('button', 'keysClose', '✕ 關閉'); close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
+    const close = el('button', 'keysClose', '✕ 關閉');
+    close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
+    const renderHelp = (title, ...content) => {
+      const heading = el('h3', '', title); heading.id = 'keysTitle';
+      const body = el('div', 'keysBody', ...content); body.tabIndex = 0;
+      body.setAttribute('role', 'region'); body.setAttribute('aria-label', '操作說明內容');
+      keysBox.replaceChildren(el('header', 'keysHeader', heading, close), body);
+    };
     if (Q.isTouch && !v.kart && !v.puz) {
       const f = v.fighters && v.fighters.find((fighter) => fighter.slot === meSlots(v)[0]);
       const skills = f ? Object.values(skillTips(f)) : [];
-      $('#keysBox').replaceChildren(close, el('h3', '', '操作與招式'),
+      renderHelp('操作與招式',
         el('p', '', '左手搖桿移動，右手可同時按下攻擊、跳躍或技能。'),
         el('ul', 'skillHelp', ...skills.map(([name, info]) => el('li', '', el('b', '', name), el('span', '', info)))));
       return;
     }
-    $('#keysBox').replaceChildren(close,
-      el('h3', '', v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明'),
+    renderHelp(v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明',
       ...(v.puz ? [el('p', '', '選選項：按 1～4，或直接點選項。看反應時：按 Enter、空白鍵，或點畫面繼續。')] : [
         el('table', '', el('tr', '', el('th', '', '動作'), el('th', '', '玩家 1'), el('th', '', '玩家 2')), ...rows.map(([n, a, b]) => el('tr', '', el('td', '', n), td(a), td(b)))),
         el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。')]));
@@ -927,6 +958,10 @@
       fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && Math.abs(f.x - o.x) < 200 && Math.abs(f.y - o.y) < 200 ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
       projs: (s.projs || []).map((p) => ({ ...p, x: p.x - p.vx * Q.DT * b, y: p.y - (p.vy || 0) * Q.DT * b })) };
   }
+  function pushBattleState() {
+    Q.net.broadcast(`{"t":"s","st":${Q.snapshot(st)},"ev":${JSON.stringify(pendingEv)}}`);
+    pendingEv = [];
+  }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
   portrait.addEventListener('change', Q.resetTouch);
   function frame(now) {
@@ -949,10 +984,7 @@
         Q.step(st, inputs);
         for (const e of st.events) { Q.fx(e); if (mode === 'host') pendingEv.push(e); }
         st.events = [];
-        if (mode === 'host' && ++tick % 2 === 0) { // 30Hz 廣播
-          Q.net.broadcast(`{"t":"s","st":${Q.snapshot(st)},"ev":${JSON.stringify(pendingEv)}}`);
-          pendingEv = [];
-        }
+        if (mode === 'host' && ++tick % 2 === 0) pushBattleState(); // 30Hz 廣播
       }
       view = smooth(st, acc / Q.DT);
     } else if (mode === 'client') {
@@ -1043,8 +1075,10 @@
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
   on('#btnLoot', startLoot);
   on('#btnLootH', startLoot);
+  on('#btnStoryLocal', continueWithoutLoot);
+  on('#btnStoryHost', continueWithoutLoot);
   on('#btnLootDone', () => {
-    if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist(loot.order.length);
+    if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist();
   });
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
   on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : hostStart()));

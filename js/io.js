@@ -33,6 +33,13 @@ window.Q = window.Q || {};
   addEventListener('pagehide', Q.resetTouch);
   document.addEventListener('fullscreenchange', Q.resetTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
+  // 手機 WebView 若遺失上一輪觸控的結束事件，新的第一指可以重接操控。
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || btn.size)) Q.resetTouch();
+  }, true);
+  for (const type of ['touchend', 'touchcancel']) {
+    addEventListener(type, (e) => { if (!e.touches.length) Q.resetTouch(); }, { capture: true, passive: true });
+  }
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* 手指已離開 */ } };
   Q.initTouch = (root) => {
     touchRoot = root;

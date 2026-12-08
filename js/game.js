@@ -994,9 +994,10 @@ window.Q = window.Q || {};
   Q.ranking = (st) => st.fighters.filter((f) => f.of === undefined).sort((a, b) =>
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
-  // 大亂鬥有真人勝出才開放挑寶。劇情章節與平手各有自己的結算。
-  Q.canClaimMatchLoot = (st) => !!(st?.over && st.winner >= 0 && !st.coop && !st.kart && !st.puz && st.ch === undefined &&
-    st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone));
+  Q.isFinishedBrawl = (st) => !!(st?.over && !st.coop && !st.kart && !st.puz && st.ch === undefined);
+  // 大亂鬥有真人勝出才開放挑寶。
+  Q.canClaimMatchLoot = (st) => Q.isFinishedBrawl(st) && st.winner >= 0 &&
+    st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
   const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad']);
