@@ -534,7 +534,7 @@ console.log('qi ok');
   // 給你選擇：分兩邊 → 破解；全擠同一邊 → 那邊的懲罰；沒進門 → 兩種都吃
   const gate = (place) => {
     const [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.35; B.cdG = 0; run(s, 1, idle);
-    assert(s.gate, 'gate opens at 70%'); place(s.gate, F); run(s, 60 * S.gate.t, idle); assert(!s.gate, 'gate closes');
+    assert(s.gate, 'gate opens at 70%'); F.filter((f) => !f.boss).forEach((f) => { f.z = s.gate.z; }); place(s.gate, F); run(s, 60 * S.gate.t, idle); assert(!s.gate, 'gate closes');
     return [B, F];
   };
   [B, F] = gate((g, F) => { F[0].x = g.ax; F[1].x = g.bx; });
@@ -548,8 +548,38 @@ console.log('qi ok');
   [B, F] = gate((g, F) => { F[0].x = F[1].x = g.ax; F[0].shield = F[1].shield = 30; });   // 卡丁車名次護盾不能吸掉門的懲罰
   assert(F[0].dmg === 30 && F[1].dmg === 30 && F[0].shield === 30, 'door A ignores shield');
   { const [s, B4] = mk(4), F4 = s.fighters.filter((f) => !f.boss); B4.dmg = Q.hpMax(B4) * 0.35; B4.cdG = 0; run(s, 1, idle);   // 4 人 3:1 不平均 → A 門 3 人扣血、B 門 1 人封技
-    F4.forEach((f, i) => { f.x = i < 3 ? s.gate.ax : s.gate.bx; }); run(s, 60 * S.gate.t, idle);
+    F4.forEach((f, i) => { f.x = i < 3 ? s.gate.ax : s.gate.bx; f.z = s.gate.z; }); run(s, 60 * S.gate.t, idle);
     assert(F4.slice(0, 3).every((f) => f.dmg === 30) && F4[3].dmg === 0 && F4[3].mute > 0 && !(B4.expo > 0), '3:1 uneven → punished'); }
+  { const [s, boss] = mk(3), members = s.fighters.filter((f) => !f.boss);
+    boss.dmg = Q.hpMax(boss) * 0.35; boss.cdG = 0; run(s, 1, idle);
+    members.forEach((f, i) => { f.x = i < 2 ? s.gate.ax : s.gate.bx; f.z = Q.ZC; });
+    run(s, 60 * S.gate.t, idle);
+    assert(members[0].dmg === 30 && members[1].dmg === 30 && members[2].mute > 0 && !boss.expo, '2:1 does not solve the gate');
+  }
+  [B, F] = gate((g, F) => {
+    Object.assign(F[0], { x: g.ax, z: Q.ZC + g.r + 12, shield: 30 });
+    Object.assign(F[1], { x: g.bx, z: Q.ZC });
+  });
+  assert(F[0].dmg === 30 && F[0].mute > 0 && F[0].shield === 30 && !B.expo, 'aligned horizontally but outside the circle: damage and silence');
+  { const [s, boss, F] = mk(2); boss.dmg = Q.hpMax(boss) * 0.35; boss.cdG = 0; run(s, 1, idle);
+    F[0].x = 800; F[1].x = s.gate.bx;
+    boss.dmg = Q.hpMax(boss) * (1 - S.dark.at);
+    run(s, 1, idle);
+    assert(s.gate && !s.dark, 'entering the clone threshold does not cancel an active gate');
+    run(s, 60 * S.gate.t, idle);
+    assert(!s.gate && s.dark && F[0].dmg === 30 && F[0].mute > 0, 'gate penalties resolve before the clone phase');
+  }
+  { const [s, boss, F] = mk(1); boss.dmg = Q.hpMax(boss) * 0.35; boss.cdG = 0; run(s, 1, idle);
+    F[0].x = s.gate.bx; F[0].z = s.gate.z; run(s, 60 * S.gate.t, idle);
+    assert(F[0].dmg === 0 && F[0].mute > 0 && !boss.expo, 'solo can choose silence instead of damage');
+  }
+  { const [s, boss, F] = mk(2); boss.dmg = Q.hpMax(boss) * 0.35; boss.cdG = 0; run(s, 1, idle);
+    Object.assign(F[0], { x: s.gate.bx, z: s.gate.z });
+    Object.assign(F[1], { cpu: true, x: s.gate.ax + 195, z: s.gate.z + 125 });
+    const ally = Q.aiNew('ally');
+    run(s, 60 * S.gate.t, () => ({ 1: Q.ai(s, 1, ally) }));
+    assert(!s.gate && boss.expo > 0 && F[0].dmg === 0 && F[1].dmg === 0, 'computer teammate fills the other circle in both axes');
+  }
   // 聽大於說：反射；兩位真人 win 秒內各打一下就破；只剩一位真人時滑鏟撞他才破
   [s, B, F] = mk(2); B.dmg = Q.hpMax(B) * 0.65; B.cdR = 0; run(s, 1, idle);
   assert(B.refl === S.refl.t, 'reflect field'); const bd = B.dmg;
@@ -823,7 +853,7 @@ console.log('qi ok');
         const cam=Q.kartChaseEye({...pose,prog:s,ti:pose.i,gy:pose.y},pose.h+angle*Math.PI/4,6.4,2.6,0);
         const floor=Q.trackHgt(cam.s);
         assert(cam.y>=floor+.99, 'camera stays above the road throughout all three laps');
-        if (Q.kartZone(cam.s)==='tunnel') assert(cam.y<=floor+3.2*Q.TRACK.scale+1e-9, 'camera fits below the tunnel roof');
+        if (Q.kartZone(cam.s)==='tunnel') assert(cam.y<=(Q.TRACK.underpass.ceiling-.29)*Q.TRACK.scale+1e-9, 'camera fits below the tunnel roof');
       }
     }
   }
@@ -841,12 +871,34 @@ console.log('qi ok');
   assert(ij >= 0 && il > ij && jv.slice(il - 1, il + 1).some((e) => e.k === 'kboost') && air > 66, 'ramp flight ' + (air / 60).toFixed(2) + 's');
   // 民生地下道：卡在分隔島裡被推回汽車道那側；機車道開得過；停在上坡踩油門起得來
   const U=Q.kartUnder, midTunnel=(U.s0+U.s1)/2;
+  const straightStart = Q.trackPt(U.s0), straightEnd = Q.trackPt(U.s1);
+  const dip = Array.from({length:81},(_,i)=>Q.trackPt(U.s0+(U.s1-U.s0)*i/80));
+  const low = dip.reduce((i,q,k) => q.y<dip[i].y ? k : i,0);
+  const monotonic = (points, direction) => points.every((q,i) => !i || direction*(q.y-points[i-1].y)>-1e-6);
+  assert(dip.every((q)=>Math.abs(q.x)<1e-8 && Math.abs(q.h-straightStart.h)<1e-8),'the complete shared approach, tunnel and rise are straight');
+  assert(low>20 && low<60 && monotonic(dip.slice(0,low+1),-1) && monotonic(dip.slice(low),1),
+    'the road has one low point, a sustained descent and a sustained climb');
+  assert(straightStart.y-dip[low].y>4*Q.TRACK.scale/2 && straightEnd.y-dip[low].y>Q.TRACK.scale,
+    'the approach drops visibly and rises over one scene unit before the first turn');
   const um=Q.trackPt(midTunnel,U.hi-.15), uo=Q.trackPt(midTunnel,(U.lo-U.inner)/2);
   assert(-U.inner<U.lo && U.divider(midTunnel),'scooter lane has clearance beyond the divider');
   [s, A, B] = mk(); Object.assign(A, { x: um.x, z: um.z, h: um.h, v: 5, y: um.y }); A.ti = Q.trackNear(um.x, um.z).i;
   go(s, 1, () => ({ 0: K.U })); assert(Math.abs(Q.trackNear(A.x, A.z, A.ti).lat - U.hi) < 0.05, 'divider pushes back to the car lane');
   [s, A, B] = mk(); Object.assign(A, { x: uo.x, z: uo.z, h: uo.h, v: 15, y: uo.y }); A.ti = Q.trackNear(uo.x, uo.z).i;
   const ul = go(s, 20, () => ({ 0: K.U })); assert(!ul.some((e) => e.k === 'kwall') && A.v > 14, 'scooter lane fits one kart');
+  for (const lat of [0,(U.lo-U.inner)/2]) {
+    const start=Q.trackPt(U.s0,lat);
+    [s,A,B]=mk(); s.fighters=[A];
+    Object.assign(A,{x:start.x,z:start.z,y:start.y,gy:start.y,h:start.h,v:10,ti:start.i,prog:U.s0});
+    let low=A.gy, drift=0;
+    for (let i=0;i<240 && A.prog<U.s1;i++) {
+      Q.step(s,{0:K.U});
+      low=Math.min(low,A.gy);
+      drift=Math.max(drift,Math.abs(A.x-start.x));
+    }
+    assert(A.prog>=U.s1 && drift<.04 && start.y-low>5 && A.gy-low>2,
+      'both lanes descend and climb straight through the daylight boundary without pinching the kart');
+  }
   const uh = Q.trackPt(U.s0 + (U.s1 - U.s0) * 0.7);
   [s, A, B] = mk(); Object.assign(A, { x: uh.x, z: uh.z, h: uh.h, v: -0.01, y: uh.y }); A.ti = Q.trackNear(uh.x, uh.z).i;
   go(s, 60, () => ({ 0: K.U })); assert(A.v > 3, 'throttle pulls away uphill ' + A.v.toFixed(2));
@@ -867,7 +919,15 @@ console.log('qi ok');
     const ai=Q.aiNew('ref');
     const cross=go(s,225,()=>({0:Q.ai(s,0,ai)}));
     assert(A.prog>b+15 && !A.fin && !cross.some((e)=>e.k==='kfin'),'branch is driveable without ending the race');
-    assert.equal(Q.kartZone(A.prog)==='office',lap===3);
+    assert.equal(Q.kartZone(b+3),'street','open air begins before the lap split');
+    const inside = b + (Q.TRACK.officeEntry - Q.TRACK.office[0][1] + 2) * Q.TRACK.scale;
+    assert.equal(Q.kartZone(inside)==='office',lap===3);
+    const roof=(lap-1)*P.L+U.roofStart+.15;
+    const entryPt=Q.trackPt(roof), exitPt=Q.trackPt((lap-1)*P.L+U.roofEnd-.15);
+    assert(Math.abs(entryPt.x)<1e-8 && Math.abs(exitPt.x)<1e-8 && Math.abs(entryPt.h-exitPt.h)<1e-8,
+      'the bridge spans a straight shared road');
+    assert.equal(Q.kartZone(roof),'tunnel');
+    assert.equal(Q.kartZone((lap-1)*P.L+U.roofEnd+.15),'street');
     assert.equal(Q.trackLap(JSON.parse(Q.snapshot(s)).fighters[0].prog),lap);
     const shutter=Q.TRACK.shutter, front=(-shutter.y+shutter.depth/2)*Q.TRACK.scale+KC.r;
     const entry=Q.trackPt(b+8);

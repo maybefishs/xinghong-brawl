@@ -485,8 +485,8 @@ window.Q = window.Q || {};
     coin:    () => { const g = new T.Group();   // 自我感動的解藥：金幣（只有中招的人撿得到）
       mesh(new T.CylinderGeometry(0.24, 0.24, 0.05, 32).rotateX(PI / 2), mat('#ffca28', { metalness: 0.7, roughness: 0.25, emissive: '#7a5200' }), g);
       mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('星', '#fff8e1'), transparent: true, depthWrite: false }), g, 0, 0, 0.03); return g; },
-    gateA:   () => gateMesh('#e53935', 'A 扣 30% 血'),
-    gateB:   () => gateMesh('#1e88e5', 'B 封技 10 秒'),
+    gateA:   () => gateMesh('#e53935', 'A 扣 '+Math.round(Q.BOSS.gate.cut*100)+'% 血'),
+    gateB:   () => gateMesh('#1e88e5', 'B 封技 '+Q.BOSS.gate.mute+' 秒'),
     listen:  () => {   // 聽大於說：柔光＋三圈往身上收的聲波（在「聽」）＋兩側聲波弧線流向耳朵＋地上紫圈＋頭上一隻耳朵
       const g = new T.Group(), A = { transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide };
       const soft = new T.Sprite(sprMat(glowTex, '#9c4dcc')); soft.name = 'soft'; soft.material = soft.material.clone(); g.add(soft);
@@ -512,7 +512,7 @@ window.Q = window.Q || {};
     mesh(flat(new T.RingGeometry(0.88, 1, 48)), basic(col, { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
     const wall = mesh(new T.PlaneGeometry(1.9, 2.6), basic(col, { transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), g, 0, 1.3); wall.name = 'wall';
     const lb = mesh(new T.PlaneGeometry(1.6, 0.6), basic('#ffffff', { map: lblTex(txt, col), transparent: true, depthWrite: false }), g, 0, 2.9); lb.renderOrder = 4;
-    const n = mesh(new T.PlaneGeometry(0.6, 0.6), basic('#ffffff', { transparent: true, depthWrite: false }), g, 0, 3.6); n.name = 'n'; n.renderOrder = 4;
+    const n = mesh(new T.PlaneGeometry(1.60, 0.60), basic('#ffffff', { transparent: true, depthWrite: false }), g, 0, 3.47); n.name = 'n'; n.renderOrder = 4;
     return g;
   }
   function placeBoss(o, it, t) {   // 金幣、門（座標是遊戲座標）
@@ -533,10 +533,12 @@ window.Q = window.Q || {};
       const ear = o.getObjectByName('ear'); ear.position.set(S(t * 2) * 0.08, 1.3 + S(t * 4) * 0.05, 0.4); ear.rotation.z = S(t * 3) * 0.15;
       return;
     }
-    o.position.set(X(it.x), Y(Q.GY), Z(Q.ZC));
+    o.position.set(X(it.x), Y(Q.GY), Z(it.z));
+    o.scale.setScalar(it.r ? it.r / 100 : 1);
     o.getObjectByName('wall').material.opacity = 0.22 + Math.abs(S(t * 4)) * 0.14;
-    const n = o.getObjectByName('n'), sec = String(Math.ceil(it.t));
-    if (n.userData.sec !== sec) { n.userData.sec = sec; n.material.map = txtTex(sec, '#ffffff'); n.material.needsUpdate = true; }
+    const n = o.getObjectByName('n'), sec = Math.ceil(it.t);
+    const label = it.count === undefined ? sec + ' 秒' : sec + ' 秒 · ' + it.count + ' 人';
+    if (n.userData.label !== label) { n.userData.label = label; n.material.map = lblTex(label, '#292131'); n.material.needsUpdate = true; }
   }
   const pools = {};
   function drawPool(list, t, place) {
@@ -984,6 +986,14 @@ window.Q = window.Q || {};
     if (e.k === 'gate') { popText('給你選擇', e.x, e.y, 'stamp', e.z); flash(p, '#ce93d8', 2.4, 0.2); glow(p, 18, '#e1bee7', 5, 0.6, 0.36, 0, starTex); }
     if (e.k === 'kgate') { popText(e.n === 'bad' ? '扣血圈' : '沒事圈', e.x, e.y, e.n === 'bad' ? 'stamp' : 'skn', e.z); if (e.n === 'bad') { flash(p, '#e53935', 2.4, 0.2); shake = Math.max(shake, 0.2); } }
     if (e.k === 'gpay') { popText('-' + e.n, e.x, e.y, 'stamp', e.z); flash(p, '#e53935', 1.6, 0.14); }
+    if (e.k === 'gatepay') {
+      const { side, loss } = e.n;
+      if (loss > 0) {
+        popText('-' + Math.ceil(loss) + ' HP', e.x, e.y, 'stamp', e.z);
+        flash(p, '#e53935', 1.6, 0.14);
+      }
+      if (side !== 'A') popText((side ? '' : '圈外 · ') + '封技', e.x, e.y - (loss > 0 ? 56 : 0), 'skn', e.z);
+    }
     if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); burst(p, 20, partGeo, '#ffd54f', 10, 0.6); glow(p, 14, '#ffffff', 6, 0.5, 0.36, 0, starTex); }
     if (e.k === 'reflect') { hexFlash(p, '#ce93d8'); flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
@@ -1353,10 +1363,10 @@ window.Q = window.Q || {};
   const wrapA=(a) => Math.atan2(S(a),Cs(a));
   let kart=null; Q._kart=() => kart;
 
-  function setTrackVisibility(track, zone, last) {
+  function setTrackVisibility(track, zone, showOffice) {
     for (const surface of track.art?.children || []) {
       const view=surface.userData.trackView;
-      surface.visible=view==='office' ? last && zone!=='street' : view!=='outdoor' || zone!=='office';
+      surface.visible=view==='office' ? showOffice : view!=='outdoor' || zone!=='office';
     }
   }
 
@@ -1376,7 +1386,8 @@ window.Q = window.Q || {};
     const buddha=new T.Vector3(-35*scale,20.2*scale,-53*scale);
     const summitLight=new T.DirectionalLight('#f6dfc4',0);
     summitLight.position.set(-74,42,-82); s.add(summitLight);
-    const tunnelLight=place(new T.PointLight('#ffc584',1.15,34,1),0,-7,3.5);
+    const UP=Q.TRACK.underpass;
+    const tunnelLight=place(new T.PointLight('#ffc584',1.15,29,1),0,(UP.entry+UP.exit)/2,UP.ceiling-.30);
     const windowLight=place(new T.PointLight('#edf8ff',.80,76,1),6,25,9);
     place(new T.PointLight('#ffcf92',.55,32,1),-12.6,45,5.5);
     const land=new T.Mesh(new T.PlaneGeometry(820,820).rotateX(-PI/2),new T.MeshLambertMaterial({color:'#697a60'}));
@@ -1409,21 +1420,32 @@ window.Q = window.Q || {};
       mesh.rotation.y=heading;
       return mesh;
     };
-    const turnBoard=board('← 回稅務局',10,1.58,0,-6.8,2.90);
-    const officeBoard=board('↑ 直行',7.5,1.30,0,-6.8,2.90,0,'#56683a');
+    const signY=Q.TRACK.loop[0][1]+1.4;
+    const turnBoard=board('← 回市區',3.7,.92,6.48,signY,2.47);
+    const officeBoard=board('↑ 星鴻辦公室',3.7,.92,6.48,signY,2.47,0,'#56683a');
+    const signPost=place(new T.Mesh(new T.BoxGeometry(.16*scale,2.05*scale,.16*scale),new T.MeshLambertMaterial({color:'#56615d'})),6.48,signY,1.03);
+    s.add(signPost);
     const shutter=Q.TRACK.shutter, shutterW=shutter.half*scale*2, shutterH=shutter.height*scale;
     const steel=new T.MeshLambertMaterial({color:'#343f44'});
     const barrier=place(new T.Group(),0,shutter.y,shutter.height/2);
-    barrier.add(new T.Mesh(new T.BoxGeometry(shutterW,shutterH,shutter.depth*scale),steel));
+    const railH=shutterH*.6;
+    const rail=new T.Mesh(new T.BoxGeometry(shutterW,railH,shutter.depth*scale),steel);
+    rail.position.y=(shutterH-railH)/2;
+    barrier.add(rail);
+    for (const x of [-3.28,3.28]) {
+      const post=new T.Mesh(new T.BoxGeometry(.20*scale,shutterH,.22*scale),steel);
+      post.position.x=x*scale; barrier.add(post);
+      const foot=new T.Mesh(new T.BoxGeometry(.49*scale,.13*scale,.70*scale),steel);
+      foot.position.set(x*scale,-(shutter.height-.13)*scale/2,0); barrier.add(foot);
+    }
     const shutterTex=canvasTex(512,256,(g) => {
-      g.fillStyle='#46535b'; g.fillRect(0,0,512,256);
-      for (let y=8;y<256;y+=16) { g.fillStyle='#27353b'; g.fillRect(0,y,512,4); }
-      g.fillStyle='#efc370'; g.fillRect(0,194,512,42);
-      for (let x=-24;x<512;x+=64) {
-        g.fillStyle='#383c3a'; g.beginPath(); g.moveTo(x,194); g.lineTo(x+24,194); g.lineTo(x+64,236); g.lineTo(x+40,236); g.fill();
+      g.fillStyle='#ffd275'; g.fillRect(0,0,512,256);
+      for (let x=-64;x<512;x+=72) {
+        g.fillStyle='#343f44'; g.beginPath(); g.moveTo(x,0); g.lineTo(x+30,0); g.lineTo(x+102,256); g.lineTo(x+72,256); g.fill();
       }
     });
-    const shutterFace=new T.Mesh(new T.PlaneGeometry(shutterW,shutterH),new T.MeshLambertMaterial({map:shutterTex}));
+    const shutterFace=new T.Mesh(new T.PlaneGeometry(shutterW,railH),new T.MeshLambertMaterial({map:shutterTex}));
+    shutterFace.position.copy(rail.position);
     shutterFace.position.z=shutter.depth*scale/2+.015;
     barrier.add(shutterFace);
     const checkTex=canvasTex(256,32,(g) => {
@@ -1465,7 +1487,7 @@ window.Q = window.Q || {};
       g.fillStyle = '#90a4ae'; for (const y of [88, 104]) g.fillRect(24, y, 48, 4);
     });
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
     loadTrackArt().then((model) => {
       if (model) { track.art=model; s.add(model); s.remove(fallback); }
     });
@@ -1525,8 +1547,11 @@ window.Q = window.Q || {};
       const localDistance=F.prog-(lap-1)*Q.trackPath.L;
       const nearCrest=Math.max(0,1-Math.abs(localDistance-K3.summit+6)/37);
       const vista=nearCrest*nearCrest*(3-2*nearCrest);
-      K3.turnBoard.visible=K3.barrier.visible=!last; K3.officeBoard.visible=last;
-      setTrackVisibility(K3,zone,last);
+      const approachingSplit=localDistance>=Q.kartUnder.roofStart;
+      K3.signPost.visible=approachingSplit && zone!=='office';
+      K3.turnBoard.visible=K3.barrier.visible=approachingSplit && !last;
+      K3.officeBoard.visible=approachingSplit && last && zone!=='office';
+      setTrackVisibility(K3,zone,last && localDistance>=Q.kartUnder.roofStart);
       K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;
       K3.summitLight.intensity=vista*1.1;
       K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
@@ -1638,8 +1663,11 @@ window.Q = window.Q || {};
       r.fx.shield.visible = f.block && !r.poses;
     }
     sweep();
-    const g = st.gate, zs = st.zones || [], bossItems = [...(st.coins || []).map((c) => ({ ...c, k: 'coin', bz: 1 })),
-      ...(g ? [{ k: 'gateA', x: g.ax, t: g.t, bz: 1 }, { k: 'gateB', x: g.bx, t: g.t, bz: 1 }] : []),
+    const g = st.gate, zs = st.zones || [];
+    const sides = g ? Q.bossGateMembers(st).map((f) => Q.bossGateSide(g, f)) : [];
+    const bossItems = [...(st.coins || []).map((c) => ({ ...c, k: 'coin', bz: 1 })),
+      ...(g ? ['A', 'B'].map((side) => ({ k: 'gate'+side, x: side === 'A' ? g.ax : g.bx, z: g.z, r: g.r,
+        t: g.t, count: sides.filter((s) => s === side).length, bz: 1 })) : []),
       ...zs.filter((z) => z.k === 'kgate').flatMap((z) => [{ k: 'gateQ', x: z.ax, t: z.life, bz: 1 }, { k: 'gateQ', x: z.bx, t: z.life, bz: 1 }]),
       ...(st.fighters || []).filter((f) => f.listen > 0 && !f.out).map((f) => ({ k: 'listen', x: f.x, y: f.y, z: f.z, bz: 1 }))];
     drawPool([...(st.projs || []), ...zs.filter((z) => z.k !== 'kgate'), ...bossItems], t, (o, it, tt) => (it.bz ? placeBoss : it.t0 !== undefined ? placeZone : placeProj)(o, it, tt));

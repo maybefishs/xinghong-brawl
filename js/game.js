@@ -73,6 +73,12 @@ window.Q = window.Q || {};
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
   const hpMax = (f) => f.hpMax || HP_MAX;
   const teamUp = (st, tm) => st.fighters.filter((m) => m.team === tm && !m.out && m.of === undefined);   // 還站著的隊員（不含黑化分身）   // 血量上限：一般角色 = TUNE.hp，魔王另外給
+  Q.bossGateMembers = (st) => teamUp(st, 0);
+  Q.bossGateSide = (g, f) => {
+    if (Math.hypot(f.x - g.ax, f.z - g.z) <= g.r) return 'A';
+    if (Math.hypot(f.x - g.bx, f.z - g.z) <= g.r) return 'B';
+    return '';
+  };
   const humansUp = (st, tm) => teamUp(st, tm).filter((m) => !m.cpu);
   const breakRefl = (st, t) => { const R = Q.BOSS.refl; t.refl = 0; t.stun = R.weak; t.expo = R.expo; ev(st, 'broke', t.x, t.y - 120, t.z); };   // 反射法陣破了：凱哥硬直＋露出破綻
   const foe = (a, b) => a.team !== b.team;   // 大亂鬥每人一隊（team = slot）；合作關卡玩家同隊
@@ -466,7 +472,7 @@ window.Q = window.Q || {};
   function stepBoss(st, inputs) {
     const B = st.fighters.find((f) => f.boss), S = Q.BOSS;
     if (!B || B.out) return inputs;
-    const P = teamUp(st, 0), cdX = st.rage ? S.rage.cdX : 1, hp = 1 - B.dmg / hpMax(B);
+    const P = Q.bossGateMembers(st), cdX = st.rage ? S.rage.cdX : 1, hp = 1 - B.dmg / hpMax(B);
     const line = (k) => ev(st, 'line', B.x, B.y - 200, B.z, k), lock = () => ({ ...inputs, [B.slot]: 0 });
     const busy = (t) => { B.cdM = t + S.gap * cdX; };   // 招與招之間至少留 gap 秒正常對打
     for (const k of ['cdS', 'cdA', 'cdG', 'cdR', 'cdM']) B[k] = Math.max(0, (B[k] || 0) - DT);
@@ -478,7 +484,7 @@ window.Q = window.Q || {};
       return !m;
     });
     // 戰勝自己：血量到 dark.at 強制一次。凱哥飛上空中無敵，每位存活隊員出現一個黑化分身
-    if (!B.darkDone && hp <= S.dark.at + 1e-9) {
+    if (!st.gate && !B.darkDone && hp <= S.dark.at + 1e-9) {
       Object.assign(B, { darkDone: 1, sofa: 0, refl: 0, aweT: 0, atk: 0, sk: 0, skT: 0, sp: 0 }); st.dark = 1; st.gate = null;
       P.forEach((m, i) => {
         const c = mkFighter({ slot: 5 + i, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
@@ -495,26 +501,29 @@ window.Q = window.Q || {};
     else if (!B.ground && !B.hovUsed && B.jn > 0 && B.vy >= 0) { B.hovUsed = 1; B.hover = S.hover; B.fly = B.y; kaiCut(st, B, 'hover'); }   // 自己跳的才算（落下不算）
     if (B.ground) B.hovUsed = 0;
     if (B.expo > 0) B.sofa = 0;
-    // 給你選擇：兩道門，時間到依站位懲罰；存活 ≥2 人、每人都有選、兩邊人數差 ≤1 → 破解
+    // 給你選擇：存活隊員都站在圈內、兩圈人數相同，才會破解。
     if (st.gate) {
       const g = st.gate;
       if ((g.t -= DT) <= 1e-6) {
-        const inA = (m) => Math.abs(m.x - g.ax) < g.r, inB = (m) => Math.abs(m.x - g.bx) < g.r;
-        const nA = P.filter(inA).length, nB = P.filter(inB).length;
-        if (P.length >= 2 && nA + nB === P.length && Math.abs(nA - nB) <= 1) { B.expo = S.expo; B.sofa = 0; ev(st, 'solved', B.x, B.y - 160, B.z); }
+        const sides = P.map((m) => Q.bossGateSide(g, m));
+        const nA = sides.filter((side) => side === 'A').length;
+        const nB = sides.filter((side) => side === 'B').length;
+        if (nA > 0 && nA === nB && nA + nB === P.length) { B.expo = S.expo; B.sofa = 0; ev(st, 'solved', B.x, B.y - 160, B.z); }
         else {
-          for (const m of P) {
-            const a = inA(m), b = inB(m);
-            // 門的懲罰是規則代價，不經過護盾（卡丁車名次護盾會整個吸掉，看起來就像沒扣血）；跳數字讓大家看得到
-            if (a || !b) { const n = Math.round((hpMax(m) - m.dmg) * S.gate.cut); m.dmg = Math.min(hpMax(m) - 1, m.dmg + n); ev(st, 'gpay', m.x, m.y - 160, m.z, n); }
-            if (b || !a) m.mute = S.gate.mute;
-          }
+          P.forEach((m, i) => {
+            const side = sides[i], before = hpMax(m) - m.dmg;
+            // 圈的代價直接扣剩餘血量，最多扣到 1 HP，不消耗護盾。
+            const loss = side === 'B' ? 0 : Math.max(0, Math.min(before - 1, Math.round(before * S.gate.cut)));
+            if (loss > 0) m.dmg += loss;
+            if (side !== 'A') m.mute = Math.max(m.mute, S.gate.mute);
+            ev(st, 'gatepay', m.x, m.y - 160, m.z, { side, loss });
+          });
           line('choice');
         }
         st.gate = null;
       }
     } else if (hp <= S.gate.at && !B.cdG && !B.cdM) {
-      st.gate = { t: S.gate.t, ax: FLOOR.x0 + S.gate.r + 32, bx: FLOOR.x1 - S.gate.r - 32, r: S.gate.r }; B.cdG = S.gate.cd * cdX; busy(S.gate.t);
+      st.gate = { t: S.gate.t, ax: FLOOR.x0 + S.gate.r + 32, bx: FLOOR.x1 - S.gate.r - 32, z: ZC, r: S.gate.r }; B.cdG = S.gate.cd * cdX; busy(S.gate.t);
       ev(st, 'gate', 800, GY - 200, ZC); kaiCut(st, B, 'gate');
     }
     // 聽大於說：反射法陣（只有 1 位真人時破不了，時間縮短）
@@ -774,23 +783,32 @@ window.Q = window.Q || {};
     return 0;
   };
   Q.rampH=rampH;
-  const tunnelStart=distance(shared.slice(0,-16));
-  const tunnelEnd=sharedLength+1;
+  const UP=TK.underpass;
+  const positionOnStraight=(path,y) => {
+    const z=-y*KS;
+    const first=path.findLastIndex((p,i) => i+1<path.length && p[0]===0 && path[i+1][0]===0 && p[1]>=z && path[i+1][1]<=z);
+    return distance(path.slice(0,first+1))+path[first][1]-z;
+  };
+  const tunnelStart=positionOnStraight(shared,UP.approach), tunnelEnd=positionOnStraight(shared,UP.daylight);
+  const roofStart=positionOnStraight(shared,UP.entry), roofEnd=positionOnStraight(shared,UP.exit);
+  const mergeStart=positionOnStraight(shared,UP.mergeStart), mergeEnd=sharedLength+(UP.mergeEnd-TK.loop[0][1])*KS;
   const shutterFront=(-TK.shutter.y+TK.shutter.depth/2)*KS+Q.KART.r;
   const shutterHalf=TK.shutter.half*KS+Q.KART.r;
-  const dividerStart=distance(shared.slice(0,-10));
-  const dividerEnd=sharedLength-4;
+  const dividerStart=positionOnStraight(shared,UP.dividerStart), dividerEnd=positionOnStraight(shared,UP.dividerEnd);
   const tunnelWall=TK.tunnelEdge*KS-Q.KART.r, dR=(-TK.dividerX-TK.dividerHalf)*KS, dL=(-TK.dividerX+TK.dividerHalf)*KS;
-  const under=(s,m=0) => s < branch+3 && lapDistance(s)>=tunnelStart-m && lapDistance(s)<=tunnelEnd+m;
-  const officeStart=branch+10*KS;
-  Q.kartZone=(s) => s>=officeStart ? 'office' : s>=branch || under(s) ? 'tunnel' : 'street';
+  const under=(s,m=0) => lapDistance(s)>=tunnelStart-m && lapDistance(s)<=tunnelEnd+m;
+  const covered=(s) => lapDistance(s)>=roofStart && lapDistance(s)<=roofEnd;
+  const officeStart=branch+positionOnStraight(office,TK.officeEntry);
+  Q.kartZone=(s) => s>=officeStart ? 'office' : covered(s) ? 'tunnel' : 'street';
   const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
   const wallAt=(s) => {
-    if (s>=branch) return (s<officeStart ? TK.tunnelEdge : TK.officeEdge)*KS-Q.KART.r;
-    if (under(s)) return tunnelWall;
-    return TK.roadEdge*KS-Q.KART.r;
+    if (s>=officeStart) return TK.officeEdge*KS-Q.KART.r;
+    const local=lapDistance(s);
+    if (local<tunnelStart || local>=mergeEnd) return TK.roadEdge*KS-Q.KART.r;
+    const taper=clamp((local-mergeStart)/(mergeEnd-mergeStart),0,1);
+    return tunnelWall-(TK.tunnelEdge-TK.roadEdge)*KS*taper;
   };
-  const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
+  const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,roofStart,roofEnd,dividerStart,dividerEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
   const BOXES=TK.boxes.flatMap((b) => TK.boxLat.map((lat) => trackPt(b.at*L,lat)));
   Q.kartBoxes=BOXES;
   Q.kartChaseEye = (f, heading, back, lift, air) => {
@@ -799,7 +817,7 @@ window.Q = window.Q || {};
     const lane=clamp(near.lat,-margin,margin), eye=trackPt(near.s,lane);
     const floor=eye.y+rampH(near.s,lane);
     const nominal=Math.max(f.gy-1.35,Q.trackHgt(f.prog-back))+(f.y-f.gy)*(.6+.35*air)+lift;
-    const ceiling=Q.kartZone(near.s)==='tunnel' ? floor+3.2*KS : Infinity;
+    const ceiling=covered(near.s) ? (UP.ceiling-.29)*KS : Infinity;
     return {...eye,y:clamp(nominal,floor+1.0,ceiling),s:near.s};
   };
   // 拿道具：名次越後面，odds 越偏向最後一名那欄

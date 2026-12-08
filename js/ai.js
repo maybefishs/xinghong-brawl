@@ -67,11 +67,17 @@ window.Q = window.Q || {};
       return (m.move = Math.abs(m.kx - f.x) > 48 ? (m.kx > f.x ? K.R : K.L) : 0);
     }
     const mates = st.fighters.filter((t) => t.team === f.team && !t.out && t.of === undefined).length;
-    if (ally) {   // 合作關卡的電腦隊友：中了自我感動去撿金幣；給你選擇時依單雙號走進不同門
+    if (ally) {   // 合作關卡的隊友會搶在倒數前補位，或撿金幣解除自我感動
       const go = (x, z) => (Math.abs(x - f.x) > 24 ? (x > f.x ? K.R : K.L) : 0) | (Math.abs(z - f.z) > 24 ? (z > f.z ? K.U : K.D) : 0);
+      if (st.gate) {
+        const g = st.gate, members = Q.bossGateMembers(st);
+        const humanA = members.filter((t) => !t.cpu && (Q.bossGateSide(g, t) || (t.x < (g.ax + g.bx) / 2 ? 'A' : 'B')) === 'A').length;
+        const cpuAhead = members.filter((t) => t.cpu && t.slot < f.slot).length;
+        const chooseA = members.length % 2 === 0 && humanA + cpuAhead < members.length / 2;
+        return (m.move = go(chooseA ? g.ax : g.bx, g.z));
+      }
       const coins = f.moved > 0 && st.coins && st.coins.length ? st.coins : null;
       if (coins) { const c = coins.reduce((a, b) => (Math.abs(b.x - f.x) < Math.abs(a.x - f.x) ? b : a)); return (m.move = go(c.x, c.z)); }
-      if (st.gate) return (m.move = go(slot % 2 || mates < 2 ? st.gate.bx : st.gate.ax, f.z));   // 只剩自己破解不了：選封技能（不扣血）
       if ((B.sofa > 0 || B.refl > 0 || B.aweT > 0) && Math.abs(f.x - B.x) < Q.BOSS.sofa.r + 48) {   // 凱哥打不得（沙發、反射、自我感動）：先拉開距離（背後是牆就往另一邊）
         const left = f.x < B.x, wall = left ? f.x - Q.FLOOR.x0 < 64 : Q.FLOOR.x1 - f.x < 64;
         return (m.move = left !== wall ? K.L : K.R);
