@@ -802,7 +802,7 @@
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
       el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '左手圓環往左或右轉向，右手按油門。煞停後放開再按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
+      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。煞停後放開再按可倒車。轉彎時按住甩尾，放開衝刺。'
         : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -818,7 +818,6 @@
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Q.trackLap(F.prog)}／${KC.laps} 圈`);
-    box.querySelector('.kHint').hidden = !(s.intro > 0 || s.t < 6);
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
     ki.classList.toggle('has', !!I); setTxt(ki.firstChild, I ? I.ic : ''); setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => setVar(e, 'f', (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0).toFixed(2)));
@@ -844,6 +843,7 @@
       g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();
     }
     const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.ceil(s.intro - 1e-6)) : '') : s.t < E.go ? '開始！' : '';
+    box.querySelector('.kHint').hidden = !!cnt || s.over || s.t >= 6;
     setTxt($('#gameText'), cnt || `第 ${F.place || F.rank} 名！`);
     $('#gameText').hidden = !cnt && !s.over;
   }
