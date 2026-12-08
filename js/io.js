@@ -15,11 +15,11 @@ window.Q = window.Q || {};
   addEventListener('keyup', (e) => { const m = MAP[e.code]; if (m) kb[m[0]] &= ~m[1]; });
   addEventListener('blur', () => { kb[0] = kb[1] = 0; });
 
-  // 觸控：左側虛擬搖桿 + 右側四顆按鈕（pointer events 支援多點觸控）
-  let stick = 0, stickPointer = null, touchRoot = null; const btn = new Map();
+  // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
+  let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
   Q.resetTouch = () => {
-    stick = 0; stickPointer = null; btn.clear();
-    if (touchRoot) { touchRoot.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); touchRoot.querySelector('.knob').style.transform = ''; }
+    stick = steer = 0; stickPointer = steerPointer = null; btn.clear();
+    if (touchRoot) { touchRoot.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); touchRoot.querySelector('.knob').style.transform = ''; touchRoot.querySelector('.kartKnob').style.transform = ''; touchRoot.querySelector('.kartSteer').removeAttribute('data-turn'); }
   };
   addEventListener('blur', Q.resetTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
@@ -41,6 +41,32 @@ window.Q = window.Q || {};
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) move(e); });
     const up = (e) => { if (e.pointerId !== stickPointer) return; stickPointer = null; stick = 0; knob.style.transform = ''; };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up); zone.addEventListener('lostpointercapture', up);
+    const ring = root.querySelector('.kartSteer'), kartKnob = ring.querySelector('.kartKnob');
+    let center = 0, travel = 0;
+    const turn = (e) => {
+      const dx = e.clientX - center;
+      const threshold = travel * (steer ? .21 : .34);
+      steer = dx < -threshold ? K.L : dx > threshold ? K.R : 0;
+      ring.dataset.turn = steer === K.L ? 'l' : steer === K.R ? 'r' : '';
+      kartKnob.style.transform = `translateX(${Math.max(-travel, Math.min(travel, dx))}px)`;
+    };
+    ring.addEventListener('pointerdown', (e) => {
+      if (steerPointer !== null || e.button !== 0) return;
+      steerPointer = e.pointerId;
+      const bounds = ring.getBoundingClientRect();
+      center = bounds.left + bounds.width / 2;
+      travel = bounds.width * .23;
+      capture(ring, e.pointerId);
+      turn(e);
+    });
+    ring.addEventListener('pointermove', (e) => { if (e.pointerId === steerPointer) turn(e); });
+    const stopTurning = (e) => {
+      if (e.pointerId !== steerPointer) return;
+      steer = 0; steerPointer = null;
+      kartKnob.style.transform = '';
+      ring.removeAttribute('data-turn');
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) ring.addEventListener(type, stopTurning);
     root.querySelectorAll('[data-k]').forEach((el) => {
       const bit = K[el.dataset.k];
       el.addEventListener('pointerdown', (e) => {
@@ -58,6 +84,7 @@ window.Q = window.Q || {};
     let bits=0;
     for (const bit of btn.keys()) bits|=bit;
     if (!document.body.classList.contains('kartOn')) return bits|stick;
+    bits |= steer;
     if (bits&K.D) return bits&~(K.U|K.J);
     return bits&K.J ? bits|K.U : bits;
   };

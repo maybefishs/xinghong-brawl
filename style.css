@@ -739,38 +739,49 @@ body:has(#pz.pzShow) #hud { visibility: hidden; }   /* 血條會蓋到圖的上�
 .kItem .nm { position: absolute; top: 100%; margin-top: 4px; white-space: nowrap; color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .kNitro { position: absolute; left: 50%; top: 96px; translate: -50% 0; display: flex; align-items: center; gap: var(--s1); color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .kNitro i { width: 40px; height: 16px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, #40c4ff calc(var(--f, 0) * 100%), rgba(255,255,255,.3) 0); }
-.kartSteer, .pad .kartGas, .pad .kartBrake { display: none; }
-body.kartOn .stick, body.kartOn .pad .b-in, body.kartOn .pad [data-k="B"], body.kartOn .pad::before { display: none; }
+.kartSteer, .kartPad, body.kartOn .stick, body.kartOn .pad { display: none; }
+body.kartOn #touch { --kart-ring: 136px; --kart-button: 72px; }
 body.kartOn .kartSteer {
-  position: absolute; display: grid; grid-template-columns: repeat(2, 72px); gap: 8px;
+  position: absolute; display: flex; align-items: center; justify-content: space-between;
+  width: var(--kart-ring); height: var(--kart-ring); padding: 12px;
   bottom: max(16px, env(safe-area-inset-bottom)); left: max(24px, env(safe-area-inset-left));
+  border-radius: 50%; border: 4px solid #303845; pointer-events: auto; touch-action: none;
+  background: radial-gradient(ellipse at 50% 20%, #53687beb, #172736e0 65%, #121b2b); color: #e7f3ff;
+  box-shadow: inset 0 0 0 4px #d2e5f044, 0 4px 12px #0c122668;
 }
-.kartSteer button {
-  width: 72px; min-height: 64px; padding: 0; border-radius: 16px; font-size: 1.25rem;
-  background: rgba(255,255,255,.86); pointer-events: auto; touch-action: none;
+.kartSteer::before { content: ''; position: absolute; left: 24px; right: 24px; inset-block-start: calc(50% - 4px); height: 8px; border-radius: 8px; background: #0b1729; }
+.kartSteer span { position: relative; width: 24px; height: 24px; z-index: 1; display: grid; place-items: center; pointer-events: none; }
+.kartSteer svg { width: 24px; height: 24px; }
+.kartSteer[data-turn="l"] span:first-child, .kartSteer[data-turn="r"] span:last-child { color: #ffde7e; }
+.kartKnob { position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; pointer-events: none; border-radius: 50%; border: 4px solid #ddebfa;
+  background: radial-gradient(circle at 50% 31%, #728fa8, #233e57 72%); box-shadow: 0 4px 8px #101826; }
+body.kartOn .kartPad {
+  display: grid; position: absolute; gap: 8px; grid-template-columns: repeat(3, var(--kart-button));
+  right: max(24px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
 }
-.kartSteer button.on { background: var(--yellow); transform: translateY(4px); box-shadow: none; }
-body.kartOn .pad {
-  display: grid; grid-template-columns: repeat(4, 64px); gap: 8px;
-  width: max-content; height: auto;
-  right: max(24px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); margin: 0;
+.kartPad button {
+  display: grid; justify-items: center; align-content: center; gap: 0;
+  position: relative; width: var(--kart-button); height: var(--kart-button); min-height: 0; padding: 8px 0 0;
+  border: 0; border-radius: 50%; box-shadow: none; touch-action: none; pointer-events: auto;
+  font-size: .8rem; line-height: 1; font-weight: 900; color: #fff;
+  background-color: transparent; background-image: var(--kart-skin, none), radial-gradient(circle, #3c576b 55%, #112034 65%, transparent 70%);
+  background-size: 500% 100%, 100% 100%; background-position: var(--tile, 0%) 50%, center;
+  background-repeat: no-repeat; filter: drop-shadow(0 4px 4px #0d122383); text-shadow: 0 0 4px #0a1722;
 }
-body.kartOn .pad button {
-  position: static; display: block; width: 100%; height: 56px; translate: none;
-  border-radius: 16px; font-size: 1rem; background: #fff4d6;
-}
-body.kartOn .pad [data-k="A"] { grid-area: 1 / 2 / 2 / 3; }
-body.kartOn .pad [data-k="V"] { grid-area: 1 / 3 / 2 / 4; background: #8ee4fc; }
-body.kartOn .pad [data-k="J"] { grid-area: 1 / 4 / 2 / 5; background: var(--yellow); }
-body.kartOn .pad .kartBrake { grid-area: 2 / 1 / 3 / 3; background: #f3d1cf; }
-body.kartOn .pad .kartGas { grid-area: 2 / 3 / 3 / 5; background: #b8efc6; }
-body.kartOn .pad button.on { filter: brightness(.82); }
-body.kartOn .pad .b-in, body.kartOn .pad [data-k="B"] { display: none; }
-@media (max-width: 704px) {
-  body.kartOn .pad { grid-template-columns: repeat(4, 48px); right: max(16px, env(safe-area-inset-right)); }
-  body.kartOn .pad button { height: 48px; }
-  body.kartOn .kartSteer { left: max(16px, env(safe-area-inset-left)); grid-template-columns: repeat(2, 56px); }
-  .kartSteer button { width: 56px; min-height: 56px; }
+.kartPad svg { display: block; width: 24px; height: 24px; filter: drop-shadow(0 0 4px #0a1722); }
+.kartPad svg, .kartSteer svg { stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.kartPad [data-k="A"].has { color: #fff1a6; }
+.kartPad [data-k="V"] { --tile: 25%; }
+.kartPad [data-k="J"] { --tile: 50%; }
+.kartPad [data-k="D"] { --tile: 75%; grid-column: 2; }
+.kartPad [data-k="U"] { --tile: 100%; }
+.kartPad button.on { transform: translateY(4px) scale(.96); filter: brightness(1.22) drop-shadow(0 0 8px #f8e6af66); }
+@media (max-width: 704px), (max-height: 392px) {
+  body.kartOn #touch { --kart-ring: 112px; --kart-button: 56px; }
+  body.kartOn .kartSteer { left: max(16px, env(safe-area-inset-left)); padding: 8px; }
+  body.kartOn .kartPad { right: max(16px, env(safe-area-inset-right)); }
+  .kartPad svg { width: 20px; height: 20px; }
+  .kartKnob { width: 32px; height: 32px; }
 }
 @media (max-height: 480px) {
   .kRank li { height: 24px; font-size: .64rem; }

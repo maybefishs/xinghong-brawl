@@ -633,6 +633,7 @@
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && f.team === 0).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
+  const kartAssetVersion = new URL(document.currentScript.src).search;
   let kMap = null;
   function kartHud(s) {
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
@@ -645,7 +646,7 @@
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
       el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。煞停後繼續按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
+      el('div', 'kHint', Q.isTouch ? '左手圓環往左或右轉向，右手按油門。煞停後繼續按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
         : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -655,7 +656,6 @@
         draw(path,P.shared); draw(loop,P.loop); draw(office,P.office);
         kMap = { k, ox, oz, path, loop, office };
       }
-      if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="V"]').textContent = '加速'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
     }
     if (!document.body.classList.contains('kartOn')) Q.resetTouch();
     document.body.classList.add('kartOn');
@@ -666,7 +666,17 @@
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
     ki.classList.toggle('has', !!I); setTxt(ki.firstChild, I ? I.ic : ''); setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => setVar(e, 'f', (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0).toFixed(2)));
-    if (Q.isTouch) setTxt($('.pad [data-k="A"]'), I ? I.ic : '道具');
+    if (Q.isTouch) {
+      const pad = $('.kartPad'), id = Q.CHARS[F.c].id;
+      if (pad.dataset.driver !== id) {
+        pad.dataset.driver = id;
+        pad.style.setProperty('--kart-skin', `url("art/kart/hud/${id}.webp${kartAssetVersion}")`);
+      }
+      const item = pad.querySelector('[data-k="A"]');
+      item.classList.toggle('has', !!I);
+      const itemName = I ? `使用道具，${I.n}` : '道具';
+      if (item.getAttribute('aria-label') !== itemName) item.setAttribute('aria-label', itemName);
+    }
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
     g.strokeStyle = 'rgba(35,34,46,.6)'; g.lineWidth = 24; g.stroke(M.path);

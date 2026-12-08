@@ -871,6 +871,17 @@ console.log('qi ok');
   assert(ij >= 0 && il > ij && jv.slice(il - 1, il + 1).some((e) => e.k === 'kboost') && air > 66, 'ramp flight ' + (air / 60).toFixed(2) + 's');
   // 民生地下道：卡在分隔島裡被推回汽車道那側；機車道開得過；停在上坡踩油門起得來
   const U=Q.kartUnder, midTunnel=(U.s0+U.s1)/2;
+  const anchorS = Object.values(Q.TRACK.landmarks).map(({anchor:[x,y]}) =>
+    Q.trackNear(x*Q.TRACK.scale,-y*Q.TRACK.scale).s);
+  assert(Math.abs(anchorS[0])<1e-6 && anchorS.every((s,i)=>i===0 || s>anchorS[i-1]) && anchorS.at(-1)<U.s0,
+    'Xinghong is the start, followed by tax office, paifang, temple and household office');
+  assert(U.roofEnd-U.roofStart>30, 'the shared covered road extends over 30 game metres');
+  const indoorStart=P.branch+13.25*Q.TRACK.scale;
+  const indoor=P.S.filter((_,i)=>P.cum[i]>=indoorStart);
+  const leftPass=indoor.findIndex(([x,z])=>x<-9*Q.TRACK.scale && z>-12*Q.TRACK.scale);
+  const rightPass=indoor.findIndex(([x,z])=>x>8*Q.TRACK.scale && z<-20*Q.TRACK.scale);
+  assert(P.finish-indoorStart>185 && leftPass>=0 && rightPass>leftPass && indoor.at(-1)[0]<0,
+    'the final lap drives the long left aisle, crosses the office, returns left and reaches the door');
   const straightStart = Q.trackPt(U.s0), straightEnd = Q.trackPt(U.s1);
   const dip = Array.from({length:81},(_,i)=>Q.trackPt(U.s0+(U.s1-U.s0)*i/80));
   const low = dip.reduce((i,q,k) => q.y<dip[i].y ? k : i,0);
