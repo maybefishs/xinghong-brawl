@@ -10,6 +10,7 @@ window.Q = window.Q || {};
   const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
   const alreadyOpen = () => navigator.standalone === true || (appMode.matches && !document.fullscreenElement);
   const status = find('installStatus');
+  const instructions = dialog.querySelector('.installContent');
   let installPrompt = null;
   let joining = null;
 
@@ -32,7 +33,7 @@ window.Q = window.Q || {};
     find('bootOpen').hidden = installed || !(line || ios);
     find('lineSteps').hidden = !line || installed;
     find('lineSteps').textContent = ios
-      ? '先切到 Safari。若外開後還在 LINE，請複製網址，再貼到 Safari。'
+      ? '先切到 Safari。若仍在 LINE，請複製網址並貼到 Safari。'
       : '先切到 Chrome。若外開後還在 LINE，請複製網址，再貼到 Chrome。';
     find('openExternal').hidden = !line;
     find('copyExternal').hidden = !line;
@@ -52,7 +53,7 @@ window.Q = window.Q || {};
     status.textContent = '';
     render();
     if (!dialog.open) dialog.showModal();
-    dialog.querySelector('.installContent').scrollTop = 0;
+    instructions.scrollTop = 0;
   }
 
   addEventListener('beforeinstallprompt', (event) => {
@@ -95,10 +96,12 @@ window.Q = window.Q || {};
       await navigator.clipboard.writeText(field.value);
       showStatus(`已複製網址，請貼到 ${installBrowser} 開啟。`);
     } catch {
+      status.textContent = '';
+      find('copyExternalHelp').textContent = `長按網址複製，再貼到 ${installBrowser}`;
       find('manualCopy').hidden = false;
-      showStatus(`請複製上方網址，再貼到 ${installBrowser} 開啟。`);
-      field.focus();
+      field.focus({ preventScroll: true });
       field.select();
+      instructions.scrollTop = instructions.scrollHeight;
     }
   });
   dialog.addEventListener('close', () => {

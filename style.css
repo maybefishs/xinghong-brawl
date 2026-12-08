@@ -82,6 +82,7 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
   padding: var(--s3); color: var(--ink); overflow: hidden; }
 #mobileInstall[open] { display: flex; flex-direction: column; }
 .installContent { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.installMore { display: none; }
 #mobileInstall::backdrop { background: rgba(35,34,46,.65); }
 #mobileInstall p, #mobileInstall ol { margin: 0 0 var(--s2); line-height: 1.5; }
 #mobileInstall ol { padding-inline-start: var(--s3); }
@@ -100,6 +101,13 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 @media (max-height: 304px) {
   .installActions { margin-top: var(--s1); }
   #mobileInstall .installContent p, #mobileInstall .installContent ol { margin-bottom: var(--s1); }
+  #mobileInstall:has(#lineSteps:not([hidden])):has(#safariSteps:not([hidden])):has(#manualCopy[hidden]) #installHeading {
+    display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--s2);
+  }
+  #mobileInstall:has(#lineSteps:not([hidden])):has(#safariSteps:not([hidden])):has(#manualCopy[hidden]) .installMore {
+    display: inline; font-size: .8rem; font-weight: 700;
+  }
+  #manualCopy { grid-template-columns: auto minmax(0, 1fr); align-items: center; font-size: .8rem; }
 }
 #mobileInstall #installStatus { margin: var(--s1) 0 0; }
 .installContent > :last-child { margin-bottom: 0; }

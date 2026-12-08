@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#23222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1208n">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208n">
-<link rel="stylesheet" href="style.css?v=1208n">
+<link rel="manifest" href="app.webmanifest?v=1208o">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208o">
+<link rel="stylesheet" href="style.css?v=1208o">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -36,12 +36,12 @@
 </section>
 
 <dialog id="mobileInstall" class="panel" aria-labelledby="installHeading">
-  <h2 id="installHeading" tabindex="-1" autofocus>安裝手機 App</h2>
+  <h2 id="installHeading" tabindex="-1" autofocus>安裝手機 App <small class="installMore" aria-hidden="true">↓ 滑動看完整步驟</small></h2>
   <div class="installContent" role="region" aria-label="安裝指引" tabindex="0">
     <p id="lineSteps" hidden></p>
     <ol id="safariSteps" hidden>
       <li>在 Safari 點「分享」。若沒看到，先點頁面選單。</li>
-      <li>選「加入主畫面」。若沒看到，滑到最下方點「編輯動作」。</li>
+      <li>選「加入主畫面」。找不到時，往下滑，再點「編輯動作」。</li>
       <li>有「打開為網頁 App」就開啟，再點「加入」。</li>
       <li>從主畫面點遊戲圖示開啟，即可隱藏 Safari 工具列。</li>
     </ol>
@@ -51,7 +51,7 @@
       <li>回到手機主畫面，點遊戲圖示開啟。</li>
     </ol>
     <p id="otherSteps" hidden>在手機用 Safari 或 Chrome 開啟這個遊戲，再從瀏覽器選單加入主畫面。</p>
-    <label id="manualCopy" hidden>開啟網址<input id="copyExternalValue" type="url" readonly></label>
+    <label id="manualCopy" hidden><span id="copyExternalHelp"></span><input id="copyExternalValue" type="url" readonly></label>
     <p id="installStatus" role="status"></p>
   </div>
   <div class="installActions">
@@ -292,22 +292,22 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1208n"></script>
+<script src="js/mobile.js?v=1208o"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208n"></script>
-<script src="js/game.js?v=1208n"></script>
-<script src="js/ai.js?v=1208n"></script>
-<script src="js/sprites.js?v=1208n"></script>
-<script src="js/poses_xiaogeng.js?v=1208n"></script>
-<script src="js/poses.js?v=1208n"></script>
-<script src="js/world3d.js?v=1208n"></script>
-<script src="js/io.js?v=1208n"></script>
-<script src="js/net.js?v=1208n"></script>
-<script src="js/icons.js?v=1208n"></script>
-<script src="js/chat.js?v=1208n"></script>
-<script src="js/main.js?v=1208n"></script>
+<script src="js/data.js?v=1208o"></script>
+<script src="js/game.js?v=1208o"></script>
+<script src="js/ai.js?v=1208o"></script>
+<script src="js/sprites.js?v=1208o"></script>
+<script src="js/poses_xiaogeng.js?v=1208o"></script>
+<script src="js/poses.js?v=1208o"></script>
+<script src="js/world3d.js?v=1208o"></script>
+<script src="js/io.js?v=1208o"></script>
+<script src="js/net.js?v=1208o"></script>
+<script src="js/icons.js?v=1208o"></script>
+<script src="js/chat.js?v=1208o"></script>
+<script src="js/main.js?v=1208o"></script>
 </body>
 </html>
