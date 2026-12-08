@@ -6,11 +6,17 @@ window.Q = window.Q || {};
   const line = /\bLine\//i.test(navigator.userAgent);
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(navigator.userAgent);
+  const installBrowser = ios ? 'Safari' : 'Chrome';
   const appMode = matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
   const alreadyOpen = () => navigator.standalone === true || (appMode.matches && !document.fullscreenElement);
   const status = find('installStatus');
   let installPrompt = null;
   let joining = null;
+
+  function showStatus(message) {
+    status.textContent = message;
+    status.scrollIntoView({ block: 'nearest' });
+  }
 
   function externalUrl(hash = location.hash) {
     const url = new URL(location.href);
@@ -23,13 +29,15 @@ window.Q = window.Q || {};
     const installed = alreadyOpen();
     find('installApp').hidden = installed;
     find('lineOpenHint').hidden = !line || installed;
-    find('bootOpen').hidden = !line || installed;
-    find('installHeading').textContent = line ? '用瀏覽器開啟遊戲' : installed ? '已在手機 APP 中' : '下載手機APP';
-    find('lineSteps').hidden = !line;
+    find('bootOpen').hidden = installed || !(line || ios);
+    find('lineSteps').hidden = !line || installed;
+    find('lineSteps').textContent = ios
+      ? '先切到 Safari。若外開後還在 LINE，請複製網址，再貼到 Safari。'
+      : '先切到 Chrome。若外開後還在 LINE，請複製網址，再貼到 Chrome。';
     find('openExternal').hidden = !line;
     find('copyExternal').hidden = !line;
-    find('safariSteps').hidden = line || installed || !ios;
-    find('chromeSteps').hidden = line || installed || !android;
+    find('safariSteps').hidden = installed || !ios;
+    find('chromeSteps').hidden = installed || !android;
     find('otherSteps').hidden = line || installed || ios || android;
     find('nativeInstall').hidden = line || installed || !installPrompt;
     find('fullScreen').hidden = line || installed || !document.fullscreenEnabled || !!document.fullscreenElement;
@@ -44,6 +52,7 @@ window.Q = window.Q || {};
     status.textContent = '';
     render();
     if (!dialog.open) dialog.showModal();
+    dialog.querySelector('.installContent').scrollTop = 0;
   }
 
   addEventListener('beforeinstallprompt', (event) => {
@@ -54,7 +63,7 @@ window.Q = window.Q || {};
   addEventListener('appinstalled', () => {
     installPrompt = null;
     render();
-    if (dialog.open) status.textContent = '已安裝。下次可從裝置的主畫面開啟遊戲。';
+    if (dialog.open) showStatus('已安裝。下次可從裝置的主畫面開啟遊戲。');
   });
   appMode.addEventListener('change', render);
   document.addEventListener('fullscreenchange', render);
@@ -67,9 +76,9 @@ window.Q = window.Q || {};
     render();
     try {
       const response = await prompt.prompt();
-      if (response.outcome === 'accepted') status.textContent = '安裝完成後，可從裝置的主畫面開啟遊戲。';
+      if (response.outcome === 'accepted') showStatus('安裝完成後，可從裝置的主畫面開啟遊戲。');
     } catch {
-      status.textContent = '請依上方步驟從瀏覽器選單安裝。';
+      showStatus('請依安裝指引從瀏覽器選單安裝。');
     }
   });
   find('fullScreen').addEventListener('click', async () => {
@@ -77,19 +86,19 @@ window.Q = window.Q || {};
       await document.documentElement.requestFullscreen();
       dialog.close();
     } catch {
-      status.textContent = '此瀏覽器無法切換全螢幕，可安裝後從主畫面開啟。';
+      showStatus('此瀏覽器無法切換全螢幕，可安裝後從主畫面開啟。');
     }
   });
   find('copyExternal').addEventListener('click', async () => {
     const field = find('copyExternalValue');
     try {
       await navigator.clipboard.writeText(field.value);
-      status.textContent = '已複製網址，請貼到 Safari 或 Chrome 開啟。';
+      showStatus(`已複製網址，請貼到 ${installBrowser} 開啟。`);
     } catch {
       find('manualCopy').hidden = false;
+      showStatus(`請複製上方網址，再貼到 ${installBrowser} 開啟。`);
       field.focus();
       field.select();
-      status.textContent = '請複製上方網址，再貼到 Safari 或 Chrome 開啟。';
     }
   });
   dialog.addEventListener('close', () => {

@@ -63,32 +63,35 @@ window.Q = window.Q || {};
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) move(e); });
     const up = (e) => { if (e.pointerId !== stickPointer) return; stickPointer = null; stick = 0; knob.style.transform = ''; };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up); zone.addEventListener('lostpointercapture', up);
-    const ring = root.querySelector('.kartSteer'), kartKnob = ring.querySelector('.kartKnob');
+    const hitArea = root.querySelector('.kartSteer');
+    const ring = hitArea.querySelector('.kartRing'), kartKnob = ring.querySelector('.kartKnob');
     let center = 0, kartTravel = 0;
     const turn = (e) => {
       const dx = e.clientX - center;
-      const threshold = kartTravel * (steer ? .21 : .34);
-      steer = dx < -threshold ? K.L : dx > threshold ? K.R : 0;
-      ring.dataset.turn = steer === K.L ? 'l' : steer === K.R ? 'r' : '';
+      const leftThreshold = steer === K.L ? 4 : 8;
+      const rightThreshold = steer === K.R ? 4 : 8;
+      steer = dx <= -leftThreshold ? K.L : dx >= rightThreshold ? K.R : 0;
+      hitArea.dataset.turn = steer === K.L ? 'l' : steer === K.R ? 'r' : '';
       kartKnob.style.transform = `translateX(${Math.max(-kartTravel, Math.min(kartTravel, dx))}px)`;
     };
-    ring.addEventListener('pointerdown', (e) => {
+    hitArea.addEventListener('pointerdown', (e) => {
       if (steerPointer !== null || e.button !== 0) return;
+      e.preventDefault();
       steerPointer = e.pointerId;
       const bounds = ring.getBoundingClientRect();
       center = bounds.left + bounds.width / 2;
       kartTravel = bounds.width * .23;
-      capture(ring, e.pointerId);
+      capture(hitArea, e.pointerId);
       turn(e);
     });
-    ring.addEventListener('pointermove', (e) => { if (e.pointerId === steerPointer) turn(e); });
+    hitArea.addEventListener('pointermove', (e) => { if (e.pointerId === steerPointer) turn(e); });
     const stopTurning = (e) => {
       if (e.pointerId !== steerPointer) return;
       steer = 0; steerPointer = null;
       kartKnob.style.transform = '';
-      ring.removeAttribute('data-turn');
+      hitArea.removeAttribute('data-turn');
     };
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) ring.addEventListener(type, stopTurning);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hitArea.addEventListener(type, stopTurning);
     root.querySelectorAll('[data-k]').forEach((el) => {
       const bit = K[el.dataset.k];
       el.addEventListener('pointerdown', (e) => {

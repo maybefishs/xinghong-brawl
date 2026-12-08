@@ -79,7 +79,9 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .lineOpenHint { align-self: flex-start; margin: 0; padding: var(--s1) var(--s2); border: 4px solid var(--ink);
   border-radius: var(--s2); background: #fff4d6; font-size: .8rem; line-height: 1.5; }
 #mobileInstall { width: min(544px, calc(100% - var(--s4))); max-height: calc(var(--view-height) - var(--s4));
-  padding: var(--s3); color: var(--ink); overscroll-behavior: contain; }
+  padding: var(--s3); color: var(--ink); overflow: hidden; }
+#mobileInstall[open] { display: flex; flex-direction: column; }
+.installContent { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 #mobileInstall::backdrop { background: rgba(35,34,46,.65); }
 #mobileInstall p, #mobileInstall ol { margin: 0 0 var(--s2); line-height: 1.5; }
 #mobileInstall ol { padding-inline-start: var(--s3); }
@@ -89,13 +91,18 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
   background: var(--yellow); color: var(--ink); font-weight: 900; text-decoration: none; }
 .externalLink:focus-visible { outline: 4px solid #1e88e5; outline-offset: 4px; }
 #manualCopy { display: grid; gap: var(--s1); margin-top: var(--s2); }
-.installActions { display: flex; gap: var(--s1); flex-wrap: wrap; margin-top: var(--s2); }
-@media (max-height: 480px) {
+.installActions { display: flex; flex: none; gap: var(--s1); flex-wrap: wrap; margin-top: var(--s2); }
+@media (max-width: 480px), (max-height: 480px) {
   #mobileInstall { padding: var(--s2); }
   #mobileInstall h2 { font-size: 1.563rem; margin-bottom: var(--s1); }
   .installActions button, .externalLink { font-size: 1rem; padding-inline: var(--s2); }
 }
+@media (max-height: 304px) {
+  .installActions { margin-top: var(--s1); }
+  #mobileInstall .installContent p, #mobileInstall .installContent ol { margin-bottom: var(--s1); }
+}
 #mobileInstall #installStatus { margin: var(--s1) 0 0; }
+.installContent > :last-child { margin-bottom: 0; }
 #installStatus:empty { display: none; }
 @media (min-width: 720px) { .titleCol > .col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .titleCol > .col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); }
@@ -912,7 +919,10 @@ body:has(#pz.pzShow) #hud { visibility: hidden; }   /* 血條會蓋到圖的上�
 }
 
 /* 卡丁車（第二章）：左上即時名次、右上自己的名次＋圈數＋小地圖；觸控只留搖桿、甩尾、煞車 */
-#hud.kart { display: block; height: 0; }
+#hud.kart { display: block; height: 0;
+  left: calc(max(16px, env(safe-area-inset-left)) + 56px);
+  right: calc(max(16px, env(safe-area-inset-right)) + 56px);
+}
 .kRank { position: absolute; left: 0; top: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .kRank li { display: flex; align-items: center; gap: var(--s1); height: 32px; padding-right: var(--s2); border-radius: 16px; background: rgba(35,34,46,.6); color: #fff; font-size: .8rem; }
 .kRank li.me { background: var(--pc); color: var(--pt); box-shadow: 0 0 0 4px var(--ink); }
@@ -932,17 +942,21 @@ body:has(#pz.pzShow) #hud { visibility: hidden; }   /* 血條會蓋到圖的上�
 .kNitro { position: absolute; left: 50%; top: 96px; translate: -50% 0; display: flex; align-items: center; gap: var(--s1); color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .kNitro i { width: 40px; height: 16px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, #40c4ff calc(var(--f, 0) * 100%), rgba(255,255,255,.3) 0); }
 .kartSteer, .kartPad, body.kartOn .stick, body.kartOn .pad { display: none; }
-body.kartOn #touch { --kart-ring: 136px; --kart-button: 72px; }
+body.kartOn #touch { --kart-ring: 168px; --kart-hit-pad: 16px; --kart-button: 72px; }
 body.kartOn .kartSteer {
-  position: absolute; display: flex; align-items: center; justify-content: space-between;
-  width: var(--kart-ring); height: var(--kart-ring); padding: 12px;
-  bottom: max(16px, env(safe-area-inset-bottom)); left: max(24px, env(safe-area-inset-left));
-  border-radius: 50%; border: 4px solid #303845; pointer-events: auto; touch-action: none;
+  position: absolute; display: grid; place-items: center; padding: var(--kart-hit-pad);
+  bottom: env(safe-area-inset-bottom); left: max(8px, env(safe-area-inset-left));
+  pointer-events: auto; touch-action: none;
+}
+.kartRing {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  width: var(--kart-ring); height: var(--kart-ring); padding: 16px;
+  border-radius: 50%; border: 4px solid #303845; pointer-events: none;
   background: radial-gradient(ellipse at 50% 20%, #53687beb, #172736e0 65%, #121b2b); color: #e7f3ff;
   box-shadow: inset 0 0 0 4px #d2e5f044, 0 4px 12px #0c122668;
 }
-.kartSteer::before { content: ''; position: absolute; left: 24px; right: 24px; inset-block-start: calc(50% - 4px); height: 8px; border-radius: 8px; background: #0b1729; }
-.kartSteer span { position: relative; width: 24px; height: 24px; z-index: 1; display: grid; place-items: center; pointer-events: none; }
+.kartRing::before { content: ''; position: absolute; left: 24px; right: 24px; inset-block-start: calc(50% - 4px); height: 8px; border-radius: 8px; background: #0b1729; }
+.kartRing span { position: relative; width: 24px; height: 24px; z-index: 1; display: grid; place-items: center; pointer-events: none; }
 .kartSteer svg { width: 24px; height: 24px; }
 .kartSteer[data-turn="l"] span:first-child, .kartSteer[data-turn="r"] span:last-child { color: #ffde7e; }
 .kartKnob { position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; pointer-events: none; border-radius: 50%; border: 4px solid #ddebfa;
@@ -969,11 +983,15 @@ body.kartOn .kartPad {
 .kartPad [data-k="U"] { --tile: 100%; }
 .kartPad button.on { transform: translateY(4px) scale(.96); filter: brightness(1.22) drop-shadow(0 0 8px #f8e6af66); }
 @media (max-width: 704px), (max-height: 392px) {
-  body.kartOn #touch { --kart-ring: 112px; --kart-button: 56px; }
-  body.kartOn .kartSteer { left: max(16px, env(safe-area-inset-left)); padding: 8px; }
+  body.kartOn #touch { --kart-ring: 144px; --kart-button: 56px; }
+  .kartRing { padding: 8px; }
   body.kartOn .kartPad { right: max(16px, env(safe-area-inset-right)); }
   .kartPad svg { width: 20px; height: 20px; }
   .kartKnob { width: 32px; height: 32px; }
+}
+@media (max-width: 384px) {
+  body.kartOn #touch { --kart-ring: 120px; --kart-hit-pad: 8px; --kart-button: 48px; }
+  body.kartOn .kartPad { right: max(8px, env(safe-area-inset-right)); }
 }
 @media (max-height: 480px) {
   .kRank li { height: 24px; font-size: .64rem; }
@@ -984,6 +1002,17 @@ body.kartOn .kartPad {
   .kHint { bottom: auto; top: 104px; font-size: .8rem; }
   .kItem { width: 48px; height: 48px; border-radius: 12px; } .kItem .ic { font-size: 1.563rem; } .kItem .nm { font-size: .64rem; }
   .kNitro { top: 72px; font-size: .64rem; } .kNitro i { width: 32px; height: 12px; border-width: 2px; }
+}
+
+@media (max-height: 352px) {
+  .kRank { display: grid; grid-template-columns: repeat(3, 56px); }
+  .kRank li { padding-right: 0; }
+  .kMap { top: 0; right: 96px; width: 64px; height: 64px; }
+}
+@media (max-height: 352px) and (max-width: 560px) {
+  .kRank { grid-template-columns: repeat(3, 40px); }
+  .kRank .n { width: 16px; }
+  .kMap { top: 48px; right: 0; width: 40px; height: 40px; }
 }
 
 /* 卡丁車跳台：飛行時畫面四周的速度線、起飛／落地大字（上三分線） */
