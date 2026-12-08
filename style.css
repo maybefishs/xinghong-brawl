@@ -377,6 +377,11 @@ body:has(#keysBox:popover-open) #touch { visibility: hidden; }
 .waitHost { position: absolute; left: 50%; top: 33.333%; transform: translate(-50%, -50%); padding: var(--s1) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.8); color: #fff; font-size: 1.25rem; font-weight: 900; white-space: nowrap; }
 
+.graphicsWait { position: fixed; inset: calc(var(--view-height) / 3) auto auto 33.333%; z-index: 91; padding: var(--s2) var(--s3);
+  width: max-content; max-width: calc(100vw - var(--s4)); transform: translateX(-33.333%); border-radius: 16px;
+  background: var(--ink); color: #fff; font-weight: 900; pointer-events: none; }
+body:has(#graphicsWait:not([hidden])) :is(#touch, #tags, #gameText, .kHint) { visibility: hidden; }
+
 /* 必殺命中動畫：整個畫面只剩必殺演出（遊戲全場靜止 --d 秒）。出招者在左 1/3、被打的人在右 1/3、招式名在下三分線 */
 .cine { --d: 2.4s; position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden;
   background: radial-gradient(circle at 66.667% 50%, var(--cc) 0%, #2a1f3d 45%, #0e0a16 80%); animation: cineFade var(--d) both; }
@@ -739,7 +744,6 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   background: rgba(35, 14, 56, .88); color: #fff; border: 4px solid #ce93d8; border-radius: 16px; font-size: 1.953rem; font-weight: 900;
   line-height: 1.25; text-align: center; animation: bossLine 3.2s ease-out forwards; pointer-events: none; }
 @keyframes bossLine { 0% { opacity: 0; transform: translate(-50%, -40%); } 8%, 85% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; } }
-body.bossDark #game { filter: brightness(.45) saturate(.6); transition: filter .6s; }
 body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); transition: filter .6s; }
 @media (max-width: 760px) { .bossLine { font-size: 1.25rem; padding: var(--s1) var(--s2); } }
 /* ===== 結算：魔王台詞／解鎖 ===== */

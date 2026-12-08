@@ -7,12 +7,13 @@
 <meta name="theme-color" content="#23222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1208q">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208q">
-<link rel="stylesheet" href="style.css?v=1208q">
+<link rel="manifest" href="app.webmanifest?v=1209a">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1209a">
+<link rel="stylesheet" href="style.css?v=1209a">
 </head>
 <body>
 <canvas id="game"></canvas>
+<p id="graphicsWait" class="graphicsWait" role="status" hidden>3D 畫面暫時中斷，等待恢復…</p>
 <div id="boot" class="boot" role="status">載入中…（第一次會花幾秒）</div>
 <button id="bootOpen" type="button" aria-haspopup="dialog" hidden>安裝手機 App</button>
 
@@ -280,7 +281,7 @@
     <button type="button" data-k="A" aria-label="道具"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h16v4H4z M6 12v8h12v-8 M12 8v12 M12 8c-1-7-8-5-5-2l5 2c1-7 8-5 5-2z"/></svg><span>道具</span></button>
     <button type="button" data-k="V" aria-label="加速"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 9-12h-6z"/></svg><span>加速</span></button>
     <button type="button" data-k="J" aria-label="甩尾"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17c7 1 8-12 16-10 M16 3l4 4-4 4 M4 21c4 0 7-3 9-7"/></svg><span>甩尾</span></button>
-    <button type="button" data-k="D" aria-label="煞車，停穩後倒車"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4h8l4 4v8l-4 4H8l-4-4V8z M9 12h6"/></svg><span>煞車</span></button>
+    <button type="button" data-k="D" aria-label="煞車，停穩後放開再按可倒車"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4h8l4 4v8l-4 4H8l-4-4V8z M9 12h6"/></svg><span>煞車</span></button>
     <button type="button" data-k="U" aria-label="油門"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 14l7-7 7 7 M5 19l7-7 7 7"/></svg><span>油門</span></button>
   </div>
   <div class="pad">   <!-- 圓弧排列：大顆普攻在角落，技能沿內圈、跳／防沿外圈（--a 角度：180° = 正左、90° = 正上） -->
@@ -294,22 +295,22 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1208q"></script>
+<script src="js/mobile.js?v=1209a"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208q"></script>
-<script src="js/game.js?v=1208q"></script>
-<script src="js/ai.js?v=1208q"></script>
-<script src="js/sprites.js?v=1208q"></script>
-<script src="js/poses_xiaogeng.js?v=1208q"></script>
-<script src="js/poses.js?v=1208q"></script>
-<script src="js/world3d.js?v=1208q"></script>
-<script src="js/io.js?v=1208q"></script>
-<script src="js/net.js?v=1208q"></script>
-<script src="js/icons.js?v=1208q"></script>
-<script src="js/chat.js?v=1208q"></script>
-<script src="js/main.js?v=1208q"></script>
+<script src="js/data.js?v=1209a"></script>
+<script src="js/game.js?v=1209a"></script>
+<script src="js/ai.js?v=1209a"></script>
+<script src="js/sprites.js?v=1209a"></script>
+<script src="js/poses_xiaogeng.js?v=1209a"></script>
+<script src="js/poses.js?v=1209a"></script>
+<script src="js/world3d.js?v=1209a"></script>
+<script src="js/io.js?v=1209a"></script>
+<script src="js/net.js?v=1209a"></script>
+<script src="js/icons.js?v=1209a"></script>
+<script src="js/chat.js?v=1209a"></script>
+<script src="js/main.js?v=1209a"></script>
 </body>
 </html>

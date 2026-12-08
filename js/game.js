@@ -862,26 +862,37 @@ window.Q = window.Q || {};
       const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
       const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
-      f.sw = (f.sw || 0) + Math.max(-KC.steerR * DT, Math.min(KC.steerR * DT, steer - (f.sw || 0)));   // 方向盤：按鍵是 0／1，慢慢打到底、慢慢回正，鍵盤開起來才不會一頓一頓
+      const tuning = f.cpu ? KC : KC.driver;
+      const steerStep = (steer ? tuning.steerR : tuning.steerReturn ?? tuning.steerR) * DT;
+      f.sw = (f.sw || 0) + clamp(steer - (f.sw || 0), -steerStep, steerStep);
       // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速。甩尾中氮氣漲得快
       if (inp & K.J && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, f.y, f.z, f.slot); } f.dc += DT; }
       else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = Math.max(f.boost, KC.driftBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); } f.dr = 0; f.dc = 0; }
       if (f.nb < NI.max) { f.n += (NI.fill + (f.dr ? NI.drift : 0)) * DT; if (f.n >= 1) { f.n = 0; f.nb++; } }
       if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
-      const sv = Math.abs(f.v), turn = KC.turn * Math.min(1, sv / KC.turnV) * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);   // 倒車時方向盤反過來（跟真的車一樣）
+      const sv = Math.abs(f.v), fast = clamp((sv - KC.vmax * .5) / (KC.vmax * .5), 0, 1);
+      const grip = f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast;
+      const turn = tuning.turn * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
+      let brakeHold = false;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {
-        f.boost=0;
-        f.v=f.v>0 ? f.v-KC.brake*DT : Math.max(-KC.rev*(off ? KC.offX : 1),f.v-KC.revAcc*DT);
+        f.boost = 0;
+        if (f.cpu && f.v > 0) f.v -= KC.brake * DT;
+        else if (f.cpu || f.v < 0 || ((press & K.D) && f.v <= tuning.reverseAt)) {
+          f.v = Math.max(-KC.rev * (off ? KC.offX : 1), Math.min(0, f.v) - KC.revAcc * DT);
+        } else {
+          f.v = Math.max(0, f.v - KC.brake * DT);
+          brakeHold = f.v === 0;
+        }
       } else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
         else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
       } else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
-      if (!air) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
+      if (!air && !brakeHold) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
       // 前兩圈的閘門封住直行支線，左轉折返仍可通行。
       if (trackLap(n0.s)<KC.laps && f.z<shutterFront && f.z>shutterFront-3 && Math.abs(f.x)<shutterHalf) {
@@ -917,6 +928,10 @@ window.Q = window.Q || {};
       if (push) {
         const into = Math.sign(push) * ((Math.sin(f.h) * f.v + f.kx) * n.fz - (Math.cos(f.h) * f.v + f.kz) * n.fx);   // 往牆裡衝的速度
         f.x -= n.fz * push; f.z += n.fx * push; f.kx = f.kz = 0;
+        if ((inp & K.U) && !f.cpu && !air && !f.dr && f.v > 0 && into > 1) {
+          const forwardAngle = wrapA(Math.atan2(n.fx, n.fz) - f.h);
+          if (Math.abs(forwardAngle) <= Math.PI / 2) f.h = wrapA(f.h + clamp(forwardAngle, -tuning.wallAlign * DT, tuning.wallAlign * DT));
+        }
         if (into > 2 && !(f.wall > 0)) { f.v *= 0.6; f.wall = 0.4; ev(st, 'kwall', f.x, f.y, f.z, f.slot); }   // 正面撞上才掉速
         else f.v *= 1 - 0.8 * DT;                                                                              // 貼著牆擦過去：一點點摩擦
       }

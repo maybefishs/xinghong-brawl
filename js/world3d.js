@@ -1226,7 +1226,7 @@ window.Q = window.Q || {};
     const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
     const left = box ? box.getBoundingClientRect().right + 24 : viewWidth * 0.382, room = viewWidth - 24 - left;
     const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(viewWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
-    document.body.classList.remove('bossDark', 'bossRage');
+    document.body.classList.remove('bossRage');
     for (let i = 0; i < n && room >= viewWidth * 0.3; i++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
       const c = L[i], r = rigFor('menu' + c, c); if (!r) continue;
       r.root.position.set(x0 + w * (i + 0.5), 0, 1.1 - (i % 2) * 0.35);   // 前後交錯站
@@ -1264,7 +1264,6 @@ window.Q = window.Q || {};
       bossFx.refl.position.set(X(B.x), Y(B.y) + CH * k * 0.55, Z(B.z) + 0.2); bossFx.refl.scale.setScalar(CH * k * 0.75 * (1 + S(t * 8) * 0.03));
       bossFx.refl.rotation.set(t * 0.4, t * 0.9, 0);
     }
-    document.body.classList.toggle('bossDark', !!st.dark);    // 戰勝自己：全場變暗
     document.body.classList.toggle('bossRage', !!st.rage);    // 凱哥認真了：換色調
   }
 

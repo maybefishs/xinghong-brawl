@@ -13,7 +13,8 @@ window.Q = window.Q || {};
     kb[m[0]] |= m[1]; e.preventDefault();
   });
   addEventListener('keyup', (e) => { const m = MAP[e.code]; if (m) kb[m[0]] &= ~m[1]; });
-  addEventListener('blur', () => { kb[0] = kb[1] = 0; });
+  const resetKeys = () => { kb[0] = kb[1] = 0; };
+  addEventListener('blur', resetKeys);
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
   let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
@@ -29,6 +30,7 @@ window.Q = window.Q || {};
     }
     stick = steer = 0; stickPointer = steerPointer = null; btn.clear();
   };
+  Q.resetInput = () => { resetKeys(); Q.resetTouch(); };
   addEventListener('blur', Q.resetTouch);
   addEventListener('pagehide', Q.resetTouch);
   document.addEventListener('fullscreenchange', Q.resetTouch);

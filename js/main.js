@@ -55,6 +55,7 @@
 
   function renderFighterStage(stage, fighter) {
     if (stage.dataset.fighter === String(fighter)) return;
+    fighterPlayback.get(stage)?.stopLoop();
     fighterPlayback.delete(stage);
     stage.dataset.fighter = fighter;
     stage.hidden = fighter < 0;
@@ -73,6 +74,12 @@
     const figure = el('div', 'fighter-figure', still);
     stage.replaceChildren(figure, motion);
     let loop;
+    const stopLoop = () => {
+      if (!loop) return;
+      loop.onload = loop.onerror = null;
+      loop.removeAttribute('src');
+      loop = null;
+    };
     const sync = () => {
       if (!stage.contains(figure)) return;
       const paused = pauseFighterMotion || stillMotion.matches || document.hidden;
@@ -81,7 +88,7 @@
       motion.setAttribute('aria-label', pauseFighterMotion ? '播放角色動畫' : '暫停角色動畫');
       if (paused) {
         if (loop) figure.replaceChildren(still);
-        loop = null;
+        stopLoop();
         return;
       }
       if (loop) return;
@@ -93,10 +100,10 @@
       image.src = selectArt(id, 'idle');
     };
     motion.onclick = () => { pauseFighterMotion = !pauseFighterMotion; sync(); };
-    fighterPlayback.set(stage, sync);
+    fighterPlayback.set(stage, { sync, stopLoop });
     sync();
   }
-  const syncFighterPlayback = () => fighterPlayback.forEach((update) => update());
+  const syncFighterPlayback = () => fighterPlayback.forEach(({ sync }) => sync());
   stillMotion.addEventListener?.('change', syncFighterPlayback);
   document.addEventListener('visibilitychange', syncFighterPlayback);
 
@@ -389,7 +396,7 @@
         if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
-          for (const e of m.ev) Q.fx(e);
+          if (!graphicsLost) for (const e of m.ev) Q.fx(e);
         }
       },
       close() { if (room) { leaveRoom(); show('online'); msg('與房主的連線中斷了'); } },
@@ -795,7 +802,7 @@
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
       el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '左手圓環往左或右轉向，右手按油門。煞停後繼續按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
+      el('div', 'kHint', Q.isTouch ? '左手圓環往左或右轉向，右手按油門。煞停後放開再按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
         : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -962,11 +969,28 @@
     Q.net.broadcast(`{"t":"s","st":${Q.snapshot(st)},"ev":${JSON.stringify(pendingEv)}}`);
     pendingEv = [];
   }
+  let graphicsLost = false;
+  const graphicsWait = $('#graphicsWait'), canvas = $('#game');
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    graphicsLost = true;
+    graphicsWait.hidden = false;
+    Q.resetInput();
+    if (screen === 'battle' && mode === 'client') Q.net.send({ t: 'in', b: 0 });
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    graphicsLost = false;
+    graphicsWait.hidden = true;
+    last = performance.now();
+    acc = 0;
+    lastBits = -1;
+  });
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
   portrait.addEventListener('change', Q.resetTouch);
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (graphicsLost) return;
     if (screen !== 'battle') { Q.renderMenu(now / 1000, dt); return; }
     let view = st;
     if (mode === 'local' || mode === 'host') {
