@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
 <title>星鴻彰化大亂鬥</title>
-<link rel="stylesheet" href="style.css?v=1208d">
+<link rel="stylesheet" href="style.css?v=1208e">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -215,8 +215,14 @@
 </div>
 <div id="touch" hidden>
   <div class="stick"><div class="knob"></div></div>
+  <div class="kartSteer" role="group" aria-label="方向盤">
+    <button type="button" data-k="L" aria-label="向左轉">◀</button>
+    <button type="button" data-k="R" aria-label="向右轉">▶</button>
+  </div>
   <div class="pad">   <!-- 圓弧排列：大顆普攻在角落，技能沿內圈、跳／防沿外圈（--a 角度：180° = 正左、90° = 正上） -->
     <button data-k="A" class="b-atk">攻</button>
+    <button type="button" data-k="D" class="kartBrake" aria-label="煞車，停穩後倒車">煞車</button>
+    <button type="button" data-k="U" class="kartGas">油門</button>
     <button data-k="Q" class="b-in" style="--a: 180deg">技一</button>
     <button data-k="E" class="b-in" style="--a: 135deg">技二</button>
     <button data-k="S" class="b-in b-sp" style="--a: 90deg">必殺</button>
@@ -230,17 +236,17 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208d"></script>
-<script src="js/game.js?v=1208d"></script>
-<script src="js/ai.js?v=1208d"></script>
-<script src="js/sprites.js?v=1208d"></script>
-<script src="js/poses_xiaogeng.js?v=1208d"></script>
-<script src="js/poses.js?v=1208d"></script>
-<script src="js/world3d.js?v=1208d"></script>
-<script src="js/io.js?v=1208d"></script>
-<script src="js/net.js?v=1208d"></script>
-<script src="js/icons.js?v=1208d"></script>
-<script src="js/chat.js?v=1208d"></script>
-<script src="js/main.js?v=1208d"></script>
+<script src="js/data.js?v=1208e"></script>
+<script src="js/game.js?v=1208e"></script>
+<script src="js/ai.js?v=1208e"></script>
+<script src="js/sprites.js?v=1208e"></script>
+<script src="js/poses_xiaogeng.js?v=1208e"></script>
+<script src="js/poses.js?v=1208e"></script>
+<script src="js/world3d.js?v=1208e"></script>
+<script src="js/io.js?v=1208e"></script>
+<script src="js/net.js?v=1208e"></script>
+<script src="js/icons.js?v=1208e"></script>
+<script src="js/chat.js?v=1208e"></script>
+<script src="js/main.js?v=1208e"></script>
 </body>
 </html>

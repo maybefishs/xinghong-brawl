@@ -806,6 +806,33 @@ console.log('qi ok');
   assert(go(s,1,()=>({0:K.U})).some((e)=>e.k==='kwall'),'street curb stops an outward steering input');
   assert(Math.abs(Q.trackNear(A.x,A.z,A.ti).lat)<=roadLimit+.01,'street collision clamps to the curb clearance');
 
+  // Reverse at the back of the starting grid must stay on the supported track.
+  [s,A,B]=mk(); s.fighters=[A];
+  go(s,360,()=>({0:K.D}));
+  const gridEnd=Q.trackPt(Q.trackPath.cum[0]);
+  assert(Math.hypot(A.x-gridEnd.x,A.z-gridEnd.z)<=Q.kartUnder.wallAt(Q.trackPath.cum[0]), 'reverse input cannot leave the starting grid behind the first track segment');
+  // Turning a kart around on the ascent points its nominal chase camera uphill.
+  const bend=Q.trackPt(199.55,-Q.kartUnder.wallAt(199.55));
+  const eye=Q.kartChaseEye({...bend,prog:199.55,ti:bend.i,gy:bend.y},bend.h+Math.PI,6.4,2.6,0);
+  assert(eye.y>=Q.trackHgt(eye.s)+.9, 'chase camera clears the actual uphill road under its eye');
+  for (let s=0;s<Q.trackPath.finish;s+=1.7) {
+    const limit=Q.kartUnder.wallAt(s);
+    for (const lane of [-limit,0,limit]) {
+      const pose=Q.trackPt(s,lane);
+      for (let angle=0;angle<8;angle++) {
+        const cam=Q.kartChaseEye({...pose,prog:s,ti:pose.i,gy:pose.y},pose.h+angle*Math.PI/4,6.4,2.6,0);
+        const floor=Q.trackHgt(cam.s);
+        assert(cam.y>=floor+.99, 'camera stays above the road throughout all three laps');
+        if (Q.kartZone(cam.s)==='tunnel') assert(cam.y<=floor+3.2*Q.TRACK.scale+1e-9, 'camera fits below the tunnel roof');
+      }
+    }
+  }
+  const braking=Q.newKart([{slot:0,c:0}]), kart=braking.fighters.find(f=>f.slot===0), flat=Q.trackPt(40);
+  braking.fighters=[kart];
+  Object.assign(kart,{x:flat.x,z:flat.z,gy:flat.y,y:flat.y,h:flat.h,ti:flat.i,prog:40,v:20,boost:1});
+  Q.step(braking,{0:K.D|K.U|K.V});
+  assert(kart.v<20 && kart.boost===0, 'a held brake cancels boost and takes priority over throttle');
+
   // 跳台：衝上去飛 1.1 秒以上、落地送加速
   const R = Q.TRACK.ramps[0], r0 = Q.trackPt(R.at * L - R.len - 4);
   [s, A, B] = mk(); Object.assign(A, { x: r0.x, z: r0.z, h: r0.h, v: 24, y: r0.y }); A.ti = Q.trackNear(r0.x, r0.z).i;

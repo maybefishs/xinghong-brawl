@@ -1532,13 +1532,9 @@ window.Q = window.Q || {};
       K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
       const air=o.air || 0, a=fwd+PI*sw*sw, back=(interior ? 5.6 : 6.4)+6*sw+3.5*air;
       const up=(zone==='office' ? 1.87 : 2.6)+2.4*sw+1.4*air, gy=F.gy || 0;
-      const cy=Math.max(gy-1.35,Q.trackHgt(F.prog-back)+(F.y-gy)*(.6+.35*air));
-
-      const eyeX=F.x-S(a)*back, eyeZ=F.z-Cs(a)*back;
-      const eye=Q.trackNear(eyeX,eyeZ,F.ti), limit=Q.kartUnder.wallAt(eye.s);
-      const inset=eye.lat-Math.max(-limit,Math.min(limit,eye.lat));
-      cam.position.set(eyeX-eye.fz*inset,cy+up,eyeZ+eye.fx*inset);
-      if (k === 0 && K3.shake > 0 && !CALM) { cam.position.x += (Math.random() - 0.5) * K3.shake; cam.position.y += (Math.random() - 0.5) * K3.shake; }
+      const shake=k===0 && !CALM ? (Math.random()-.5)*K3.shake : 0;
+      const eye=Q.kartChaseEye(F,a,back,up+shake,air);
+      cam.position.set(eye.x,eye.y,eye.z);
       const statueAngle=Math.atan2(K3.buddha.x-cam.position.x,K3.buddha.z-cam.position.z);
       const aim=fwd+Math.max(-.8,Math.min(.8,wrapA(statueAngle-fwd)))*vista*.90;
       const lookAhead=4+vista*13;

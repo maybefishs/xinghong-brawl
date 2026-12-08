@@ -793,6 +793,15 @@ window.Q = window.Q || {};
   const UND=Q.kartUnder={s0:tunnelStart,s1:tunnelEnd,lo:dR-Q.KART.r,hi:dL+Q.KART.r,inner:tunnelWall,under,wallAt,divider};
   const BOXES=TK.boxes.flatMap((b) => TK.boxLat.map((lat) => trackPt(b.at*L,lat)));
   Q.kartBoxes=BOXES;
+  Q.kartChaseEye = (f, heading, back, lift, air) => {
+    const desiredX=f.x-Math.sin(heading)*back, desiredZ=f.z-Math.cos(heading)*back;
+    const near=trackNear(desiredX,desiredZ,f.ti), margin=wallAt(near.s)-.64;
+    const lane=clamp(near.lat,-margin,margin), eye=trackPt(near.s,lane);
+    const floor=eye.y+rampH(near.s,lane);
+    const nominal=Math.max(f.gy-1.35,Q.trackHgt(f.prog-back))+(f.y-f.gy)*(.6+.35*air)+lift;
+    const ceiling=Q.kartZone(near.s)==='tunnel' ? floor+3.2*KS : Infinity;
+    return {...eye,y:clamp(nominal,floor+1.0,ceiling),s:near.s};
+  };
   // 拿道具：名次越後面，odds 越偏向最後一名那欄
   const rollItem = (rank, n) => {
     const u = n > 1 ? (rank - 1) / (n - 1) : 0, E = Object.entries(Q.KITEMS), w = E.map(([, I]) => I.odds[0] * (1 - u) + I.odds[1] * u);
@@ -846,12 +855,14 @@ window.Q = window.Q || {};
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
-      else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
+      else if (inp & K.D) {
+        f.boost=0;
+        f.v=f.v>0 ? f.v-KC.brake*DT : Math.max(-KC.rev*(off ? KC.offX : 1),f.v-KC.revAcc*DT);
+      } else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
         else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
-      } else if (inp & K.D) f.v = f.v > 0 ? f.v - KC.brake * DT : Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);   // 煞車，停了再按就倒車
-      else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
+      } else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
       if (!air) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
       // 前兩圈的閘門封住直行支線，左轉折返仍可通行。
@@ -861,7 +872,16 @@ window.Q = window.Q || {};
         if (!(f.wall>0) && Math.cos(f.h)*f.v< -2) { f.v*=.6; f.wall=.4; ev(st,'kwall',f.x,f.y,f.z,f.slot); }
       }
       const kd = Math.max(0, 1 - KC.knock * DT); f.kx *= kd; f.kz *= kd;
-      const n = trackNear(f.x, f.z, f.ti), g1 = hill(n.s)[0] + rampH(n.s, n.lat), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
+      let n = trackNear(f.x, f.z, f.ti);
+      if (n.s===cum[0]) {
+        const [x,z]=S[0], behind=(f.x-x)*n.fx+(f.z-z)*n.fz;
+        if (behind<0) {
+          f.x-=behind*n.fx; f.z-=behind*n.fz; f.kx=f.kz=0;
+          if ((Math.sin(f.h)*n.fx+Math.cos(f.h)*n.fz)*f.v<0) f.v=0;
+          n=trackNear(f.x,f.z,f.ti);
+        }
+      }
+      const g1 = hill(n.s)[0] + rampH(n.s, n.lat), va = f.v * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz);   // va：沿著路的速度
       if (air) {
         f.vy -= (f.fly === 2 ? KC.airG : KC.g) * DT; f.y += f.vy * DT;
         if (f.y <= g1) {
@@ -918,7 +938,17 @@ window.Q = window.Q || {};
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
       if (a.gone || b.gone || a.fin || b.fin || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
-      const nx = dx / d, nz = dz / d, k = (m - d) / 2; a.x -= nx * k; a.z -= nz * k; b.x += nx * k; b.z += nz * k;
+      const nx = dx / d, nz = dz / d, k = (m - d) / 2;
+      for (const [f,sign] of [[a,-1],[b,1]]) {
+        const n=trackNear(f.x+nx*k*sign,f.z+nz*k*sign,f.ti), wall=wallAt(n.s);
+        const lat=clamp(n.lat,-wall,wall);
+        const lane=divider(n.s) && lat>UND.lo && lat<UND.hi
+          ? (trackNear(f.x,f.z,f.ti).lat <= (UND.lo+UND.hi)/2 ? UND.lo : UND.hi) : lat;
+        const q=trackPt(n.s,lane);
+        const above=Math.max(0,f.y-f.gy);
+        Object.assign(f,{x:q.x,z:q.z,gy:q.y+rampH(n.s,lane),prog:n.s,ti:q.i});
+        f.y=f.gy+above;
+      }
       const va = (Math.sin(a.h) * a.v + a.kx) * nx + (Math.cos(a.h) * a.v + a.kz) * nz, vb = (Math.sin(b.h) * b.v + b.kx) * nx + (Math.cos(b.h) * b.v + b.kz) * nz, c = va - vb;
       if (c <= 0) continue;   // 已經在分開
       const J = (c + KC.bump) / 2;

@@ -16,36 +16,51 @@ window.Q = window.Q || {};
   addEventListener('blur', () => { kb[0] = kb[1] = 0; });
 
   // 觸控：左側虛擬搖桿 + 右側四顆按鈕（pointer events 支援多點觸控）
-  let stick = 0, touchRoot = null; const btn = {};
+  let stick = 0, stickPointer = null, touchRoot = null; const btn = new Map();
   Q.resetTouch = () => {
-    stick = 0; for (const k in btn) btn[k] = 0;
+    stick = 0; stickPointer = null; btn.clear();
     if (touchRoot) { touchRoot.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); touchRoot.querySelector('.knob').style.transform = ''; }
   };
+  addEventListener('blur', Q.resetTouch);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* 手指已離開 */ } };
   Q.initTouch = (root) => {
     touchRoot = root;
     const zone = root.querySelector('.stick'), knob = zone.querySelector('.knob');
-    let id = null, ox = 0, oy = 0;
+    let ox = 0, oy = 0;
     const move = (e) => {
       const dx = e.clientX - ox, dy = e.clientY - oy, r = Math.min(48, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
       knob.style.transform = `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px)`;
       stick = (dx < -24 ? K.L : 0) | (dx > 24 ? K.R : 0) | (dy > 24 ? K.D : 0) | (dy < -24 ? K.U : 0);   // 上下 = 往裡／往外走
     };
     zone.addEventListener('pointerdown', (e) => {
-      id = e.pointerId; capture(zone, id);
+      if (stickPointer !== null) return;
+      stickPointer = e.pointerId; capture(zone, stickPointer);
       const b = zone.getBoundingClientRect(); ox = b.left + b.width / 2; oy = b.top + b.height / 2; move(e);
     });
-    zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-    const up = (e) => { if (e.pointerId !== id) return; id = null; stick = 0; knob.style.transform = ''; };
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) move(e); });
+    const up = (e) => { if (e.pointerId !== stickPointer) return; stickPointer = null; stick = 0; knob.style.transform = ''; };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up); zone.addEventListener('lostpointercapture', up);
     root.querySelectorAll('[data-k]').forEach((el) => {
       const bit = K[el.dataset.k];
-      el.addEventListener('pointerdown', (e) => { btn[bit] = 1; el.classList.add('on'); capture(el, e.pointerId); });
-      const off = () => { btn[bit] = 0; el.classList.remove('on'); };
+      el.addEventListener('pointerdown', (e) => {
+        if (btn.has(bit)) return;
+        btn.set(bit,e.pointerId); el.classList.add('on'); capture(el,e.pointerId);
+      });
+      const off = (e) => {
+        if (btn.get(bit)!==e.pointerId) return;
+        btn.delete(bit); el.classList.remove('on');
+      };
       el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
     });
   };
-  const touchBits = () => stick | Object.keys(btn).reduce((s, k) => s | (btn[k] ? +k : 0), 0);
+  const touchBits = () => {
+    let bits=0;
+    for (const bit of btn.keys()) bits|=bit;
+    if (!document.body.classList.contains('kartOn')) return bits|stick;
+    if (bits&K.D) return bits&~(K.U|K.J);
+    return bits&K.J ? bits|K.U : bits;
+  };
 
   Q.inputP1 = () => kb[0] | touchBits();
   Q.inputP2 = () => kb[1];

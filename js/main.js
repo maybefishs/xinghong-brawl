@@ -163,6 +163,7 @@
     const ch = state ? state.ch : chIn, intro = $('#bossIntro');
     if (ch === undefined && !(state ? state.coop : coop)) loot = null;
     battleMusic = ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') : { boss: 'boss', kart: 'kart', puz: 'door' }[Q.CHAPTERS[ch].k];   // 章節：敲門問答、卡丁車、魔王戰各一首
+    document.body.classList.toggle('kartOn',ch!==undefined && Q.CHAPTERS[ch].k==='kart');
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
@@ -644,7 +645,7 @@
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
       el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '搖桿往上前進、往下後退、左右轉　按住甩尾＋轉彎，放開衝刺　加速鍵用掉一格藍條　道具鍵丟出道具'
+      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。煞停後繼續按可倒車。轉彎時按住甩尾會帶油門，放開可衝刺。'
         : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -656,6 +657,7 @@
       }
       if (Q.isTouch) { $('.pad [data-k="J"]').textContent = '甩尾'; $('.pad [data-k="V"]').textContent = '加速'; padC = -1; }   // 回到魔王戰時 padIcons 會換回招式圖示
     }
+    if (!document.body.classList.contains('kartOn')) Q.resetTouch();
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
@@ -681,6 +683,7 @@
   }
   function hud(s) {
     if (s.kart) return kartHud(s);
+    if (document.body.classList.contains('kartOn')) Q.resetTouch();
     $('#hud').classList.remove('kart'); document.body.classList.remove('kartOn');
     const fs = s.fighters.filter((f) => f.of === undefined);   // 黑化分身不列血條（魔王在最後 = 最右）
     const box = $('#hud'), key = fs.map((f) => f.slot + ':' + f.c).join(',');
