@@ -4,12 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">   <!-- 有真實兒童照片：拿到網址的人可以玩，但不讓搜尋引擎收錄 -->
+<meta name="theme-color" content="#23222e">
 <title>星鴻彰化大亂鬥</title>
-<link rel="stylesheet" href="style.css?v=1208h">
+<link rel="manifest" href="app.webmanifest?v=1208i">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1208i">
+<link rel="stylesheet" href="style.css?v=1208i">
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="boot" class="boot" role="status">載入中…（第一次會花幾秒）</div>
+<button id="bootOpen" type="button" aria-haspopup="dialog" hidden>用外部瀏覽器開啟</button>
 
 <section id="title" class="screen" hidden>
   <div class="titleCol">
@@ -21,12 +25,41 @@
     <div class="col">
       <button id="btnSolo" class="big">單人遊玩</button>
       <button id="btnMulti" class="big">多人遊玩</button>
+      <button id="installApp" type="button" class="installApp" aria-haspopup="dialog">下載手機APP</button>
       <button id="btnSettings">設定</button>
     </div>
+    <p class="lineOpenHint" id="lineOpenHint" hidden>從 LINE 開啟時，請點「下載手機APP」查看全螢幕方式。</p>
     <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
     <p id="stats" class="stats" hidden><span class="on">線上 <b id="statOn"></b> 人</span><span>累計 <b id="statAll"></b> 人玩過</span></p>
   </div>
 </section>
+
+<dialog id="mobileInstall" class="panel" aria-labelledby="installHeading">
+  <h2 id="installHeading">下載手機APP</h2>
+  <div id="lineSteps" hidden>
+    <p>切到 Safari 或 Chrome，可使用較完整的遊戲畫面。如果還留在 LINE，點右上角「⋯」選擇用預設瀏覽器開啟，或複製網址到 Safari／Chrome。</p>
+  </div>
+  <ol id="safariSteps" hidden>
+    <li>在 Safari 點「分享」，選「加入主畫面」。</li>
+    <li>如果看到「以網頁 App 開啟」，把它打開，再點「加入」。</li>
+    <li>回到 iPhone 或 iPad 主畫面，點遊戲圖示開啟。</li>
+  </ol>
+  <ol id="chromeSteps" hidden>
+    <li>在 Chrome 點右上角「⋮」。</li>
+    <li>選「安裝應用程式」或「加到主畫面」，再點「安裝」。</li>
+    <li>回到手機主畫面，點遊戲圖示開啟。</li>
+  </ol>
+  <p id="otherSteps" hidden>在手機用 Safari 或 Chrome 開啟這個遊戲，再從瀏覽器選單加入主畫面。</p>
+  <div class="installActions">
+    <a id="openExternal" class="externalLink" target="_blank" rel="noopener" hidden>用外部瀏覽器開啟</a>
+    <button id="copyExternal" type="button" hidden>複製網址</button>
+    <button id="nativeInstall" type="button" class="big" hidden>立即安裝</button>
+    <button id="fullScreen" type="button" hidden>切換全螢幕</button>
+    <form method="dialog"><button id="installDone">關閉</button></form>
+  </div>
+  <label id="manualCopy" hidden>開啟網址<input id="copyExternalValue" type="url" readonly></label>
+  <p id="installStatus" role="status"></p>
+</dialog>
 
 <section id="settings" class="screen" hidden>
   <div class="panel narrow">
@@ -147,7 +180,7 @@
   <div id="waitHost" class="waitHost" role="status" hidden>等待房主…（房主可能切到別的畫面了）</div>
   <div id="hud"></div>
   <button id="btnQuit" class="quit" aria-label="離開對戰">✕</button>
-  <button id="btnKeys" class="quit keysBtn" popovertarget="keysBox" aria-label="操作說明" title="操作說明">⌨</button>
+  <button id="btnKeys" class="quit keysBtn" popovertarget="keysBox" aria-label="操作說明" title="操作說明"><span class="keys" aria-hidden="true">⌨</span><span class="tkeys" aria-hidden="true">?</span></button>
   <div id="keysBox" class="keysBox" popover></div>
   <div id="rotate">請把手機轉成橫向</div>
 </section>
@@ -238,21 +271,22 @@
   </div>
 </div>
 
+<script src="js/mobile.js?v=1208i"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1208h"></script>
-<script src="js/game.js?v=1208h"></script>
-<script src="js/ai.js?v=1208h"></script>
-<script src="js/sprites.js?v=1208h"></script>
-<script src="js/poses_xiaogeng.js?v=1208h"></script>
-<script src="js/poses.js?v=1208h"></script>
-<script src="js/world3d.js?v=1208h"></script>
-<script src="js/io.js?v=1208h"></script>
-<script src="js/net.js?v=1208h"></script>
-<script src="js/icons.js?v=1208h"></script>
-<script src="js/chat.js?v=1208h"></script>
-<script src="js/main.js?v=1208h"></script>
+<script src="js/data.js?v=1208i"></script>
+<script src="js/game.js?v=1208i"></script>
+<script src="js/ai.js?v=1208i"></script>
+<script src="js/sprites.js?v=1208i"></script>
+<script src="js/poses_xiaogeng.js?v=1208i"></script>
+<script src="js/poses.js?v=1208i"></script>
+<script src="js/world3d.js?v=1208i"></script>
+<script src="js/io.js?v=1208i"></script>
+<script src="js/net.js?v=1208i"></script>
+<script src="js/icons.js?v=1208i"></script>
+<script src="js/chat.js?v=1208i"></script>
+<script src="js/main.js?v=1208i"></script>
 </body>
 </html>

@@ -21,10 +21,12 @@
     if (id === 'battle' || screen === 'battle') Q.clearFx();
     if (id !== 'battle') document.body.classList.remove('kartOn');   // 上一局的特效、跳字不帶到下一個畫面
     screen = id;
+    document.body.classList.toggle('battleOn', id === 'battle');
+    if (id !== 'battle' && $('#keysBox').matches(':popover-open')) $('#keysBox').hidePopover();
     if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
-    $('#skTip').hidden = true;   // 技能說明不帶到下一個畫面
+    $('#skTip').hidden = true;
     $('#boot').hidden = true;
     Q.chat.where(id === 'battle' ? 'play' : room ? 'lobby' : '');   // 在線名單上的狀態：對戰中、在房間裡的人不能被邀請
     renderInvite();
@@ -294,7 +296,7 @@
     $('#roomCode').textContent = room.code || '----';
     $('#roomMode').textContent = room.recruit ? '找真人隊友：一起闖神秘關卡（最多 4 人）' : room.max === 2 ? '線上 1v1' : '線上大亂鬥（最多 4 人）';
     $('#btnShare').hidden = !room.host || !location.protocol.startsWith('http');
-    const url = location.href.split('#')[0] + '#' + room.code;   // 內嵌框架裡 location.origin 會是 "null"
+    const url = Q.mobile.roomUrl(room.code);
     const qr = $('#qr');
     if (room.host && location.protocol.startsWith('http') && window.qrcode && qr.dataset.code !== room.code) {
       const q = qrcode(0, 'M'); q.addData(url); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); qr.dataset.code = room.code;
@@ -616,11 +618,20 @@
   let keysView = null;
   $('#keysBox').addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'open') return;
+    Q.resetTouch();
     const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
     const rows = v.kart
       ? [['前進', ['W'], ['↑']], ['煞車（停下再按＝倒車）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
       : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
     const close = el('button', 'keysClose', '✕ 關閉'); close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
+    if (Q.isTouch && !v.kart && !v.puz) {
+      const f = v.fighters && v.fighters.find((fighter) => fighter.slot === meSlots(v)[0]);
+      const skills = f ? Object.values(skillTips(f)) : [];
+      $('#keysBox').replaceChildren(close, el('h3', '', '操作與招式'),
+        el('p', '', '左手搖桿移動，右手可同時按下攻擊、跳躍或技能。'),
+        el('ul', 'skillHelp', ...skills.map(([name, info]) => el('li', '', el('b', '', name), el('span', '', info)))));
+      return;
+    }
     $('#keysBox').replaceChildren(close,
       el('h3', '', v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明'),
       ...(v.puz ? [el('p', '', '選選項：按 1～4，或直接點選項。看反應時：按 Enter、空白鍵，或點畫面繼續。')] : [
@@ -750,19 +761,19 @@
     return T;
   }
   const tipBox = $('#skTip');
-  let tipTimer = 0;
   function showTip(e) {
     tipBox.replaceChildren(el('b', '', e.dataset.tipT), el('span', '', e.dataset.tipD)); tipBox.hidden = false;
     const r = e.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
     tipBox.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     tipBox.style.top = (r.top > innerHeight / 2 ? r.top - h - 8 : r.bottom + 8) + 'px';   // 下半部的按鈕往上開、上方血條往下開
   }
-  const hideTip = () => { clearTimeout(tipTimer); tipBox.hidden = true; };
+  const hideTip = () => { tipBox.hidden = true; };
   const tipEl = (e) => e.target.closest && e.target.closest('[data-tip-t]');
   document.addEventListener('pointerover', (e) => { const t = tipEl(e); if (t && e.pointerType === 'mouse') showTip(t); });
   document.addEventListener('pointerout', (e) => { const t = tipEl(e); if (t && e.pointerType === 'mouse' && !t.contains(e.relatedTarget)) hideTip(); });
-  document.addEventListener('pointerdown', (e) => { const t = tipEl(e); if (t && e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(() => showTip(t), 450); } });   // 長按 0.45 秒（短按照常出招）
-  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, (e) => { if (e.pointerType !== 'mouse') hideTip(); });
+  document.addEventListener('contextmenu', (event) => {
+    if (screen === 'battle' && event.target.id === 'game') event.preventDefault();
+  });
 
   // 手機按鈕：換成自己角色的招式圖示；冷卻中變暗＋指針轉一圈＋剩餘秒數；被禁技時技能鍵變灰
   let padC = -1;
@@ -776,7 +787,6 @@
       for (const [k, id, ic, lab] of [['A', C.id, 'atk', C.atk.n], ['Q', C.id, 's1', C.s1.n], ['E', C.id, 's2', C.s2.n], ['S', C.id, 'sp', C.spName],
         ['J', null, 'jump', '跳'], ['V', null, 'dodge', '閃避'], ['B', null, 'block', '防禦']]) {
         const b = btn(k); b.innerHTML = Q.icon(id, ic) + '<i class="cd"></i><b></b>'; b.setAttribute('aria-label', lab);
-        const T = skillTips(f)[k]; if (T) { b.dataset.tipT = T[0]; b.dataset.tipD = T[1]; } else { delete b.dataset.tipT; delete b.dataset.tipD; }
       }
     }
     for (const [k, left, full] of [['Q', f.cd1, kit.s1.cd], ['E', f.cd2, kit.s2.cd], ['S', f.cd, Q.SP[C.sp].cd], ['V', f.dg, Q.TUNE.dodge.cd * (C.dodgeCd || 1)]]) {
@@ -811,6 +821,7 @@
       projs: (s.projs || []).map((p) => ({ ...p, x: p.x - p.vx * Q.DT * b, y: p.y - (p.vy || 0) * Q.DT * b })) };
   }
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
+  portrait.addEventListener('change', Q.resetTouch);
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -906,7 +917,7 @@
     leaveRoom(); show('online'); msg('');
   });
   on('#btnShare', async () => {   // 手機叫出分享選單（LINE 等）；電腦版複製連結
-    const url = location.href.split('#')[0] + '#' + room.code, text = room.recruit ? '來幫我打凱哥！星鴻彰化大亂鬥' : '來跟我對戰！星鴻彰化大亂鬥';
+    const url = Q.mobile.roomUrl(room.code), text = room.recruit ? '來幫我打凱哥！星鴻彰化大亂鬥' : '來跟我對戰！星鴻彰化大亂鬥';
     try { if (navigator.share) return await navigator.share({ title: '星鴻彰化大亂鬥', text, url }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { /* 不能複製就算了，連結字還在畫面上 */ }
   });
@@ -940,8 +951,13 @@
   const joinFromHash = () => {
     const h = location.hash.slice(1);
     if (!/^\d{4}$/.test(h)) return false;
-    try { history.replaceState(null, '', location.pathname); } catch (e) { /* 內嵌框架可能不允許 */ }
-    joinCode(h); return true;
+    const join = () => {
+      try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* 內嵌框架可能不允許 */ }
+      joinCode(h);
+    };
+    if (Q.mobile.offerLineJoin(join)) show('title');
+    else join();
+    return true;
   };
   addEventListener('hashchange', joinFromHash);
   Q.artReady.then(() => { if (!joinFromHash()) show('title'); });   // 角色圖都到了才進標題，避免空場地、隱形角色

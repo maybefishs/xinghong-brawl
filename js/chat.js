@@ -45,7 +45,10 @@ window.Q = window.Q || {};
   }
   function open(v) {
     $('#chatPanel').hidden = !v; $('#chatBtn').setAttribute('aria-expanded', v);
-    if (v) { unread = 0; badge(); $('#chatInput').focus({ preventScroll: true }); } else $('#chatInput').blur();
+    if (v) {
+      unread = 0; badge();
+      if (!Q.isTouch) $('#chatInput').focus({ preventScroll: true });
+    } else $('#chatInput').blur();
   }
 
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
@@ -58,6 +61,7 @@ window.Q = window.Q || {};
     if (Date.now() - sent < 1000) return;   // 伺服器每人每秒限一則：太快就先留著字，不要被吃掉
     if (send({ t: 'say', n: nick(), s: v })) { inp.value = ''; sent = Date.now(); }
   };
+  $('#chatInput').addEventListener('focus', Q.resetTouch);
   $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });   // Esc 只收聊天，不會離開對戰
 
   Q.chat = {

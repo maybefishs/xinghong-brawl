@@ -602,6 +602,7 @@ window.Q = window.Q || {};
 
   // ===== 場景 =====
   let renderer, scene, camera, cv;
+  let viewWidth = 1, viewHeight = 1;
   const camPos = new T.Vector3(0, 3, 15), camLook = new T.Vector3(0, 1.4, 0);
   let shake = 0;
 
@@ -615,7 +616,7 @@ window.Q = window.Q || {};
   // 背景固定不動：等同 CSS object-fit: cover，對齊畫面底部（地面不會被裁掉）
   function fitBg() {
     if (!bgTex) return;
-    const A = innerWidth / innerHeight, a = bgTex.image.width / bgTex.image.height;
+    const A = viewWidth / viewHeight, a = bgTex.image.width / bgTex.image.height;
     let rx = 1, ry = 1;
     if (A > a) ry = a / A; else rx = A / a;
     bgTex.repeat.set(rx, ry);
@@ -1084,8 +1085,20 @@ window.Q = window.Q || {};
     scene.fog = new T.Fog('#e4ecfa', 35, 90);
     camera = new T.PerspectiveCamera(38, 16 / 9, 0.1, 200);
     env();
-    const fit = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 1.75)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
-    addEventListener('resize', fit); fit();
+    const fit = () => {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const ratio = Math.min(devicePixelRatio, LITE ? 1.25 : 1.75);
+      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+      if (w === viewWidth && h === viewHeight) return;
+      viewWidth = w; viewHeight = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    addEventListener('resize', fit);
+    new ResizeObserver(fit).observe(canvas);
+    fit();
   };
 
   // ===== 角色同步 =====
@@ -1107,7 +1120,7 @@ window.Q = window.Q || {};
     camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
     camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
     camera.position.copy(camPos);
-    if (CALM) shake = punch = 0;
+    if (CALM || LITE) shake = punch = 0;
     if (shake > 0 && dt > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
     camera.lookAt(camLook);
     fitBg();
@@ -1155,7 +1168,7 @@ window.Q = window.Q || {};
   const FOV = 38, BACK = 0.70, FRONT = 0.96;
   let camAspect = 0; const bPos = new T.Vector3(), bLook = new T.Vector3();
   const camSolve = () => {
-    const A = innerWidth / innerHeight; if (A === camAspect) return; camAspect = A;
+    const A = viewWidth / viewHeight; if (A === camAspect) return; camAspect = A;
     const t = Math.tan(FOV / 2 * PI / 180), F = Q.FLOOR, half = (F.x1 - F.x0) / 200 + 0.3, depth = (F.z1 - F.z0) / 100;
     let best = null;
     for (let deg = 2; deg < 60; deg += 0.25) {       // 往下看的角度：找角色最大、場地又放得下的那一個
@@ -1201,20 +1214,20 @@ window.Q = window.Q || {};
   // 選單角色排在左側選單右邊的空位：每格量選單右緣，換算成角色那排深度上的 3D x；空位太窄就整排縮小
   const rayV = new T.Vector3(), MENU_Z = 0.93;
   const screenX = (px) => {
-    rayV.set(px / innerWidth * 2 - 1, -0.35, 0.5).unproject(camera).sub(camera.position);
+    rayV.set(px / viewWidth * 2 - 1, -0.35, 0.5).unproject(camera).sub(camera.position);
     return camera.position.x + rayV.x * (MENU_Z - camera.position.z) / rayV.z;
   };
   Q.renderMenu = (t, dt) => {
     if (!renderer) return;
     if (cv.style.transform) cv.style.transform = '';   // 對戰中途離開時可能還在震
-    const wide = innerWidth / innerHeight > 1.2;
+    const wide = viewWidth / viewHeight > 1.2;
     moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
     camera.updateMatrixWorld();
     const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
-    const left = box ? box.getBoundingClientRect().right + 24 : innerWidth * 0.382, room = innerWidth - 24 - left;
-    const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(innerWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
+    const left = box ? box.getBoundingClientRect().right + 24 : viewWidth * 0.382, room = viewWidth - 24 - left;
+    const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(viewWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
     document.body.classList.remove('bossDark', 'bossRage');
-    for (let i = 0; i < n && room >= innerWidth * 0.3; i++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
+    for (let i = 0; i < n && room >= viewWidth * 0.3; i++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
       const c = L[i], r = rigFor('menu' + c, c); if (!r) continue;
       r.root.position.set(x0 + w * (i + 0.5), 0, 1.1 - (i % 2) * 0.35);   // 前後交錯站
       r.root.scale.setScalar(k); r.root.visible = true;
@@ -1289,7 +1302,7 @@ window.Q = window.Q || {};
     curve.getPoint(p, cam.position); cam.lookAt(curve.getPoint(Math.min(1, p + 0.04)));
     cam.rotateZ(CALM ? 0 : k * k * 6 + t * 0.8);   // 鏡頭滾轉 = 被捲進去
     curve.getPoint(Math.min(1, p + 0.3), W.glow.position); W.glow.scale.setScalar(3 + 10 * k);
-    const w = innerWidth, h = innerHeight;   // 消失點放在門的位置（畫面高 38.2%），跟縮進去的門對齊
+    const w = viewWidth, h = viewHeight;   // 消失點放在門的位置（畫面高 38.2%），跟縮進去的門對齊
     cam.fov = 70 + 45 * k * k * k; cam.aspect = w / h; cam.setViewOffset(w, h * 1.236, 0, h * 0.236, w, h); cam.updateProjectionMatrix();
     renderer.render(W.s, cam);
   }
@@ -1538,7 +1551,7 @@ window.Q = window.Q || {};
     const pool = (arr, n, tex, size) => { while (arr.length < n) { const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.center.set(0.5, 0); sp.scale.setScalar(size); s.add(sp); arr.push(sp); } arr.forEach((sp, i) => { sp.visible = i < n; }); return arr; };
     pool(K3.peels, (st.kp || []).length, K3.peelT, 1.2).forEach((sp, i) => { const p = st.kp[i]; if (p) sp.position.set(p.x, p.y, p.z); });
     pool(K3.tickets, (st.kt || []).length, K3.ticketT, 1.1).forEach((sp, i) => { const p = st.kt[i]; if (p) { sp.position.set(p.x, p.y - 0.5, p.z); sp.material.rotation = S(t * 12 + i) * 0.4; } });
-    const W = innerWidth, H = innerHeight, split = follow.length > 1, vh = split ? H / 2 : H;
+    const W = viewWidth, H = viewHeight, split = follow.length > 1, vh = split ? H / 2 : H;
     renderer.setScissorTest(split);
     follow.forEach((F, k) => {
       const o = K3.cars.get(F.slot), fwd = (o.hs = o.hs === undefined ? F.h : o.hs + wrapA(F.h - o.hs) * Math.min(1, dt * 5));   // 鏡頭方向慢一拍跟上車頭
@@ -1683,7 +1696,7 @@ window.Q = window.Q || {};
       if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', Q.PCOLORS[f.slot]); el.style.setProperty('--pt', Q.PTEXT[f.slot]); tagEls.set(key, el); layer.append(el); }
       const txt = `${Q.label(f)} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
       const v = tmpV.set(X(f.x), Y(f.y) + CH + 0.3, Z(f.z)).project(camera);
-      el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
+      el.style.transform = `translate(${(v.x + 1) / 2 * viewWidth}px,${(1 - v.y) / 2 * viewHeight}px) translate(-50%,-100%)`;
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   };

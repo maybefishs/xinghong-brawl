@@ -9,7 +9,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
   background: linear-gradient(#c9d4f6 0%, #e6ebfb 55%, #f3f1ea 100%);
   font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; touch-action: pan-x pan-y; }   /* 只准單指捲動：雙指縮放、雙擊放大都關掉 */
 [hidden] { display: none !important; }
-#game { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; z-index: 0; }
+:root { --view-height: 100vh; }
+@supports (height: 100dvh) { :root { --view-height: 100dvh; } }
+#game { position: fixed; inset: 0 0 auto; width: 100%; height: var(--view-height); display: block; z-index: 0; }
+body.battleOn { overscroll-behavior: none; }
+body.battleOn #game, #battle, #touch { -webkit-touch-callout: none; }
+body.battleOn #game { touch-action: none; }
+#battle, #touch { bottom: auto; height: var(--view-height); }
 
 /* 外框字：深色粗描邊 */
 h1 span, #gameText, .pop, .pct { paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
@@ -68,7 +74,33 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .mapBtn.on:disabled { opacity: 1; }
 
 /* 標題：文字與按鈕在左三分之一，右側是 3D 角色 */
-#title { justify-content: flex-start; align-items: center; padding-left: 5vw; }
+#title { justify-content: flex-start; align-items: center; align-items: safe center; padding-left: max(5vw, env(safe-area-inset-left)); }
+.installApp { background: #82e3d4; }
+.lineOpenHint { align-self: flex-start; margin: 0; padding: var(--s1) var(--s2); border: 4px solid var(--ink);
+  border-radius: var(--s2); background: #fff4d6; font-size: .8rem; line-height: 1.5; }
+#mobileInstall { width: min(544px, calc(100% - var(--s4))); max-height: calc(var(--view-height) - var(--s4));
+  padding: var(--s3); color: var(--ink); overscroll-behavior: contain; }
+#mobileInstall::backdrop { background: rgba(35,34,46,.65); }
+#mobileInstall p, #mobileInstall ol { margin: 0 0 var(--s2); line-height: 1.5; }
+#mobileInstall ol { padding-inline-start: var(--s3); }
+#mobileInstall li + li { margin-top: var(--s1); }
+.externalLink { display: inline-grid; place-content: center; min-height: var(--s6);
+  padding: 0 var(--s2); border: 4px solid var(--ink); border-radius: var(--s2); box-shadow: var(--edge);
+  background: var(--yellow); color: var(--ink); font-weight: 900; text-decoration: none; }
+.externalLink:focus-visible { outline: 4px solid #1e88e5; outline-offset: 4px; }
+#manualCopy { display: grid; gap: var(--s1); margin-top: var(--s2); }
+.installActions { display: flex; gap: var(--s1); flex-wrap: wrap; margin-top: var(--s2); }
+@media (max-height: 480px) {
+  #mobileInstall { padding: var(--s2); }
+  #mobileInstall h2 { font-size: 1.563rem; margin-bottom: var(--s1); }
+  .installActions button, .externalLink { font-size: 1rem; padding-inline: var(--s2); }
+}
+#mobileInstall #installStatus { margin: var(--s1) 0 0; }
+#installStatus:empty { display: none; }
+@media (min-width: 720px) { .titleCol > .col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .titleCol > .col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); }
+  .titleCol > .col > button { padding-inline: var(--s1); font-size: 1.25rem; } }
+@media (max-height: 304px) { #title .titleCol { gap: var(--s1); } #title .en { margin-top: var(--s1); } }
 .titleCol { width: min(100%, 384px); display: flex; flex-direction: column; gap: var(--s4); }
 .lantern { font-size: 2.441rem; display: block; line-height: 1; margin-bottom: var(--s1); filter: drop-shadow(0 4px 0 var(--ink)); }
 h1 { margin: 0; line-height: 1.15; font-weight: 900; display: flex; flex-direction: column; }
@@ -110,7 +142,7 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .rank { display: inline-block; text-align: left; font-size: 1.25rem; margin: 0; padding: 0; list-style: none; }
 
 /* 對戰 */
-#battle { padding: 0; pointer-events: none; }
+#battle { padding: 0; pointer-events: none; user-select: none; -webkit-user-select: none; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
 #battle button { pointer-events: auto; }
 .quit { position: absolute; top: var(--s2); left: var(--s2); min-height: 48px; width: 48px; padding: 0; font-size: 1.25rem; }
 /* 設定：音量滑桿（名稱｜滑桿｜數字），滑桿高 48 方便手指拖 */
@@ -202,10 +234,10 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 }
 
 /* 手機虛擬按鈕 */
-#touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; touch-action: none; user-select: none; -webkit-user-select: none; }
+#touch { position: fixed; inset: 0 0 auto; pointer-events: none; z-index: 5; touch-action: none; user-select: none; -webkit-user-select: none; }
 .stick { position: absolute; left: var(--s4); bottom: var(--s4); width: 160px; height: 160px; border-radius: 50%;
   background: rgba(255,255,255,.35); border: 4px solid var(--ink); pointer-events: auto; touch-action: none; }
-.knob { position: absolute; left: 48px; top: 48px; width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
+.knob { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; pointer-events: none; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
 .pad { --atk: 112px; --in: 72px; --out: 64px; --r1: 128px; --r2: 224px;   /* 普攻圓心定在角落；技能內圈、跳防外圈，半徑都是 8 的倍數 */
   position: absolute; right: calc(var(--s3) + var(--atk) / 2); bottom: calc(var(--s3) + var(--atk) / 2); width: 0; height: 0; }
 .pad::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--r1) * 2 + var(--in)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
@@ -233,10 +265,20 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 @media (prefers-reduced-motion: reduce) { .pad .b-sp.ready { animation: none; box-shadow: 0 4px 0 var(--ink), 0 0 0 8px rgba(255,210,60,.7); } }
 @media (max-height: 480px) {
   .stick { left: var(--s2); bottom: var(--s2); width: 128px; height: 128px; }
-  .knob { left: 32px; top: 32px; }
   .pad { --atk: 88px; --in: 56px; --out: 48px; --r1: 96px; --r2: 168px; right: calc(var(--s2) + var(--atk) / 2); bottom: calc(var(--s2) + var(--atk) / 2); }
   .pad button { font-size: .8rem; }
   .pad .b-atk { font-size: 1.563rem; }
+}
+/* 內建瀏覽器工具列會縮短橫向畫面：七顆鍵仍完整留在視窗內。 */
+@media (max-height: 304px) {
+  .stick { width: 96px; height: 96px; }
+  .knob { width: 40px; height: 40px; }
+  .pad { position: absolute; right: var(--s2); bottom: var(--s2); width: auto; height: auto;
+    display: grid; grid-template-columns: repeat(3, 48px); gap: var(--s1); }
+  .pad::before { display: none; }
+  .pad button { position: relative; inset: auto; width: 48px; height: 48px; translate: none; }
+  .pad .b-atk, .pad .b-in, .pad .b-out { inset: auto; width: 48px; height: 48px; }
+  .pad .b-atk { grid-area: 3 / 3; }
 }
 .pop.skn { font-size: 1.563rem; color: #fff; }
 .pop.miss { font-size: 1.953rem; color: #b0bec5; }
@@ -277,6 +319,8 @@ body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:
 /* 載入中／無法啟動的訊息（腳本解析完、顯示標題後就隱藏） */
 .boot { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: var(--s3);
   text-align: center; font-size: 1.25rem; font-weight: 900; color: var(--ink); background: #e4ecfa; }
+#bootOpen { position: fixed; top: 66.667%; left: 50%; z-index: 2; translate: -50% 0; background: var(--yellow); white-space: nowrap; }
+#boot[hidden] + #bootOpen { display: none; }
 /* 瀏海、圓角螢幕：固定在邊角的按鈕與搖桿往內縮到安全範圍 */
 @supports (padding: env(safe-area-inset-left)) {
   .screen { padding-left: max(var(--s3), env(safe-area-inset-left)); padding-right: max(var(--s3), env(safe-area-inset-right)); }
@@ -294,11 +338,15 @@ body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:
 /* 操作說明：觸控裝置顯示搖桿說明，其他顯示鍵盤說明 */
 .tkeys { display: none; }
 @media (pointer: coarse) { .keys { display: none; } .tkeys { display: inline; } p.tkeys { display: block; } }
-/* 對戰中左上「⌨」：電腦版才有，點開看目前這關的按鍵（格鬥／卡丁車／敲門各一張表） */
+/* 對戰中左上操作說明：鍵盤對照，或手機角色的招式。 */
 .keysBtn { top: calc(var(--s2) + 48px + var(--s1)); }
-@media (pointer: coarse) { .keysBtn { display: none; } }
-.keysBox { width: min(480px, calc(100vw - var(--s4))); max-height: calc(100vh - var(--s4)); overflow: auto; padding: var(--s3); border: 0; border-radius: 16px;
+@media (pointer: coarse) { body.kartOn .keysBtn, body:has(#pz:not([hidden])) .keysBtn { display: none; } }
+.keysBox { width: min(480px, calc(100vw - var(--s4))); max-height: calc(var(--view-height) - var(--s4)); overflow: auto; padding: var(--s3); border: 0; border-radius: 16px;
   background: rgba(35,34,46,.94); color: #fff; font-size: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.keysBox .skillHelp { margin: var(--s1) 0 0; padding: 0; list-style: none; }
+.skillHelp li { display: grid; gap: 4px; padding: var(--s1) 0; border-top: 1px solid #ffffff26; }
+.skillHelp b { color: var(--yellow); }
+body:has(#keysBox:popover-open) #touch { visibility: hidden; }
 .keysBox::backdrop { background: rgba(0,0,0,.4); }
 .keysBox h3 { margin: 0 0 var(--s2); font-size: 1.25rem; color: var(--yellow); }
 .keysBox .keysClose { float: right; min-height: 40px; padding: 0 var(--s2); font-size: .8rem; }
@@ -805,3 +853,6 @@ body.kartOn .kartPad {
 @keyframes kpop { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(-50%, -90%) scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .kwind { display: none; } .kpop { animation: kpopCalm 1.2s forwards; } }
 @keyframes kpopCalm { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-height: 304px) {
+  body:not(.kartOn):has(#touch:not([hidden])) .chatPanel { right: 184px; width: min(320px, calc(100vw - 312px)); }
+}
