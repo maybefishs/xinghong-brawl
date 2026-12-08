@@ -1003,7 +1003,7 @@
     renderPuz(view);
     if (view.over && !(view.frz > 0) && !resultTimer) {
       if (view.kart) resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) startChapter(chap.team, chap.ch + 1, Q.carryOut(st), null); }, 4000);   // 卡丁車：看 4 秒名次就進下一章（客戶端等房主的 start）
-      else if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle') showResult(); }, 1500);
+      else if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle' && twistTimer === null) showResult(); }, 1500);
       else { resultTimer = -1; if (mode !== 'client') startChapter(chap.team, chap.ch + 1, Q.carryOut(st), null); }   // 問答答對、漩渦捲完：不出結算，直接穿越到下一章（begin 會清掉 -1；客戶端等房主的 start）
     }
   }
