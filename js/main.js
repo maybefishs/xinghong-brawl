@@ -23,6 +23,7 @@
     screen = id;
     document.body.classList.toggle('battleOn', id === 'battle');
     if (id !== 'battle' && $('#keysBox').matches(':popover-open')) $('#keysBox').hidePopover();
+    if (id !== 'select' && $('#kitDetail').open) $('#kitDetail').close();
     if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
     document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== id; });
     $('#touch').hidden = !(id === 'battle' && Q.isTouch);
@@ -102,17 +103,36 @@
   }
   const lvOpts = Object.entries(Q.AI_LEVELS).map(([v, t]) => [+v, t]);
   // 地圖縮圖按鈕；onPick = null 時只顯示（線上客戶端看房主選的）
-  function mapPick(el, cur, onPick) {
-    el.replaceChildren(...Q.MAPS.map((m, i) => {
-      const b = document.createElement('button'); b.className = 'mapBtn' + (i === cur ? ' on' : ''); b.title = m.name; b.setAttribute('aria-label', '地圖：' + m.name);   // 手機上只顯示縮圖
-      b.disabled = !onPick; b.setAttribute('aria-pressed', i === cur);
-      const img = new Image(112, 64); img.src = m.thumb; img.alt = '';
-      const n = document.createElement('span'); n.textContent = m.name;
-      b.append(img, n); if (onPick) b.onclick = () => onPick(i);
-      return b;
+  function mapPick(box, cur, onPick) {
+    if (!box.childElementCount) box.append(...Q.MAPS.map((m) => {
+      const button = el('button', 'mapBtn');
+      button.title = m.name;
+      button.setAttribute('aria-label', '地圖：' + m.name);
+      const image = new Image(112, 64);
+      image.src = m.thumb; image.alt = '';
+      button.append(image, el('span', '', m.name));
+      return button;
     }));
+    Array.from(box.children).forEach((button, i) => {
+      button.classList.toggle('on', i === cur);
+      button.setAttribute('aria-pressed', i === cur);
+      button.disabled = !onPick;
+      button.onclick = onPick ? () => onPick(i) : null;
+    });
   }
   const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
+
+  function renderSelectMap() {
+    const map = Q.MAPS[cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
+    if (current.getAttribute('src') !== map.url) {
+      const image = new Image();
+      image.alt = ''; image.src = map.url;
+      preview.style.backgroundImage = `url(${map.thumb})`;
+      current.replaceWith(image);
+      $('#mapPreviewName').textContent = map.name;
+    }
+    mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelectMap(); });
+  }
 
   // ===== 本機：單人（對戰電腦）／同一台雙人，最多 4 人 =====
   const humans = () => (cfg.vsCpu ? 1 : 2);
@@ -125,14 +145,16 @@
     $('#selMode').textContent = cfg.vsCpu ? '單人遊玩：對戰電腦' : '多人遊玩：同一台電腦';
     $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(); });   // 選完自動換下一位
-    kitInfo($('#kitA'), cur.c);
+    const kit = $('#kitA');
+    kitInfo(kit, cur.c);
+    kit.scrollTop = 0;
     slotCards($('#slots'), list, cur, {
       pick: (p, test) => test || ((act = p.slot), renderSelect()),
       del: (p, test) => (test ? p.cpu && p.slot === list.length - 1 && cfg.n > nMin : (cfg.n--, renderSelect())),   // 從最後一台電腦開始拿掉
       add: cfg.n < nMax ? () => { cfg.n++; act = list.length; picks[act] = Q.RND; renderSelect(); } : null,
     });
     chips($('#optLv'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderSelect(); });
-    mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelect(); });
+    renderSelectMap();
   }
   const freeChar = (list) => {             // 隨機挑一個場上還沒有的角色
     const left = Q.CAST.filter((i) => !list.some((p) => p.c === i));   // 隱藏角色不進隨機
@@ -934,6 +956,12 @@
     show('title');
   });
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
+  on('#btnKitDetail', () => {
+    kitInfo($('#kitDetailBody'), picks[act]);
+    const detail = $('#kitDetail');
+    detail.showModal();
+    detail.scrollTop = 0;
+  });
   on('#btnLoot', startLoot);
   on('#btnLootH', startLoot);
   on('#btnLootDone', () => {

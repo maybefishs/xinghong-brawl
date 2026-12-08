@@ -453,12 +453,18 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   button { transition: none; }
 }
 
-/* ===== 選角（格鬥遊戲式）：上排角色頭像格、下排每位玩家一張卡 =====
-   頭像格 96×128（3:4，4:3 直放）；10 格一排。
-   版面由上而下：標題列 → 角色格 → [招式說明 61.8%｜玩家卡 38.2%，2×2 黃金矩形卡] → 開戰列。招式說明落在左下三分格、玩家卡在右下 */
-#select { align-items: flex-start; padding: var(--s2); }
-.selPage { width: min(100%, 1096px); margin: auto; display: grid; grid-template-columns: 61.8fr 38.2fr; grid-template-areas: 'top top' 'roster roster' 'kit slots' 'bar bar'; gap: var(--s2); }
-.selTop { grid-area: top; } #roster { grid-area: roster; } #kitA { grid-area: kit; } #slots { grid-area: slots; } .selBar { grid-area: bar; }
+/* ===== 選角：角色與招式在左，對戰地圖使用獨立預覽 ===== */
+#select {
+  --select-inset-top: env(safe-area-inset-top, 0px); --select-inset-right: env(safe-area-inset-right, 0px);
+  --select-inset-bottom: env(safe-area-inset-bottom, 0px); --select-inset-left: env(safe-area-inset-left, 0px);
+  align-items: flex-start; bottom: auto; height: var(--view-height);
+  padding: max(var(--s2), calc(var(--select-inset-top) + var(--s1))) max(var(--s2), calc(var(--select-inset-right) + var(--s1)))
+           max(var(--s2), calc(var(--select-inset-bottom) + var(--s1))) max(var(--s2), calc(var(--select-inset-left) + var(--s1)));
+}
+.selPage { width: min(100%, 1096px); margin: auto; display: grid; min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); grid-template-areas: 'top top' 'roster roster' 'kit scene' 'slots scene' 'bar bar'; gap: var(--s2); }
+.selTop { grid-area: top; } #roster { grid-area: roster; } #kitA { grid-area: kit; min-width: 0; } #slots { grid-area: slots; } .selBar { grid-area: bar; }
+.selFocus { display: contents; } .selScene { grid-area: scene; }
 .selTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding-right: var(--s8); }   /* 右上角留給聊天按鈕 */
 .selTop .back { min-height: 48px; font-size: 1rem; }
 .selTop h2 { margin: 0; font-size: 1.953rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
@@ -479,6 +485,26 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .selPage .kit, #lobby .kit { margin: 0; padding: var(--s1) var(--s2); border-radius: 16px; min-height: 0; }
 .selPage .kit { padding: var(--s2) var(--s3); border: 4px solid var(--ink); border-radius: 24px; background: rgba(35,34,46,.9); color: #fff; font-size: 1rem; }
 .selPage .kit b { color: var(--yellow); } .selPage .kit i { color: #ffd9a0; }
+.selPage .kit { line-height: 1.5; overflow-wrap: anywhere; }
+.selPage .kit:focus-visible { outline: 4px solid var(--yellow); outline-offset: -4px; }
+.selPage .kit .kHead { row-gap: 4px; }
+.selPage .kit .weak { flex-basis: 100%; }
+.selPage .kit dl { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s1); }
+.selPage .kit dd i { font-style: normal; white-space: nowrap; }
+.selScene { display: grid; grid-template-rows: minmax(216px, 1fr) auto; min-width: 0; min-height: 0;
+  overflow: hidden; border: 4px solid var(--ink); border-radius: var(--s3); background: #191821; }
+#mapPreview { position: relative; margin: 0; min-width: 0; min-height: 0; isolation: isolate;
+  background: #252430 center / contain no-repeat; }
+#mapPreview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#mapPreviewName { position: absolute; left: var(--s1); bottom: var(--s1); max-width: calc(100% - var(--s2));
+  padding: 4px var(--s2); border: 4px solid var(--ink); border-radius: var(--s1); background: #fff4d6; color: var(--ink); font-size: 1rem; font-weight: 900; }
+.selScene .maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); padding: var(--s1); }
+.selScene .mapBtn { width: 100%; min-width: 0; min-height: var(--s6); padding: 4px; gap: 4px; border-radius: var(--s1);
+  justify-content: center; font-size: .8rem; line-height: 1.25; }
+.selScene .mapBtn img { width: 100%; max-width: 112px; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 4px; }
+.selScene .mapBtn.on { outline: 4px solid var(--yellow); outline-offset: -4px; }
+.selScene .mapBtn:focus-visible { outline: 4px solid #6dc4ff; outline-offset: -4px; }
+
 /* 招式說明：名字＋定位＋弱點一行，下面四招各一行（標籤一欄，說明換行時對齊） */
 .kit .kHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
 .kit .kHead b { font-size: 1.563rem; line-height: 1.25; }
@@ -507,32 +533,61 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .selBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; font-size: 1rem; font-weight: 900; }
 .selOpts { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s1) var(--s2); }
 .selBar #btnFight { margin-left: auto; min-width: 160px; }
-.selBar .mapBtn { flex-direction: row; min-height: 48px; padding: 4px var(--s1); }
-.selBar .mapBtn img { width: 64px; height: 40px; border-width: 4px; }
+#btnKitDetail { display: none; }
+#kitDetail {
+  --kit-left: max(var(--s2), calc(var(--select-inset-left) + var(--s1))); --kit-right: max(var(--s2), calc(var(--select-inset-right) + var(--s1)));
+  --kit-top: max(var(--s2), calc(var(--select-inset-top) + var(--s1))); --kit-bottom: max(var(--s2), calc(var(--select-inset-bottom) + var(--s1)));
+  position: fixed; inset: var(--kit-top) var(--kit-right) var(--kit-bottom) var(--kit-left);
+  width: min(624px, calc(100% - var(--kit-left) - var(--kit-right))); max-height: calc(var(--view-height) - var(--kit-top) - var(--kit-bottom));
+  padding: var(--s2); background: #252430; color: #fff; overscroll-behavior: contain; }
+#kitDetail::backdrop { background: rgba(20,19,28,.72); }
+.kitDetailTop { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.kitDetailTop h2 { margin: 0; font-size: 1.563rem; }
+.kitDetailTop button { min-height: var(--s6); padding: 0 var(--s2); font-size: 1rem; }
+#kitDetail .kit { min-height: 0; color: #fff; font-size: 1rem; line-height: 1.5rem; }
+#kitDetail .kit b { color: var(--yellow); }
+#kitDetail .kit dd i { color: #ffd9a0; font-style: normal; white-space: nowrap; }
+#kitDetail .weak { flex-basis: 100%; }
 #lobby .roster { margin-top: var(--s2); }
 #lobby .slots { margin-top: var(--s2); justify-content: flex-start; }
-/* 手機橫向（高 390 一頁放下）：頭像格 64×85（3:4）、玩家卡 160×96（1.67:1） */
-@media (max-height: 480px) {
-  #select { padding: var(--s1); }
-  .selPage { gap: var(--s1); }
-  /* 手機：玩家卡縮成小籤放到標題列（標題、提示收起），招式說明拿到整列寬 */
-  .selPage { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'top slots' 'roster roster' 'kit kit' 'bar bar';
-    grid-template-rows: auto auto minmax(0, 1fr) auto; height: calc(100dvh - var(--s2)); }   /* 一頁放下：招式說明拿剩下的高度，字多（凱哥）就在框內捲 */
+/* 手機橫向：角色格縮短，技能與場景並排，捲動限制在各自區塊。 */
+@media (orientation: landscape) and (max-height: 800px) {
+  #select { padding-block: calc(var(--select-inset-top) + var(--s1)) calc(var(--select-inset-bottom) + var(--s1)); }
+  .selPage { grid-template-columns: auto repeat(11, minmax(0, 1fr)); grid-template-rows: auto auto minmax(120px, 1fr) auto;
+    grid-template-areas: 'top slots slots slots slots slots slots slots slots slots slots slots'
+                         'roster roster roster roster roster roster roster roster roster roster roster roster'
+                         'focus focus focus focus focus focus focus focus focus focus focus focus'
+                         'bar bar bar bar bar bar bar bar bar bar bar bar';
+    gap: var(--s1); height: 100%; min-height: 288px; margin: 0; }
+  .selFocus { grid-area: focus; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); gap: var(--s1); min-height: 0; min-width: 0; }
+  .selFocus > #kitA, .selFocus > .selScene { grid-area: auto; }
   .selTop { padding-right: 0; } .selTop h2, .selHint { display: none; }
-  .roster { padding: 4px var(--s1); border-radius: 16px; }
-  .roster { grid-template-columns: repeat(var(--n, 9), minmax(0, 64px)); }
-  .selTop .back { min-height: 40px; padding: 0 var(--s2); }
-  .tile { border-radius: 12px; }
-  .tile .head { width: 67% !important; margin-top: 4px; }
-  .tile .head.rnd { font-size: 1.563rem !important; }
-  .tile b { font-size: .8rem; }
-  .tokens i { font-size: .64rem; line-height: 12px; }
-  .selPage .kit { padding: var(--s1) var(--s2); border-width: 0; border-radius: 16px; font-size: .8rem; line-height: 1.5; overflow-y: auto; }
-  .kit .kHead b { font-size: 1rem; }
-  .kit dl { gap: 0 var(--s1); margin-top: 4px; }
-  .kit dt { font-size: .64rem; line-height: 1.2rem; }
-  .selPage .slots { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--s1); padding-right: var(--s8); overflow-x: auto; }
-  .selPage .slot { flex: none; width: auto; height: 40px; aspect-ratio: auto; display: flex; align-items: center; gap: 4px; padding: 0 var(--s1) 0 4px;
+  .selTop .back { min-height: var(--s6); padding: 0 var(--s2); }
+  #roster { grid-template-columns: repeat(var(--n, 9), minmax(48px, 88px)); gap: 4px;
+    padding: 4px var(--s1); border-radius: var(--s2); overflow-x: auto; justify-content: safe center; scrollbar-width: thin; }
+  #roster .tile { height: 56px; aspect-ratio: auto; border-radius: var(--s1); }
+  #roster .tile .head { width: 24px !important; margin-top: 4px; }
+  #roster .tile .head.rnd { font-size: 1rem !important; }
+  #roster .tile b { padding: 0; font-size: .8rem; }
+  #roster .tile.sel { transform: none; border-color: var(--yellow); box-shadow: 0 4px 0 #000; }
+  #roster .tokens { top: 0; right: 0; }
+  #roster .tokens i { font-size: .64rem; line-height: 12px; border-width: 0; }
+  .selPage .kit { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    padding: var(--s1) var(--s1) var(--s1) var(--s2); border-radius: var(--s2); font-size: .8rem; line-height: 1.5rem; }
+  .selPage .kit .kHead { column-gap: var(--s1); }
+  .selPage .kit .kHead b { font-size: 1.25rem; }
+  .selPage .kit dl { margin-top: var(--s1); row-gap: var(--s1); }
+  .selPage .kit dt { padding-inline: 4px; line-height: 1.5rem; }
+  .selScene { grid-template-columns: minmax(0, 1fr) clamp(112px, 24%, 144px); grid-template-rows: minmax(0, 1fr); border-radius: var(--s2); }
+  #mapPreview { background-size: cover; }
+  #mapPreview img { object-fit: cover; }
+  .selScene .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; padding: 4px; gap: 4px; }
+  .selScene .mapBtn { min-height: var(--s6); }
+  .selScene .mapBtn img { width: 100%; height: 32px; }
+  .selScene .mapBtn span { display: none; }
+  .selPage .slots { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--s1);
+    min-width: 0; margin-inline-end: var(--s8); padding: 4px; overflow-x: auto; scrollbar-width: thin; }
+  .selPage .slot { flex: none; width: auto; height: var(--s5); aspect-ratio: auto; display: flex; align-items: center; gap: 4px; padding: 0 var(--s1) 0 4px;
     background: rgba(35,34,46,.9) !important; border-radius: 12px; box-shadow: 0 0 0 4px var(--ink); animation: none; }
   .selPage .slot > em { position: static; font-size: .64rem; padding: 0 4px; box-shadow: none; }
   .selPage .slot .nm { display: inline; font-size: .8rem; font-weight: 900; white-space: nowrap; }
@@ -540,14 +595,45 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   .selPage .slot .x { position: static; width: 24px; height: 24px; min-height: 24px; font-size: .64rem; }
   .selPage .slot.add { padding: 0 var(--s1); font-size: .8rem; white-space: nowrap; }
   .selPage .slot.act { border-color: var(--yellow); }
-  .selBar { padding: 4px var(--s1); border-radius: 16px; font-size: .8rem; flex-wrap: nowrap; }
-  .selOpts { display: flex; align-items: center; gap: var(--s1); } .selOpts > span { white-space: nowrap; }
-  .selBar .mapBtn span { display: none; }
-  .selBar .maps { flex-wrap: nowrap; }
-  .selBar .chip { min-height: 40px; padding: 0 var(--s1); font-size: .8rem; white-space: nowrap; }
-  .selBar .mapBtn { min-height: 40px; padding: 4px; }
-  .selBar .mapBtn img { width: 48px; height: 32px; }
-  .selBar #btnFight { min-height: 48px; font-size: 1.25rem; min-width: 128px; }
+  .selBar { padding: 0 var(--s1); border-radius: var(--s2); font-size: .8rem; }
+  .selOpts { display: flex; flex-wrap: wrap; gap: var(--s1); }
+  .selBar .chip { min-height: var(--s5); padding: 0 var(--s1); font-size: .8rem; white-space: nowrap; }
+  #btnKitDetail { display: inline-block; margin-left: auto; min-height: var(--s5); padding: 0 var(--s1); font-size: .8rem; }
+  .selBar #btnFight { min-height: var(--s6); margin-left: 0; padding-block: 0; font-size: 1.25rem; min-width: 112px; }
+}
+@media (orientation: landscape) and (min-height: 481px) and (max-height: 800px) {
+  #roster .tile { height: 80px; }
+  #roster .tile .head { width: 40px !important; }
+  #roster .tile .head.rnd { font-size: 1.563rem !important; }
+  .selPage .kit { font-size: 1rem; }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .selPage { grid-template-rows: auto auto minmax(112px, 1fr) auto; }
+  #roster { padding-block: 0; }
+  #roster .tile { height: var(--s6); }
+  #roster .tile .head { margin-top: 0; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #select { padding-inline: max(var(--s4), calc(var(--select-inset-left) + var(--s1))) max(var(--s4), calc(var(--select-inset-right) + var(--s1))); }
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  .selPage { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas:
+    'top top top top' 'roster roster roster roster' 'slots slots slots slots' 'kit kit kit kit' 'scene scene scene scene' 'bar bar bar bar'; }
+  #roster { grid-template-columns: repeat(var(--n, 9), 48px); justify-content: safe center; overflow-x: auto; padding: var(--s1); }
+  #roster .tile b { font-size: .8rem; }
+  .selScene { grid-template-rows: minmax(160px, auto) auto; }
+  #mapPreview { aspect-ratio: 16 / 9; }
+}
+@media (max-height: 480px) {
+  #lobby .roster { padding: 4px var(--s1); border-radius: 16px; grid-template-columns: repeat(var(--n, 9), minmax(0, 64px)); }
+  #lobby .tile { border-radius: 12px; }
+  #lobby .tile .head { width: 67% !important; margin-top: 4px; }
+  #lobby .tile .head.rnd { font-size: 1.563rem !important; }
+  #lobby .tile b { font-size: .8rem; }
+  #lobby .tokens i { font-size: .64rem; line-height: 12px; }
+  #lobby .kit .kHead b { font-size: 1rem; }
+  #lobby .kit dl { gap: 0 var(--s1); margin-top: 4px; }
+  #lobby .kit dt { font-size: .64rem; line-height: 1.2rem; }
 }
 
 /* ===== 多人遊玩：兩種玩法並排說明 ===== */
