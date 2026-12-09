@@ -158,6 +158,15 @@
         Object.assign(b, { cell: j, dir, slideAt: st.t + .11 });
       }
       a.target = i;
+    } else if (a.target >= 0 && dir >= 0 && dir !== a.dir) {
+      // 走到一半：往回按立刻回頭；剛離開格子中心（不到 0.35 格）就按側邊，退回中心準備轉彎
+      const origin = next(a.target, a.dir ^ 1), [tx, ty] = coords(a.target);
+      const left = Math.abs(tx - a.x) + Math.abs(ty - a.y), side = next(origin, dir);
+      const clearOf = (i) => i >= 0 && open(p.board, i) && !p.bombs.some((v) => v.cell === i);
+      if (dir === (a.dir ^ 1) ? clearOf(origin) : left > .65 && clearOf(origin) && clearOf(side)) {
+        a.target = origin;
+        a.dir = dir === (a.dir ^ 1) ? dir : a.dir ^ 1;
+      }
     }
     if (a.target < 0) return;
     const b = p.bombs.find((v) => v.cell === a.target);

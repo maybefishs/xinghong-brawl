@@ -259,6 +259,28 @@ test('diagonal input slides along walls and a quick tap mid-step still turns', (
   assert.equal(f.cell, tile(3, 3));
 });
 
+test('reversing mid-step turns back at once and a late side press snaps into the corner', () => {
+  const s = duel(), f = s.fighters[0];
+  floor(s, tile(3, 3), tile(4, 3), tile(5, 3), tile(3, 4));
+  park(f, tile(3, 3));
+  run(s, .15, { 0: K.R });
+  const mid = f.x;
+  run(s, Q.DT, { 0: K.L });
+  assert(f.x < mid, 'moves back on the very next tick');
+  run(s, .3, { 0: K.L });
+  assert.equal(f.cell, tile(3, 3));
+  // 剛過轉角 0.1 格才按下：退回中心後往下轉，不用多走一格
+  park(f, tile(3, 3));
+  run(s, .04, { 0: K.R });
+  run(s, .5, { 0: K.D });
+  assert.equal(f.cell, tile(3, 4));
+  // 自己剛放的水球擋在背後：不能回頭穿過
+  park(f, tile(3, 3));
+  run(s, .2, { 0: K.R | K.A });
+  run(s, .3, { 0: K.L });
+  assert.equal(f.cell, tile(4, 3));
+});
+
 test('the runtime art manifest contains all nine characters and every frame and lossless asset', () => {
   const dir = path.join(__dirname, '../art/pop');
   const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));

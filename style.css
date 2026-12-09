@@ -83,7 +83,20 @@ body.popOn .pop-controls { display: flex; flex-direction: column; position: abso
 .pop-controls button { pointer-events: auto; display: grid; place-content: center; width: 56px; height: 56px; padding: 0;
   line-height: 1.2; font-size: .8rem; border-radius: 50%; }
 .pop-controls .big { width: 80px; height: 80px; min-height: 0; font-size: 1rem; order: 1; }
-body.popOn #touch > .stick { width: 112px; height: 112px; }
+/* 爆爆樂只能上下左右：用十字鍵取代圓形搖桿；手指在十字鍵上滑動就換方向，不用放開 */
+.popDpad { display: none; }
+body.popOn #touch > .stick { display: none; }
+body.popOn .popDpad { --pad: 160px; position: absolute; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 4px;
+  left: max(var(--s2), env(safe-area-inset-left)); bottom: max(var(--s2), env(safe-area-inset-bottom));
+  width: var(--pad); height: var(--pad); pointer-events: auto; touch-action: none; }
+.popDpad span, .popDpad i { display: grid; place-items: center; background: #f3fbfa; border: 4px solid var(--pop-ink); border-radius: var(--s1); box-shadow: 0 4px 0 var(--pop-ink); }
+.popDpad i { border-radius: 50%; background: #c9d8d6; box-shadow: none; }
+.popDpad [data-d="U"] { grid-area: 1 / 2; } .popDpad [data-d="L"] { grid-area: 2 / 1; } .popDpad i { grid-area: 2 / 2; }
+.popDpad [data-d="R"] { grid-area: 2 / 3; } .popDpad [data-d="D"] { grid-area: 3 / 2; }
+.popDpad span::before { content: ''; border: 12px solid transparent; border-bottom: 16px solid var(--pop-ink); margin-top: -16px; }
+.popDpad [data-d="D"]::before { rotate: 180deg; margin: 16px 0 0; } .popDpad [data-d="L"]::before { rotate: -90deg; margin: 0 0 0 -16px; }
+.popDpad [data-d="R"]::before { rotate: 90deg; margin: 0 -16px 0 0; }
+.popDpad span.on { background: var(--pop-aqua); transform: translateY(4px); box-shadow: none; }
 body.popOn .pop-controls button.on { transform: translateY(4px); box-shadow: none; background: var(--pop-aqua); }
 @media (max-width: 720px), (max-height: 360px) {
   #popTeam, #popBoosts { font-size: .8rem; }
@@ -92,7 +105,7 @@ body.popOn .pop-controls button.on { transform: translateY(4px); box-shadow: non
   #popBoosts { top: var(--s8); }
   .pop-controls button { width: 48px; height: 48px; }   /* 小螢幕：右側直排，寬度不超過棋盤留白 */
   .pop-controls .big { width: 72px; height: 72px; }
-  body.popOn #touch > .stick { width: 96px; height: 96px; }
+  body.popOn .popDpad { --pad: 136px; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);

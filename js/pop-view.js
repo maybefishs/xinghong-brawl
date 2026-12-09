@@ -13,7 +13,7 @@
     shield: '護盾', remote: '遙控', kick: '踢球' };
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
-  let roomLight, lastBlast = -10, lastHud = '';
+  let roomLight, lastBlast = -10, lastHud = '', padSide = -1;
   const get = (id) => document.getElementById(id);
   const set = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   function loadImage(file) {
@@ -166,13 +166,15 @@
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
+      padSide = -1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       roomLight = ctx.createLinearGradient(0, 0, width, height);
       roomLight.addColorStop(0, '#193a3e'); roomLight.addColorStop(.55, '#162d34'); roomLight.addColorStop(1, '#102128');
     }
     if (!roomLight) roomLight = '#162d34';
-    // 手機兩側留給搖桿（最大 112px）與直排按鈕（80px），上下留給計時器與提示字，不再壓到棋盤
-    const side = Q.isTouch ? 144 : Math.min(144, width * .14);
+    // 手機兩側留給十字鍵與直排按鈕（量實際寬度），上下留給計時器與提示字，不再壓到棋盤
+    if (Q.isTouch && padSide < 0) { const r = document.querySelector('#touch .popDpad')?.getBoundingClientRect().right; if (r > 0) padSide = r + 8; }
+    const side = Q.isTouch ? (padSide > 0 ? padSide : 176) : Math.min(144, width * .14);
     const gutterY = 96;
     const u = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
     const h = u * .84, w = u * P.W, bh = h * P.H;
@@ -251,7 +253,7 @@
     const f = local.find((a) => a.trapped) || local[0], left = p.enemies.filter((a) => !a.out).length;
     set(get('popTime'), `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
     set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
-    const keys = Q.isTouch ? '左邊搖桿移動・右邊按鈕放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
+    const keys = Q.isTouch ? '左邊十字鍵移動・右邊按鈕放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
       st.over ? '本局結束' : f?.trapped ? (f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :

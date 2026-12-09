@@ -19,18 +19,20 @@ window.Q = window.Q || {};
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
   let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
-  let popPress = 0;
+  let popPress = 0, dpad = 0, dpadPointer = null;
   function clearTouch(keepPopPress = false) {
     const release = (el, id) => { if (id !== null && el.hasPointerCapture(id)) el.releasePointerCapture(id); };
     if (touchRoot) {
       release(touchRoot.querySelector('.stick'), stickPointer);
       release(touchRoot.querySelector('.kartSteer'), steerPointer);
+      release(touchRoot.querySelector('.popDpad'), dpadPointer);
+      touchRoot.querySelectorAll('.popDpad .on').forEach((el) => el.classList.remove('on'));
       for (const { el, id } of btn.values()) { release(el, id); el.classList.remove('on'); }
       touchRoot.querySelector('.knob').style.transform = '';
       touchRoot.querySelector('.kartKnob').style.transform = '';
       touchRoot.querySelector('.kartSteer').removeAttribute('data-turn');
     }
-    stick = steer = 0; stickPointer = steerPointer = null; btn.clear();
+    stick = steer = dpad = 0; stickPointer = steerPointer = dpadPointer = null; btn.clear();
     if (!keepPopPress) popPress = 0;
   }
   Q.resetTouch = () => clearTouch();
@@ -41,7 +43,7 @@ window.Q = window.Q || {};
   document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
   // 手機 WebView 若遺失上一輪觸控的結束事件，新的第一指可以重接操控。
   addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || btn.size)) Q.resetTouch();
+    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || dpadPointer !== null || btn.size)) Q.resetTouch();
   }, true);
   for (const type of ['touchend', 'touchcancel']) {
     addEventListener(type, (e) => { if (!e.touches.length) clearTouch(type === 'touchend'); }, { capture: true, passive: true });
@@ -76,6 +78,24 @@ window.Q = window.Q || {};
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) move(e); });
     const up = (e) => { if (e.pointerId !== stickPointer) return; stickPointer = null; stick = 0; knob.style.transform = ''; };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up); zone.addEventListener('lostpointercapture', up);
+    // 爆爆樂十字鍵：手指相對中心取主要方向（斜角時維持原方向，避免左右抖動），滑動即換方向
+    const pad = root.querySelector('.popDpad'), arms = [...pad.querySelectorAll('[data-d]')];
+    const aim = (e) => {
+      const r = pad.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+      const ax = Math.abs(dx), ay = Math.abs(dy), keepX = dpad & (K.L | K.R), keepY = dpad & (K.U | K.D);
+      const horizontal = keepX ? ax * 1.25 >= ay : keepY ? ax > ay * 1.25 : ax > ay;
+      const bit = Math.hypot(dx, dy) < 8 ? 0 : horizontal ? (dx < 0 ? K.L : K.R) : (dy < 0 ? K.U : K.D);
+      if (bit === dpad) return;
+      dpad = bit;
+      for (const el of arms) el.classList.toggle('on', K[el.dataset.d] === bit);
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      if (dpadPointer !== null || e.button !== 0) return;
+      e.preventDefault(); dpadPointer = e.pointerId; capture(pad, e.pointerId); aim(e);
+    });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === dpadPointer) aim(e); });
+    const lift = (e) => { if (e.pointerId !== dpadPointer) return; dpadPointer = null; dpad = 0; arms.forEach((el) => el.classList.remove('on')); };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, lift);
     const hitArea = root.querySelector('.kartSteer');
     const ring = hitArea.querySelector('.kartRing'), kartKnob = ring.querySelector('.kartKnob');
     let center = 0, kartTravel = 0;
@@ -125,7 +145,7 @@ window.Q = window.Q || {};
     let bits = popPress;
     popPress = 0;
     for (const bit of btn.keys()) bits|=bit;
-    if (!document.body.classList.contains('kartOn')) return bits|stick;
+    if (!document.body.classList.contains('kartOn')) return bits|stick|dpad;
     bits |= steer;
     if (bits&K.D) return bits&~(K.U|K.J);
     return bits&K.J ? bits|K.U : bits;
