@@ -13,7 +13,7 @@
     shield: '護盾', remote: '遙控', kick: '踢球', pins: '迴紋針', chair: '辦公椅' };
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
-  let roomLight, lastBlast = -10, lastHud = '', padSide = -1;
+  let roomLight, lastBlast = -10, lastHud = '';
   const get = (id) => document.getElementById(id);
   const set = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   function loadImage(file) {
@@ -228,26 +228,32 @@
     }
     ctx.globalAlpha = 1;
   }
-  function render(st, now) {
+  const focus = { x: (P.W - 1) / 2, y: (P.H - 1) / 2 };   // 鏡頭中心（格子座標）；自己被淘汰後停在最後位置
+  function render(st, now, seats = []) {
     const p = st.pop, width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
     if (!width || !height) return;
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      padSide = -1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       roomLight = ctx.createLinearGradient(0, 0, width, height);
       roomLight.addColorStop(0, '#193a3e'); roomLight.addColorStop(.55, '#162d34'); roomLight.addColorStop(1, '#102128');
     }
     if (!roomLight) roomLight = '#162d34';
-    // 手機兩側留給十字鍵與直排按鈕（量實際寬度），上下留給計時器與提示字，不再壓到棋盤
-    if (Q.isTouch && padSide < 0) { const r = document.querySelector('#touch .popDpad')?.getBoundingClientRect().right; if (r > 0) padSide = r + 8; }
-    const side = Q.isTouch ? (padSide > 0 ? padSide : 176) : Math.min(144, width * .14);
-    const gutterY = 96;
-    const u = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
+    // 手機：棋盤滿版，操控與介面浮在上面；格子至少讓畫面高度看得到 9 列，
+    // 地圖比螢幕大時鏡頭跟著自己的角色，只顯示附近那一塊
+    // 電腦：整張地圖放進畫面，左右留給隊伍與道具欄
+    const side = Q.isTouch ? 0 : Math.min(144, width * .14), gutterY = Q.isTouch ? 0 : 96;
+    const fit = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
+    const u = Q.isTouch ? Math.max(fit, height / (9 * .84)) : fit;
     const h = u * .84, w = u * P.W, bh = h * P.H;
     const wobble = !media.matches && now - lastBlast < .19 ? Math.sin((now - lastBlast) * 96) * (1 - (now - lastBlast) / .19) * 2.5 : 0;
-    const ox = (width - w) / 2 + wobble, oy = (height - bh) / 2 + 12;
+    const me = st.fighters.find((f) => seats.includes(f.slot) && !f.out) || st.fighters.find((f) => !f.cpu && !f.out);
+    if (me) { focus.x = me.x; focus.y = me.y; }
+    // top／bottom：地圖邊緣最多能推離螢幕邊多遠（手機上面留給左上角按鈕、下面留給圓環與水球鍵，角落的人不會被蓋住）
+    const follow = (screen, size, cell, at, top = 8, bottom = 8) => size <= screen ? (screen - size) / 2 :
+      Math.min(top, Math.max(screen - size - bottom, screen / 2 - (at + .5) * cell));
+    const ox = follow(width, w, u, focus.x) + wobble, oy = Q.isTouch ? follow(height, bh, h, focus.y, 56, 96) : (height - bh) / 2 + 12;
     const at = (cell) => { const [x, y] = P.coords(cell); return [ox + (x + .5) * u, oy + (y + .5) * h]; };
     rect(0, 0, width, height, roomLight);
     rect(ox - 8, oy - 8, w + 16, bh + 16, '#112329', 16);
@@ -326,7 +332,7 @@
       ctx.font = `900 ${Math.round(h * 2.4)}px system-ui,sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = Math.max(4, h * .16); ctx.strokeStyle = '#142c31'; ctx.fillStyle = '#ffd54f';
-      ctx.strokeText(count, width / 2, oy + bh / 2); ctx.fillText(count, width / 2, oy + bh / 2);
+      ctx.strokeText(count, width / 2, height / 2); ctx.fillText(count, width / 2, height / 2);
     }
   }
   // 手機右邊：水球鍵是自己角色的水球圖；道具鍵只有手上有能用的東西才出現

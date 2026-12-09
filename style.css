@@ -77,6 +77,11 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
 #popNotice { bottom: max(var(--s1), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); margin: 0;
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
 #popNotice:empty { display: none; }
+/* 手機：棋盤滿版，計時、隊伍、道具欄改半透明浮在地圖上 */
+@media (pointer: coarse) {
+  body.popOn :is(.pop-member, #popBoosts) { background: rgba(34,62,67,.64); }
+  body.popOn :is(.pop-clock, #popNotice) { background: rgba(20,44,49,.72); border-color: rgba(66,97,99,.72); }
+}
 .pop-controls { display: none; }
 body.popOn .pop-controls { display: flex; flex-direction: column; position: absolute; align-items: center; gap: var(--s1);
   right: max(var(--s2), env(safe-area-inset-right)); bottom: max(var(--s2), env(safe-area-inset-bottom)); }

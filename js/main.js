@@ -1178,7 +1178,7 @@
     keysView = view;
     renderPuz(view);
     if (view.pop) {
-      Q.popView.render(view, now / 1000);
+      Q.popView.render(view, now / 1000, meSlots(view));
       Q.popView.hud(view, meSlots(view));
     } else {
       Q.render3d(view, now / 1000, dt, meSlots(view));
