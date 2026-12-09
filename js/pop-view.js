@@ -184,6 +184,14 @@
       rect(x - u / 2, y + h / 2 - 1, u, 1, '#3e4a473a');
       rect(x - u / 2, y - h / 2, 1, h, '#3e4a472c');
     }
+    // 爆炸預警：水球最後 0.8 秒，把十字水柱會到的地板閃紅
+    for (const b of p.bombs) {
+      const left = b.at - st.t;
+      if (left > .8) continue;
+      ctx.globalAlpha = .28 + .22 * Math.abs(Math.sin(now * 14));
+      for (const cell of P.trace(p.board, b)) { const [x, y] = at(cell); rect(x - u / 2 + 2, y - h / 2 + 2, u - 4, h - 4, '#ff4d3d', 6); }
+      ctx.globalAlpha = 1;
+    }
     const queue = [];
     for (let i = 0; i < p.board.length; i++) {
       const tile = p.board[i];
@@ -219,6 +227,14 @@
     for (const [, paint] of queue) paint();
     const wet = new Map(p.flames.map((f) => [f.cell, f]));
     for (const f of wet.values()) waterFx(st, f, wet, ...at(f.cell), u, h);
+    // 開局倒數 3、2、1、開始！
+    const count = p.ready > 0 ? String(Math.ceil(p.ready)) : st.t < .6 ? '開始！' : '';
+    if (count) {
+      ctx.font = `900 ${Math.round(h * 2.4)}px system-ui,sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(4, h * .16); ctx.strokeStyle = '#142c31'; ctx.fillStyle = '#ffd54f';
+      ctx.strokeText(count, width / 2, oy + bh / 2); ctx.fillText(count, width / 2, oy + bh / 2);
+    }
   }
   function hud(st, seats) {
     const p = st.pop, remaining = Math.max(0, Math.ceil(P.TUNE.time - st.t - 1e-6));
@@ -226,10 +242,11 @@
     const f = local.find((a) => a.trapped) || local[0], left = p.enemies.filter((a) => !a.out).length;
     set(get('popTime'), `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
     set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
+    const keys = Q.isTouch ? '左邊搖桿移動・右邊按鈕放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
-      st.over ? '本局結束' : f?.trapped ? (f.self ? '按道具鍵自救一次' : p.story ? '受困！等待隊友救援' : '泡泡即將破裂') :
+      st.over ? '本局結束' : f?.trapped ? (f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
-      st.t < 4 ? (p.story ? '用水柱清除小怪，留意自己的逃生路線' : '放水球後先走到角落避開水柱') : '';
+      p.ready > 0 || st.t < 3 ? keys : '';
     set(get('popNotice'), status);
     const key = JSON.stringify([st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]),
       local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick])]);

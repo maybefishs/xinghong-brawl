@@ -3,6 +3,9 @@
   'use strict';
   const { DIR, TILE, TUNE, next, distance, open } = P;
   const breakout = (tile) => tile === TILE.box || tile === TILE.desk;
+  // 難度：fire 放球間隔、hunt 追人權重（越小越愛拆箱）、grace 開局不放球秒數、mash 受困時按鍵間隔（0 = 不掙脫）
+  const LEVEL = { 1: { fire: 3.2, hunt: .12, grace: 6, mash: 0 },
+    2: { fire: 1.8, hunt: .36, grace: 4, mash: .33 }, 3: { fire: .6, hunt: .64, grace: 2, mash: .22 } };
 
   function forecast(st, extra) {
     const p = st.pop, board = [...p.board], danger = new Map();
@@ -83,11 +86,19 @@
   function popAi(st, slot, level = 2) {
     const f = st.fighters.find((a) => a.slot === slot);
     if (!f || f.out) return 0;
-    if (f.trapped) return f.self && !(f.prev & Q.K.S) ? Q.K.S : 0;
-    if (f.target >= 0) return DIR[f.dir][2];
-    const p = st.pop, host = P.host(st), danger = dangerNow(st), speed = TUNE.speed + .43 * f.shoes;
-    const memory = host.ai.get(slot) || { fireAt: 0, last: -1, dir: -1 };
+    const p = st.pop, host = P.host(st), lv = LEVEL[level] || LEVEL[2];
+    // 對戰有真人時，電腦開局先拆箱不放球（簡單 6 秒、普通 4 秒、困難 2 秒）
+    const memory = host.ai.get(slot) || { fireAt: !p.story && st.fighters.some((a) => !a.cpu) ? lv.grace : 0, last: -1, dir: -1, mashAt: 0 };
     host.ai.set(slot, memory);
+    if (f.trapped) {
+      if (f.self) return f.prev & Q.K.S ? 0 : Q.K.S;
+      // 電腦也會連按掙脫，但比真人慢：簡單不掙脫、普通約 4.6 秒、困難約 3.1 秒（受困 5 秒）
+      if (!lv.mash || st.t < memory.mashAt || f.prev & Q.K.A) return 0;
+      memory.mashAt = st.t + lv.mash;
+      return Q.K.A;
+    }
+    if (f.target >= 0) return DIR[f.dir][2];
+    const danger = dangerNow(st), speed = TUNE.speed + .43 * f.shoes;
     const nodes = paths(st, f.cell, speed, danger);
     const safe = escape(nodes, danger, st.t + 1.5);
     if (!clear(danger, f.cell, st.t, st.t + 1.05)) {
@@ -109,7 +120,7 @@
         own.length < f.cap && (!p.story || targets.length || p.exit < 0)) {
       const retreat = firePlan(st, f, targets, speed);
       if (retreat) {
-        memory.fireAt = st.t + ([0, 2.6, 1.1, .60][level] || 1.1);
+        memory.fireAt = st.t + lv.fire;
         return Q.K.A | DIR[retreat.dir][2];
       }
     }
@@ -124,7 +135,7 @@
       const item = Math.min(7, ...drops.map((cell) => distance(cell, n.cell)));
       const pop = Math.min(10, ...bubbles.map((a) => distance(a.cell, n.cell)));
       return .48 * n.depth + (toExit ? distance(n.cell, p.exit) * 1.8 :
-        allies.length ? aid * 2 : .64 * near + .7 * item - (adj && f.activeBombs < f.cap ? 2.5 : 0)) +
+        allies.length ? aid * 2 : lv.hunt * near + .7 * item - (adj && f.activeBombs < f.cap ? 2.5 : 0)) +
         (bubbles.length ? pop * 1.4 : 0) + (next(f.cell, n.dir) === memory.last ? .8 : 0);
     };
     best.sort((a, b) => score(a) - score(b));

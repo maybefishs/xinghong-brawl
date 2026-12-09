@@ -9,6 +9,9 @@ require('../js/game.js');
 require('../js/pop.js');
 require('../js/pop-ai.js');
 const P = Q.pop, K = Q.K, tile = (x, y) => x + y * P.W;
+// 規則測試預設跳過開局倒數；倒數本身另有測試
+const newGameWithCountdown = P.newGame;
+P.newGame = (team, opts = {}) => newGameWithCountdown(team, { ready: 0, ...opts });
 const party = (n, cpu = false) => Q.CHARS.slice(0, n).map((_, slot) => ({ slot, c: slot, cpu }));
 const duel = () => P.newGame(party(2), { seed: 17 });
 function run(s, seconds, inputs = {}) {
@@ -198,6 +201,40 @@ test('directional inputs clear generated missions end to end for parties of one 
     assert.equal(s.winTeam, 0, `mission for ${n} players with seed ${seed}`);
     assert(s.pop.enemies.every((e) => e.out));
     assert(s.pop.exit >= 0 && s.fighters.some((f) => !f.out && f.cell === s.pop.exit));
+  }
+});
+
+test('rounds open with a frozen 3 second countdown that ignores held keys', () => {
+  const s = newGameWithCountdown(party(2), { seed: 17 }), f = s.fighters[0], start = f.cell;
+  run(s, 2.9, { 0: K.A | K.R });
+  assert.equal(s.t, 0);
+  assert.equal(f.cell, start);
+  assert.equal(s.pop.bombs.length, 0);
+  run(s, .2, { 0: K.A | K.R });
+  assert(s.t > 0);
+  assert.equal(s.pop.bombs.length, 0, 'a key held through the countdown is not a fresh press');
+});
+
+test('duel boards are crate heavy outside the spawn corners', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const board = P.newGame(party(2), { seed }).pop.board;
+    const crates = board.filter((t) => t === P.TILE.box || t === P.TILE.desk).length;
+    assert(crates >= 32, `seed ${seed} has only ${crates} crates`);
+  }
+});
+
+test('trapped fighters escape by mashing, slower AI levels cannot', () => {
+  const s = duel(), f = s.fighters[0];
+  f.trapped = s.t + P.TUNE.duelTrap;
+  for (let n = 0; n < P.TUNE.struggle; n++) { run(s, Q.DT, { 0: K.A }); run(s, Q.DT); }
+  assert.equal(f.trapped, 0);
+  assert.equal(f.out, false);
+  for (const [level, escapes] of [[1, false], [2, true], [3, true]]) {
+    const d = P.newGame(party(2, true), { seed: 5 }), cpu = d.fighters[1];
+    d.fighters[0].out = true; d.fighters.push({ ...d.fighters[0], slot: 9, out: false, cpu: false });
+    cpu.trapped = d.t + P.TUNE.duelTrap;
+    run(d, P.TUNE.duelTrap - .1, (st) => ({ 1: Q.popAI(st, 1, level) }));
+    assert.equal(cpu.trapped === 0, escapes, `level ${level}`);
   }
 });
 

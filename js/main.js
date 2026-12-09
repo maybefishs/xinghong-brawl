@@ -554,8 +554,7 @@
       row.style.setProperty('--pc', Q.PCOLORS[f.slot]);
       return row;
     }));
-    $('#resLine').textContent = story ? won ? `每人帶走 ${Q.pop.TUNE.supply} 點護盾，下一關挑戰凱哥。` : '重試會保留前面關卡取得的獎勵。'
-      : '時間到時依存活、擊破、破箱與道具數判定。';
+    $('#resLine').textContent = story && won ? `每人帶走 ${Q.pop.TUNE.supply} 點護盾，下一關挑戰凱哥。` : '';
     $('#btnLoot').hidden = $('#btnLootH').hidden = true;
     $('#btnStoryLocal').hidden = $('#btnStoryHost').hidden = !proceed;
     $('#btnStoryLocal').textContent = $('#btnStoryHost').textContent = '前往挑戰凱哥';
@@ -942,7 +941,7 @@
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
     const key = 'kart:' + s.fighters.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
-      hudKey = key; box.classList.remove('many'); box.classList.add('kart'); box.dataset.office = '';
+      hudKey = key; box.classList.remove('many'); box.classList.add('kart');
       const map = document.createElement('canvas'); map.className = 'kMap'; map.width = map.height = 320;
       box.replaceChildren(el('ol', 'kRank', ...s.fighters.map((f) => {
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
@@ -993,16 +992,6 @@
     box.querySelector('.kHint').hidden = !!cnt || s.over || s.t >= 6;
     setTxt($('#gameText'), cnt || `第 ${F.place || F.rank} 名！`);
     $('#gameText').hidden = !cnt && !s.over;
-    // 最後一圈衝進辦公室：大字幕提示自己縮小了（沿用章節開場字幕的動畫）
-    const office = Q.kartZone(F.prog) === 'office' ? '1' : '';
-    if (box.dataset.office !== office) {
-      box.dataset.office = office;
-      const intro = $('#bossIntro');
-      if (office && !s.over) {
-        intro.replaceChildren('最後衝刺　', el('b', '', '星鴻辦公室'), el('small', '', '你縮成迷你賽車，鑽進辦公桌底下了！'));
-        intro.hidden = false; intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
-      }
-    }
   }
   function hud(s) {
     if (s.kart) return kartHud(s);

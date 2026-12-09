@@ -4,7 +4,7 @@
   const W = 13, H = 9, DT = Q.DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
   const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .42, speed: 3.25,
-    safe: 1.35, rescue: 8, duelTrap: 3.5, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
+    safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
   const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick'];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
   const index = (x, y) => x + y * W;
@@ -40,8 +40,9 @@
       const [x, y] = coords(i);
       if (!x || !y || x === W - 1 || y === H - 1) return TILE.wall;
       if (!(x % 2) && !(y % 2)) return TILE.cabinet;
-      if (corners.some((c) => distance(c, i) <= 2) || x === 5 || y === 3 || y === 5) return TILE.floor;
-      if (rng() < .28) return TILE.floor;
+      // 對戰：箱子鋪滿、只留出生角落，前段先拆箱撿道具；劇情關保留走廊讓小怪巡邏
+      if (corners.some((c) => distance(c, i) <= 2) || story && (x === 5 || y === 3 || y === 5)) return TILE.floor;
+      if (rng() < (story ? .28 : .1)) return TILE.floor;
       boxes.push(i);
       return rng() < .26 ? TILE.desk : TILE.box;
     });
@@ -61,17 +62,17 @@
     const [x, y] = coords(i);
     return { x, y, z: 0, walk: 0, cell: i, target: -1, dir: 0, moving: false, out: false };
   }
-  function newGame(team, { story = false, seed = Math.floor(Math.random() * 2 ** 32), carry = {} } = {}) {
+  function newGame(team, { story = false, seed = Math.floor(Math.random() * 2 ** 32), carry = {}, ready = TUNE.ready } = {}) {
     const humans = team.filter((p) => !p.cpu).length;
     const map = generate(seed, story, humans);
     const fighters = team.map((p, j) => ({
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
       cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, activeBombs: 0,
-      prev: 0, inv: 0, trapped: 0, trappedBy: -1, self: story && humans === 1 && !p.cpu ? 1 : 0,
+      prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
       kos: 0, boxes: 0, items: 0
     }));
     const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
-      pop: { story, seed, board: map.board, exit: -1, bombs: [], flames: [], items: [],
+      pop: { story, seed, ready, board: map.board, exit: -1, bombs: [], flames: [], items: [],
         enemies: map.enemySpots.map((i, id) => ({ ...actor(i), id, kind: id % 3, hitAt: -10 })) } };
     stateOnly.set(st, { rng: map.rng, exit: map.exit, drops: map.drops, carry, bombId: 0,
       ai: new Map(), hazards: null });
@@ -183,6 +184,7 @@
     if (f.shield) { f.shield--; f.inv = st.t + .65; return; }
     f.trapped = st.t + (st.pop.story ? TUNE.rescue : TUNE.duelTrap);
     f.trappedBy = owner;
+    f.struggle = 0;
     [f.x, f.y] = coords(f.cell);
     f.target = -1;
     st.events.push({ k: 'popTrap' });
@@ -191,6 +193,7 @@
   function release(st, f) {
     f.trapped = 0;
     f.trappedBy = -1;
+    f.struggle = 0;
     f.inv = st.t + TUNE.safe;
     st.events.push({ k: 'popRescue' });
   }
@@ -252,6 +255,12 @@
 
   function step(st, inputs) {
     if (st.over) return;
+    // 開局倒數：時間不走、誰都不能動；記住按住的鍵，倒數結束時不會被當成新按
+    if (st.pop.ready > 0) {
+      st.pop.ready = Math.max(0, st.pop.ready - DT);
+      for (const f of st.fighters) f.prev = inputs[f.slot] | 0;
+      return;
+    }
     st.t += DT;
     const p = st.pop, remote = new Set(), players = st.fighters;
     const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, a.target]));
@@ -268,6 +277,8 @@
       const dir = direction(bits, f.prev, f.dir);
       f.prev = bits;
       if (pressed & Q.K.S) interact(st, f, remote);
+      // 受困時連按水球／道具鍵掙脫泡泡
+      if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
       if (f.trapped) continue;
       if (pressed & Q.K.A) place(st, f);
       move(st, f, dir, TUNE.speed + .43 * f.shoes, f.kick);
