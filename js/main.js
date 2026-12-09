@@ -1188,7 +1188,8 @@
           // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
           if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) {
             const active = performance.now() - (p.inpT || 0) < 500, held = active ? p.inp : 0;
-            inputs[p.slot] = st.pop ? Q.pop.input(held, active ? p.popPress : 0) : held;
+            // 0.5 秒過期只管「按住」；單按的水球／道具是已送達的事件，主機卡頓時也照樣生效
+            inputs[p.slot] = st.pop ? Q.pop.input(held, p.popPress) : held;
             p.popPress = 0;
           }
         }
