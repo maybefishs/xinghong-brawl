@@ -27,6 +27,23 @@ function park(f, cell) {
 const floor = (s, ...cells) => { for (const i of cells) s.pop.board[i] = P.TILE.floor; };
 const flame = (s, cell) => s.pop.flames.some((f) => f.cell === cell);
 
+function lane(s, y) {
+  s.pop.deco.fill('');
+  for (let x = 1; x < P.W - 1; x++) floor(s, tile(x, y));
+}
+
+function fixtureBall(s, x, y, attributes = {}) {
+  const ball = { id: s.pop.bombs.length + 1, cell: tile(x, y), owner: 1, c: 1, dir: -1,
+    atTick: s.pop.tick + P.TICKS.fuse, power: 1, ...attributes };
+  s.pop.bombs.push(ball);
+  return ball;
+}
+
+function equip(f, kind, count = 1) {
+  f.tools[kind] = count;
+  f.tool = kind;
+}
+
 test('15×13 seeds are repeatable, safe at the four spawns and connected once crates clear', () => {
   for (let n = 1; n <= 4; n++) for (let seed = 0; seed < 80; seed++) {
     const s = P.newGame(party(n), { story: true, seed }), p = s.pop;
@@ -61,13 +78,13 @@ test('diagonal input takes the open path when a water balloon cannot be kicked',
   assert.equal(s.pop.bombs[0].cell, ball);
 });
 
-test('initial fuse is 2.5 seconds, owner can leave once and cannot enter again', () => {
+test('the owner can leave their water balloon once but cannot enter again', () => {
   const s = duel(), f = s.fighters[0], start = f.cell;
   run(s, .42, { 0: K.A | K.R });
   assert.equal(f.cell, start + 1);
   run(s, .4, { 0: K.L });
   assert.equal(f.cell, start + 1);
-  run(s, 1.65);
+  run(s, 2.65);
   assert.equal(s.pop.bombs.length, 1);
   run(s, .06);
   assert.equal(s.pop.bombs.length, 0);
@@ -76,43 +93,148 @@ test('initial fuse is 2.5 seconds, owner can leave once and cannot enter again',
   assert(f.trapped > s.t);
 });
 
-test('water balloons explode on the exact 150th tick at arbitrary game times', () => {
+test('water balloons explode 210 ticks after placement at arbitrary game times', () => {
   for (const elapsed of [0, 2, 5, 19, 59, 119, 170]) {
     const s = duel(), f = s.fighters[0];
     s.t = elapsed;
     P.step(s, { 0: P.input(0, K.A) });
-    const start = s.t;
-    run(s, 149 * Q.DT);
+    const start = s.pop.tick;
+    run(s, (P.TICKS.fuse - 1) * Q.DT);
     assert.equal(s.pop.bombs.length, 1, `early at ${elapsed}s`);
     run(s, Q.DT);
     assert.equal(s.pop.bombs.length, 0, `late at ${elapsed}s`);
-    assert(Math.abs(s.t - start - 2.5) < 1e-8);
+    assert.equal(s.pop.tick - start, 210);
     assert(flame(s, f.cell));
   }
 });
 
-test('a water column hits during its 18 visible ticks and expires before movement on tick 19', () => {
-  for (const lastVisible of [true, false]) {
+test('water hits through tick 12, leaves a safe residue through tick 18 and expires on tick 19', () => {
+  for (const [frame, visible, harmful] of [[12, true, true], [13, true, false], [18, true, false], [19, false, false]]) {
     const s = duel(), [f] = s.fighters, origin = tile(3, 3), edge = tile(4, 3);
     floor(s, origin, edge, edge + 1);
     park(f, edge + 1);
-    s.pop.bombs.push({ cell: origin, power: 1, at: Q.DT, c: 1, owner: 1, dir: -1 });
+    s.pop.bombs.push({ id: 1, cell: origin, power: 1, atTick: 1, c: 1, owner: 1, dir: -1 });
     P.step(s, {});
-    const started = s.t;
     const water = s.pop.flames.find((v) => v.cell === edge);
     assert(water);
-    assert(Math.abs(water.until - started - .30) < 1e-8);
-    run(s, (lastVisible ? 16 : 17) * Q.DT);
+    assert.equal(water.untilTick - s.pop.tick, 18);
+    assert.equal(water.hitUntilTick - s.pop.tick, 12);
+    run(s, (frame - 2) * Q.DT);
     assert.equal(f.trapped, 0, 'safe while standing outside the water');
     f.x = 4.53;
     f.target = edge;
     f.dir = 2;
     P.step(s, { 0: K.L });
     assert.equal(f.cell, edge, 'crossed into the water lane this tick');
-    assert.equal(flame(s, edge), lastVisible);
-    assert.equal(P.flameActive(water, s.t), lastVisible, 'rendering uses the same boundary');
-    assert.equal(f.trapped > 0, lastVisible);
+    assert.equal(flame(s, edge), visible);
+    assert.equal(P.flameActive(water, s.pop), visible);
+    assert.equal(P.flameHarmful(water, s.pop), harmful);
+    assert.equal(f.trapped > 0, harmful);
   }
+});
+
+test('a chain has a rupture for each balloon and hits the actual coordinate in the same tick', () => {
+  const s = duel(), [f] = s.fighters;
+  lane(s, 3);
+  park(f, tile(7, 3));
+  f.x = 5.4;
+  fixtureBall(s, 3, 3, { atTick: 1 });
+  fixtureBall(s, 4, 3, { c: 2 });
+  fixtureBall(s, 5, 3, { c: 3 });
+  P.step(s, {});
+  assert.equal(s.pop.bombs.length, 0);
+  assert.deepEqual(s.pop.bursts.map((burst) => burst.c), [1, 2, 3]);
+  assert.equal(f.cell, tile(5, 3));
+  assert(f.trapped > s.t);
+});
+
+test('the pen follows an open lane and does not fire a selected remote by accident', () => {
+  const s = duel(), [f] = s.fighters;
+  lane(s, 3);
+  park(f, tile(2, 3));
+  f.dir = 3;
+  f.remote = true;
+  equip(f, 'pen');
+  const target = fixtureBall(s, 7, 3);
+  const remote = fixtureBall(s, 2, 3, { owner: 0, remote: true });
+  s.pop.board[tile(4, 3)] = P.TILE.desk;
+  P.step(s, { 0: P.input(0, K.S) });
+  assert.deepEqual(s.pop.bombs, [target, remote]);
+  assert.equal(f.tools.pen, 1);
+  floor(s, tile(4, 3));
+  P.step(s, { 0: P.input(0, K.S) });
+  assert.deepEqual(s.pop.bombs, [remote]);
+  assert(s.events.some((e) => e.k === 'popPen' && e.to === target.cell));
+  assert.equal(f.tools.pen, 0);
+});
+
+test('spring shoes spend a charge per obstacle and escape a bubble across a balloon', () => {
+  const s = duel(), [f] = s.fighters;
+  lane(s, 3);
+  park(f, tile(2, 3));
+  f.dir = 3;
+  equip(f, 'spring', 3);
+  for (let x = 3; x <= 5; x++) s.pop.board[tile(x, 3)] = P.TILE.desk;
+  s.pop.board[tile(6, 3)] = P.TILE.wall;
+  P.step(s, { 0: P.input(0, K.S) });
+  assert.equal(f.tools.spring, 3);
+  floor(s, tile(6, 3));
+  run(s, .5, { 0: P.input(0, K.S) });
+  assert.equal(f.cell, tile(6, 3));
+  assert.equal(f.tools.spring, 0);
+  equip(f, 'spring');
+  fixtureBall(s, 7, 3);
+  f.trapped = s.t + 2;
+  run(s, .4, { 0: P.input(0, K.S) });
+  assert.equal(f.cell, tile(8, 3));
+  assert.equal(f.tools.spring, 0);
+  assert.equal(f.trapped, 0);
+});
+
+test('banana peels slide against contrary input and wash away while tacks persist', () => {
+  const s = duel(), [f, rival] = s.fighters;
+  lane(s, 3);
+  park(f, tile(4, 3));
+  park(rival, tile(3, 3));
+  equip(f, 'banana');
+  P.step(s, { 0: P.input(0, K.S), 1: K.R });
+  run(s, .25, { 1: K.R });
+  assert.equal(rival.slip, 3);
+  run(s, .6, { 1: K.L });
+  assert(rival.x > 8, 'steering does not override the slide');
+  assert.equal(s.pop.traps.length, 0);
+  equip(f, 'banana');
+  P.step(s, { 0: P.input(0, K.S) });
+  fixtureBall(s, 3, 3, { atTick: s.pop.tick + 1 });
+  P.step(s, {});
+  assert.equal(s.pop.traps.length, 0);
+  f.trapped = 0;
+  park(f, tile(7, 3));
+  equip(f, 'tack');
+  P.step(s, { 0: P.input(0, K.S) });
+  fixtureBall(s, 7, 3);
+  P.step(s, {});
+  assert.equal(s.pop.bombs.length, 0);
+  assert.equal(s.pop.traps[0].kind, 'tack');
+  assert.equal(duel().pop.traps.length, 0);
+});
+
+test('the glove wraps its eight-grid throw with the original fuse remaining', () => {
+  const s = duel(), [f] = s.fighters;
+  lane(s, 3);
+  park(f, tile(10, 3));
+  f.dir = 3;
+  equip(f, 'glove');
+  const ball = fixtureBall(s, 11, 3);
+  s.pop.board[tile(5, 3)] = P.TILE.desk;
+  P.step(s, { 0: P.input(0, K.S) });
+  assert.equal(ball.cell, tile(11, 3));
+  assert.equal(f.tools.glove, 1);
+  floor(s, tile(5, 3));
+  P.step(s, { 0: P.input(0, K.S) });
+  assert.equal(ball.cell, tile(5, 3));
+  assert.equal(ball.atTick, P.TICKS.fuse);
+  assert.equal(f.tools.glove, 0);
 });
 
 test('a late turn can kick a water balloon without restarting its fuse', () => {
@@ -125,7 +247,7 @@ test('a late turn can kick a water balloon without restarting its fuse', () => {
   park(opponent, first);
   f.kick = true;
   P.step(s, { 1: P.input(0, K.A) });
-  const ball = s.pop.bombs[0], placedAt = s.t;
+  const ball = s.pop.bombs[0], placedAt = s.pop.tick;
   run(s, 2 * Q.DT, { 0: K.R });
   const pastCorner = f.x;
   P.step(s, { 0: P.input(K.D, K.D) });
@@ -133,8 +255,8 @@ test('a late turn can kick a water balloon without restarting its fuse', () => {
   run(s, .4, { 0: K.D });
   assert.equal(f.cell, first);
   assert.equal(ball.cell, tile(3, 7));
-  assert.equal(ball.at, placedAt + 2.5);
-  run(s, 149 * Q.DT - (s.t - placedAt));
+  assert.equal(ball.atTick, placedAt + P.TICKS.fuse);
+  run(s, (P.TICKS.fuse - 1 - (s.pop.tick - placedAt)) * Q.DT);
   assert.equal(s.pop.bombs.length, 1);
   run(s, Q.DT);
   assert(flame(s, tile(3, 7)));
@@ -521,7 +643,8 @@ test('the runtime art manifest contains all nine characters and every frame and 
   assert.deepEqual(Object.keys(manifest.characters).sort(), ids);
   assert.deepEqual(Object.keys(manifest.balloons).sort(), ids);
   assert.deepEqual(Object.keys(manifest.items).sort(), [...P.ITEMS].sort());
-  // 新道具（迴紋針、辦公椅、大水管）先用畫面程式畫，美術圖之後補
+  assert.deepEqual(Object.keys(manifest.seated).sort(), ids);
+  assert.deepEqual(Object.keys(manifest.bursts).sort(), ids);
   assert.equal(Object.keys(manifest.tiles).length, 8);
   assert.equal(Object.keys(manifest.enemies).length, 3);
   for (const char of Object.values(manifest.characters)) {
@@ -531,7 +654,10 @@ test('the runtime art manifest contains all nine characters and every frame and 
   }
   for (const e of Object.values(manifest.enemies)) assert.equal(e.move.length + e.hit.length, 3);
   const groups = ['characters', 'tiles', 'balloons', 'items', 'enemies', 'effects'];
-  const files = [...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)), manifest.cover, 'control-balloon.webp'];
+  const files = [
+    ...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)),
+    ...Object.values(manifest.seated), ...Object.values(manifest.bursts), manifest.cover, 'control-balloon.webp'
+  ];
   for (const file of files) {
     const webp = readFileSync(path.join(dir, file));
     assert.equal(webp.toString('ascii', 8, 16), 'WEBPVP8L', file);

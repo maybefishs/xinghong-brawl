@@ -1,7 +1,7 @@
 // 電腦與小怪使用正式爆炸規則預測危險，只有權威端執行。
 (function (Q, P) {
   'use strict';
-  const { DIR, TILE, TUNE, next, distance, open } = P;
+  const { DIR, TILE, TUNE, TICKS, next, distance, open, deadlineTick, toTime } = P;
   const breakout = (tile) => tile === TILE.box || tile === TILE.desk;
   // 難度：fire 放球間隔、hunt 追人權重（越小越愛拆箱）、grace 開局不放球秒數、mash 受困時按鍵間隔（0 = 不掙脫）
   const LEVEL = { 1: { fire: 3.2, hunt: .12, grace: 6, mash: 0 },
@@ -14,25 +14,32 @@
       if (!danger.has(cell)) danger.set(cell, []);
       danger.get(cell).push([start, end]);
     };
-    for (const f of p.flames) add(f.cell, st.t, f.until);
+    const ignites = new Set(p.traps.filter((v) => v.kind === 'tack').map((v) => v.cell));
+    for (const f of p.flames) if (P.flameHarmful(f, p)) {
+      ignites.add(f.cell);
+      add(f.cell, st.t, toTime(P.harmEndTick(f)));
+    }
+    const readyAt = (b) => ignites.has(b.cell) ? p.tick : deadlineTick(b);
     while (upcoming.length) {
-      const at = Math.min(...upcoming.map((b) => p.flames.some((f) => f.cell === b.cell) ? st.t : b.at));
-      const first = upcoming.filter((b) => P.due(at, b.at) || (at === st.t && p.flames.some((f) => f.cell === b.cell)));
+      const at = Math.min(...upcoming.map(readyAt));
+      const first = upcoming.filter((b) => readyAt(b) <= at);
       const { chain, cells } = P.wave(board, upcoming, first);
       for (const cell of cells.keys()) {
-        add(cell, at, at + TUNE.flame);
+        add(cell, toTime(at), toTime(at + TICKS.harmful));
         if (breakout(board[cell])) board[cell] = TILE.debris;
       }
       upcoming = upcoming.filter((b) => !chain.has(b));
     }
     for (const b of p.bombs) if (b.dir >= 0) {
       // 球移動時先保留走廊與可能的停點，避免 AI 把移動中的球視為空格。
-      let i = b.cell;
+      let i = b.cell, impact = toTime(deadlineTick(b));
       for (let j = 0; j < 4; j++) {
         i = next(i, b.dir);
         if (!open(board, i)) break;
         add(i, st.t, st.t + .45);
-        if (b.at <= st.t + .6) for (const cell of P.trace(board, { ...b, cell: i })) add(cell, b.at, b.at + TUNE.flame);
+        if (ignites.has(i)) impact = Math.min(impact, st.t + (j + 1) * toTime(TICKS.slide));
+        if (impact <= st.t + .6) for (const cell of P.trace(board, { ...b, cell: i })) add(cell, impact, impact + TUNE.harmful);
+        if (ignites.has(i)) break;
       }
     }
     return danger;
@@ -77,13 +84,12 @@
 
   function firePlan(st, f, targetCells, speed) {
     if (f.activeBombs >= f.cap || st.pop.bombs.some((b) => b.cell === f.cell)) return null;
-    const bomb = { cell: f.cell, power: f.power, at: st.t + (f.remote ? TUNE.remoteFuse : TUNE.fuse) };
-    if (!P.trace(st.pop.board, bomb).some((i) => breakout(st.pop.board[i]) || targetCells.includes(i))) return null;
     // 假設遙控可以在標準時限被連鎖，先證明離開當前炸彈後有落腳點。
-    bomb.at = Math.min(bomb.at, st.t + TUNE.fuse);
+    const bomb = { cell: f.cell, power: f.power, atTick: st.pop.tick + 1 + TICKS.fuse };
+    if (!P.trace(st.pop.board, bomb).some((i) => breakout(st.pop.board[i]) || targetCells.includes(i))) return null;
     const hazard = forecast(st, bomb);
     const reaches = paths(st, f.cell, speed, hazard, 8);
-    return escape(reaches, hazard, bomb.at + TUNE.flame);
+    return escape(reaches, hazard, toTime(bomb.atTick + TICKS.harmful));
   }
 
   function popAi(st, slot, level = 2) {
@@ -155,7 +161,8 @@
     host.ai.set('enemy' + e.id, memory);
     if (st.t < memory.moveAt) return -1;
     const options = DIR.map((_, dir) => ({ dir, cell: next(e.cell, dir) })).filter(({ cell }) =>
-      open(st.pop.board, cell) && !st.pop.bombs.some((b) => b.cell === cell) && !st.pop.flames.some((v) => v.cell === cell));
+      open(st.pop.board, cell) && !st.pop.bombs.some((b) => b.cell === cell) &&
+      !st.pop.flames.some((v) => v.cell === cell && P.flameHarmful(v, st.pop)));
     if (!options.length) return -1;
     const radius = [2, 4, 3][e.kind];
     const score = ({ cell }) => Math.max(0, distance(cell, memory.origin) - radius) * 3 +

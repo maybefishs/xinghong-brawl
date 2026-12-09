@@ -6,15 +6,18 @@
   let manifestTask, townPreview, art;
   const images = new Map(), standIns = new Map();
   const canvas = document.querySelector('#popCanvas');
+  const item = document.querySelector('.popItem'), cycle = document.querySelector('.popToolCycle');
   let ctx = canvas.getContext('2d', { alpha: false });
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
-    shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管' };
-  const toasts = [];
+    shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管',
+    pen: '鋼筆', spring: '彈簧鞋', banana: '香蕉皮', tack: '圖釘', glove: '手套' };
+  const toasts = [], toolFx = [];
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemTint = { capacity: '#49c5ff', power: '#ff9146', speed: '#ffd355', shield: '#b790ff',
-    remote: '#ff7784', kick: '#a9e450', pin: '#f2a995', chair: '#43dadd', pipe: '#fb826b' };
+    remote: '#ff7784', kick: '#a9e450', pin: '#f2a995', chair: '#43dadd', pipe: '#fb826b',
+    pen: '#434b9a', spring: '#72bbe8', banana: '#f6c448', tack: '#ea5e5b', glove: '#e59a50' };
   let roomLight, lastBlast = -10, lastHud = '', lastItems = '';
   const get = (id) => document.getElementById(id);
   const set = (node, value) => { if (node.textContent !== value) node.textContent = value; };
@@ -40,6 +43,8 @@
         const id = Q.CHARS[f.c]?.id;
         loadImage(m.characters[id]?.file);
         loadImage(m.balloons[id]?.file);
+        loadImage(m.seated?.[id]);
+        loadImage(m.bursts?.[id]);
       }
     });
   }
@@ -114,42 +119,48 @@
       ellipse(x - size * .08, y - size * .08, size * .09, size * .06, '#ffffffbf');
     }
   }
-  function waterFx(st, at, u, h) {
-    const active = st.pop.flames.filter((f) => P.flameActive(f, st.t));
-    if (!active.length) return;
-    const effects = art?.effects;
-    const impact = loadImage(effects?.impact.file), ribbon = loadImage(effects?.ribbon.file);
-    const tip = loadImage(effects?.tip.file), crown = loadImage(effects?.crown.file);
+  const residueStart = P.TICKS.harmful / P.TICKS.flame;
+  const residueFade = (phase) => .43 * (1 - phase) / (1 - residueStart);
+  function waterFx(p, at, u, h, harmful) {
     const groups = new Map(), reduce = media.matches;
-    const phaseOf = (f) => Math.max(0, 1 - (f.until - st.t) / P.TUNE.flame);
-    ctx.save();
-    // 相同判定格生成裁切範圍。連鎖時水花也不會越過牆或紙箱後方。
-    ctx.beginPath();
-    for (const f of active) {
-      const [x, y] = at(f.cell);
-      ctx.rect(x - u / 2, y - h / 2, u, h);
-      if (!groups.has(f.origin)) groups.set(f.origin, { phase: phaseOf(f), reach: [0, 0, 0, 0] });
-      const group = groups.get(f.origin);
-      group.phase = Math.min(group.phase, phaseOf(f));
+    for (const f of p.flames) {
+      if (!P.flameActive(f, p) || P.flameHarmful(f, p) !== harmful) continue;
+      const phase = P.flamePhase(f, p), key = `${f.origin}:${phase}`;
+      if (!groups.has(key)) groups.set(key, { origin: f.origin, phase, reach: [0, 0, 0, 0], cells: [] });
+      const group = groups.get(key);
+      group.cells.push(f.cell);
       if (f.cell === f.origin) continue;
       const [cx, cy] = P.coords(f.cell), [sx, sy] = P.coords(f.origin);
       const dx = cx - sx, dy = cy - sy;
       const dir = P.DIR.findIndex(([x, y]) => x === Math.sign(dx) && y === Math.sign(dy));
       if (dir >= 0) group.reach[dir] = Math.max(group.reach[dir], Math.abs(dx) + Math.abs(dy));
     }
-    ctx.clip();
-    for (const [origin, group] of groups) {
-      const [x, y] = at(origin), { phase, reach } = group;
+    if (!groups.size) return;
+    const effects = art?.effects;
+    const ribbon = loadImage(effects?.ribbon?.file), tip = loadImage(effects?.tip?.file);
+    for (const { origin, phase, reach, cells } of groups.values()) {
+      const [x, y] = at(origin);
       const pose = reduce ? .34 : phase;
-      const fade = 1 - .55 * phase ** 2;
+      const fade = harmful ? 1 - .22 * phase : residueFade(phase);
       ctx.save();
+      // 只在實際的水柱格畫水。有效時顯示完整落水區，殘影退為地面的淺水痕。
+      ctx.beginPath();
+      for (const cell of cells) {
+        const [cx, cy] = at(cell);
+        ctx.rect(cx - u / 2, cy - h / 2, u, h);
+      }
+      ctx.clip();
+      if (harmful) {
+        ctx.fillStyle = '#19bdda48';
+        ctx.fill();
+      }
       ctx.translate(x, y);
       ctx.scale(u, h);
       for (const [dir, distance] of reach.entries()) {
         if (!distance) continue;
         const [dx, dy] = P.DIR[dir];
         const reachEnd = distance + .4;
-        const breadth = .48 + .34 * Math.sin(Math.PI * pose);
+        const breadth = harmful ? .48 + .34 * Math.sin(Math.PI * pose) : .26;
         ctx.save();
         ctx.rotate(Math.atan2(dy, dx));
         const light = ctx.createLinearGradient(0, -breadth / 2, 0, breadth / 2);
@@ -172,30 +183,42 @@
           const rise = Math.sin(pose * 11) * .045;
           ctx.drawImage(ribbon, -.19 + pose * .07, rise - breadth / 2, reachEnd + .21, breadth);
         }
-        if (tip) {
+        if (tip && harmful) {
           ctx.globalAlpha = fade * .86;
           ctx.drawImage(tip, reachEnd - .72, -breadth * .56, .79, breadth * 1.11);
         }
         ctx.restore();
       }
-      const size = .76 + pose * .6;
-      ctx.globalAlpha = fade * (1 - pose * .57);
-      if (impact) ctx.drawImage(impact, -size / 2, -size / 2, size, size);
-      else ellipse(0, 0, .32, .32, '#7aeef6');
-      if (crown) {
-        const { columns, frames, size: frameSize } = effects.crown;
-        const frame = Math.floor(pose * (frames - 1));
-        ctx.globalAlpha = fade * .76;
-        ctx.drawImage(crown, frame % columns * frameSize, Math.floor(frame / columns) * frameSize, frameSize, frameSize, -.62, -.62, 1.24, 1.24);
+      ctx.restore();
+    }
+  }
+  function burstFx(p, at, u, h) {
+    for (const burst of p.bursts || []) {
+      if (!P.flameActive(burst, p)) continue;
+      const [x, y] = at(burst.cell), phase = P.flamePhase(burst, p);
+      const frame = media.matches ? 1 : Math.min(3, Math.floor(phase * 4));
+      const file = art?.bursts?.[Q.CHARS[burst.c]?.id], size = Math.min(u, h) * .96;
+      const fade = phase < residueStart ? 1 : residueFade(phase);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      if (!prop({ file, anchor: [64, 64] }, x, y, size, size, [frame * 128, 0, 128, 128])) {
+        const impact = loadImage(art?.effects?.impact?.file), crown = loadImage(art?.effects?.crown?.file);
+        if (impact) ctx.drawImage(impact, x - size / 2, y - size / 2, size, size);
+        else ellipse(x, y, u * .25, h * .25, '#7aeef6');
+        if (crown) {
+          const { columns, frames, size: frameSize } = art.effects.crown;
+          const pose = media.matches ? 0 : Math.floor(phase * (frames - 1));
+          ctx.drawImage(crown, pose % columns * frameSize, Math.floor(pose / columns) * frameSize, frameSize, frameSize,
+            x - size / 2, y - size / 2, size, size);
+        }
       }
       ctx.restore();
     }
-    ctx.restore();
   }
-  function balloon(b, t, x, y, u, h) {
+  function balloon(b, st, x, y, u, h) {
     const c = skin[b.c] ?? 194;
-    const hurry = Math.max(0, 1 - (b.at - t) / .85);
-    const beat = t * 10 + hurry * hurry * 9 + b.id;
+    const hurry = Math.max(0, 1 - P.fuseLeft(b, st.pop) / .85);
+    const beat = st.t * 10 + hurry * hurry * 9 + (b.id || 0);
     const stretch = media.matches ? 0 : Math.sin(beat) * (.12 + hurry * .08);
     const lift = media.matches ? 0 : h * .12 * Math.pow((1 + Math.sin(beat - .65)) / 2, 2);
     ellipse(x, y + h * .27, u * .27 * (1 - lift / h), h * .07, '#192d3850');
@@ -208,6 +231,11 @@
       water.addColorStop(.75, `hsl(${c} 82% 57%)`); water.addColorStop(1, `hsl(${c} 71% 41%)`);
       ellipse(0, -h * .26, u * .30, h * .28, water);
       ellipse(u * .17, -h * .44, u * .052, h * .037, `hsl(${c} 74% 53%)`);
+      for (const eye of [-.09, .09]) {
+        ellipse(u * eye, -h * .26, u * .058, h * .084, '#f3fdff');
+        ellipse(u * (eye + .01), -h * .25, u * .035, h * .052, '#142c31');
+        ellipse(u * (eye + .002), -h * .27, u * .012, h * .015, '#fff');
+      }
     }
     ctx.restore();
   }
@@ -215,20 +243,21 @@
     const enemy = f.slot === undefined;
     const trapped = !enemy && f.trapped > st.t && !f.out;
     const tint = enemy ? '#b36140' : Q.PCOLORS[f.slot];
-    const feet = y + h * .41, id = enemy ? f.kind : Q.CHARS[f.c]?.id;
+    const ground = y + h * .41, lift = (f.z || 0) * h, feet = ground - lift;
+    const id = enemy ? f.kind : Q.CHARS[f.c]?.id;
     const hit = enemy && f.out, alpha = hit ? Math.max(0, 1 - (st.t - f.hitAt) * 2.8) : 1;
     if (alpha <= 0) return;
     ctx.globalAlpha = alpha;
-    ellipse(x, feet - h * .04, u * .23, h * .075, '#1d353978');
-    if (!enemy) ellipse(x, feet, u * .235, h * .05, tint);
-    const riding = !enemy && f.chair && !trapped;
-    if (riding) itemIcon('chair', x, feet - h * .43, h * 1.04);
+    ellipse(x, ground - h * .04, u * .23, h * .075, '#1d353978');
+    if (!enemy) ellipse(x, ground, u * .235, h * .05, tint);
+    const seated = !enemy && f.chair && !trapped && art?.seated?.[id];
     const img = enemy ? art?.enemies[id] : art?.characters[id];
     const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
     const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
     const big = enemy ? .95 : 1.25;   // 玩家角色放大，手機上也看得清楚誰是誰
-    const spriteFeet = feet - (riding ? h * .17 : 0);
-    if (!prop(img, x, spriteFeet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
+    const sprite = seated && prop({ file: seated, anchor: [64, 136] }, x, feet, u * 1.08, h * 1.3,
+      [(f.dir || 0) * 128, 0, 128, 144]);
+    if (!sprite && !prop(img, x, feet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
       if (enemy) {
         ellipse(x, feet - h * .31, u * .25, h * .29, ['#91b961', '#dd8646', '#989be0'][f.kind]);
         ellipse(x - u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
@@ -236,7 +265,7 @@
       } else {
         if (!standIns.has(id)) standIns.set(id, Q.bodyEl(f.c, 'idle', 112));
         const figure = standIns.get(id), hh = h * 1.1, ww = hh * figure.width / figure.height;
-        ctx.drawImage(figure, x - ww / 2, spriteFeet - hh, ww, hh);
+        ctx.drawImage(figure, x - ww / 2, feet - hh, ww, hh);
       }
     }
     if (trapped) {
@@ -251,7 +280,7 @@
       ellipse(x - h * .18, y - h * .3, h * .11, h * .037, '#edffffd9');
     } else if (!enemy && f.shield) {
       ctx.lineWidth = Math.max(1.5, h * .038); ctx.strokeStyle = '#bff28a';
-      ctx.beginPath(); ctx.ellipse(x, y, h * .44, h * .44, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y - lift, h * .44, h * .44, 0, 0, Math.PI * 2); ctx.stroke();
     }
     if (!enemy) {
       // 頭上名牌：玩家顏色底、白字，受困時顯示剩餘秒數
@@ -264,6 +293,28 @@
       ctx.fillStyle = '#fff'; ctx.fillText(label, x, ly + 1);
     }
     ctx.globalAlpha = 1;
+  }
+  function tacticalFx(now, at, u, h) {
+    for (let i = toolFx.length - 1; i >= 0; i--) {
+      const e = toolFx[i], phase = Math.max(0, (now - e.at) / .20);
+      if (phase >= 1) { toolFx.splice(i, 1); continue; }
+      const [tx, ty] = at(e.to);
+      ctx.save();
+      ctx.globalAlpha = 1 - phase;
+      if (e.k === 'popPen' && !media.matches) {
+        const [x, y] = at(e.from), dx = tx - x, dy = ty - y;
+        const head = Math.min(1, phase * 3), tail = Math.max(0, head - .3);
+        ctx.strokeStyle = '#ddd3ff'; ctx.lineWidth = Math.max(4, u * .08); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x + dx * tail, y + dy * tail); ctx.lineTo(x + dx * head, y + dy * head); ctx.stroke();
+        ellipse(x + dx * head, y + dy * head, u * .08, h * .08, '#fefaff');
+      } else {
+        ctx.strokeStyle = e.k === 'popPen' ? '#ddd3ff' : '#ffcc87';
+        ctx.lineWidth = Math.max(4, u * .06);
+        ctx.beginPath(); ctx.ellipse(tx, ty, u * (.15 + phase * .34), h * (.10 + phase * .30), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
   const focus = { x: (P.W - 1) / 2, y: (P.H - 1) / 2 };   // 鏡頭中心（格子座標）；自己被淘汰後停在最後位置
   function render(st, now, seats = []) {
@@ -357,14 +408,20 @@
       ellipse(x, y + h * .27, u * .39, h * .14, unlocked ? '#bff28a' : '#526b5a');
       if (!prop(art?.tiles.exit, x, y + h * .29, u * .82, h * .90)) rect(x - u * .31, y - h * .44, u * .62, h * .75, '#28685b', u * .06);
     }
-    for (const item of p.items) if (item.at <= st.t) {
+    waterFx(p, at, u, h, false);
+    for (const trap of p.traps || []) {
+      const [x, y] = at(trap.cell), size = h * .62;
+      ellipse(x, y + h * .18, u * .27, h * .08, '#26393558');
+      itemIcon(trap.kind, x, y + h * .10, size);
+    }
+    for (const item of p.items) if (P.deadlineTick(item) <= p.tick) {
       const [x, y] = at(item.cell);
       const bob = media.matches ? 0 : Math.sin(now * 5 + item.cell) * h * .065;
       ellipse(x, y + h * .25, u * .26, h * .09, '#142c3170');
       ellipse(x, y + h * .20, u * .22, h * .06, itemTint[item.kind]);
       itemIcon(item.kind, x, y - h * .07 + bob, h * .86);
     }
-    for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st.t, x, y, u, h)]); }
+    for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st, x, y, u, h)]); }
     // 樹叢畫在同一格的人前面；躲在裡面（沒被困住）的人整個不畫，只有樹叢會搖
     const hidden = (f) => p.deco?.[f.cell] === 'bush' && !(f.trapped > st.t);
     p.deco?.forEach((d, i) => {
@@ -390,7 +447,9 @@
       itemIcon(k.kind, x, y, h * .76);
       ctx.globalAlpha = 1;
     }
-    waterFx(st, at, u, h);
+    waterFx(p, at, u, h, true);
+    burstFx(p, at, u, h);
+    tacticalFx(now, at, u, h);
     // 開局倒數 3、2、1、開始！
     const count = p.ready > 0 ? String(Math.ceil(p.ready)) : st.t < .6 ? '開始！' : '';
     if (count) {
@@ -431,46 +490,70 @@
   }
 
   const RESCUE_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="#9feaef" stroke="#1a637b" stroke-width="2"/><path d="M16 11v10m-5-5h10" stroke="#144356" stroke-width="3" stroke-linecap="round"/></svg>';
+  const SWITCH_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 12a11 11 0 0 1 19-3l2 3m0-6v6h-6M26 20a11 11 0 0 1-19 3l-2-3m0 6v-6h6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function countBadge(count) {
+    const badge = document.createElement('b');
+    badge.textContent = count;
+    badge.setAttribute('aria-hidden', 'true');
+    return badge;
+  }
+
   function touchButtons(st, me) {
-    const item = document.querySelector('.popItem');
-    const kind = P.actionFor(st, me)?.kind || '';
-    const key = kind && `${kind}:${me.pins}:${!!art}`;
+    if (cycle) {
+      cycle.hidden = !me || me.out || P.toolChoices(me).length < 2;
+      if (!cycle.hidden && !cycle.firstElementChild) cycle.innerHTML = SWITCH_ICON;
+    }
+    const action = P.actionFor(st, me)?.kind;
+    const selected = me && !me.out && (me.tools?.[me.tool] ? me.tool : me.remote ? 'remote' : '');
+    const kind = action || selected || '';
+    const count = kind === 'pin' ? me.pins : me?.tools?.[kind] || 0;
+    const key = `${kind}:${count}:${!!action}:${!!art}`;
     if (item.dataset.key === key) return;
     item.dataset.key = key;
     item.hidden = !kind;
-    const name = { pin: '迴紋針戳破泡泡', self: '自救', ally: '救隊友', remote: '遙控引爆' }[kind] || '';
-    item.setAttribute('aria-label', name);
-    if (kind === 'pin' || kind === 'remote') {
+    item.disabled = !!kind && !action;
+    const name = { pin: '迴紋針戳破泡泡', self: '自救', ally: '救隊友', remote: '遙控引爆' }[kind] || itemLabel[kind] || '';
+    item.setAttribute('aria-label', count > 1 ? `${name}，剩餘 ${count}` : name);
+    if (itemLabel[kind]) {
       item.replaceChildren(itemImage(kind, true));
-      if (kind === 'pin' && me.pins > 1) {
-        const count = document.createElement('b'); count.textContent = me.pins; item.append(count);
-      }
+      if (count > 1) item.append(countBadge(count));
     } else {
       item.innerHTML = kind ? RESCUE_ICON : '';
     }
   }
 
-  function heldItems(st, local) {
+  function heldItems(local) {
     const groups = local.map((a) => {
-      const action = Q.isTouch ? P.actionFor(st, a)?.kind : '';
-      const items = Object.entries({ pin: a.pins, shield: a.shield, remote: a.remote, kick: a.kick, chair: a.chair })
-        .filter(([id, has]) => has && id !== action).map(([id]) => id);
-      return [a.slot, a.out ? [] : items];
+      const selected = a.tool || (a.remote ? 'remote' : '');
+      const inventory = { pin: a.pins, shield: a.shield, remote: a.remote, kick: a.kick, chair: a.chair, ...a.tools };
+      const items = Object.entries(inventory).filter(([, count]) => count);
+      return [a.slot, a.out ? [] : items, selected];
     });
     const key = JSON.stringify([!!art, groups]);
     if (key === lastItems) return;
     lastItems = key;
     const tray = get('popItems'), stocks = groups.filter(([, items]) => items.length);
     tray.hidden = !stocks.length || !art;
-    tray.replaceChildren(...stocks.map(([slot, items]) => {
+    tray.replaceChildren(...stocks.map(([slot, items, selected]) => {
       const group = document.createElement('div');
       group.className = 'pop-stock';
       if (local.length > 1) {
         const label = document.createElement('span');
+        label.className = 'pop-stock-label';
         label.textContent = Q.label(local.find((a) => a.slot === slot));
         group.append(label);
       }
-      group.append(...items.map((id) => itemImage(id)));
+      for (const [id, count] of items) {
+        const chip = document.createElement('span'), icon = itemImage(id);
+        chip.className = 'pop-stock-item';
+        chip.toggleAttribute('data-selected', id === selected);
+        if (count > 1) {
+          icon.alt += `，剩餘 ${count}`;
+          chip.append(icon, countBadge(count));
+        } else chip.append(icon);
+        group.append(chip);
+      }
       return group;
     }));
   }
@@ -481,14 +564,14 @@
     const clock = get('popTime');
     set(clock, `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
     clock.parentElement.toggleAttribute('data-low', remaining <= 15);
-    const keys = Q.isTouch ? '左邊圓環移動・點水球放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
       st.over ? '本局結束' : f?.trapped ? (f.pins || f.self ? (Q.isTouch ? '點水球上方圖示脫困' : '按道具鍵脫困') : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
-      p.ready > 0 || st.t < 3 ? keys : p.story ? `小怪剩 ${left} 隻` : '';
-    set(get('popNotice'), status);
+      p.story ? `小怪剩 ${left} 隻` : '';
+    const notice = get('popNotice');
+    if (notice) set(notice, status);
     touchButtons(st, local[0]);
-    heldItems(st, local);
+    heldItems(local);
     const key = JSON.stringify(st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]));
     if (key === lastHud) return;
     lastHud = key;
@@ -506,11 +589,13 @@
     lastHud = lastItems = '';
     lastBlast = -10;
     toasts.length = 0;
+    toolFx.length = 0;
     preload(team);
   }
   function event(e) {
     if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
     if (e.k === 'popPickup' && itemLabel[e.kind]) toasts.push({ slot: e.slot, kind: e.kind, at: performance.now() / 1000 });
+    if (e.k === 'popPen' || e.k === 'popThrow') toolFx.push({ ...e, at: performance.now() / 1000 });
     Q.sfx(e.k);
   }
   Q.popView = { preload, preview, render, hud, event, start };

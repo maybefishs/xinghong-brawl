@@ -2,22 +2,36 @@
 (function (Q) {
   'use strict';
   const W = 15, H = 13, DT = Q.DT;
+  const TICKS = { fuse: 210, remoteFuse: 540, slide: 7, flame: 18, harmful: 12 };
+  const toTick = (seconds) => Math.round(seconds / DT);
+  const deadlineFromSeconds = (seconds) => Math.ceil(seconds / DT - 1e-8);
+  const toTime = (tick) => tick * DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
-  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .30, speed: 3.25,
+  const TUNE = { time: 180, fuse: toTime(TICKS.fuse), remoteFuse: toTime(TICKS.remoteFuse),
+    flame: toTime(TICKS.flame), harmful: toTime(TICKS.harmful), speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1,
-    shoe: .6, chair: .6 };   // 每雙鞋、辦公椅各加多少格／秒
+    shoe: .6, chair: .6, slip: 10 };
   const speedOf = (f) => TUNE.speed + TUNE.shoe * f.shoes + (f.chair ? TUNE.chair : 0);   // 玩家與電腦算速度都用這一個
   // pin 迴紋針：受困時按道具鍵戳破泡泡（最多 3 根）；chair 辦公椅：坐騎，加速，被水柱打到先摔下椅子；pipe 大水管：水柱直接最長
-  const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick', 'pin', 'chair', 'pipe'];
+  const TACTICAL = ['pen', 'spring', 'banana', 'tack', 'glove'];
+  const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick', 'pin', 'chair', 'pipe', ...TACTICAL];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
-  const actionBits = Q.K.A | Q.K.S, directionBits = Q.K.L | Q.K.R | Q.K.U | Q.K.D;
+  const actionBits = Q.K.A | Q.K.S | Q.K.Q, directionBits = Q.K.L | Q.K.R | Q.K.U | Q.K.D;
   const inputMask = actionBits | directionBits;
   const input = (held, pressed) => (held & inputMask) | ((pressed & inputMask) << 16);
   const latch = (pending, press) => (press & directionBits ? pending & ~directionBits : pending) | press;
   const due = (time, deadline) => time >= deadline - 1e-8;
-  const flameActive = (flame, time) => !due(time, flame.until);
+  const tickOf = (pop) => typeof pop === 'number' ? toTick(pop) : pop.tick;
+  const deadlineTick = (timed) => timed.atTick ?? deadlineFromSeconds(timed.at);
+  const expiryTick = (flame) => flame.untilTick ?? deadlineFromSeconds(flame.until);
+  const harmEndTick = (flame) => flame.hitUntilTick ?? expiryTick(flame);
+  const flameActive = (flame, pop) => tickOf(pop) < expiryTick(flame);
+  const flameHarmful = (flame, pop) => tickOf(pop) < harmEndTick(flame);
+  const flamePhase = (flame, pop) => Math.max(0, Math.min(1, 1 - (expiryTick(flame) - tickOf(pop)) / TICKS.flame));
+  const fuseLeft = (bomb, pop) => toTime(deadlineTick(bomb) - tickOf(pop));
   const index = (x, y) => x + y * W;
   const coords = (i) => [i % W, Math.floor(i / W)];
+  const actorCell = (a) => index(Math.round(a.x), Math.round(a.y));
   const next = (i, d) => {
     const [x, y] = coords(i), [dx, dy] = DIR[d], u = x + dx, v = y + dy;
     return u < 0 || v < 0 || u >= W || v >= H ? -1 : index(u, v);
@@ -105,10 +119,13 @@
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
       cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, pins: 0, chair: false, activeBombs: 0,
       prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
+      tools: {}, tool: '', jump: null, slip: -1,
       kos: 0, boxes: 0, items: 0
     }));
-    const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
-      pop: { story, seed, ready, board: map.board, deco: map.deco, exit: -1, bombs: [], flames: [], items: [],
+    const st = { get t() { return toTime(this.pop.tick); }, set t(seconds) { this.pop.tick = toTick(seconds); },
+      over: false, winner: -1, winTeam: -1, events: [], fighters,
+      pop: { story, seed, ready, tick: 0, board: map.board, deco: map.deco, exit: -1,
+        bombs: [], flames: [], bursts: [], items: [], traps: [],
         enemies: map.enemySpots.map((i, id) => ({ ...actor(i), id, kind: id % 3, hitAt: -10 })) } };
     stateOnly.set(st, { rng: map.rng, exit: map.exit, drops: map.drops, carry, bombId: 0,
       ai: new Map(), hazards: null });
@@ -142,14 +159,15 @@
   // 同一個 tick 的所有水球都讀破壞前的地圖，水柱不會穿過剛沖破的箱。
   function blast(st, first) {
     const p = st.pop, host = stateOnly.get(st), { chain, cells } = wave(p.board, p.bombs, first);
-    const until = st.t + TUNE.flame;
+    const untilTick = p.tick + TICKS.flame, hitUntilTick = p.tick + TICKS.harmful;
     p.bombs = p.bombs.filter((b) => !chain.has(b));
     for (const b of chain) {
       const f = st.fighters.find((f) => f.slot === b.owner);
-      if (f) f.activeBombs--;
+      if (f) f.activeBombs = Math.max(0, f.activeBombs - 1);
+      p.bursts.push({ id: b.id ?? b.cell, cell: b.cell, c: b.c, untilTick });
     }
     for (const [i, b] of cells) {
-      p.flames.push({ cell: i, origin: b.cell, until, owner: b.owner, c: b.c });
+      p.flames.push({ cell: i, origin: b.cell, untilTick, hitUntilTick, owner: b.owner, c: b.c });
       if (p.deco[i] === 'bush') p.deco[i] = '';   // 水柱沖掉樹叢
       if (!breakable(p.board[i])) continue;
       p.board[i] = TILE.debris;
@@ -157,33 +175,35 @@
       if (f) f.boxes++;
       if (host.exit === i) p.exit = i;
       const kind = host.drops.get(i);
-      if (kind) p.items.push({ kind, cell: i, at: until });
+      if (kind) p.items.push({ kind, cell: i, atTick: untilTick });
     }
     st.events.push({ k: 'popBlast' });
   }
 
   function place(st, f) {
     const p = st.pop;
-    if (f.activeBombs >= f.cap || p.bombs.some((b) => b.cell === f.cell)) return false;
+    if (f.activeBombs >= f.cap || p.bombs.some((b) => b.cell === f.cell) ||
+        st.fighters.some((v) => v.jump?.to === f.cell)) return false;
     p.bombs.push({ id: ++stateOnly.get(st).bombId, cell: f.cell, owner: f.slot, c: f.c,
-      power: f.power, at: st.t + (f.remote ? TUNE.remoteFuse : TUNE.fuse), remote: f.remote, dir: -1, slideAt: 0 });
+      power: f.power, atTick: p.tick + (f.remote ? TICKS.remoteFuse : TICKS.fuse), remote: f.remote, dir: -1, slideTick: 0 });
     f.activeBombs++;
     st.events.push({ k: 'popPlace' });
     return true;
   }
 
-  function stepSlide(st, occupancy) {
+  function stepSlide(st, occupancy, ignites) {
     const p = st.pop;
     for (const b of p.bombs) {
-      if (b.dir < 0 || !due(st.t, b.slideAt) || due(st.t, b.at)) continue;
+      if (b.dir < 0 || p.tick < (b.slideTick ?? toTick(b.slideAt ?? 0)) ||
+          p.tick >= deadlineTick(b) || ignites.has(b.cell)) continue;
       const i = next(b.cell, b.dir);
       if (!open(p.board, i) || occupancy.has(i) || p.bombs.some((a) => a.cell === i)) b.dir = -1;
-      else { b.cell = i; b.slideAt = st.t + .11; }
+      else { b.cell = i; b.slideTick = p.tick + TICKS.slide; }
     }
   }
 
   // 停在格內的人只佔用腳下格，另一端仍可讓球或隊友通過。
-  const reserved = (a) => (a.cpu || a.slot === undefined || a.moving) ? a.target : -1;
+  const reserved = (a) => a.jump?.to ?? ((a.cpu || a.slot === undefined || a.moving) ? a.target : -1);
 
   function stepTarget(st, cell, dir, canKick) {
     const p = st.pop;
@@ -201,7 +221,7 @@
     a.dir = dir;
     const step = stepTarget(st, a.cell, dir, canKick);
     if (!step) return false;
-    if (step.ball) Object.assign(step.ball, { cell: step.landing, dir, slideAt: st.t + .11 });
+    if (step.ball) Object.assign(step.ball, { cell: step.landing, dir, slideTick: st.pop.tick + TICKS.slide });
     a.target = step.target;
     return true;
   }
@@ -210,7 +230,7 @@
     const [x, y] = coords(a.target), left = Math.abs(x - a.x) + Math.abs(y - a.y);
     a.x += Math.sign(x - a.x) * Math.min(budget, Math.abs(x - a.x));
     a.y += Math.sign(y - a.y) * Math.min(budget, Math.abs(y - a.y));
-    a.cell = index(Math.round(a.x), Math.round(a.y));
+    a.cell = actorCell(a);
     if (budget < left) return 0;
     [a.x, a.y] = [x, y];
     a.target = -1;
@@ -219,7 +239,7 @@
 
   function onCenter(st, a) {
     const p = st.pop;
-    if (p.deco[a.cell] === 'portal' && a.slot !== undefined) {
+    if (p.deco[a.cell] === 'portal' && a.slot !== undefined && a.slip < 0) {
       const dest = warpOf(a.cell);
       if (a.portal !== a.cell && !p.bombs.some((v) => v.cell === dest)) {
         a.cell = dest;
@@ -295,9 +315,10 @@
     f.trapped = st.t + (st.pop.story ? TUNE.rescue : TUNE.duelTrap);
     f.trappedBy = owner;
     f.struggle = 0;
-    [f.x, f.y] = coords(f.cell);
+    if (!f.jump) [f.x, f.y] = coords(f.cell);
     f.target = -1;
     f.carry = 0;
+    f.slip = -1;
     st.events.push({ k: 'popTrap' });
   }
 
@@ -318,7 +339,7 @@
   }
 
   function collect(st, f) {
-    const items = st.pop.items, i = items.findIndex((v) => v.cell === f.cell && v.at <= st.t);
+    const p = st.pop, items = p.items, i = items.findIndex((v) => v.cell === f.cell && deadlineTick(v) <= p.tick);
     if (i < 0) return;
     const [{ kind }] = items.splice(i, 1);
     if (kind === 'capacity') f.cap = Math.min(f.cap + 1, TUNE.cap);
@@ -330,31 +351,146 @@
     if (kind === 'pin') f.pins = Math.min(f.pins + 1, 3);
     if (kind === 'chair') f.chair = true;
     if (kind === 'pipe') f.power = TUNE.power;
+    if (TACTICAL.includes(kind)) {
+      f.tools[kind] = Math.min(kind === 'spring' ? 3 : 1, (f.tools[kind] || 0) + 1);
+      if (!f.tool && !f.remote) f.tool = kind;
+    }
     f.items++;
     st.events.push({ k: 'popPickup', kind, slot: f.slot });
   }
 
-  function actionFor(st, f) {
-    if (!f || f.out || st.over || st.pop.ready > 0) return null;
+  function toolChoices(f) {
+    const held = TACTICAL.filter((kind) => f.tools?.[kind]);
+    if (f.remote) held.push('');
+    return held;
+  }
+
+  function nextTool(f) {
+    const held = toolChoices(f);
+    f.tool = held[(held.indexOf(f.tool) + 1) % held.length] || '';
+  }
+
+  function jumpPlan(st, f, dir) {
+    const p = st.pop, from = f.cell, max = Math.min(3, f.tools?.spring || 0);
+    let cell = next(from, dir), cost = 0, crossedBall = false;
+    while (cell >= 0 && p.board[cell] !== TILE.wall) {
+      const ball = p.bombs.some((b) => b.cell === cell);
+      if (!ball && open(p.board, cell)) {
+        if (cost && (!f.trapped || crossedBall) && !st.fighters.some((v) => v.jump?.to === cell)) {
+          return { kind: 'spring', from, to: cell, dir, cost };
+        }
+        return null;
+      }
+      if (++cost > max) return null;
+      crossedBall ||= ball;
+      cell = next(cell, dir);
+    }
+    return null;
+  }
+
+  function advanceJump(st, f) {
+    const { x, y, to, startTick, landTick } = f.jump;
+    const phase = Math.min(1, (st.pop.tick - startTick) / (landTick - startTick));
+    const [tx, ty] = coords(to);
+    f.x = x + (tx - x) * phase;
+    f.y = y + (ty - y) * phase;
+    f.z = phase < 1 ? .75 * Math.sin(Math.PI * phase) : 0;
+    f.cell = actorCell(f);
+    if (phase < 1) return;
+    f.jump = null;
+    onCenter(st, f);
+  }
+
+  function wrappedLanding(cell, dir) {
+    const [x, y] = coords(cell), [dx, dy] = DIR[dir];
+    const wrap = (n, size) => 1 + (n - 1 + size) % size;
+    return index(wrap(x + dx * 8, W - 2), wrap(y + dy * 8, H - 2));
+  }
+
+  function tacticalAction(st, f, dir) {
+    const p = st.pop, kind = f.tool, from = f.cell;
+    if (!f.tools?.[kind]) return null;
+    if (kind === 'spring') return jumpPlan(st, f, dir);
+    if (kind === 'banana' || kind === 'tack') {
+      return open(p.board, from) && !p.traps.some((v) => v.cell === from) ? { kind, from } : null;
+    }
+    if (kind === 'pen') {
+      for (let to = next(from, dir); open(p.board, to); to = next(to, dir)) {
+        const ball = p.bombs.find((b) => b.cell === to);
+        if (ball) return { kind, from, to, ball };
+      }
+    }
+    if (kind === 'glove') {
+      const front = next(from, dir);
+      const ball = p.bombs.find((b) => b.cell === from) || p.bombs.find((b) => b.cell === front);
+      const to = wrappedLanding(from, dir);
+      if (ball && open(p.board, to) && !p.bombs.some((b) => b.cell === to) &&
+          !st.fighters.some((v) => v.jump?.to === to)) return { kind, from: ball.cell, to, ball };
+    }
+    return null;
+  }
+
+  function actionFor(st, f, dir = f?.dir) {
+    if (!f || f.out || st.over || st.pop.ready > 0 || f.jump || f.slip >= 0) return null;
     if (f.trapped) {
+      const jump = !f.cpu && f.tool === 'spring' && f.tools?.spring && jumpPlan(st, f, dir);
+      if (jump) return jump;
       return f.pins ? { kind: 'pin' } : f.self ? { kind: 'self' } : null;
     }
     if (st.pop.story) {
       const ally = st.fighters.find((a) => a !== f && !a.out && a.trapped && distance(f.cell, a.cell) <= 1);
       if (ally) return { kind: 'ally', ally };
     }
+    if (!f.cpu && f.tools?.[f.tool]) return tacticalAction(st, f, dir);
     const bombs = st.pop.bombs.filter((b) => b.owner === f.slot && b.remote);
     return bombs.length ? { kind: 'remote', bombs } : null;
   }
 
-  function interact(st, f, remote) {
-    const action = actionFor(st, f);
+  function interact(st, f, remote, dir) {
+    const p = st.pop, action = actionFor(st, f, dir >= 0 ? dir : f.dir);
     if (!action) return;
     if (action.kind === 'pin' || action.kind === 'self') {
       f[action.kind === 'pin' ? 'pins' : 'self']--;
       release(st, f);
-    } else if (action.ally) release(st, action.ally);
-    else for (const b of action.bombs) remote.add(b);
+      return;
+    }
+    if (action.ally) { release(st, action.ally); return; }
+    if (action.bombs) { for (const b of action.bombs) remote.add(b); return; }
+    const { kind, from, to } = action;
+    f.tools[kind] -= action.cost || 1;
+    if (!f.tools[kind]) nextTool(f);
+    if (kind === 'spring') {
+      if (f.trapped) release(st, f);
+      f.dir = action.dir;
+      f.target = -1;
+      f.carry = 0;
+      f.jump = { from, to, x: f.x, y: f.y, startTick: p.tick, landTick: p.tick + 8 + 6 * action.cost };
+      st.events.push({ k: 'popJump', from, to, slot: f.slot });
+    } else if (kind === 'pen') {
+      remote.add(action.ball);
+      st.events.push({ k: 'popPen', from, to, slot: f.slot });
+    } else if (kind === 'glove') {
+      Object.assign(action.ball, { cell: to, dir: -1 });
+      st.events.push({ k: 'popThrow', from, to, slot: f.slot, c: action.ball.c });
+    } else {
+      p.traps.push({ cell: from, kind, owner: f.slot, armed: kind === 'tack' });
+    }
+  }
+
+  function stepBananas(st, flames) {
+    const p = st.pop;
+    p.traps = p.traps.filter((v) => {
+      if (v.kind !== 'banana') return true;
+      if (flames.has(v.cell)) return false;
+      const owner = st.fighters.find((f) => f.slot === v.owner);
+      if (!owner || owner.out || owner.cell !== v.cell) v.armed = true;
+      const foot = st.fighters.find((f) => !f.out && !f.trapped && !f.jump &&
+        f.cell === v.cell && (f.slot !== v.owner || v.armed));
+      if (!foot) return true;
+      foot.slip = foot.dir;
+      st.events.push({ k: 'popSlide', slot: foot.slot, cell: v.cell });
+      return false;
+    });
   }
 
   const cmp = (a, b) => Number(a.out) - Number(b.out) ||
@@ -362,11 +498,12 @@
   const ranks = (st) => st.fighters.filter((f) => !f.gone).sort(cmp);
   function endCheck(st) {
     const p = st.pop, live = st.fighters.filter((f) => !f.out);
-    const time = st.t + 1e-6 >= TUNE.time;
+    const time = p.tick >= toTick(TUNE.time);
     if (p.story) {
       const escape = p.exit >= 0 && p.enemies.every((e) => e.out) &&
         live.some((f) => !f.cpu && !f.trapped && f.cell === p.exit);
-      const canPlay = live.some((f) => !f.cpu) && live.some((f) => !f.trapped || f.self);
+      const canPlay = live.some((f) => !f.cpu) && live.some((f) => !f.trapped || f.self || f.pins ||
+        (!f.cpu && f.tools.spring && DIR.some((_, dir) => jumpPlan(st, f, dir))));
       st.over = escape || time || !canPlay;
       if (escape) st.winTeam = 0;
       return;
@@ -386,11 +523,16 @@
       for (const f of st.fighters) f.prev = inputs[f.slot] & inputMask;
       return;
     }
-    st.t += DT;
     const p = st.pop, remote = new Set(), players = st.fighters;
-    const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, reserved(a)]));
-    stepSlide(st, occupancy);
-    p.flames = p.flames.filter((flame) => flameActive(flame, st.t));
+    p.tick++;
+    p.flames = p.flames.filter((flame) => flameActive(flame, p));
+    p.bursts = p.bursts.filter((burst) => flameActive(burst, p));
+    const actors = [...players, ...p.enemies].filter((a) => !a.out);
+    for (const a of actors) a.cell = actorCell(a);
+    const occupancy = new Set(actors.flatMap((a) => [a.cell, reserved(a)]));
+    const ignites = new Set(p.flames.filter((f) => flameHarmful(f, p)).map((f) => f.cell));
+    for (const v of p.traps) if (v.kind === 'tack') ignites.add(v.cell);
+    stepSlide(st, occupancy, ignites);
     for (const f of players) {
       f.moving = false;
       if (f.out) continue;
@@ -402,29 +544,49 @@
       const pressed = latch(bits & ~f.prev, (raw >>> 16) & inputMask);
       const dir = steer(st, f, bits, pressed), wasTrapped = !!f.trapped;
       f.prev = bits;
-      if (pressed & Q.K.S) interact(st, f, remote);
+      if (pressed & Q.K.Q) nextTool(f);
+      if (pressed & Q.K.S) interact(st, f, remote, dir);
       // 受困時連按水球／道具鍵掙脫泡泡
       if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
+      if (f.jump) {
+        f.moving = true;
+        advanceJump(st, f);
+        if (!f.jump && !f.trapped) collect(st, f);
+        continue;
+      }
       if (f.trapped) continue;
-      if (!wasTrapped && pressed & Q.K.A) place(st, f);
-      move(st, f, dir, speedOf(f), f.kick);
+      if (f.slip >= 0) {
+        move(st, f, f.slip, TUNE.slip, false);
+        if (!f.moving) f.slip = -1;
+      } else {
+        if (!wasTrapped && pressed & Q.K.A) place(st, f);
+        move(st, f, dir, speedOf(f), f.kick);
+      }
       collect(st, f);
-    }
-    const ready = p.bombs.filter((b) => due(st.t, b.at) || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
-    if (ready.length) blast(st, ready);
-    const flames = new Map(p.flames.map((flame) => [flame.cell, flame]));
-    for (const f of players) if (flames.has(f.cell)) trap(st, f, flames.get(f.cell).owner);
-    for (const f of players) if (f.trapped) {
-      const other = players.find((a) => a !== f && !a.out && !a.trapped && a.cell === f.cell);
-      if (other && p.story) release(st, f);
-      if (other && !p.story) eliminate(st, f, other.slot);
     }
     for (const e of p.enemies) {
       e.moving = false;
       if (e.out) continue;
       const dir = Q.popEnemy ? Q.popEnemy(st, e) : -1;
       move(st, e, dir, [1.72, 2.18, 2.65][e.kind], false);
-      const hit = flames.get(e.cell);
+    }
+    // 踢、拋、滑到圖釘或進入仍有威力的水柱，與自然到期一起在此 tick 結算。
+    for (const v of p.traps) if (v.kind === 'tack') ignites.add(v.cell);
+    const ready = p.bombs.filter((b) => p.tick >= deadlineTick(b) || remote.has(b) || ignites.has(b.cell));
+    if (ready.length) blast(st, ready);
+    const flames = new Map(p.flames.filter((f) => flameHarmful(f, p)).map((f) => [f.cell, f]));
+    for (const f of players) {
+      const hit = flames.get(actorCell(f));
+      if (hit) trap(st, f, hit.owner);
+    }
+    for (const f of players) if (f.trapped) {
+      const other = players.find((a) => a !== f && !a.out && !a.trapped && a.cell === f.cell);
+      if (other && p.story) release(st, f);
+      if (other && !p.story) eliminate(st, f, other.slot);
+    }
+    for (const e of p.enemies) {
+      if (e.out) continue;
+      const hit = flames.get(actorCell(e));
       if (hit) {
         e.out = true;
         e.hitAt = st.t;
@@ -432,6 +594,7 @@
         if (f) f.kos++;
       }
     }
+    stepBananas(st, flames);
     endCheck(st);
   }
 
@@ -449,7 +612,8 @@
     if (f) { eliminate(st, f, -1); f.gone = true; }
   }
 
-  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave, due, flameActive,
-    input, inputMask, latch, actionFor, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp,
+  Q.pop = { W, H, TILE, TUNE, TICKS, ITEMS, TACTICAL, speedOf, DIR, coords, next, distance, open, trace, wave, due,
+    flameActive, flameHarmful, flamePhase, harmEndTick, deadlineTick, fuseLeft, toTime,
+    input, inputMask, latch, actionFor, toolChoices, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp,
     host: (st) => stateOnly.get(st) };
 })(window.Q);

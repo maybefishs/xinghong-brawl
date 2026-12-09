@@ -917,63 +917,63 @@
   },
   "balloons": {
     "xin": {
-      "file": "balloon-xin.webp",
+      "file": "eyes-xin.webp",
       "anchor": [
         91,
         192
       ]
     },
     "niu": {
-      "file": "balloons-niu.webp",
+      "file": "eyes-niu.webp",
       "anchor": [
         84,
         192
       ]
     },
     "geng": {
-      "file": "balloons-geng.webp",
+      "file": "eyes-geng.webp",
       "anchor": [
         85,
         192
       ]
     },
     "jing": {
-      "file": "balloons-jing.webp",
+      "file": "eyes-jing.webp",
       "anchor": [
         85,
         192
       ]
     },
     "ami": {
-      "file": "balloons-ami.webp",
+      "file": "eyes-ami.webp",
       "anchor": [
         85,
         192
       ]
     },
     "xian": {
-      "file": "balloons-xian.webp",
+      "file": "eyes-xian.webp",
       "anchor": [
         85,
         192
       ]
     },
     "wen": {
-      "file": "balloons-wen.webp",
+      "file": "eyes-wen.webp",
       "anchor": [
         85,
         192
       ]
     },
     "qi": {
-      "file": "balloons-qi.webp",
+      "file": "eyes-qi.webp",
       "anchor": [
         85,
         192
       ]
     },
     "kai": {
-      "file": "balloons-kai.webp",
+      "file": "eyes-kai.webp",
       "anchor": [
         85,
         192
@@ -1018,26 +1018,84 @@
     },
     "kick": {
       "file": "items-kick.webp",
-      "anchor": [112, 112]
+      "anchor": [
+        112,
+        112
+      ]
     },
     "pin": {
       "file": "items-pin.webp",
-      "anchor": [112, 112]
+      "anchor": [
+        112,
+        112
+      ]
     },
     "chair": {
       "file": "items-chair.webp",
-      "anchor": [112, 112]
+      "anchor": [
+        112,
+        112
+      ]
     },
     "pipe": {
       "file": "items-pipe.webp",
-      "anchor": [112, 112]
+      "anchor": [
+        112,
+        112
+      ]
+    },
+    "pen": {
+      "file": "items-pen.webp",
+      "anchor": [
+        64,
+        64
+      ]
+    },
+    "spring": {
+      "file": "items-spring.webp",
+      "anchor": [
+        64,
+        64
+      ]
+    },
+    "banana": {
+      "file": "items-banana.webp",
+      "anchor": [
+        64,
+        64
+      ]
+    },
+    "tack": {
+      "file": "items-tack.webp",
+      "anchor": [
+        64,
+        64
+      ]
+    },
+    "glove": {
+      "file": "items-glove.webp",
+      "anchor": [
+        64,
+        64
+      ]
     }
   },
   "effects": {
-    "impact": { "file": "water-impact.webp" },
-    "ribbon": { "file": "water-ribbon.webp" },
-    "tip": { "file": "water-tip.webp" },
-    "crown": { "file": "water-crown.webp", "columns": 4, "frames": 16, "size": 128 }
+    "impact": {
+      "file": "water-impact.webp"
+    },
+    "ribbon": {
+      "file": "water-ribbon.webp"
+    },
+    "tip": {
+      "file": "water-tip.webp"
+    },
+    "crown": {
+      "file": "water-crown.webp",
+      "columns": 4,
+      "frames": 16,
+      "size": 128
+    }
   },
   "enemies": {
     "0": {
@@ -1128,5 +1186,27 @@
       ]
     }
   },
-  "cover": "cover.webp"
+  "cover": "cover.webp",
+  "seated": {
+    "xin": "seat-xin.webp",
+    "niu": "seat-niu.webp",
+    "geng": "seat-geng.webp",
+    "jing": "seat-jing.webp",
+    "ami": "seat-ami.webp",
+    "xian": "seat-xian.webp",
+    "wen": "seat-wen.webp",
+    "qi": "seat-qi.webp",
+    "kai": "seat-kai.webp"
+  },
+  "bursts": {
+    "xin": "burst-xin.webp",
+    "niu": "burst-niu.webp",
+    "geng": "burst-geng.webp",
+    "jing": "burst-jing.webp",
+    "ami": "burst-ami.webp",
+    "xian": "burst-xian.webp",
+    "wen": "burst-wen.webp",
+    "qi": "burst-qi.webp",
+    "kai": "burst-kai.webp"
+  }
 }

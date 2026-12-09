@@ -9,7 +9,7 @@
   }
   let screen = 'title', mode = null, battleMusic = 'battle', selectedGame = 'brawl';
   const POP_CH = Q.CHAPTERS.findIndex((c) => c.k === 'pop');
-  const POP_VERSION = 2;
+  const POP_VERSION = 3;
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady);
   const popUnlocked = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popUnlocked);
   const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
@@ -209,9 +209,7 @@
       el('p', 'weak', '弱點：' + C.weak));
   }
   function popKit(box, i) {
-    box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))),
-      el('p', 'pop-copy', '起始能力相同。撿', el('span', '', '迴紋針'), '被困時能自己戳破泡泡，坐上', el('span', '', '辦公椅'), '跑更快、還能擋一次水柱，', el('span', '', '大水管'), '讓水柱直接變最長。'),
-      el('p', 'pop-copy', '躲進', el('span', '', '樹叢'), '別人看不到你，踩上', el('span', '', '傳送口'), '瞬間到對角。'));
+    box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))));
   }
 
 
@@ -919,10 +917,11 @@
     };
     if (v.pop) {
       renderHelp('操作說明・爆爆樂',
-        el('p', '', '手機：左手搖桿移動，右手放水球或使用道具。'),
-        el('p', 'pop-copy', 'P1　', el('span', '', 'WASD 移動'), '、', el('span', '', 'F 放水球'), '、', el('span', '', 'G 用道具'), '。',
-          el('br', ''), 'P2　', el('span', '', '方向鍵移動'), '、', el('span', '', 'K 放水球'), '、', el('span', '', 'L 用道具'), '。'),
-        el('p', '', '水球破裂後，水柱會沿十字格沖出並引爆其他水球。看好轉角再放水球。'),
+        el('p', '', '手機：方向環移動。右側按鈕可放水球、切換和使用道具。'),
+        el('p', 'pop-copy', 'P1　', el('span', '', 'WASD 移動'), '、', el('span', '', 'F 放水球'), '、', el('span', '', 'R 切換'), '、', el('span', '', 'G 使用'),
+          el('br', ''), 'P2　', el('span', '', '方向鍵移動'), '、', el('span', '', 'K 放水球'), '、', el('span', '', 'O 切換'), '、', el('span', '', 'L 使用')),
+        el('p', '', '亮水柱會困住踩進去的角色，淡色殘影可以通過。水柱一碰到其他水球就會連鎖引爆。'),
+        el('p', '', '鋼筆遠距引爆，彈簧鞋越過障礙，香蕉皮使人滑行，圖釘引爆碰到的水球，手套將水球往面向方向拋八格。'),
         el('p', '', v.pop.story ? '靠近並按道具鍵，或碰觸隊友的泡泡，就能救援。單人只有一次自救。消滅小怪後，找到藏在紙箱下的出口。'
           : el('span', 'pop-copy', '碰到對手的泡泡可淘汰對手。時間到時查看存活、擊破、破箱和', el('span', '', '道具數'), '。')));
       return;

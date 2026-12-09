@@ -78,8 +78,12 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
   justify-items: end; pointer-events: none; }
 .pop-stock { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px;
   max-width: 128px; padding: 4px; border-radius: var(--s2); background: #142c31e8; }
-.pop-stock span { padding: 0 4px; color: var(--pop-aqua); font-size: .8rem; }
-.pop-stock img { display: block; width: 32px; height: 32px; object-fit: contain; }
+.pop-stock-label { padding: 0 4px; color: var(--pop-aqua); font-size: .8rem; }
+.pop-stock-item { position: relative; display: grid; place-items: center; width: var(--s4); height: var(--s4); border-radius: var(--s1); }
+.pop-stock-item[data-selected] { outline: 4px solid var(--pop-aqua); outline-offset: -4px; background: #36595a; }
+.pop-stock-item img { display: block; width: var(--s4); height: var(--s4); object-fit: contain; }
+.pop-stock-item b { position: absolute; right: 0; bottom: 0; min-width: var(--s2); border-radius: var(--s1);
+  background: var(--pop-ink); color: #fff; font-size: .8rem; line-height: var(--s2); text-align: center; }
 #popNotice { bottom: max(var(--s1), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); margin: 0;
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
 #popNotice:empty { display: none; }
@@ -95,25 +99,32 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
   body.popOn :is(.pop-clock, #popNotice) { background: rgba(20,44,49,.72); }
   #popItems { right: calc(max(var(--s2), env(safe-area-inset-right)) + 88px);
     bottom: calc(max(var(--s2), env(safe-area-inset-bottom)) + 32px); }
+  body.popOn:has(.popToolCycle:not([hidden])) #popItems {
+    right: calc(max(var(--s2), env(safe-area-inset-right)) + 144px);
+  }
   .pop-stock { max-width: 168px; }
-  .pop-stock img { width: 28px; height: 28px; }
   body.popOn #popTeam { top: auto; bottom: max(var(--s2), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
   body.popOn .pop-member { grid-template-columns: auto 1fr; padding: 4px var(--s1); background: rgba(34,62,67,.84); font-size: .8rem; }
   body.popOn #popNotice { bottom: calc(max(var(--s2), env(safe-area-inset-bottom)) + 64px); }
 }
 .pop-controls { display: none; }
-body.popOn .pop-controls { display: flex; flex-direction: column; position: absolute; align-items: center; gap: var(--s1);
+body.popOn .pop-controls { display: grid; grid-template-columns: repeat(2, min-content); position: absolute;
+  place-items: center; gap: var(--s1);
   right: max(var(--s2), env(safe-area-inset-right)); bottom: max(var(--s2), env(safe-area-inset-bottom)); }
 .pop-controls button { pointer-events: auto; display: grid; place-content: center; width: 56px; height: 56px; padding: 0;
   line-height: 1.2; font-size: .8rem; border-radius: 50%; touch-action: none; }
-.pop-controls .big { width: 80px; height: 80px; min-height: 0; font-size: 1rem; order: 1; }
+.pop-controls .big { width: 80px; height: 80px; min-height: 0; font-size: 1rem; grid-area: 2 / 2; }
 .pop-controls button[hidden] { display: none; }
 /* 高對比的放球鍵，所有角色使用同一個操作符號。 */
 .pop-controls .popBalloon { background: url(art/pop/control-balloon.webp) center / contain no-repeat; border: 0; box-shadow: none;
   filter: drop-shadow(0 4px 4px #10273380); }
-/* 道具鍵：拿到能用的道具才出現，顯示道具圖與數量 */
-.pop-controls .popItem { position: relative; background: #e6f9ee; color: var(--pop-ink); font-weight: 900;
+/* 道具鍵與切換鍵在放球鍵上方，同時保留常用動作的拇指位置。 */
+.pop-controls .popItem { grid-area: 1 / 2; position: relative; background: #e6f9ee; color: var(--pop-ink); font-weight: 900;
   border-color: #234b51; box-shadow: 0 4px 0 #142c3180; }
+.pop-controls .popItem:disabled { opacity: .62; }
+.pop-controls .popToolCycle { grid-area: 1 / 1; width: var(--s6); height: var(--s6); min-height: var(--s6);
+  border-color: #426163; background: var(--pop-ink); color: var(--pop-aqua); box-shadow: 0 4px 0 #142c3180; }
+.popToolCycle svg { width: var(--s3); height: var(--s3); }
 .popItem img, .popItem svg { width: 40px; height: 40px; object-fit: contain; }
 .popItem b { position: absolute; right: -4px; bottom: -4px; min-width: 24px; padding: 0 4px; border-radius: 12px; background: var(--pop-ink); color: #fff; font-size: .8rem; line-height: 24px; }
 /* 爆爆樂移動：圓環顯示當前主要方向。 */
