@@ -3,7 +3,7 @@
   'use strict';
   const W = 15, H = 13, DT = Q.DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
-  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .6, speed: 3.25,
+  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .30, speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1,
     shoe: .6, chair: .6 };   // 每雙鞋、辦公椅各加多少格／秒
   const speedOf = (f) => TUNE.speed + TUNE.shoe * f.shoes + (f.chair ? TUNE.chair : 0);   // 玩家與電腦算速度都用這一個
@@ -15,6 +15,7 @@
   const input = (held, pressed) => (held & inputMask) | ((pressed & inputMask) << 16);
   const latch = (pending, press) => (press & directionBits ? pending & ~directionBits : pending) | press;
   const due = (time, deadline) => time >= deadline - 1e-8;
+  const flameActive = (flame, time) => !due(time, flame.until);
   const index = (x, y) => x + y * W;
   const coords = (i) => [i % W, Math.floor(i / W)];
   const next = (i, d) => {
@@ -103,7 +104,7 @@
     const fighters = team.map((p, j) => ({
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
       cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, pins: 0, chair: false, activeBombs: 0,
-      prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, buf: -1, bufAt: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
+      prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
       kos: 0, boxes: 0, items: 0
     }));
     const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
@@ -141,13 +142,14 @@
   // 同一個 tick 的所有水球都讀破壞前的地圖，水柱不會穿過剛沖破的箱。
   function blast(st, first) {
     const p = st.pop, host = stateOnly.get(st), { chain, cells } = wave(p.board, p.bombs, first);
+    const until = st.t + TUNE.flame;
     p.bombs = p.bombs.filter((b) => !chain.has(b));
     for (const b of chain) {
       const f = st.fighters.find((f) => f.slot === b.owner);
       if (f) f.activeBombs--;
     }
     for (const [i, b] of cells) {
-      p.flames.push({ cell: i, origin: b.cell, until: st.t + TUNE.flame, owner: b.owner, c: b.c });
+      p.flames.push({ cell: i, origin: b.cell, until, owner: b.owner, c: b.c });
       if (p.deco[i] === 'bush') p.deco[i] = '';   // 水柱沖掉樹叢
       if (!breakable(p.board[i])) continue;
       p.board[i] = TILE.debris;
@@ -155,7 +157,7 @@
       if (f) f.boxes++;
       if (host.exit === i) p.exit = i;
       const kind = host.drops.get(i);
-      if (kind) p.items.push({ kind, cell: i, at: st.t + TUNE.flame });
+      if (kind) p.items.push({ kind, cell: i, at: until });
     }
     st.events.push({ k: 'popBlast' });
   }
@@ -180,6 +182,9 @@
     }
   }
 
+  // 停在格內的人只佔用腳下格，另一端仍可讓球或隊友通過。
+  const reserved = (a) => (a.cpu || a.slot === undefined || a.moving) ? a.target : -1;
+
   function stepTarget(st, cell, dir, canKick) {
     const p = st.pop;
     const target = next(cell, dir);
@@ -188,7 +193,7 @@
     if (!ball) return { target };
     const landing = next(target, dir);
     if (!canKick || !open(p.board, landing) || p.bombs.some((v) => v.cell === landing) ||
-        [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === landing || v.target === landing))) return null;
+        [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === landing || reserved(v) === landing))) return null;
     return { target, ball, landing };
   }
 
@@ -212,31 +217,8 @@
     return budget - left;
   }
 
-  function move(st, a, dir, speed, canKick, held = false) {
+  function onCenter(st, a) {
     const p = st.pop;
-    let budget = speed * DT;
-    if (a.target < 0) {
-      if (held && dir === a.dir) budget += a.carry || 0;
-      a.carry = 0;
-      if (dir < 0 || !startMove(st, a, dir, canKick)) return;
-    } else if (dir >= 0 && dir !== a.dir) {
-      // 走到一半：往回按立刻回頭；剛離開格子中心（不到 0.35 格）就按側邊，退回中心準備轉彎
-      const origin = next(a.target, a.dir ^ 1), [tx, ty] = coords(a.target);
-      const left = Math.abs(tx - a.x) + Math.abs(ty - a.y);
-      const clearOf = (i) => i >= 0 && open(p.board, i) && !p.bombs.some((v) => v.cell === i);
-      const reverse = dir === (a.dir ^ 1);
-      if (clearOf(origin) && (reverse || (left > .65 && stepTarget(st, origin, dir, canKick)))) {
-        a.target = origin;
-        a.dir = reverse ? dir : a.dir ^ 1;
-      }
-    }
-    const b = p.bombs.find((v) => v.cell === a.target);
-    // 對手在移動途中搶先放下炸彈時，收回尚未完成的那一步。
-    if (b && b.cell !== a.cell) a.target = a.cell;
-    const remaining = advance(a, budget);
-    a.walk += DT;
-    a.moving = true;
-    if (a.target >= 0) return;
     if (p.deco[a.cell] === 'portal' && a.slot !== undefined) {
       const dest = warpOf(a.cell);
       if (a.portal !== a.cell && !p.bombs.some((v) => v.cell === dest)) {
@@ -245,22 +227,62 @@
         st.events.push({ k: 'popWarp' });
       }
       a.portal = a.cell;
-      return;
+      return true;
     }
     a.portal = -1;
-    // 持續走直線時，用完本次更新剩餘的移動距離。短按仍只走一格。
-    if (held && dir === a.dir) a.carry = remaining;
+    return false;
+  }
+
+  function laneTarget(st, a, dir, canKick) {
+    const back = a.dir ^ 1, origin = next(a.target, back), reverse = dir === back;
+    const passable = (cell) => open(st.pop.board, cell) &&
+      (cell === a.cell || !st.pop.bombs.some((b) => b.cell === cell));
+    if (dir === a.dir) return passable(a.target) ? a.target : -1;
+    // 側轉需要先貼齊可轉彎的格心。已走過半格時優先往前貼齊。
+    const ahead = !reverse && passable(a.target) && stepTarget(st, a.target, dir, canKick);
+    if (ahead && a.cell === a.target) return a.target;
+    if (passable(origin) && (reverse || stepTarget(st, origin, dir, canKick))) return origin;
+    return ahead ? a.target : -1;
+  }
+
+  function move(st, a, dir, speed, canKick) {
+    let budget = speed * DT + (dir >= 0 && dir === a.dir ? a.carry || 0 : 0);
+    a.carry = 0;
+    if (dir < 0) return;
+    const human = a.slot !== undefined && !a.cpu;
+    while (budget > 1e-8) {
+      if (a.target < 0) {
+        if (!startMove(st, a, dir, canKick)) return;
+      } else if (human) {
+        const target = laneTarget(st, a, dir, canKick);
+        if (target < 0) return;
+        if (a.target !== target) a.dir ^= 1;
+        a.target = target;
+      }
+      // 途中新增的球會擋住尚未踏入的格子，已位於球格的人仍可離開。
+      if (a.target !== a.cell && st.pop.bombs.some((b) => b.cell === a.target)) {
+        if (human) return;
+        a.target = a.cell;
+        a.dir ^= 1;
+      }
+      budget = advance(a, budget);
+      if (!a.moving) a.walk += DT;
+      a.moving = true;
+      if (a.target >= 0 || onCenter(st, a) || !human) return;
+      if (a.dir === dir) {
+        a.carry = budget;
+        return;
+      }
+    }
   }
 
   function steer(st, f, bits, pressed) {
     const fresh = DIR.findIndex((v) => pressed & v[2]);
-    let d = fresh >= 0 ? fresh : bits & DIR[f.dir][2] ? f.dir : DIR.findIndex((v) => bits & v[2]);
-    if (fresh >= 0) { f.buf = fresh; f.bufAt = st.t + .25; }
-    if (f.target >= 0) return d;
-    const free = (k) => stepTarget(st, f.cell, k, f.kick);
-    if (f.bufAt > st.t && free(f.buf)) d = f.buf;
-    f.bufAt = 0;
+    const d = fresh >= 0 ? fresh : bits & DIR[f.dir][2] ? f.dir : DIR.findIndex((v) => bits & v[2]);
     if (d < 0) return d;
+    if (f.cpu && f.target >= 0) return d;
+    const free = (k) => f.target >= 0
+      ? laneTarget(st, f, k, f.kick) >= 0 : stepTarget(st, f.cell, k, f.kick);
     if (free(d)) return d;
     const alt = DIR.findIndex((v, k) => k !== d && bits & v[2] && free(k));
     return alt >= 0 ? alt : d;
@@ -275,6 +297,7 @@
     f.struggle = 0;
     [f.x, f.y] = coords(f.cell);
     f.target = -1;
+    f.carry = 0;
     st.events.push({ k: 'popTrap' });
   }
 
@@ -365,9 +388,9 @@
     }
     st.t += DT;
     const p = st.pop, remote = new Set(), players = st.fighters;
-    const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, a.target]));
+    const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, reserved(a)]));
     stepSlide(st, occupancy);
-    p.flames = p.flames.filter((flame) => !due(st.t, flame.until));
+    p.flames = p.flames.filter((flame) => flameActive(flame, st.t));
     for (const f of players) {
       f.moving = false;
       if (f.out) continue;
@@ -384,8 +407,7 @@
       if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
       if (f.trapped) continue;
       if (!wasTrapped && pressed & Q.K.A) place(st, f);
-      const straight = dir >= 0 && (bits & DIR[dir][2]) && !(f.bufAt > st.t && f.buf !== dir);
-      move(st, f, dir, speedOf(f), f.kick, !f.cpu && straight);
+      move(st, f, dir, speedOf(f), f.kick);
       collect(st, f);
     }
     const ready = p.bombs.filter((b) => due(st.t, b.at) || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
@@ -427,7 +449,7 @@
     if (f) { eliminate(st, f, -1); f.gone = true; }
   }
 
-  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave, due,
+  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave, due, flameActive,
     input, inputMask, latch, actionFor, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp,
     host: (st) => stateOnly.get(st) };
 })(window.Q);

@@ -91,6 +91,30 @@ test('water balloons explode on the exact 150th tick at arbitrary game times', (
   }
 });
 
+test('a water column hits during its 18 visible ticks and expires before movement on tick 19', () => {
+  for (const lastVisible of [true, false]) {
+    const s = duel(), [f] = s.fighters, origin = tile(3, 3), edge = tile(4, 3);
+    floor(s, origin, edge, edge + 1);
+    park(f, edge + 1);
+    s.pop.bombs.push({ cell: origin, power: 1, at: Q.DT, c: 1, owner: 1, dir: -1 });
+    P.step(s, {});
+    const started = s.t;
+    const water = s.pop.flames.find((v) => v.cell === edge);
+    assert(water);
+    assert(Math.abs(water.until - started - .30) < 1e-8);
+    run(s, (lastVisible ? 16 : 17) * Q.DT);
+    assert.equal(f.trapped, 0, 'safe while standing outside the water');
+    f.x = 4.53;
+    f.target = edge;
+    f.dir = 2;
+    P.step(s, { 0: K.L });
+    assert.equal(f.cell, edge, 'crossed into the water lane this tick');
+    assert.equal(flame(s, edge), lastVisible);
+    assert.equal(P.flameActive(water, s.t), lastVisible, 'rendering uses the same boundary');
+    assert.equal(f.trapped > 0, lastVisible);
+  }
+});
+
 test('a late turn can kick a water balloon without restarting its fuse', () => {
   const s = duel(), [f, opponent] = s.fighters;
   s.pop.deco.fill('');
@@ -104,9 +128,9 @@ test('a late turn can kick a water balloon without restarting its fuse', () => {
   const ball = s.pop.bombs[0], placedAt = s.t;
   run(s, 2 * Q.DT, { 0: K.R });
   const pastCorner = f.x;
-  P.step(s, { 0: P.input(0, K.D) });
+  P.step(s, { 0: P.input(K.D, K.D) });
   assert(f.x < pastCorner, 'returns to the corner on the next update');
-  run(s, .4);
+  run(s, .4, { 0: K.D });
   assert.equal(f.cell, first);
   assert.equal(ball.cell, tile(3, 7));
   assert.equal(ball.at, placedAt + 2.5);
@@ -134,8 +158,11 @@ test('short taps are consumed once, held actions do not repeat and a remote acts
   park(f, tile(7, 3));
   P.step(s, { 0: P.input(K.A, K.A | K.L) });
   assert.equal(s.pop.bombs.length, 1);
+  const shifted = f.x;
   run(s, .5, { 0: K.A });
-  assert.equal(f.cell, tile(6, 3));
+  assert(shifted < 7 && shifted > 6.5);
+  assert.equal(f.x, shifted);
+  assert.equal(f.cell, tile(7, 3));
   assert.equal(s.pop.bombs.length, 1);
 });
 
@@ -322,7 +349,7 @@ test('trapped fighters escape by mashing, slower AI levels cannot', () => {
   }
 });
 
-test('diagonal input slides along walls and a quick tap mid-step still turns', () => {
+test('diagonal input slides along walls and a held turn reaches the nearby corner', () => {
   const s = duel(), f = s.fighters[0], a = tile(1, 3);
   s.pop.deco.fill('');   // 只測走路手感，拿掉地圖上的傳送口
   floor(s, a, a + 1, a + 2, tile(1, 4), tile(1, 5));
@@ -330,18 +357,63 @@ test('diagonal input slides along walls and a quick tap mid-step still turns', (
   // 左邊是牆，同時按左＋下 → 改往下走
   run(s, .4, { 0: K.L | K.D });
   assert.equal(f.cell, tile(1, 4));
-  // 從 (2,3) 往右走到一半時點一下「下」就放開：走到 (3,3) 後自動轉下到 (3,4)
+  // 已過半格時，持續按下會貼齊前方轉角再往下走。
   floor(s, tile(2, 3), tile(3, 3), tile(3, 4));
   park(f, tile(2, 3));
-  run(s, .12, { 0: K.R });
-  run(s, Q.DT, { 0: K.D });
-  run(s, .6);
+  run(s, .18, { 0: K.R });
+  run(s, .45, { 0: K.D });
   assert.equal(f.cell, tile(3, 4));
-  // 沒有點的話會停在 (3,3)
+  // 放開立即停在格內，沒有自動走完這一格。
   park(f, tile(2, 3));
   run(s, .12, { 0: K.R });
+  const beforeRelease = f.x;
   run(s, .6);
-  assert.equal(f.cell, tile(3, 3));
+  assert.equal(f.x, beforeRelease);
+  assert.equal(f.cell, tile(2, 3));
+});
+
+test('short directional presses move only their own ticks and never drift after release', () => {
+  const s = duel(), f = s.fighters[0], start = f.x;
+  const delta = P.speedOf(f) * Q.DT;
+  P.step(s, { 0: P.input(0, K.R) });
+  assert(Math.abs(f.x - start - delta) < 1e-8);
+  run(s, .25);
+  assert(Math.abs(f.x - start - delta) < 1e-8);
+  P.step(s, { 0: P.input(0, K.R) });
+  assert(Math.abs(f.x - start - 2 * delta) < 1e-8);
+  P.step(s, { 0: P.input(0, K.L) });
+  assert(Math.abs(f.x - start - delta) < 1e-8);
+  run(s, .25);
+  assert(!f.moving);
+  assert(Math.abs(f.x - start - delta) < 1e-8);
+  assert.equal(f.cell, tile(1, 1));
+});
+
+test('a paused fighter does not reserve the adjacent cell against kicked water balloons', () => {
+  const s = duel(), [f, kicker] = s.fighters, cell = tile(3, 3), ball = cell + 2;
+  floor(s, cell, cell + 1, ball, cell + 3);
+  park(f, cell);
+  park(kicker, cell + 3);
+  kicker.kick = true;
+  const bomb = { id: 1, cell: ball, owner: 1, at: s.t + 2.5, dir: -1, c: 1, power: 1 };
+  s.pop.bombs.push(bomb);
+  P.step(s, { 0: P.input(0, K.R) });
+  P.step(s, {});
+  const parked = f.x;
+  assert.equal(f.target, cell + 1);
+  P.step(s, { 0: K.R, 1: K.L });
+  assert.equal(bomb.cell, ball, 'while moving the adjacent cell is reserved');
+  P.step(s, {});
+  P.step(s, { 1: K.L });
+  assert.equal(bomb.cell, cell + 1);
+  assert(f.x > parked && f.x < 3.5);
+  const before = f.x;
+  run(s, .10, { 0: K.R });
+  assert.equal(f.x, before, 'the ball stops forward motion');
+  floor(s, cell + P.W);
+  run(s, .25, { 0: K.R | K.D });
+  assert.equal(f.x, 3, 'a held diagonal diverts out of a blocked lane');
+  assert(f.y > 3);
 });
 
 test('reversing mid-step turns back at once and a late side press snaps into the corner', () => {
@@ -353,7 +425,7 @@ test('reversing mid-step turns back at once and a late side press snaps into the
   const mid = f.x;
   run(s, Q.DT, { 0: K.L });
   assert(f.x < mid, 'moves back on the very next tick');
-  run(s, .3);
+  run(s, .15, { 0: K.L });
   assert.equal(f.cell, tile(3, 3));
   // 剛過轉角 0.1 格才按下：退回中心後往下轉，不用多走一格
   park(f, tile(3, 3));
@@ -400,8 +472,7 @@ test('portals send you to the opposite corner and water clears bushes', () => {
   const s = duel(), f = s.fighters[0], a = s.pop.deco.indexOf('portal'), b = P.warpOf(a);
   assert.deepEqual([s.pop.deco[a], s.pop.deco[b]], ['portal', 'portal']);
   park(f, P.next(a, 1));
-  run(s, Q.DT, { 0: K.D });
-  run(s, .5);
+  run(s, .32, { 0: K.D });
   assert.equal(f.cell, b, 'arrives at the paired portal');
   run(s, .5);
   assert.equal(f.cell, b, 'standing still on the far portal does not bounce back');

@@ -9,6 +9,7 @@
   }
   let screen = 'title', mode = null, battleMusic = 'battle', selectedGame = 'brawl';
   const POP_CH = Q.CHAPTERS.findIndex((c) => c.k === 'pop');
+  const POP_VERSION = 2;
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady);
   const popUnlocked = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popUnlocked);
   const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
@@ -391,7 +392,7 @@
       data(slot, m) {
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
-        if (m.t === 'popReady' && m.v === 1) {
+        if (m.t === 'popReady' && m.v === POP_VERSION) {
           p.popReady = true; p.popUnlocked = m.unlocked === true; renderLobby();
         }
         if (m.t === 'in') {
@@ -455,7 +456,7 @@
     Q.net.join(code, {
       data(m) {
         if (!room) return;
-        if (m.t === 'you') { room.you = m.slot; Q.net.send({ t: 'popReady', v: 1, unlocked: Q.kaiOpen() }); }
+        if (m.t === 'you') { room.you = m.slot; Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen() }); }
         if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story' });
@@ -1109,7 +1110,7 @@
     const a = snaps[0], k = Math.min(1, (now - b.t) / Math.max(16, b.t - a.t));
     return { ...b.st, fighters: b.st.fighters.map((f) => {
       const o = a.st.fighters.find((x) => x.slot === f.slot);
-      if (o && b.st.pop && Math.hypot(f.x - o.x, f.y - o.y) > 1) return f;
+      if (o && b.st.pop && (f.trapped || Math.hypot(f.x - o.x, f.y - o.y) > 1)) return f;
       return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k, gy: o.gy + (f.gy - o.gy) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
     }) };
   }
@@ -1120,7 +1121,7 @@
     const b = 1 - a;
     const limit = s.pop ? 1 : 200;
     return { ...s,
-      fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && Math.abs(f.x - o.x) < limit && Math.abs(f.y - o.y) < limit ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
+      fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && !(s.pop && f.trapped) && Math.abs(f.x - o.x) < limit && Math.abs(f.y - o.y) < limit ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
       projs: (s.projs || []).map((p) => ({ ...p, x: p.x - p.vx * Q.DT * b, y: p.y - (p.vy || 0) * Q.DT * b })) };
   }
   function pushBattleState() {

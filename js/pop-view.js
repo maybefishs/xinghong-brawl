@@ -115,8 +115,8 @@
     }
   }
   function waterFx(st, at, u, h) {
-    const active = new Map(st.pop.flames.filter((f) => f.until > st.t).map((f) => [f.cell, f]));
-    if (!active.size) return;
+    const active = st.pop.flames.filter((f) => P.flameActive(f, st.t));
+    if (!active.length) return;
     const effects = art?.effects;
     const impact = loadImage(effects?.impact.file), ribbon = loadImage(effects?.ribbon.file);
     const tip = loadImage(effects?.tip.file), crown = loadImage(effects?.crown.file);
@@ -125,7 +125,7 @@
     ctx.save();
     // 相同判定格生成裁切範圍。連鎖時水花也不會越過牆或紙箱後方。
     ctx.beginPath();
-    for (const f of active.values()) {
+    for (const f of active) {
       const [x, y] = at(f.cell);
       ctx.rect(x - u / 2, y - h / 2, u, h);
       if (!groups.has(f.origin)) groups.set(f.origin, { phase: phaseOf(f), reach: [0, 0, 0, 0] });
@@ -141,7 +141,7 @@
     for (const [origin, group] of groups) {
       const [x, y] = at(origin), { phase, reach } = group;
       const pose = reduce ? .34 : phase;
-      const fade = Math.min(1, (1 - phase) * 1.7);
+      const fade = 1 - .55 * phase ** 2;
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(u, h);
@@ -149,7 +149,6 @@
         if (!distance) continue;
         const [dx, dy] = P.DIR[dir];
         const reachEnd = distance + .4;
-        const front = reachEnd * Math.min(1, .76 + pose * 4.6);
         const breadth = .48 + .34 * Math.sin(Math.PI * pose);
         ctx.save();
         ctx.rotate(Math.atan2(dy, dx));
@@ -163,19 +162,19 @@
         ctx.fillStyle = light;
         ctx.beginPath();
         ctx.moveTo(-.19, -.14);
-        ctx.bezierCurveTo(front * .27, -breadth * .51, front * .7, -breadth * .29, reachEnd, -.06);
+        ctx.bezierCurveTo(reachEnd * .27, -breadth * .51, reachEnd * .7, -breadth * .29, reachEnd, -.06);
         ctx.quadraticCurveTo(reachEnd + .12, .12, reachEnd, .19);
-        ctx.bezierCurveTo(front * .7, breadth * .46, front * .27, breadth * .48, -.19, .14);
+        ctx.bezierCurveTo(reachEnd * .7, breadth * .46, reachEnd * .27, breadth * .48, -.19, .14);
         ctx.closePath();
         ctx.fill();
         if (ribbon) {
           ctx.globalAlpha = fade;
           const rise = Math.sin(pose * 11) * .045;
-          ctx.drawImage(ribbon, -.19 + pose * .07, rise - breadth / 2, front + .21, breadth);
+          ctx.drawImage(ribbon, -.19 + pose * .07, rise - breadth / 2, reachEnd + .21, breadth);
         }
         if (tip) {
           ctx.globalAlpha = fade * .86;
-          ctx.drawImage(tip, front - .72, -breadth * .56, .79, breadth * 1.11);
+          ctx.drawImage(tip, reachEnd - .72, -breadth * .56, .79, breadth * 1.11);
         }
         ctx.restore();
       }
@@ -341,14 +340,6 @@
       ellipse(x, y, u * .34 * pulse, h * .3 * pulse, `hsl(${hue} 85% 60%)`);
       ellipse(x, y, u * .2, h * .17, `hsl(${hue} 90% 85%)`);
     });
-    // 爆炸預警：水球最後 0.8 秒，把十字水柱會到的地板閃紅
-    for (const b of p.bombs) {
-      const left = b.at - st.t;
-      if (left > .8) continue;
-      ctx.globalAlpha = .28 + .22 * Math.abs(Math.sin(now * 14));
-      for (const cell of P.trace(p.board, b)) { const [x, y] = at(cell); rect(x - u / 2 + 2, y - h / 2 + 2, u - 4, h - 4, '#ff4d3d', 6); }
-      ctx.globalAlpha = 1;
-    }
     const queue = [];
     for (let i = 0; i < p.board.length; i++) {
       const tile = p.board[i];
