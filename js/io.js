@@ -7,14 +7,17 @@ window.Q = window.Q || {};
     KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B], Space: [0, K.J], ShiftLeft: [0, K.V],
     ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B], KeyJ: [1, K.J], KeyI: [1, K.V],
   };
-  const kb = [0, 0];
+  const kb = [0, 0], popKeys = [0, 0];
   addEventListener('keydown', (e) => {
     const m = MAP[e.code]; if (!m || e.target.tagName === 'INPUT') return;
     if (e.code === 'Space' && e.target.closest?.('.pop-controls button')) return;
+    if (!e.repeat && m[1] & Q.pop.inputMask && document.body.classList.contains('popOn')) {
+      popKeys[m[0]] = Q.pop.latch(popKeys[m[0]], m[1]);
+    }
     kb[m[0]] |= m[1]; e.preventDefault();
   });
   addEventListener('keyup', (e) => { const m = MAP[e.code]; if (m) kb[m[0]] &= ~m[1]; });
-  const resetKeys = () => { kb[0] = kb[1] = 0; };
+  const resetKeys = () => { kb[0] = kb[1] = popKeys[0] = popKeys[1] = 0; };
   addEventListener('blur', resetKeys);
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
@@ -44,7 +47,7 @@ window.Q = window.Q || {};
   document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
   // 手機 WebView 若遺失上一輪觸控的結束事件，新的第一指可以重接操控。
   addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || dpadPointer !== null || btn.size)) Q.resetTouch();
+    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || dpadPointer !== null || btn.size)) clearTouch(true);
   }, true);
   for (const type of ['touchend', 'touchcancel']) {
     addEventListener(type, (e) => { if (!e.touches.length) clearTouch(type === 'touchend'); }, { capture: true, passive: true });
@@ -85,10 +88,11 @@ window.Q = window.Q || {};
     const aim = (e) => {
       const r = pad.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
       const ax = Math.abs(dx), ay = Math.abs(dy), keepX = dpad & (K.L | K.R), keepY = dpad & (K.U | K.D);
-      const horizontal = keepX ? ax * 1.25 >= ay : keepY ? ax > ay * 1.25 : ax > ay;
-      const bit = Math.hypot(dx, dy) < 12 ? 0 : horizontal ? (dx < 0 ? K.L : K.R) : (dy < 0 ? K.U : K.D);
+      const horizontal = keepX ? ax * 1.18 >= ay : keepY ? ax > ay * 1.18 : ax > ay;
+      const bit = Math.hypot(dx, dy) < (dpad ? 6 : 9) ? 0 : horizontal ? (dx < 0 ? K.L : K.R) : (dy < 0 ? K.U : K.D);
       if (bit === dpad) return;
       dpad = bit;
+      if (bit) popPress = Q.pop.latch(popPress, bit);
       for (const el of arms) el.classList.toggle('on', K[el.dataset.d] === bit);
       const reach = (pad.clientWidth - popKnob.offsetWidth) / 2;
       const [kx, ky] = bit === K.L ? [-reach, 0] : bit === K.R ? [reach, 0] : bit === K.U ? [0, -reach] : bit === K.D ? [0, reach] : [0, 0];
@@ -147,8 +151,7 @@ window.Q = window.Q || {};
     });
   };
   const touchBits = () => {
-    let bits = popPress;
-    popPress = 0;
+    let bits = 0;
     for (const bit of btn.keys()) bits|=bit;
     if (!document.body.classList.contains('kartOn')) return bits|stick|dpad;
     bits |= steer;
@@ -159,6 +162,12 @@ window.Q = window.Q || {};
   Q.inputP1 = () => kb[0] | touchBits();
   Q.inputP2 = () => kb[1];
   Q.inputAny = () => kb[0] | kb[1] | touchBits(); // 線上模式：哪組鍵都能操作自己
+  Q.takePopPress = (seat) => {
+    const presses = (seat !== 1 ? popKeys[0] | popPress : 0) | (seat !== 0 ? popKeys[1] : 0);
+    if (seat !== 1) popKeys[0] = popPress = 0;
+    if (seat !== 0) popKeys[1] = 0;
+    return presses;
+  };
   Q.isTouch = matchMedia('(pointer: coarse)').matches;
 
   // ===== 音效：Web Audio 即時合成（不用音檔；背景音樂才用 mp3）=====
@@ -327,9 +336,10 @@ window.Q = window.Q || {};
   // ===== 背景音樂：bgm/ 的 mp3 =====
   // 同一個 <audio> 換歌：手機只要第一次點擊時播過，之後線上對戰由網路訊息開局也能直接換歌播放
   // 接進 Web Audio 的音樂音量線（iPhone 不理 audio.volume，滑桿要靠這條線才調得動）
-  const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=2', battle: 'bgm/bgm-000040.mp3?v=2', twist: 'bgm/kai-twist.mp3?v=1', door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1', kart: 'bgm/kart.mp3?v=2' };
+  const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=2', battle: 'bgm/bgm-000040.mp3?v=2', twist: 'bgm/kai-twist.mp3?v=1',
+    door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1', kart: 'bgm/kart.mp3?v=2', pop: 'bgm/il-vento-doro.mp3?v=1' };
   // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1
-  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.13 };   // kart 原檔很大聲（約 -7 LUFS），壓到跟其他首差不多
+  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.13, pop: 0.16 };
   let el = null, bus = null, want = null, track = null;
   function startMusic() {
     if (!ac || !vol.music || !want || track === want) return;
@@ -340,12 +350,13 @@ window.Q = window.Q || {};
       fetch(BGM.battle).catch(() => {});   // 在首頁就先下載對戰音樂，開打時不用等
     }
     const k = track = want;
-    el.src = BGM[k]; el.play().catch(() => { if (track === k) track = null; });   // 被瀏覽器擋：下次點擊再試
+    el.src = BGM[k]; el.playbackRate = 1;
+    el.play().catch(() => { if (track === k) track = null; });   // 被瀏覽器擋：下次點擊再試
     bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(LOUD[k], ac.currentTime + 0.4);
   }
   function stopMusic() { track = null; if (el) el.pause(); }
   Q.music = {
-    play(k) { want = k; startMusic(); },   // 'menu' | 'battle' | 'twist'（反轉劇情）| 'door'（敲門問答）| 'boss'；瀏覽器要求第一次點擊後才會出聲
+    play(k) { want = k; startMusic(); },   // 瀏覽器要求第一次點擊後才會出聲
     stop() { want = null; stopMusic(); },   // 劇情過場：音樂突然斷掉
     rate(r) { if (el && el.playbackRate !== r) el.playbackRate = r; },   // 凱哥認真了：音樂加速
     get on() { return vol.music > 0; },

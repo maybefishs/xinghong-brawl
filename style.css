@@ -15,8 +15,10 @@
   gap: var(--s2); align-items: center; text-align: start; }
 .pop-menu-art { grid-column: span 8; aspect-ratio: 16 / 9; width: 100%; min-width: 0; border-radius: var(--s2); border: 4px solid var(--ink);
   background: var(--pop-ink) var(--mode-cover, var(--pop-cover, linear-gradient(140deg, #326e75, #142c31))) center / cover no-repeat; }
-#mapPreview.pop-preview { grid-area: 1 / 1 / -1 / -1;
-  background-image: var(--pop-cover, linear-gradient(140deg, #326e75, #142c31)); background-size: cover; }
+#mapPreview.pop-preview { grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  background-color: var(--pop-ink); }
+#mapPreview.pop-preview img { position: static; grid-row: 1; min-height: 0; object-fit: contain; }
+#mapPreview.pop-preview figcaption { position: static; grid-row: 2; justify-self: start; margin: 0 var(--s1) var(--s1); }
 .pop-menu-content { grid-column: span 5; min-width: 0; }
 .pop-menu-content h2 { margin-bottom: var(--s1); }
 .pop-copy > span { white-space: nowrap; }

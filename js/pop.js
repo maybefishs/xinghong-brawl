@@ -10,6 +10,11 @@
   // pin 迴紋針：受困時按道具鍵戳破泡泡（最多 3 根）；chair 辦公椅：坐騎，加速，被水柱打到先摔下椅子；pipe 大水管：水柱直接最長
   const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick', 'pin', 'chair', 'pipe'];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
+  const actionBits = Q.K.A | Q.K.S, directionBits = Q.K.L | Q.K.R | Q.K.U | Q.K.D;
+  const inputMask = actionBits | directionBits;
+  const input = (held, pressed) => (held & inputMask) | ((pressed & inputMask) << 16);
+  const latch = (pending, press) => (press & directionBits ? pending & ~directionBits : pending) | press;
+  const due = (time, deadline) => time >= deadline - 1e-8;
   const index = (x, y) => x + y * W;
   const coords = (i) => [i % W, Math.floor(i / W)];
   const next = (i, d) => {
@@ -37,12 +42,22 @@
     }
     return array;
   }
-  // 對戰地圖「彰化街區」（原創配置，15×13）：中央一條上下直通的大路，左右各一個街區，上下左右對稱。
-  // 這裡只寫左上 7×6（第 7 欄是大路、第 6 列是中線），其餘鏡射。
-  // . 空地　c 紙箱　? 七成是紙箱　B 樹叢（可走進去躲，被水柱沖掉）　P 傳送口（對角成對）
-  // H 街屋　T 行道樹　M 肉圓攤　G 扇形車庫（後四種不可破壞）
-  const TOWN = ['...ccT.', '.HcHccB', 'BcPc?T.', 'cHBH?c.', '?cc.cTB', 'cGcMc..'];
-  const townAt = (x, y) => TOWN[Math.min(y, H - 1 - y) - 1][Math.min(x, W - 1 - x) - 1];
+  // 彰化街區：三格寬中央道路，兩側各有環街巷道和可打通的箱區。
+  // 中央三欄以外取左上街區並鏡射。箱子 c 固定，? 依種子出現。
+  const TOWN = [
+    '.....',
+    '.HccT',
+    '.....',
+    'cBPcc',
+    'cHc?B',
+    'cGcM.'
+  ];
+  const townGround = (x, y) => {
+    if (!x || !y || x === W - 1 || y === H - 1) return '';
+    if (Math.abs(x - (W - 1) / 2) <= 1) return Math.min(y, H - 1 - y) === 3 ? 'crossing' : 'road';
+    return Math.min(y, H - 1 - y) === 3 ? 'lane' : '';
+  };
+  const townAt = (x, y) => TOWN[Math.min(y, H - 1 - y) - 1][Math.min(x, W - 1 - x) - 1] || '.';
   const SOLID = { T: 'tree', M: 'stall', G: 'garage', H: 'house' }, WALK = { B: 'bush', P: 'portal' };
   // 傳送口對角成對：左上 ↔ 右下、右上 ↔ 左下
   const warpOf = (i) => { const [x, y] = coords(i); return index(W - 1 - x, H - 1 - y); };
@@ -158,28 +173,48 @@
   function stepSlide(st, occupancy) {
     const p = st.pop;
     for (const b of p.bombs) {
-      if (b.dir < 0 || st.t < b.slideAt) continue;
+      if (b.dir < 0 || !due(st.t, b.slideAt) || due(st.t, b.at)) continue;
       const i = next(b.cell, b.dir);
       if (!open(p.board, i) || occupancy.has(i) || p.bombs.some((a) => a.cell === i)) b.dir = -1;
       else { b.cell = i; b.slideAt = st.t + .11; }
     }
   }
 
-  function move(st, a, dir, speed, canKick) {
+  function startMove(st, a, dir, canKick) {
     const p = st.pop;
-    if (a.target < 0 && dir >= 0) {
-      a.dir = dir;
-      const i = next(a.cell, dir);
-      if (!open(p.board, i)) return;
-      const b = p.bombs.find((v) => v.cell === i);
-      if (b) {
-        const j = next(i, dir);
-        if (!canKick || !open(p.board, j) || p.bombs.some((v) => v.cell === j) ||
-            [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === j || v.target === j))) return;
-        Object.assign(b, { cell: j, dir, slideAt: st.t + .11 });
-      }
-      a.target = i;
-    } else if (a.target >= 0 && dir >= 0 && dir !== a.dir) {
+    a.dir = dir;
+    const i = next(a.cell, dir);
+    if (!open(p.board, i)) return false;
+    const b = p.bombs.find((v) => v.cell === i);
+    if (b) {
+      const j = next(i, dir);
+      if (!canKick || !open(p.board, j) || p.bombs.some((v) => v.cell === j) ||
+          [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === j || v.target === j))) return false;
+      Object.assign(b, { cell: j, dir, slideAt: st.t + .11 });
+    }
+    a.target = i;
+    return true;
+  }
+
+  function advance(a, budget) {
+    const [x, y] = coords(a.target), left = Math.abs(x - a.x) + Math.abs(y - a.y);
+    a.x += Math.sign(x - a.x) * Math.min(budget, Math.abs(x - a.x));
+    a.y += Math.sign(y - a.y) * Math.min(budget, Math.abs(y - a.y));
+    a.cell = index(Math.round(a.x), Math.round(a.y));
+    if (budget < left) return 0;
+    [a.x, a.y] = [x, y];
+    a.target = -1;
+    return budget - left;
+  }
+
+  function move(st, a, dir, speed, canKick, held = false) {
+    const p = st.pop;
+    let budget = speed * DT;
+    if (a.target < 0) {
+      if (held && dir === a.dir) budget += a.carry || 0;
+      a.carry = 0;
+      if (dir < 0 || !startMove(st, a, dir, canKick)) return;
+    } else if (dir >= 0 && dir !== a.dir) {
       // 走到一半：往回按立刻回頭；剛離開格子中心（不到 0.35 格）就按側邊，退回中心準備轉彎
       const origin = next(a.target, a.dir ^ 1), [tx, ty] = coords(a.target);
       const left = Math.abs(tx - a.x) + Math.abs(ty - a.y), side = next(origin, dir);
@@ -189,43 +224,37 @@
         a.dir = dir === (a.dir ^ 1) ? dir : a.dir ^ 1;
       }
     }
-    if (a.target < 0) return;
     const b = p.bombs.find((v) => v.cell === a.target);
     // 對手在移動途中搶先放下炸彈時，收回尚未完成的那一步。
     if (b && b.cell !== a.cell) a.target = a.cell;
-    const [x, y] = coords(a.target), step = speed * DT;
-    a.x += Math.sign(x - a.x) * Math.min(step, Math.abs(x - a.x));
-    a.y += Math.sign(y - a.y) * Math.min(step, Math.abs(y - a.y));
+    const remaining = advance(a, budget);
     a.walk += DT;
     a.moving = true;
-    a.cell = index(Math.round(a.x), Math.round(a.y));
-    if (a.x === x && a.y === y) {
-      a.target = -1;
-      // 走進傳送口：瞬間到對角那一個（落地那格不會再傳回來，要先走出去）
-      if (p.deco?.[a.cell] === 'portal' && a.slot !== undefined) {
-        a.cell = warpOf(a.cell); [a.x, a.y] = coords(a.cell);
+    if (a.target >= 0) return;
+    if (p.deco[a.cell] === 'portal' && a.slot !== undefined) {
+      const dest = warpOf(a.cell);
+      if (a.portal !== a.cell && !p.bombs.some((v) => v.cell === dest)) {
+        a.cell = dest;
+        [a.x, a.y] = coords(dest);
         st.events.push({ k: 'popWarp' });
       }
+      a.portal = a.cell;
+      return;
     }
+    a.portal = -1;
+    // 持續走直線時，用完本次更新剩餘的移動距離。短按仍只走一格。
+    if (held && dir === a.dir) a.carry = remaining;
   }
 
-  function direction(bits, prev, last) {
-    const fresh = bits & ~prev;
-    const d = DIR.findIndex((v) => fresh & v[2]);
-    if (d >= 0) return d;
-    return bits & DIR[last][2] ? last : DIR.findIndex((v) => bits & v[2]);
-  }
-
-  // 玩家轉向手感：走到一半按的新方向先記 0.25 秒，到格子中心就轉；
-  // 想走的方向被擋住時，改走另一個同時按住的方向（斜推搖桿貼牆也能前進）
-  function steer(st, f, bits, d) {
-    const fresh = DIR.findIndex((v) => bits & ~f.prev & v[2]);
+  function steer(st, f, bits, pressed) {
+    const fresh = DIR.findIndex((v) => pressed & v[2]);
+    let d = fresh >= 0 ? fresh : bits & DIR[f.dir][2] ? f.dir : DIR.findIndex((v) => bits & v[2]);
     if (fresh >= 0) { f.buf = fresh; f.bufAt = st.t + .25; }
     if (f.target >= 0) return d;
-    if (d < 0 && f.bufAt > st.t) d = f.buf;
+    const p = st.pop, free = (k) => { const i = next(f.cell, k); return open(p.board, i) && (f.kick || !p.bombs.some((b) => b.cell === i)); };
+    if (f.bufAt > st.t && free(f.buf)) d = f.buf;
     f.bufAt = 0;
     if (d < 0) return d;
-    const p = st.pop, free = (k) => { const i = next(f.cell, k); return open(p.board, i) && (f.kick || !p.bombs.some((b) => b.cell === i)); };
     if (free(d)) return d;
     const alt = DIR.findIndex((v, k) => k !== d && bits & v[2] && free(k));
     return alt >= 0 ? alt : d;
@@ -276,17 +305,27 @@
     st.events.push({ k: 'popPickup', kind, slot: f.slot });
   }
 
-  function interact(st, f, remote) {
+  function actionFor(st, f) {
+    if (!f || f.out || st.over || st.pop.ready > 0) return null;
     if (f.trapped) {
-      if (f.pins) { f.pins--; release(st, f); }
-      else if (f.self) { f.self--; release(st, f); }
-      return;
+      return f.pins ? { kind: 'pin' } : f.self ? { kind: 'self' } : null;
     }
     if (st.pop.story) {
       const ally = st.fighters.find((a) => a !== f && !a.out && a.trapped && distance(f.cell, a.cell) <= 1);
-      if (ally) { release(st, ally); return; }
+      if (ally) return { kind: 'ally', ally };
     }
-    for (const b of st.pop.bombs) if (b.owner === f.slot && b.remote) remote.add(b);
+    const bombs = st.pop.bombs.filter((b) => b.owner === f.slot && b.remote);
+    return bombs.length ? { kind: 'remote', bombs } : null;
+  }
+
+  function interact(st, f, remote) {
+    const action = actionFor(st, f);
+    if (!action) return;
+    if (action.kind === 'pin' || action.kind === 'self') {
+      f[action.kind === 'pin' ? 'pins' : 'self']--;
+      release(st, f);
+    } else if (action.ally) release(st, action.ally);
+    else for (const b of action.bombs) remote.add(b);
   }
 
   const cmp = (a, b) => Number(a.out) - Number(b.out) ||
@@ -314,34 +353,36 @@
     if (st.over) return;
     // 開局倒數：時間不走、誰都不能動；記住按住的鍵，倒數結束時不會被當成新按
     if (st.pop.ready > 0) {
-      st.pop.ready = Math.max(0, st.pop.ready - DT);
-      for (const f of st.fighters) f.prev = inputs[f.slot] | 0;
+      st.pop.ready = due(DT, st.pop.ready) ? 0 : st.pop.ready - DT;
+      for (const f of st.fighters) f.prev = inputs[f.slot] & inputMask;
       return;
     }
     st.t += DT;
     const p = st.pop, remote = new Set(), players = st.fighters;
     const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, a.target]));
     stepSlide(st, occupancy);
-    p.flames = p.flames.filter((flame) => flame.until > st.t);
+    p.flames = p.flames.filter((flame) => !due(st.t, flame.until));
     for (const f of players) {
       f.moving = false;
       if (f.out) continue;
-      if (f.trapped && f.trapped <= st.t) {
+      if (f.trapped && due(st.t, f.trapped)) {
         eliminate(st, f, p.story ? -1 : f.trappedBy);
         continue;
       }
-      const bits = inputs[f.slot] | 0, pressed = bits & ~f.prev;
-      const dir = steer(st, f, bits, direction(bits, f.prev, f.dir));
+      const raw = inputs[f.slot] | 0, bits = raw & inputMask;
+      const pressed = latch(bits & ~f.prev, (raw >>> 16) & inputMask);
+      const dir = steer(st, f, bits, pressed), wasTrapped = !!f.trapped;
       f.prev = bits;
       if (pressed & Q.K.S) interact(st, f, remote);
       // 受困時連按水球／道具鍵掙脫泡泡
       if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
       if (f.trapped) continue;
-      if (pressed & Q.K.A) place(st, f);
-      move(st, f, dir, speedOf(f), f.kick);
+      if (!wasTrapped && pressed & Q.K.A) place(st, f);
+      const straight = dir >= 0 && (bits & DIR[dir][2]) && !(f.bufAt > st.t && f.buf !== dir);
+      move(st, f, dir, speedOf(f), f.kick, !f.cpu && straight);
       collect(st, f);
     }
-    const ready = p.bombs.filter((b) => b.at <= st.t || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
+    const ready = p.bombs.filter((b) => due(st.t, b.at) || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
     if (ready.length) blast(st, ready);
     const flames = new Map(p.flames.map((flame) => [flame.cell, flame]));
     for (const f of players) if (flames.has(f.cell)) trap(st, f, flames.get(f.cell).owner);
@@ -380,6 +421,7 @@
     if (f) { eliminate(st, f, -1); f.gone = true; }
   }
 
-  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave,
-    warpOf, newGame, step, carryOut, remove, ranks, cmp, host: (st) => stateOnly.get(st) };
+  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave, due,
+    input, inputMask, latch, actionFor, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp,
+    host: (st) => stateOnly.get(st) };
 })(window.Q);

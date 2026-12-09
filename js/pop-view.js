@@ -3,10 +3,10 @@
   'use strict';
   const root = 'art/pop/';
   const v = new URL(document.currentScript.src).search;
-  let manifestTask, art;
+  let manifestTask, townPreview, art;
   const images = new Map(), standIns = new Map();
   const canvas = document.querySelector('#popCanvas');
-  const ctx = canvas.getContext('2d', { alpha: false });
+  let ctx = canvas.getContext('2d', { alpha: false });
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
@@ -233,7 +233,7 @@
   }
   const focus = { x: (P.W - 1) / 2, y: (P.H - 1) / 2 };   // 鏡頭中心（格子座標）；自己被淘汰後停在最後位置
   function render(st, now, seats = []) {
-    const p = st.pop, width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    const width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
     if (!width || !height) return;
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
@@ -257,21 +257,37 @@
     const follow = (screen, size, cell, at) => size <= screen ? (screen - size) / 2 :
       Math.min(0, Math.max(screen - size, screen / 2 - (at + .5) * cell));
     const ox = follow(width, w, u, focus.x) + wobble, oy = Q.isTouch ? follow(height, bh, h, focus.y) : (height - bh) / 2 + 12;
+    paint(st, now, width, height, ox, oy, u, h);
+  }
+  function paint(st, now, width, height, ox, oy, u, h, preview = false) {
+    const p = st.pop, w = u * P.W, bh = h * P.H;
     const at = (cell) => { const [x, y] = P.coords(cell); return [ox + (x + .5) * u, oy + (y + .5) * h]; };
-    rect(0, 0, width, height, roomLight);
+    rect(0, 0, width, height, preview ? '#162d34' : roomLight);
     rect(ox - 8, oy - 8, w + 16, bh + 16, '#112329', 16);
     rect(ox - 4, oy - 4, w + 8, bh + 8, '#668382', 12);
     const floor = loadImage(art?.tiles.floor?.file);
     for (let i = 0; i < p.board.length; i++) {
       const [x, y] = at(i), [col, row] = P.coords(i);
-      // 對戰「彰化街區」：灰色街道石磚；劇情關沿用辦公室地板
-      rect(x - u / 2, y - h / 2, u + .15, h + .15, p.story ? ((col + row) % 2 ? '#d5cec0' : '#e3ded0') : (col + row) % 2 ? '#c9c3b5' : '#d6d1c4');
+      const ground = p.story ? '' : P.townGround(col, row);
+      const road = ground === 'road' || ground === 'crossing';
+      const odd = (col + row) % 2;
+      const color = p.story ? (odd ? '#d5cec0' : '#e3ded0') : road ? '#586b77' :
+        ground === 'lane' ? (odd ? '#b5cbc5' : '#c5d6cd') : (odd ? '#d5c5ae' : '#e5d7c3');
+      rect(x - u / 2, y - h / 2, u + .15, h + .15, color);
       if (floor && p.story) {
         ctx.globalAlpha = (col + row) % 2 ? .58 : .4;
         ctx.drawImage(floor, x - u / 2, y - h / 2, u + .15, h + .15); ctx.globalAlpha = 1;
       }
       rect(x - u / 2, y + h / 2 - 1, u, 1, '#3e4a473a');
       rect(x - u / 2, y - h / 2, 1, h, '#3e4a472c');
+      if (!road) continue;
+      const side = col - (P.W - 1) / 2;
+      if (side) rect(x + side * u * .46 - u * .018, y - h / 2, u * .036, h, '#bbc9c7');
+      if (ground === 'crossing') {
+        for (const stripe of [-.26, 0, .26]) rect(x + (stripe - .072) * u, y - h * .26, u * .144, h * .52, '#e8ece2', 2);
+      } else if (!side && row % 2 === 0) {
+        rect(x - u * .02, y - h * .27, u * .04, h * .54, '#e2c37a', 2);
+      }
     }
     // 傳送口：地上發光的圓圈，同一對顏色相同（左上↔右下藍、右上↔左下紫）
     p.deco?.forEach((d, i) => {
@@ -327,6 +343,7 @@
     }
     queue.sort((a, b) => a[0] - b[0]);
     for (const [, paint] of queue) paint();
+    if (preview) return;
     // 撿到道具：角色頭上飄出道具效果，1.2 秒內往上淡出
     for (let i = toasts.length - 1; i >= 0; i--) {
       const k = toasts[i], age = now - k.at, f = st.fighters.find((a) => a.slot === k.slot);
@@ -349,6 +366,28 @@
       ctx.strokeText(count, width / 2, height / 2); ctx.fillText(count, width / 2, height / 2);
     }
   }
+  function preview() {
+    townPreview ??= preload().then(async (manifest) => {
+      for (const name of ['wall', 'box']) {
+        const file = manifest?.tiles?.[name]?.file;
+        loadImage(file);
+        if (images.has(file)) await images.get(file).decode().catch(() => {});
+      }
+      const sample = P.newGame([], { seed: 17 }), image = document.createElement('canvas');
+      const u = 40, h = u * .84, pad = 16;
+      image.width = P.W * u + pad * 2;
+      image.height = Math.ceil(P.H * h + pad * 4);
+      const battleContext = ctx;
+      ctx = image.getContext('2d');
+      try {
+        paint(sample, 0, image.width, image.height, pad, pad, u, h, true);
+        return image.toDataURL('image/png');
+      } finally {
+        ctx = battleContext;
+      }
+    });
+    return townPreview;
+  }
   // 手機右邊：水球鍵是自己角色的水球圖；道具鍵只有手上有能用的東西才出現
   const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7v9a3 3 0 0 0 6 0V5a2 2 0 0 0-4 0v10a1 1 0 0 0 2 0V8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   function touchButtons(st, me) {
@@ -356,11 +395,7 @@
     if (!ball || !item) return;
     const file = me && art?.balloons[Q.CHARS[me.c]?.id]?.file, url = file ? `url("${root}${file}${v}")` : '';
     if (url && ball.style.getPropertyValue('--balloon') !== url) ball.style.setProperty('--balloon', url);
-    const p = st.pop, live = me && !me.out && !st.over;
-    const ally = live && p.story && !me.trapped && st.fighters.some((a) => a !== me && !a.out && a.trapped && P.distance(a.cell, me.cell) <= 1);
-    // 按下去一定有作用時才出現：被困時迴紋針／自救；沒被困時救隊友、或場上有自己的遙控水球可以引爆
-    const remote = me?.remote && p.bombs.some((b) => b.owner === me.slot && b.remote);
-    const kind = !live ? '' : me.trapped ? (me.pins ? 'pin' : me.self ? 'self' : '') : ally ? 'ally' : remote ? 'remote' : '';
+    const kind = P.actionFor(st, me)?.kind || '';
     const key = kind && `${kind}${me.pins}`;
     if (item.dataset.key === key) return;
     item.dataset.key = key;
@@ -422,5 +457,5 @@
     if (e.k === 'popPickup' && pickupText[e.kind]) toasts.push({ slot: e.slot, text: pickupText[e.kind], at: performance.now() / 1000 });
     Q.sfx(e.k);
   }
-  Q.popView = { preload, render, hud, event, start };
+  Q.popView = { preload, preview, render, hud, event, start };
 })(window.Q, window.Q.pop);

@@ -64,6 +64,52 @@ test('initial fuse is 2.5 seconds, owner can leave once and cannot enter again',
   assert(f.trapped > s.t);
 });
 
+test('water balloons explode on the exact 150th tick at arbitrary game times', () => {
+  for (const elapsed of [0, 2, 5, 19, 59, 119, 170]) {
+    const s = duel(), f = s.fighters[0];
+    s.t = elapsed;
+    P.step(s, { 0: P.input(0, K.A) });
+    const start = s.t;
+    run(s, 149 * Q.DT);
+    assert.equal(s.pop.bombs.length, 1, `early at ${elapsed}s`);
+    run(s, Q.DT);
+    assert.equal(s.pop.bombs.length, 0, `late at ${elapsed}s`);
+    assert(Math.abs(s.t - start - 2.5) < 1e-8);
+    assert(flame(s, f.cell));
+  }
+});
+
+test('short taps are consumed once, held actions do not repeat and a remote acts on that tick', () => {
+  const s = duel(), f = s.fighters[0];
+  f.cap = 3;
+  f.remote = true;
+  P.step(s, { 0: P.input(K.A, K.A) });
+  assert.equal(P.actionFor(s, f).kind, 'remote');
+  run(s, .4, { 0: P.input(K.A | K.R, 0) });
+  assert.equal(s.pop.bombs.length, 1);
+  P.step(s, { 0: P.input(K.A, K.S) });
+  assert.equal(s.pop.bombs.length, 0);
+  assert(s.events.some((e) => e.k === 'popBlast'));
+  assert.equal(P.actionFor(s, f), null);
+  // 再按一次放球，即使上一個更新仍看到按住，也會辨識這次按下。
+  f.trapped = 0;
+  park(f, tile(7, 3));
+  P.step(s, { 0: P.input(K.A, K.A | K.L) });
+  assert.equal(s.pop.bombs.length, 1);
+  run(s, .5, { 0: K.A });
+  assert.equal(f.cell, tile(6, 3));
+  assert.equal(s.pop.bombs.length, 1);
+});
+
+test('the latest latched direction wins over two newly held directions', () => {
+  const s = duel(), f = s.fighters[0];
+  const pressed = P.latch(K.D | K.A, K.R);
+  P.step(s, { 0: P.input(K.D | K.R, pressed) });
+  assert(f.x > 1);
+  assert.equal(f.y, 1);
+  assert.equal(s.pop.bombs.length, 1);
+});
+
 test('blast chain uses old crates and fixed obstacles for the whole wave', () => {
   const s = duel(), a = tile(3, 3), b = tile(5, 3), box = tile(6, 3);
   floor(s, a, a + 1, b, box + 1);
@@ -269,7 +315,7 @@ test('reversing mid-step turns back at once and a late side press snaps into the
   const mid = f.x;
   run(s, Q.DT, { 0: K.L });
   assert(f.x < mid, 'moves back on the very next tick');
-  run(s, .3, { 0: K.L });
+  run(s, .3);
   assert.equal(f.cell, tile(3, 3));
   // 剛過轉角 0.1 格才按下：退回中心後往下轉，不用多走一格
   park(f, tile(3, 3));
@@ -293,8 +339,13 @@ test('the Changhua town duel map is mirrored, spawns can escape and every crate 
       assert.equal(p.deco[i], p.deco[P.W - 1 - x + (P.H - 1 - y) * P.W], 'decor mirrored');
       if (solid(i) && x && y && x < P.W - 1 && y < P.H - 1) assert(p.deco[i], 'every fixed obstacle is a street landmark');
     }
-    // 中央大路：第 7 欄從上到下都走得通
-    for (let y = 1; y < P.H - 1; y++) assert(P.open(p.board, tile(7, y)), 'centre road row ' + y);
+    for (let y = 1; y < P.H - 1; y++) for (const x of [6, 7, 8]) {
+      assert(P.open(p.board, tile(x, y)), 'centre road');
+      assert(['road', 'crossing'].includes(P.townGround(x, y)), 'painted road agrees with collision');
+    }
+    for (const y of [3, 9]) for (let x = 1; x < P.W - 1; x++) {
+      assert(P.open(p.board, tile(x, y)), 'cross-town lane');
+    }
     assert.equal(p.deco.filter((d) => d === 'portal').length, 4);
     assert(p.deco.filter((d) => d === 'bush').length >= 8);
     // 出生點：放球後往任一方向走兩格就安全
@@ -308,11 +359,11 @@ test('the Changhua town duel map is mirrored, spawns can escape and every crate 
 });
 
 test('portals send you to the opposite corner and water clears bushes', () => {
-  const s = duel(), f = s.fighters[0], a = tile(3, 3), b = P.warpOf(a);
-  assert.deepEqual([s.pop.deco[a], s.pop.deco[b], P.coords(b)], ['portal', 'portal', [11, 9]]);
-  floor(s, tile(3, 2), tile(3, 1));
-  park(f, tile(3, 2));
-  run(s, .5, { 0: K.D });
+  const s = duel(), f = s.fighters[0], a = s.pop.deco.indexOf('portal'), b = P.warpOf(a);
+  assert.deepEqual([s.pop.deco[a], s.pop.deco[b]], ['portal', 'portal']);
+  park(f, P.next(a, 1));
+  run(s, Q.DT, { 0: K.D });
+  run(s, .5);
   assert.equal(f.cell, b, 'arrives at the paired portal');
   run(s, .5);
   assert.equal(f.cell, b, 'standing still on the far portal does not bounce back');

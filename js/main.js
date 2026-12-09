@@ -14,10 +14,10 @@
   const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。lock：戰勝凱哥才開放
   const MODES = {
-    story: { name: '劇情模式', hint: '先打一場大亂鬥，接著闖卡丁車、行政大樓、爆爆樂，最後挑戰凱哥。', map: 1 },
-    brawl: { name: '星鴻快打', hint: '只打大亂鬥：把對手的血打光，最後還站著的人獲勝。', cover: 'art/brawl/cover.webp' },
-    kart: { name: '玩命關頭', hint: '彰化街區卡丁車：甩尾集氮氣、撿道具，搶先衝過紅門。', lock: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
-    pop: { name: '星鴻爆爆樂', hint: '放水球沖開紙箱，避開水柱。撐到最後就獲勝。', lock: 1 },
+    story: { name: '劇情模式', cover: 'art/story/ch1.png' },
+    brawl: { name: '星鴻快打', cover: 'art/brawl/cover.webp' },
+    kart: { name: '玩命關頭', lock: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
+    pop: { name: '星鴻爆爆樂', lock: 1 },
   };
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
@@ -248,7 +248,12 @@
     $('#optMap').hidden = pop || kart;   // 爆爆樂、卡丁車的場地固定
     if (pop) {
       current.hidden = true; preview.classList.add('pop-preview'); preview.style.backgroundImage = '';
-      $('#mapPreviewName').textContent = '彰化街區・箱子與道具每局隨機';
+      $('#mapPreviewName').textContent = '彰化街區・中央大道、兩側巷道';
+      Q.popView.preview().then((src) => {
+        if (selectedGame !== 'pop' || !current.isConnected) return;
+        current.src = src;
+        current.hidden = false;
+      });
       return;
     }
     preview.classList.remove('pop-preview');
@@ -328,13 +333,16 @@
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro'), pop = !!state?.pop || ch === POP_CH || popIn === 1;
     if (ch === undefined && !(state ? state.coop : coop)) loot = null;
-    battleMusic = pop ? 'battle' : ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') :
+    battleMusic = pop ? 'pop' : ch === undefined ? ((state ? state.coop : coop) ? 'boss' : 'battle') :
       { boss: 'boss', kart: 'kart', puz: 'door' }[Q.CHAPTERS[ch]?.k] || 'battle';
     document.body.classList.toggle('kartOn',ch!==undefined && Q.CHAPTERS[ch].k==='kart');
     document.body.classList.toggle('popOn', pop);
     $('#popCanvas').hidden = $('#popHud').hidden = !pop;
     $('#graphicsWait').hidden = pop || !graphicsLost;
-    if (pop) Q.popView.start(state?.fighters || []);
+    if (pop) {
+      Q.resetInput();
+      Q.popView.start(state?.fighters || []);
+    }
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
     intro.hidden = pop || !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
@@ -388,7 +396,10 @@
         }
         if (m.t === 'in') {
           const bits = m.b | 0;
-          if (mode === 'host' && st?.pop) p.popPress = (p.popPress || 0) | (bits & ~p.inp & (Q.K.A | Q.K.S));
+          if (mode === 'host' && st?.pop) {
+            const press = (Number.isInteger(m.p) ? m.p : bits & ~p.inp) & Q.pop.inputMask;
+            p.popPress = Q.pop.latch(p.popPress || 0, press);
+          }
           p.inp = bits; p.inpT = performance.now();
         }
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
@@ -934,7 +945,7 @@
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && (s.pop || f.team === 0)).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
-  const kartAssetVersion = new URL(document.currentScript.src).search;
+  const assetVersion = new URL(document.currentScript.src).search;
   let kMap = null;
   function kartHud(s) {
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
@@ -970,7 +981,7 @@
       const pad = $('.kartPad'), id = Q.CHARS[F.c].id;
       if (pad.dataset.driver !== id) {
         pad.dataset.driver = id;
-        pad.style.setProperty('--kart-skin', `url("art/kart/hud/${id}.webp${kartAssetVersion}")`);
+        pad.style.setProperty('--kart-skin', `url("art/kart/hud/${id}.webp${assetVersion}")`);
       }
       const item = pad.querySelector('[data-k="A"]');
       item.classList.toggle('has', !!I);
@@ -1098,6 +1109,7 @@
     const a = snaps[0], k = Math.min(1, (now - b.t) / Math.max(16, b.t - a.t));
     return { ...b.st, fighters: b.st.fighters.map((f) => {
       const o = a.st.fighters.find((x) => x.slot === f.slot);
+      if (o && b.st.pop && Math.hypot(f.x - o.x, f.y - o.y) > 1) return f;
       return o ? { ...f, x: o.x + (f.x - o.x) * k, y: o.y + (f.y - o.y) * k, z: o.z + (f.z - o.z) * k, ...(f.h !== undefined && o.h !== undefined ? { h: o.h + Math.atan2(Math.sin(f.h - o.h), Math.cos(f.h - o.h)) * k, gy: o.gy + (f.gy - o.gy) * k } : {}) } : f;   // 卡丁車車頭方向：繞最短的那一邊補間
     }) };
   }
@@ -1106,8 +1118,9 @@
   function smooth(s, a) {
     if (!prevF || s.kart || s.frz > 0 || a <= 0) return s;
     const b = 1 - a;
+    const limit = s.pop ? 1 : 200;
     return { ...s,
-      fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && Math.abs(f.x - o.x) < 200 && Math.abs(f.y - o.y) < 200 ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
+      fighters: s.fighters.map((f) => { const o = prevF.get(f.slot); return o && Math.abs(f.x - o.x) < limit && Math.abs(f.y - o.y) < limit ? { ...f, x: o.x + (f.x - o.x) * a, y: o.y + (f.y - o.y) * a, z: o.z + (f.z - o.z) * a, walk: o.walk + (f.walk - o.walk) * a } : f; }),
       projs: (s.projs || []).map((p) => ({ ...p, x: p.x - p.vx * Q.DT * b, y: p.y - (p.vy || 0) * Q.DT * b })) };
   }
   function pushBattleState() {
@@ -1133,9 +1146,13 @@
   });
   const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');   // 與 CSS #rotate 同一條件
   portrait.addEventListener('change', Q.resetTouch);
+  document.addEventListener('visibilitychange', () => {
+    if (st?.pop) { last = performance.now(); acc = 0; }
+  });
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, elapsed);
+    last = now;
     if (graphicsLost && !document.body.classList.contains('popOn')) return;
     if (screen !== 'battle') {
       if (!document.body.classList.contains('popMenuOn')) Q.renderMenu(now / 1000, dt);
@@ -1143,16 +1160,37 @@
     }
     let view = st;
     if (mode === 'local' || mode === 'host') {
-      acc += dt;
-      if (mode === 'local' && (portrait.matches || $('#keysBox').matches(':popover-open'))) acc = 0;   // 手機直拿（被「請轉橫向」蓋住）、看操作說明：本機對戰先暫停（線上不能停）
-      while (acc >= Q.DT) {
-        acc -= Q.DT;
+      // 爆爆樂留住前景掉幀的時間，避免低幀率拉長水球秒數。分批追上，隱藏分頁時暫停。
+      if (st.pop) acc = document.hidden ? 0 : acc + elapsed;
+      else acc += dt;
+      if (mode === 'local' && (portrait.matches || $('#keysBox').matches(':popover-open'))) {
+        acc = 0;
+        if (st.pop) Q.takePopPress();
+      }
+      let budget = st.pop ? Math.min(acc, 1) : acc;
+      let popBroadcast = false;
+      while (st.pop ? Q.pop.due(budget, Q.DT) : budget >= Q.DT) {
+        acc = Math.max(0, acc - Q.DT);
+        budget -= Q.DT;
         // 對戰電腦時只有一個真人：兩組鍵盤都能操作 P1
-        const inputs = mode === 'host' || cfg.vsCpu ? { 0: Q.inputAny() } : { 0: Q.inputP1(), 1: Q.inputP2() };
-        // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
-        if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) {
-          inputs[p.slot] = performance.now() - (p.inpT || 0) < 500 ? p.inp | (p.popPress || 0) : 0;
-          p.popPress = 0;
+        const oneKeyboard = mode === 'host' || cfg.vsCpu;
+        const inputs = {};
+        if (st.pop && Q.pop.due(acc, Q.DT)) {
+          // 追上舊畫面的時間時沿用上一筆按住的鍵。新按下的水球和道具從當前這一步開始。
+          for (const f of st.fighters) if (!f.cpu) inputs[f.slot] = f.prev;
+        } else {
+          inputs[0] = oneKeyboard ? Q.inputAny() : Q.inputP1();
+          if (!oneKeyboard) inputs[1] = Q.inputP2();
+          if (st.pop) {
+            inputs[0] = Q.pop.input(inputs[0], Q.takePopPress(oneKeyboard ? undefined : 0));
+            if (!oneKeyboard) inputs[1] = Q.pop.input(inputs[1], Q.takePopPress(1));
+          }
+          // 玩家切到背景後就不再送按鍵：超過 0.5 秒沒收到就當放開，角色不會一直跑出場
+          if (mode === 'host') for (const p of room.players) if (p.slot && !p.cpu) {
+            const active = performance.now() - (p.inpT || 0) < 500, held = active ? p.inp : 0;
+            inputs[p.slot] = st.pop ? Q.pop.input(held, active ? p.popPress : 0) : held;
+            p.popPress = 0;
+          }
         }
         for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 'ref');   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：用基準電腦
         for (const k in cpus) inputs[k] = st.pop ? Q.popAI(st, +k, cfg.lv) : Q.ai(st, +k, cpus[k]);
@@ -1160,12 +1198,20 @@
         Q.step(st, inputs);
         for (const e of st.events) { (st.pop ? Q.popView.event : Q.fx)(e); if (mode === 'host') pendingEv.push(e); }
         st.events = [];
-        if (mode === 'host' && ++tick % 2 === 0) pushBattleState(); // 30Hz 廣播
+        if (mode === 'host' && ++tick % 2 === 0) {
+          if (st.pop) popBroadcast = true;
+          else pushBattleState(); // 30Hz 廣播
+        }
       }
-      view = smooth(st, acc / Q.DT);
+      if (popBroadcast) pushBattleState();
+      view = smooth(st, Math.min(1, acc / Q.DT));
     } else if (mode === 'client') {
       const b = Q.inputAny();
-      if (b !== lastBits || now - lastSend > 150) { Q.net.send({ t: 'in', b }); lastBits = b; lastSend = now; }
+      const pop = document.body.classList.contains('popOn'), p = pop ? Q.takePopPress() : 0;
+      if (p || b !== lastBits || now - lastSend > 150) {
+        Q.net.send(pop ? { t: 'in', b, p } : { t: 'in', b });
+        lastBits = b; lastSend = now;
+      }
       view = clientState(now);
       // 房主把遊戲切到背景時，房主那邊整局會暫停：超過 1.5 秒沒收到畫面就提示，不要讓人以為當機
       const lag = snaps.length && now - snaps[snaps.length - 1].t > 1500;
@@ -1246,11 +1292,11 @@
     const g = b.dataset.mode, M = MODES[g], open = !M.lock || Q.kaiOpen();
     selectedGame = g;
     $('#modeHeading').textContent = M.name;
-    $('#modeHint').textContent = open ? M.hint : '戰勝凱哥（劇情模式通關）即可解鎖。';
+    $('#modeUnlockHint').hidden = open;
     $('#modeChoices').hidden = !open;
-    const art = $('#modeMenu .pop-menu-art');   // 爆爆樂用自己的封面，其他用代表場地
-    if (M.map === undefined && g !== 'brawl') art.style.removeProperty('--mode-cover');
-    else art.style.setProperty('--mode-cover', `url("${M.cover ? M.cover + kartAssetVersion : Q.MAPS[M.map ?? cfg.map].url}")`);
+    const art = $('#modeMenu .pop-menu-art');
+    if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover + assetVersion}")`);
+    else art.style.removeProperty('--mode-cover');
     show('modeMenu');
     if (open) $('#modeSolo').focus({ preventScroll: true });
   }; });

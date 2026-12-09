@@ -17,7 +17,7 @@
     for (const f of p.flames) add(f.cell, st.t, f.until);
     while (upcoming.length) {
       const at = Math.min(...upcoming.map((b) => p.flames.some((f) => f.cell === b.cell) ? st.t : b.at));
-      const first = upcoming.filter((b) => b.at <= at || (at === st.t && p.flames.some((f) => f.cell === b.cell)));
+      const first = upcoming.filter((b) => P.due(at, b.at) || (at === st.t && p.flames.some((f) => f.cell === b.cell)));
       const { chain, cells } = P.wave(board, upcoming, first);
       for (const cell of cells.keys()) {
         add(cell, at, at + TUNE.flame);
@@ -50,11 +50,14 @@
       if (here.depth >= max) continue;
       for (let d = 0; d < 4; d++) {
         const cell = next(here.cell, d), eta = here.eta + t;
-        if (visited.has(cell) || !open(st.pop.board, cell) || occupied.has(cell) ||
+        const paired = st.pop.deco[cell] === 'portal' ? P.warpOf(cell) : cell;
+        const arrival = occupied.has(paired) ? cell : paired;
+        if (visited.has(arrival) || !open(st.pop.board, cell) || occupied.has(cell) ||
             !clear(danger, here.cell, here.eta + .025, here.eta + t * .53) ||
-            !clear(danger, cell, here.eta + t * .47, eta + .075)) continue;
-        visited.add(cell);
-        nodes.push({ cell, dir: here.dir < 0 ? d : here.dir, depth: here.depth + 1, eta });
+            !clear(danger, cell, here.eta + t * .47, eta + .075) ||
+            !clear(danger, arrival, eta, eta + .075)) continue;
+        visited.add(arrival);
+        nodes.push({ cell: arrival, dir: here.dir < 0 ? d : here.dir, depth: here.depth + 1, eta });
       }
     }
     return nodes;
