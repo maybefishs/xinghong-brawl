@@ -329,18 +329,41 @@
       ctx.strokeText(count, width / 2, oy + bh / 2); ctx.fillText(count, width / 2, oy + bh / 2);
     }
   }
+  // 手機右邊：水球鍵是自己角色的水球圖；道具鍵只有手上有能用的東西才出現
+  const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7v9a3 3 0 0 0 6 0V5a2 2 0 0 0-4 0v10a1 1 0 0 0 2 0V8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  function touchButtons(st, me) {
+    const ball = document.querySelector('.popBalloon'), item = document.querySelector('.popItem');
+    if (!ball || !item) return;
+    const file = me && art?.balloons[Q.CHARS[me.c]?.id]?.file, url = file ? `url("${root}${file}${v}")` : '';
+    if (url && ball.style.getPropertyValue('--balloon') !== url) ball.style.setProperty('--balloon', url);
+    const p = st.pop, live = me && !me.out && !st.over;
+    const ally = live && p.story && !me.trapped && st.fighters.some((a) => a !== me && !a.out && a.trapped && P.distance(a.cell, me.cell) <= 1);
+    // 被困：迴紋針 > 自救；沒被困：救隊友 > 遙控引爆 > 迴紋針（先亮著提醒手上有，被困時才按得動）
+    const kind = !live ? '' : me.trapped ? (me.pins ? 'pin' : me.self ? 'self' : '') :
+      ally ? 'ally' : me.remote ? 'remote' : me.pins ? 'pin' : '';
+    const key = kind && `${kind}${me.pins}${!!me.trapped}`;
+    if (item.dataset.key === key) return;
+    item.dataset.key = key;
+    item.hidden = !kind;
+    item.classList.toggle('idle', kind === 'pin' && !me.trapped);
+    const name = { pin: '迴紋針戳破泡泡', self: '自救', ally: '救隊友', remote: '遙控引爆' }[kind] || '';
+    item.setAttribute('aria-label', name);
+    item.innerHTML = kind === 'pin' ? PIN_SVG + `<b>${me.pins}</b>` : kind === 'remote' ? `<img src="${root}items-remote.webp${v}" alt="">` :
+      kind === 'self' ? '自救' : kind === 'ally' ? '救人' : '';
+  }
   function hud(st, seats) {
     const p = st.pop, remaining = Math.max(0, Math.ceil(P.TUNE.time - st.t - 1e-6));
     const local = st.fighters.filter((a) => seats.includes(a.slot));
     const f = local.find((a) => a.trapped) || local[0], left = p.enemies.filter((a) => !a.out).length;
     set(get('popTime'), `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
     set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
-    const keys = Q.isTouch ? '左邊十字鍵移動・右邊按鈕放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
+    const keys = Q.isTouch ? '左邊圓環移動・點水球放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
       st.over ? '本局結束' : f?.trapped ? (f.pins ? '按道具鍵用迴紋針戳破泡泡' : f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
       p.ready > 0 || st.t < 3 ? keys : '';
     set(get('popNotice'), status);
+    touchButtons(st, local[0]);
     const key = JSON.stringify([st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]),
       local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick, a.pins, a.chair])]);
     if (key === lastHud) return;
