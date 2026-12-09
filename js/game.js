@@ -574,6 +574,7 @@ window.Q = window.Q || {};
   }
 
   Q.step = (st, inputs) => {
+    if (st.pop) return Q.pop.step(st, inputs);
     if (st.intro > 0) return stepEntry(st, inputs);
     if (st.kart) return st.over ? undefined : stepKart(st, inputs);
     if (st.frz > 0) {      // 必殺過場／命中動畫：所有人、飛行物、計時都停住（最後一擊的命中動畫也先播完才 GAME!）
@@ -697,6 +698,7 @@ window.Q = window.Q || {};
   // ===== 章節接力：上一章的傷害帶進下一章（先回一點血；倒下的人半血歸隊）=====
   // sh = 卡丁車名次換到的魔王戰護盾（點數），一路帶到魔王戰才套用；中間的敲門關原封不動傳下去
   Q.carryOut = (st) => {
+    if (st.pop) return Q.pop.carryOut(st);
     const fs = st.fighters.filter((f) => f.team === 0 && f.of === undefined && !f.gone);
     const out = Object.fromEntries(fs.map((f) => {
       const H = hpMax(f), d = f.out ? H * (1 - Q.CARRY.outHp) : f.dmg;
@@ -706,7 +708,9 @@ window.Q = window.Q || {};
     return out;
   };
   Q.newChapter = (team, ch, carry) => {
-    const k = Q.CHAPTERS[ch].k, st = { puz: Q.newPuzzle, kart: Q.newKart, boss: Q.newCoop }[k](team);
+    const k = Q.CHAPTERS[ch].k;
+    if (k === 'pop') return Object.assign(Q.pop.newGame(team, { story: true, carry }), { ch });
+    const st = { puz: Q.newPuzzle, kart: Q.newKart, boss: Q.newCoop }[k](team);
     st.ch = ch;
     if (k === 'kart') { const E = Q.BOSS.entry; st.intro = E.fly + E.wait + E.count; st.ent = 1; }   // 開場字幕播完再倒數 3 秒（沿用魔王戰開場的時間表，沒有魔王就不飛）
     if (Q.CHAPTERS[ch].k === 'boss') {   // 魔王戰開場：凱哥先在右上方場外，stepEntry 讓他飛進來
@@ -1001,6 +1005,7 @@ window.Q = window.Q || {};
   }
   // 斷線玩家：直接退場
   Q.removeSlot = (st, slot) => {
+    if (st.pop) return Q.pop.remove(st, slot);
     const f = st.fighters.find((x) => x.slot === slot);
     if (f && !f.out) { f.out = true; f.gone = true; f.outT = st.t; ev(st, 'leave', 800, 450, ZC, slot); }
   };
@@ -1009,13 +1014,16 @@ window.Q = window.Q || {};
   Q.ranking = (st) => st.fighters.filter((f) => f.of === undefined).sort((a, b) =>
     (b.slot === st.winner) - (a.slot === st.winner) || (a.out - b.out) || (b.outT - a.outT));
 
-  Q.isFinishedBrawl = (st) => !!(st?.over && !st.coop && !st.kart && !st.puz && st.ch === undefined);
+  Q.isFinishedBrawl = (st) => !!(st?.over && !st.coop && !st.kart && !st.puz && !st.pop && st.ch === undefined);
   // 大亂鬥有真人勝出才開放挑寶。
   Q.canClaimMatchLoot = (st) => Q.isFinishedBrawl(st) && st.winner >= 0 &&
     st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
   const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad']);
-  Q.snapshot = (st) => JSON.stringify(st, (k, v) =>
-    HOST_ONLY.has(k) ? undefined : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
+  Q.snapshot = (st) => {
+    const precision = st?.pop ? 1000 : 10;
+    return JSON.stringify(st, (k, v) =>
+      HOST_ONLY.has(k) || st?.pop && k === 'seed' ? undefined : typeof v === 'number' ? Math.round(v * precision) / precision : v);
+  };
 })(window.Q);

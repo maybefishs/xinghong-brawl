@@ -1,0 +1,225 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+global.window = global;
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+require('../js/data.js');
+require('../js/game.js');
+require('../js/pop.js');
+require('../js/pop-ai.js');
+const P = Q.pop, K = Q.K, tile = (x, y) => x + y * P.W;
+const party = (n, cpu = false) => Q.CHARS.slice(0, n).map((_, slot) => ({ slot, c: slot, cpu }));
+const duel = () => P.newGame(party(2), { seed: 17 });
+function run(s, seconds, inputs = {}) {
+  for (let tick = 0; tick < Math.round(seconds / Q.DT); tick++) {
+    P.step(s, typeof inputs === 'function' ? inputs(s) : inputs);
+    s.events = [];
+  }
+}
+function park(f, cell) {
+  [f.x, f.y] = P.coords(cell);
+  Object.assign(f, { cell, target: -1 });
+}
+const floor = (s, ...cells) => { for (const i of cells) s.pop.board[i] = P.TILE.floor; };
+const flame = (s, cell) => s.pop.flames.some((f) => f.cell === cell);
+
+test('13×9 seeds are repeatable, safe at the four spawns and connected once crates clear', () => {
+  for (let n = 1; n <= 4; n++) for (let seed = 0; seed < 80; seed++) {
+    const s = P.newGame(party(n), { story: true, seed }), p = s.pop;
+    const host = P.host(s), seen = new Set([s.fighters[0].cell]);
+    assert.equal(p.board.length, 117);
+    assert.deepEqual(P.newGame(party(n), { story: true, seed }).pop, p);
+    assert.equal(p.enemies.length, n + 1);
+    for (const i of seen) for (let d = 0; d < 4; d++) {
+      const t = P.next(i, d);
+      if (p.board[t] >= P.TILE.desk || P.open(p.board, t)) seen.add(t);
+    }
+    assert(seen.has(host.exit));
+    assert(p.enemies.every((e) => seen.has(e.cell)));
+    assert([...host.drops.keys()].every((i) => seen.has(i)));
+    for (const f of s.fighters) {
+      assert(P.DIR.filter((_, d) => P.open(p.board, P.next(f.cell, d))).length >= 2);
+      assert(p.enemies.every((e) => P.distance(e.cell, f.cell) >= 5));
+      assert.deepEqual([f.cap, f.power, f.shoes], [1, 1, 0]);
+    }
+  }
+});
+
+test('initial fuse is 2.5 seconds, owner can leave once and cannot enter again', () => {
+  const s = duel(), f = s.fighters[0], start = f.cell;
+  run(s, .42, { 0: K.A | K.R });
+  assert.equal(f.cell, start + 1);
+  run(s, .4, { 0: K.L });
+  assert.equal(f.cell, start + 1);
+  run(s, 1.65);
+  assert.equal(s.pop.bombs.length, 1);
+  run(s, .06);
+  assert.equal(s.pop.bombs.length, 0);
+  assert.equal(f.activeBombs, 0);
+  assert(flame(s, start + 1));
+  assert(f.trapped > s.t);
+});
+
+test('blast chain uses old crates and fixed obstacles for the whole wave', () => {
+  const s = duel(), a = tile(3, 3), b = tile(5, 3), box = tile(6, 3);
+  floor(s, a, a + 1, b, box + 1);
+  s.pop.board[box] = P.TILE.box;
+  s.pop.bombs.push({ cell: a, power: 2, at: 0, c: 0, owner: 0, dir: -1 },
+    { cell: b, power: 4, at: 9, c: 1, owner: 1, dir: -1 });
+  s.fighters.forEach((f) => { f.activeBombs = 1; });
+  assert(P.forecast(s).get(box).some(([at]) => at === 0));
+  run(s, Q.DT);
+  assert.equal(s.pop.bombs.length, 0);
+  assert.equal(s.pop.board[box], P.TILE.debris);
+  assert(flame(s, box));
+  assert(!flame(s, box + 1));
+  assert(!flame(s, tile(4, 4)));
+});
+
+test('story rescues nearby teammates, solo can rescue once and supply is idempotent', () => {
+  const carry = { 0: 26, sh: { 0: 8 }, relic: 1 };
+  const s = P.newGame(party(2), { story: true, seed: 0, carry });
+  const [a, b] = s.fighters;
+  a.trapped = 4;
+  park(b, a.cell + 1);
+  run(s, Q.DT, { 1: K.S });
+  assert.equal(a.trapped, 0);
+  a.trapped = 4;
+  park(b, a.cell + 2);
+  run(s, Q.DT);
+  run(s, Q.DT, { 1: K.S });
+  assert.equal(a.trapped, 4);
+  assert.deepEqual(P.carryOut(s), carry);
+  s.pop.enemies.forEach((e) => { e.out = true; });
+  s.pop.exit = b.cell;
+  run(s, Q.DT);
+  assert.equal(s.winTeam, 0);
+  assert.deepEqual(P.carryOut(s), { ...carry, sh: { 0: 23, 1: 15 } });
+  assert.deepEqual(P.carryOut(s), { ...carry, sh: { 0: 23, 1: 15 } });
+  const solo = P.newGame(party(1), { story: true });
+  const f = solo.fighters[0];
+  f.trapped = 4;
+  run(solo, Q.DT, { 0: K.S });
+  assert.equal(f.trapped, 0);
+  assert.equal(f.self, 0);
+  f.trapped = 4;
+  run(solo, Q.DT);
+  assert.equal(solo.over, true);
+});
+
+test('all six boosts work with bounds, including remote detonation and kicking', () => {
+  const s = duel(), f = s.fighters[0];
+  for (const kind of P.ITEMS) for (let n = 0; n < 8; n++) {
+    s.pop.items.push({ kind, cell: f.cell, at: s.t });
+    run(s, Q.DT);
+  }
+  assert.deepEqual([f.cap, f.power, f.shoes, f.shield, f.remote, f.kick], [5, 5, 3, 1, true, true]);
+  const b = s.fighters[1], aCell = tile(1, 3);
+  floor(s, aCell, aCell + 1, aCell + 2, aCell + 3);
+  park(f, aCell);
+  park(b, aCell + 1);
+  run(s, Q.DT, { 1: K.A });
+  run(s, Q.DT, { 0: K.R, 1: K.D });
+  assert.equal(s.pop.bombs[0].cell, aCell + 2);
+  run(s, .34, { 0: K.A });
+  assert(s.pop.bombs.some((v) => v.owner === 0 && v.remote));
+  run(s, Q.DT, { 0: K.S });
+  assert(!s.pop.bombs.some((v) => v.owner === 0));
+  assert.equal(f.shield, 0);
+  assert.equal(f.trapped, 0);
+});
+
+test('deadline ranks by survival and scores, ties are draws, and fresh rounds reset', () => {
+  const s = duel();
+  s.t = P.TUNE.time - Q.DT;
+  s.fighters[1].boxes = 3;
+  run(s, Q.DT);
+  assert.equal(s.winner, 1);
+  assert.equal(s.over, true);
+  const tie = P.newGame(party(4), { seed: 3 });
+  tie.t = P.TUNE.time - Q.DT;
+  run(tie, Q.DT);
+  assert.equal(tie.winner, -1);
+  const fresh = P.newGame(party(4), { seed: 4 });
+  assert.notDeepEqual(fresh.pop.board, tie.pop.board);
+  assert(fresh.fighters.every((f) => !f.out && !f.trapped && !f.boxes));
+});
+
+test('host snapshots hide the buried exit and item locations and exclude brawl rewards', () => {
+  const s = P.newGame(party(4), { story: true, seed: 1820339711, carry: { sh: { 0: 4 } } });
+  const copy = JSON.parse(Q.snapshot(s));
+  assert.equal(copy.pop.seed, undefined);
+  assert.deepEqual(copy.pop.board, s.pop.board);
+  assert.equal(copy.pop.exit, -1);
+  assert.deepEqual(copy.pop.items, []);
+  assert.equal(P.host(copy), undefined);
+  const duel = P.newGame(party(2), { seed: 8 });
+  duel.fighters[1].out = true;
+  run(duel, Q.DT);
+  assert.equal(duel.winner, 0);
+  assert.equal(Q.canClaimMatchLoot(JSON.parse(Q.snapshot(duel))), false);
+});
+
+test('the last trapped fighter must survive and opponent contact pops their bubble', () => {
+  const s = duel(), [a, b] = s.fighters;
+  a.trapped = .04;
+  b.out = true;
+  run(s, Q.DT);
+  assert.equal(s.over, false);
+  run(s, .1);
+  assert.equal(s.winner, -1);
+  const p = duel(), [u, v] = p.fighters;
+  v.trapped = 4;
+  park(u, v.cell);
+  run(p, Q.DT);
+  assert.equal(v.out, true);
+  assert.equal(u.kos, 1);
+  assert.equal(p.winner, u.slot);
+});
+
+test('four AI rivals roam and use the map while surviving their opening blasts', () => {
+  let survived = 0, blasts = 0;
+  for (const seed of [2, 17, 54]) {
+    const s = P.newGame(party(4, true), { seed });
+    run(s, 8, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot)])));
+    survived += s.fighters.filter((f) => !f.out && !f.trapped).length;
+    blasts += s.fighters.reduce((n, f) => n + f.boxes, 0);
+    assert(s.fighters.every((f) => f.walk > 1));
+  }
+  assert(survived >= 9, `AI survived ${survived}/12 opening rounds`);
+  assert(blasts >= 6, `AI blew up ${blasts} crates`);
+});
+
+test('directional inputs clear generated missions end to end for parties of one through four', () => {
+  for (let n = 1; n <= 4; n++) for (const seed of [2, 17, 54]) {
+    const s = P.newGame(party(n), { story: true, seed });
+    run(s, 40, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot, 3)])));
+    assert.equal(s.winTeam, 0, `mission for ${n} players with seed ${seed}`);
+    assert(s.pop.enemies.every((e) => e.out));
+    assert(s.pop.exit >= 0 && s.fighters.some((f) => !f.out && f.cell === s.pop.exit));
+  }
+});
+
+test('the runtime art manifest contains all nine characters and every frame and lossless asset', () => {
+  const dir = path.join(__dirname, '../art/pop');
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  const ids = Q.CHARS.map((f) => f.id).sort();
+  assert.deepEqual(Object.keys(manifest.characters).sort(), ids);
+  assert.deepEqual(Object.keys(manifest.balloons).sort(), ids);
+  assert.deepEqual(Object.keys(manifest.items), P.ITEMS);
+  assert.equal(Object.keys(manifest.tiles).length, 8);
+  assert.equal(Object.keys(manifest.enemies).length, 3);
+  for (const char of Object.values(manifest.characters)) {
+    assert.deepEqual(char.anchor, [64, 136]);
+    assert.deepEqual(char.order, ['down', 'up', 'left', 'right']);
+    for (const d of char.order) assert.equal(char.directions[d].length, 3);
+  }
+  for (const e of Object.values(manifest.enemies)) assert.equal(e.move.length + e.hit.length, 3);
+  const groups = ['characters', 'tiles', 'balloons', 'items', 'enemies'];
+  const files = [...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)), manifest.cover];
+  for (const file of files) {
+    const webp = readFileSync(path.join(dir, file));
+    assert.equal(webp.toString('ascii', 8, 16), 'WEBPVP8L', file);
+  }
+});

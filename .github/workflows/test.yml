@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node test/sim.test.js
+      - run: node --test test/pop.test.js
   version:
     runs-on: ubuntu-latest
     steps:

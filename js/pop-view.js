@@ -1,0 +1,272 @@
+// 畫面只讀本機或房主的快照。格位與水柱命中一律由 pop.js 判定。
+(function (Q, P) {
+  'use strict';
+  const root = 'art/pop/';
+  const v = new URL(document.currentScript.src).search;
+  let manifestTask, art;
+  const images = new Map(), standIns = new Map();
+  const canvas = document.querySelector('#popCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const media = matchMedia('(prefers-reduced-motion: reduce)');
+  const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
+  const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
+    shield: '護盾', remote: '遙控', kick: '踢球' };
+  const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
+  const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
+  let roomLight, lastBlast = -10, lastHud = '';
+  const get = (id) => document.getElementById(id);
+  const set = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  function loadImage(file) {
+    if (!file) return null;
+    if (!images.has(file)) {
+      const img = new Image();
+      img.src = root + file + v;
+      images.set(file, img);
+    }
+    const img = images.get(file);
+    return img.complete && img.naturalWidth ? img : null;
+  }
+  function preload(team = []) {
+    manifestTask ??= fetch(root + 'manifest.json' + v).then((response) => response.ok ? response.json() : null)
+      .then((manifest) => { art = manifest; return manifest; }).catch(() => null);
+    return manifestTask.then((m) => {
+      if (!m) return;
+      if (m.cover) document.documentElement.style.setProperty('--pop-cover', `url("${root}${m.cover}${v}")`);
+      if (!team.length) return;
+      for (const set of [m.tiles, m.items, m.enemies]) for (const s of Object.values(set || {})) loadImage(s.file);
+      for (const f of team) {
+        const id = Q.CHARS[f.c]?.id;
+        loadImage(m.characters[id]?.file);
+        loadImage(m.balloons[id]?.file);
+      }
+    });
+  }
+  function ellipse(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function rect(x, y, w, h, color, radius = 0) {
+    ctx.fillStyle = color;
+    if (!radius) { ctx.fillRect(x, y, w, h); return; }
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fill();
+  }
+  function prop(entry, x, y, w, h, frame = null) {
+    const img = loadImage(entry?.file);
+    if (!img) return false;
+    const [sx, sy, sw, sh] = frame || [0, 0, img.naturalWidth, img.naturalHeight];
+    const scale = Math.min(w / sw, h / sh), dw = sw * scale, dh = sh * scale;
+    const [ax, ay] = entry.anchor || [sw / 2, sh];
+    ctx.drawImage(img, sx, sy, sw, sh, x - ax * scale, y - ay * scale, dw, dh);
+    return true;
+  }
+  function tileFallback(i, x, y, u, h) {
+    const colors = ['#d5cec0', '#dfdfcf', '#75846c', '#c4c6b8', '#d7aa65', '#b0956d'];
+    rect(x - u * .41, y - h * .42, u * .82, h * .78, '#536568', u * .08);
+    rect(x - u * .42, y - h * .54, u * .84, h * .72, colors[i], u * .06);
+    rect(x - u * .29, y - h * .13, u * .58, h * .08, '#f1e9d5', u * .04);
+  }
+  function waterFx(st, fl, wet, x, y, u, h) {
+    const left = Math.max(0, (fl.until - st.t) / P.TUNE.flame);
+    if (left <= 0) return;
+    const hue = skin[fl.c] ?? 194, fade = Math.min(1, left * 2 + .14);
+    ctx.globalAlpha = fade * .92;
+    const jets = P.DIR.filter((_, d) => {
+      const neighbor = wet.get(P.next(fl.cell, d));
+      return neighbor && (neighbor.origin === fl.origin || neighbor.origin === neighbor.cell || fl.origin === fl.cell);
+    });
+    const tide = h * (.56 + .15 * left);
+    function stream(color, width) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'butt';
+      ctx.beginPath();
+      for (const [dx, dy] of jets) {
+        ctx.moveTo(x, y); ctx.lineTo(x + dx * (u * .5 + .5), y + dy * (h * .5 + .5));
+      }
+      ctx.stroke();
+    }
+    stream(`hsl(${hue} 91% 56% / .76)`, tide);
+    stream(`hsl(${hue} 98% 76% / .90)`, tide * .62);
+    stream('#dffaffbd', tide * .22);
+    const light = ctx.createRadialGradient(x, y, 0, x, y, u * .49);
+    light.addColorStop(0, '#efffff'); light.addColorStop(.35, `hsl(${hue} 91% 83% / .94)`);
+    light.addColorStop(1, `hsl(${hue} 88% 60% / .05)`);
+    ellipse(x, y, u * .43, h * .36, light);
+    if (!media.matches) for (let i = 0; i < 5; i++) {
+      const phase = (1 - left) + i / 7, sign = i % 2 ? -1 : 1, wobble = Math.sin(fl.cell + i * 2.4);
+      ellipse(x + u * wobble * (.18 + phase * .29), y + sign * h * phase * .28,
+        u * (.038 + i * .005), h * .045, i % 2 ? '#eaffff' : '#83d5f4');
+    }
+    ctx.globalAlpha = 1;
+  }
+  function balloon(b, t, x, y, u, h) {
+    const c = skin[b.c] ?? 194;
+    const swell = media.matches ? 1 : 1 + Math.sin(t * (b.at - t < .75 ? 27 : 8) + b.id) * .075;
+    if (prop(art?.balloons[Q.CHARS[b.c]?.id], x, y + h * .26, u * .66 * swell, h * .74 * swell)) return;
+    ellipse(x, y + h * .22, u * .26, h * .095, '#192d3850');
+    const water = ctx.createRadialGradient(x - u * .11, y - h * .15, 0, x, y, u * .33);
+    water.addColorStop(0, '#edffff'); water.addColorStop(.25, `hsl(${c} 95% 82%)`);
+    water.addColorStop(.75, `hsl(${c} 82% 57%)`); water.addColorStop(1, `hsl(${c} 71% 41%)`);
+    ellipse(x, y, u * .30 * swell, h * .28 * swell, water);
+    ellipse(x + u * .17, y - h * .18, u * .052, h * .037, `hsl(${c} 74% 53%)`);
+  }
+  function actor(st, f, x, y, u, h) {
+    const enemy = f.slot === undefined;
+    const trapped = !enemy && f.trapped > st.t && !f.out;
+    const tint = enemy ? '#b36140' : Q.PCOLORS[f.slot];
+    const feet = y + h * .41, id = enemy ? f.kind : Q.CHARS[f.c]?.id;
+    const hit = enemy && f.out, alpha = hit ? Math.max(0, 1 - (st.t - f.hitAt) * 2.8) : 1;
+    if (alpha <= 0) return;
+    ctx.globalAlpha = alpha;
+    ellipse(x, feet - h * .04, u * .23, h * .075, '#1d353978');
+    if (!enemy) ellipse(x, feet, u * .235, h * .05, tint);
+    const img = enemy ? art?.enemies[id] : art?.characters[id];
+    const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
+    const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
+    if (!prop(img, x, feet, h * .95, h * .94, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
+      if (enemy) {
+        ellipse(x, feet - h * .31, u * .25, h * .29, ['#91b961', '#dd8646', '#989be0'][f.kind]);
+        ellipse(x - u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
+        ellipse(x + u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
+      } else {
+        if (!standIns.has(id)) standIns.set(id, Q.bodyEl(f.c, 'idle', 112));
+        const figure = standIns.get(id), hh = h * .85, ww = hh * figure.width / figure.height;
+        ctx.drawImage(figure, x - ww / 2, feet - hh, ww, hh);
+      }
+    }
+    if (trapped) {
+      const glow = ctx.createRadialGradient(x - u * .12, y - h * .22, h * .02, x, y - h * .05, h * .44);
+      glow.addColorStop(0, '#efffff45'); glow.addColorStop(.69, '#70dfff35');
+      glow.addColorStop(.91, '#8ce4f9a0'); glow.addColorStop(1, '#75baf5');
+      ellipse(x, y - h * .05, h * .48, h * .45, glow);
+      ellipse(x - h * .18, y - h * .3, h * .11, h * .037, '#edffffd9');
+    } else if (!enemy && f.shield) {
+      ctx.lineWidth = Math.max(1.5, h * .038); ctx.strokeStyle = '#bff28a';
+      ctx.beginPath(); ctx.ellipse(x, y, h * .44, h * .44, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (!enemy) {
+      ctx.font = `900 ${Math.max(9, h * .20)}px system-ui`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f6ffff'; ctx.strokeStyle = '#142c31'; ctx.lineWidth = Math.max(2, h * .06);
+      const label = trapped ? Math.ceil(f.trapped - st.t) : Q.label(f);
+      ctx.strokeText(label, x, feet - h * .91); ctx.fillText(label, x, feet - h * .91);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function render(st, now) {
+    const p = st.pop, width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    if (!width || !height) return;
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      roomLight = ctx.createLinearGradient(0, 0, width, height);
+      roomLight.addColorStop(0, '#193a3e'); roomLight.addColorStop(.55, '#162d34'); roomLight.addColorStop(1, '#102128');
+    }
+    if (!roomLight) roomLight = '#162d34';
+    const side = Q.isTouch ? Math.min(120, width * .15) : Math.min(144, width * .14);
+    const gutterY = height <= 320 ? 64 : 80;
+    const u = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
+    const h = u * .84, w = u * P.W, bh = h * P.H;
+    const wobble = !media.matches && now - lastBlast < .19 ? Math.sin((now - lastBlast) * 96) * (1 - (now - lastBlast) / .19) * 2.5 : 0;
+    const ox = (width - w) / 2 + wobble, oy = (height - bh) / 2 + 12;
+    const at = (cell) => { const [x, y] = P.coords(cell); return [ox + (x + .5) * u, oy + (y + .5) * h]; };
+    rect(0, 0, width, height, roomLight);
+    rect(ox - 8, oy - 8, w + 16, bh + 16, '#112329', 16);
+    rect(ox - 4, oy - 4, w + 8, bh + 8, '#668382', 12);
+    const floor = loadImage(art?.tiles.floor?.file);
+    for (let i = 0; i < p.board.length; i++) {
+      const [x, y] = at(i), [col, row] = P.coords(i);
+      rect(x - u / 2, y - h / 2, u + .15, h + .15, (col + row) % 2 ? '#d5cec0' : '#e3ded0');
+      if (floor) {
+        ctx.globalAlpha = (col + row) % 2 ? .58 : .4;
+        ctx.drawImage(floor, x - u / 2, y - h / 2, u + .15, h + .15); ctx.globalAlpha = 1;
+      }
+      rect(x - u / 2, y + h / 2 - 1, u, 1, '#3e4a473a');
+      rect(x - u / 2, y - h / 2, 1, h, '#3e4a472c');
+    }
+    const queue = [];
+    for (let i = 0; i < p.board.length; i++) {
+      const tile = p.board[i];
+      if (!tile || i === p.exit) continue;
+      const [x, y] = at(i), low = tile === P.TILE.debris;
+      queue.push([y, () => {
+        if (low) { prop(art?.tiles.debris, x, y + h * .25, u * .45, h * .34); return; }
+        ellipse(x, y + h * .34, u * .37, h * .1, '#2639353d');
+        if (!prop(art?.tiles[tileName[tile]], x, y + h * .38, u * .94, h * .92)) tileFallback(tile, x, y, u, h);
+      }]);
+    }
+    if (p.exit >= 0) {
+      const [x, y] = at(p.exit), unlocked = p.enemies.every((e) => e.out);
+      ellipse(x, y + h * .27, u * .39, h * .14, unlocked ? '#bff28a' : '#526b5a');
+      if (!prop(art?.tiles.exit, x, y + h * .29, u * .82, h * .90)) rect(x - u * .31, y - h * .44, u * .62, h * .75, '#28685b', u * .06);
+    }
+    for (const item of p.items) if (item.at <= st.t) {
+      const [x, y] = at(item.cell);
+      const bob = media.matches ? 0 : Math.sin(now * 5 + item.cell) * h * .065;
+      ellipse(x, y + h * .21, u * .21, h * .07, '#1d353942');
+      if (!prop(art?.items[item.kind], x, y + h * .27 + bob, u * .63, h * .62)) {
+        ellipse(x, y + bob, u * .22, h * .22, '#e2fff1');
+        ctx.fillStyle = '#28685b'; ctx.font = `900 ${h * .4}px system-ui`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(itemMark[item.kind], x, y + bob);
+      }
+    }
+    for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st.t, x, y, u, h)]); }
+    for (const f of [...st.fighters.filter((player) => !player.out), ...p.enemies]) {
+      const x = ox + (f.x + .5) * u, y = oy + (f.y + .5) * h;
+      queue.push([y, () => actor(st, f, x, y, u, h)]);
+    }
+    queue.sort((a, b) => a[0] - b[0]);
+    for (const [, paint] of queue) paint();
+    const wet = new Map(p.flames.map((f) => [f.cell, f]));
+    for (const f of wet.values()) waterFx(st, f, wet, ...at(f.cell), u, h);
+  }
+  function hud(st, seats) {
+    const p = st.pop, remaining = Math.max(0, Math.ceil(P.TUNE.time - st.t - 1e-6));
+    const local = st.fighters.filter((a) => seats.includes(a.slot));
+    const f = local.find((a) => a.trapped) || local[0], left = p.enemies.filter((a) => !a.out).length;
+    set(get('popTime'), `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
+    set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
+    const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
+      st.over ? '本局結束' : f?.trapped ? (f.self ? '按道具鍵自救一次' : p.story ? '受困！等待隊友救援' : '泡泡即將破裂') :
+      p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
+      st.t < 4 ? (p.story ? '用水柱清除小怪，留意自己的逃生路線' : '放水球後先走到角落避開水柱') : '';
+    set(get('popNotice'), status);
+    const key = JSON.stringify([st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]),
+      local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick])]);
+    if (key === lastHud) return;
+    lastHud = key;
+    get('popTeam').replaceChildren(...st.fighters.map((a) => {
+      const row = document.createElement('div'), tag = document.createElement('span'), name = document.createElement('span');
+      row.className = 'pop-member';
+      row.dataset.state = a.out ? 'out' : a.trapped ? 'trapped' : 'live';
+      tag.textContent = Q.label(a);
+      name.textContent = Q.nameOf(a.c) + (a.out ? ' · 淘汰' : a.trapped ? ' · 受困' : '');
+      row.append(tag, name);
+      return row;
+    }));
+    get('popBoosts').replaceChildren(...local.map((a) => {
+      const group = document.createElement('div');
+      group.className = 'pop-boost-group';
+      if (local.length > 1) {
+        const label = document.createElement('b'); label.textContent = Q.label(a); group.append(label);
+      }
+      for (const [id, value] of Object.entries({ capacity: a.cap, power: a.power, speed: a.shoes,
+        ...(a.shield ? { shield: a.shield } : {}), ...(a.remote ? { remote: '✓' } : {}), ...(a.kick ? { kick: '✓' } : {}) })) {
+        const row = document.createElement('div'), strong = document.createElement('b');
+        strong.textContent = String(value);
+        row.append(itemLabel[id] + ' ', strong); group.append(row);
+      }
+      return group;
+    }));
+  }
+  function start(team) {
+    lastHud = '';
+    lastBlast = -10;
+    preload(team);
+  }
+  function event(e) {
+    if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
+    Q.sfx(e.k);
+  }
+  Q.popView = { preload, render, hud, event, start };
+})(window.Q, window.Q.pop);

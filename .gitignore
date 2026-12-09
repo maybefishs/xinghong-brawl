@@ -1,8 +1,10 @@
-# 網站只發布執行需要的檔案；兒童原始照片、設定圖、工具留在本機。test/ 只放行 CI 要跑的檔（白名單，新檔預設不進 repo）
+# 角色原始圖及本機測試產物留在工作區。轉檔工具與 CI 測試採白名單。
 assets/
-tools/
+tools/*
+!tools/prepare_pop_art.py
 test/*
 !test/sim.test.js
+!test/pop.test.js
 !test/harness.js
 !test/balance.js
 !test/boss.js

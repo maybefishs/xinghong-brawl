@@ -39,7 +39,7 @@ const run = (st, n, inp) => { for (let i = 0; i < n; i++) { Q.step(st, inp(i)); 
   check(clones, false);
 
   const team = [{ slot: 0, c: 0 }];
-  for (const s of [Q.newCoop(team), ...Q.CHAPTERS.map((_, ch) => Q.newChapter(team, ch, {}))]) {
+  for (const s of [Q.newCoop(team), ...Q.CHAPTERS.flatMap((c, ch) => c.k === 'pop' ? [] : [Q.newChapter(team, ch, {})])]) {
     Object.assign(s, { over: true, winner: 0 });
     check(s, false);
     assert.strictEqual(Q.isFinishedBrawl(s), false);
@@ -693,7 +693,9 @@ console.log('qi ok');
     if (!fs.existsSync(path.join(__dirname, '..', f))) miss.push(f);
   }
   if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
-  assert(Q.CHAPTERS.map((c) => c.k).join() === 'kart,puz,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
+  const order = [];
+  for (let ch = 0; ch >= 0; ch = Q.nextChapter(ch)) order.push(Q.CHAPTERS[ch].k);
+  assert(order.join() === 'kart,puz,pop,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
   console.log('chapter data ok'); }
 
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關

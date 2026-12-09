@@ -10,6 +10,7 @@ window.Q = window.Q || {};
   const kb = [0, 0];
   addEventListener('keydown', (e) => {
     const m = MAP[e.code]; if (!m || e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space' && e.target.closest?.('.pop-controls button')) return;
     kb[m[0]] |= m[1]; e.preventDefault();
   });
   addEventListener('keyup', (e) => { const m = MAP[e.code]; if (m) kb[m[0]] &= ~m[1]; });
@@ -18,7 +19,8 @@ window.Q = window.Q || {};
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
   let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
-  Q.resetTouch = () => {
+  let popPress = 0;
+  function clearTouch(keepPopPress = false) {
     const release = (el, id) => { if (id !== null && el.hasPointerCapture(id)) el.releasePointerCapture(id); };
     if (touchRoot) {
       release(touchRoot.querySelector('.stick'), stickPointer);
@@ -29,7 +31,9 @@ window.Q = window.Q || {};
       touchRoot.querySelector('.kartSteer').removeAttribute('data-turn');
     }
     stick = steer = 0; stickPointer = steerPointer = null; btn.clear();
-  };
+    if (!keepPopPress) popPress = 0;
+  }
+  Q.resetTouch = () => clearTouch();
   Q.resetInput = () => { resetKeys(); Q.resetTouch(); };
   addEventListener('blur', Q.resetTouch);
   addEventListener('pagehide', Q.resetTouch);
@@ -40,7 +44,7 @@ window.Q = window.Q || {};
     if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || btn.size)) Q.resetTouch();
   }, true);
   for (const type of ['touchend', 'touchcancel']) {
-    addEventListener(type, (e) => { if (!e.touches.length) Q.resetTouch(); }, { capture: true, passive: true });
+    addEventListener(type, (e) => { if (!e.touches.length) clearTouch(type === 'touchend'); }, { capture: true, passive: true });
   }
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* 手指已離開 */ } };
   Q.initTouch = (root) => {
@@ -103,10 +107,12 @@ window.Q = window.Q || {};
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hitArea.addEventListener(type, stopTurning);
     root.querySelectorAll('[data-k]').forEach((el) => {
       const bit = K[el.dataset.k];
+      if (el.closest('.pop-controls')) el.addEventListener('click', (e) => { if (!e.detail) popPress |= bit; });
       el.addEventListener('pointerdown', (e) => {
         if (btn.has(bit) || e.button !== 0) return;
         e.preventDefault();
         btn.set(bit, { el, id: e.pointerId }); el.classList.add('on'); capture(el, e.pointerId);
+        if (el.closest('.pop-controls')) popPress |= bit;
       });
       const off = (e) => {
         if (btn.get(bit)?.id !== e.pointerId) return;
@@ -116,7 +122,8 @@ window.Q = window.Q || {};
     });
   };
   const touchBits = () => {
-    let bits=0;
+    let bits = popPress;
+    popPress = 0;
     for (const bit of btn.keys()) bits|=bit;
     if (!document.body.classList.contains('kartOn')) return bits|stick;
     bits |= steer;
@@ -276,6 +283,11 @@ window.Q = window.Q || {};
     khit: () => { tone(500, 120, 0.5, 'sawtooth', 0.12); hiss(0.4, 0.2, 2000, 400, 'bandpass'); },          // 打轉
     kblock: () => tone(880, 1760, 0.15, 'square', 0.08),                                                    // 護身公文擋掉
     kbump: () => { tone(140, 70, 0.12, 'square', 0.18); hiss(0.08, 0.2, 1000, 300, 'lowpass'); },           // 互撞
+    popPlace: () => tone(440, 310, .10, 'sine', .16),
+    popBlast: () => { tone(140, 78, .19, 'sine', .19); hiss(.33, .26, 1500, 520, 'bandpass'); },
+    popTrap: () => tone(500, 860, .21, 'sine', .14),
+    popRescue: () => chime([67, 72, 76], .065, 'sine', .13, .21),
+    popPickup: () => chime([74, 81], .035, 'triangle', .11, .12),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音

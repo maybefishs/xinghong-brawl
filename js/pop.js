@@ -1,0 +1,317 @@
+// 星鴻爆爆樂：房主或本機以固定步長執行規則。
+(function (Q) {
+  'use strict';
+  const W = 13, H = 9, DT = Q.DT;
+  const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
+  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .42, speed: 3.25,
+    safe: 1.35, rescue: 8, duelTrap: 3.5, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
+  const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick'];
+  const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
+  const index = (x, y) => x + y * W;
+  const coords = (i) => [i % W, Math.floor(i / W)];
+  const next = (i, d) => {
+    const [x, y] = coords(i), [dx, dy] = DIR[d], u = x + dx, v = y + dy;
+    return u < 0 || v < 0 || u >= W || v >= H ? -1 : index(u, v);
+  };
+  const distance = (a, b) => {
+    const [x, y] = coords(a), [u, v] = coords(b);
+    return Math.abs(x - u) + Math.abs(y - v);
+  };
+  const open = (board, i) => board[i] === TILE.floor || board[i] === TILE.debris;
+  const breakable = (tile) => tile === TILE.desk || tile === TILE.box;
+  const corners = [index(1, 1), index(11, 7), index(11, 1), index(1, 7)];
+  const stateOnly = new WeakMap();
+  const prng = (a) => () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let n = Math.imul(a ^ (a >>> 15), 1 | a);
+    n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+  };
+  function shuffle(array, rng) {
+    for (let j = array.length - 1; j > 0; j--) {
+      const k = Math.floor(rng() * (j + 1));
+      [array[j], array[k]] = [array[k], array[j]];
+    }
+    return array;
+  }
+  function generate(seed, story, humanCount) {
+    const rng = prng(seed), boxes = [];
+    const board = Array.from({ length: W * H }, (_, i) => {
+      const [x, y] = coords(i);
+      if (!x || !y || x === W - 1 || y === H - 1) return TILE.wall;
+      if (!(x % 2) && !(y % 2)) return TILE.cabinet;
+      if (corners.some((c) => distance(c, i) <= 2) || x === 5 || y === 3 || y === 5) return TILE.floor;
+      if (rng() < .28) return TILE.floor;
+      boxes.push(i);
+      return rng() < .26 ? TILE.desk : TILE.box;
+    });
+    const doorSpots = [index(6, 1), index(6, 7), index(7, 4), index(9, 4), index(3, 4)];
+    const exit = story ? doorSpots[Math.floor(rng() * doorSpots.length)] : -1;
+    if (story) board[exit] = TILE.box;
+    const drops = new Map(), order = shuffle(boxes.filter((i) => i !== exit), rng);
+    for (const [j, i] of order.entries()) {
+      if (j < ITEMS.length) drops.set(i, ITEMS[j]);
+      else if (rng() < .38) drops.set(i, ITEMS[Math.floor(rng() * ITEMS.length)]);
+    }
+    const enemySpots = shuffle(board.flatMap((tile, i) =>
+      tile === TILE.floor && corners.every((c) => distance(c, i) >= 5) ? [i] : []), rng);
+    return { board, exit, drops, enemySpots: story ? enemySpots.slice(0, humanCount + 1) : [], rng };
+  }
+  function actor(i) {
+    const [x, y] = coords(i);
+    return { x, y, z: 0, walk: 0, cell: i, target: -1, dir: 0, moving: false, out: false };
+  }
+  function newGame(team, { story = false, seed = Math.floor(Math.random() * 2 ** 32), carry = {} } = {}) {
+    const humans = team.filter((p) => !p.cpu).length;
+    const map = generate(seed, story, humans);
+    const fighters = team.map((p, j) => ({
+      ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
+      cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, activeBombs: 0,
+      prev: 0, inv: 0, trapped: 0, trappedBy: -1, self: story && humans === 1 && !p.cpu ? 1 : 0,
+      kos: 0, boxes: 0, items: 0
+    }));
+    const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
+      pop: { story, seed, board: map.board, exit: -1, bombs: [], flames: [], items: [],
+        enemies: map.enemySpots.map((i, id) => ({ ...actor(i), id, kind: id % 3, hitAt: -10 })) } };
+    stateOnly.set(st, { rng: map.rng, exit: map.exit, drops: map.drops, carry, bombId: 0,
+      ai: new Map(), hazards: null });
+    return st;
+  }
+
+  function trace(board, bomb) {
+    const cells = [bomb.cell];
+    for (let d = 0; d < 4; d++) {
+      let i = bomb.cell;
+      for (let n = 0; n < bomb.power; n++) {
+        i = next(i, d);
+        if (i < 0 || board[i] === TILE.wall || board[i] === TILE.cabinet) break;
+        cells.push(i);
+        if (breakable(board[i])) break;
+      }
+    }
+    return cells;
+  }
+
+  function wave(board, bombs, first) {
+    const chain = new Set(first), cells = new Map(), bombsByCell = new Map(bombs.map((b) => [b.cell, b]));
+    for (const b of chain) for (const i of trace(board, b)) {
+      if (!cells.has(i)) cells.set(i, b);
+      const other = bombsByCell.get(i);
+      if (other) chain.add(other);
+    }
+    return { chain, cells };
+  }
+
+  // 同一個 tick 的所有水球都讀破壞前的地圖，水柱不會穿過剛沖破的箱。
+  function blast(st, first) {
+    const p = st.pop, host = stateOnly.get(st), { chain, cells } = wave(p.board, p.bombs, first);
+    p.bombs = p.bombs.filter((b) => !chain.has(b));
+    for (const b of chain) {
+      const f = st.fighters.find((f) => f.slot === b.owner);
+      if (f) f.activeBombs--;
+    }
+    for (const [i, b] of cells) {
+      p.flames.push({ cell: i, origin: b.cell, until: st.t + TUNE.flame, owner: b.owner, c: b.c });
+      if (!breakable(p.board[i])) continue;
+      p.board[i] = TILE.debris;
+      const f = st.fighters.find((f) => f.slot === b.owner);
+      if (f) f.boxes++;
+      if (host.exit === i) p.exit = i;
+      const kind = host.drops.get(i);
+      if (kind) p.items.push({ kind, cell: i, at: st.t + TUNE.flame });
+    }
+    st.events.push({ k: 'popBlast' });
+  }
+
+  function place(st, f) {
+    const p = st.pop;
+    if (f.activeBombs >= f.cap || p.bombs.some((b) => b.cell === f.cell)) return false;
+    p.bombs.push({ id: ++stateOnly.get(st).bombId, cell: f.cell, owner: f.slot, c: f.c,
+      power: f.power, at: st.t + (f.remote ? TUNE.remoteFuse : TUNE.fuse), remote: f.remote, dir: -1, slideAt: 0 });
+    f.activeBombs++;
+    st.events.push({ k: 'popPlace' });
+    return true;
+  }
+
+  function stepSlide(st, occupancy) {
+    const p = st.pop;
+    for (const b of p.bombs) {
+      if (b.dir < 0 || st.t < b.slideAt) continue;
+      const i = next(b.cell, b.dir);
+      if (!open(p.board, i) || occupancy.has(i) || p.bombs.some((a) => a.cell === i)) b.dir = -1;
+      else { b.cell = i; b.slideAt = st.t + .11; }
+    }
+  }
+
+  function move(st, a, dir, speed, canKick) {
+    const p = st.pop;
+    if (a.target < 0 && dir >= 0) {
+      a.dir = dir;
+      const i = next(a.cell, dir);
+      if (!open(p.board, i)) return;
+      const b = p.bombs.find((v) => v.cell === i);
+      if (b) {
+        const j = next(i, dir);
+        if (!canKick || !open(p.board, j) || p.bombs.some((v) => v.cell === j) ||
+            [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === j || v.target === j))) return;
+        Object.assign(b, { cell: j, dir, slideAt: st.t + .11 });
+      }
+      a.target = i;
+    }
+    if (a.target < 0) return;
+    const b = p.bombs.find((v) => v.cell === a.target);
+    // 對手在移動途中搶先放下炸彈時，收回尚未完成的那一步。
+    if (b && b.cell !== a.cell) a.target = a.cell;
+    const [x, y] = coords(a.target), step = speed * DT;
+    a.x += Math.sign(x - a.x) * Math.min(step, Math.abs(x - a.x));
+    a.y += Math.sign(y - a.y) * Math.min(step, Math.abs(y - a.y));
+    a.walk += DT;
+    a.moving = true;
+    a.cell = index(Math.round(a.x), Math.round(a.y));
+    if (a.x === x && a.y === y) a.target = -1;
+  }
+
+  function direction(bits, prev, last) {
+    const fresh = bits & ~prev;
+    const d = DIR.findIndex((v) => fresh & v[2]);
+    if (d >= 0) return d;
+    return bits & DIR[last][2] ? last : DIR.findIndex((v) => bits & v[2]);
+  }
+
+  function trap(st, f, owner) {
+    if (f.trapped || f.inv > st.t || f.out) return;
+    if (f.shield) { f.shield--; f.inv = st.t + .65; return; }
+    f.trapped = st.t + (st.pop.story ? TUNE.rescue : TUNE.duelTrap);
+    f.trappedBy = owner;
+    [f.x, f.y] = coords(f.cell);
+    f.target = -1;
+    st.events.push({ k: 'popTrap' });
+  }
+
+  function release(st, f) {
+    f.trapped = 0;
+    f.trappedBy = -1;
+    f.inv = st.t + TUNE.safe;
+    st.events.push({ k: 'popRescue' });
+  }
+
+  function eliminate(st, f, by) {
+    f.out = true;
+    f.trapped = 0;
+    f.trappedBy = -1;
+    const attacker = st.fighters.find((a) => a.slot === by && a !== f);
+    if (attacker) attacker.kos++;
+  }
+
+  function collect(st, f) {
+    const items = st.pop.items, i = items.findIndex((v) => v.cell === f.cell && v.at <= st.t);
+    if (i < 0) return;
+    const [{ kind }] = items.splice(i, 1);
+    if (kind === 'capacity') f.cap = Math.min(f.cap + 1, TUNE.cap);
+    if (kind === 'power') f.power = Math.min(f.power + 1, TUNE.power);
+    if (kind === 'speed') f.shoes = Math.min(f.shoes + 1, TUNE.shoes);
+    if (kind === 'shield') f.shield = TUNE.shield;
+    if (kind === 'remote') f.remote = true;
+    if (kind === 'kick') f.kick = true;
+    f.items++;
+    st.events.push({ k: 'popPickup' });
+  }
+
+  function interact(st, f, remote) {
+    if (f.trapped) {
+      if (f.self) { f.self--; release(st, f); }
+      return;
+    }
+    if (st.pop.story) {
+      const ally = st.fighters.find((a) => a !== f && !a.out && a.trapped && distance(f.cell, a.cell) <= 1);
+      if (ally) { release(st, ally); return; }
+    }
+    for (const b of st.pop.bombs) if (b.owner === f.slot && b.remote) remote.add(b);
+  }
+
+  const cmp = (a, b) => Number(a.out) - Number(b.out) ||
+    Number(!!a.trapped) - Number(!!b.trapped) || b.kos - a.kos || b.boxes - a.boxes || b.items - a.items;
+  const ranks = (st) => st.fighters.filter((f) => !f.gone).sort(cmp);
+  function endCheck(st) {
+    const p = st.pop, live = st.fighters.filter((f) => !f.out);
+    const time = st.t + 1e-6 >= TUNE.time;
+    if (p.story) {
+      const escape = p.exit >= 0 && p.enemies.every((e) => e.out) &&
+        live.some((f) => !f.cpu && !f.trapped && f.cell === p.exit);
+      const canPlay = live.some((f) => !f.cpu) && live.some((f) => !f.trapped || f.self);
+      st.over = escape || time || !canPlay;
+      if (escape) st.winTeam = 0;
+      return;
+    }
+    if (!time && (live.length > 1 || live[0]?.trapped)) return;
+    st.over = true;
+    if (!time) { st.winner = live[0]?.slot ?? -1; return; }
+    const [a, b] = ranks(st);
+    if (a && (!b || cmp(a, b))) st.winner = a.slot;
+  }
+
+  function step(st, inputs) {
+    if (st.over) return;
+    st.t += DT;
+    const p = st.pop, remote = new Set(), players = st.fighters;
+    const occupancy = new Set([...players, ...p.enemies].filter((a) => !a.out).flatMap((a) => [a.cell, a.target]));
+    stepSlide(st, occupancy);
+    p.flames = p.flames.filter((flame) => flame.until > st.t);
+    for (const f of players) {
+      f.moving = false;
+      if (f.out) continue;
+      if (f.trapped && f.trapped <= st.t) {
+        eliminate(st, f, p.story ? -1 : f.trappedBy);
+        continue;
+      }
+      const bits = inputs[f.slot] | 0, pressed = bits & ~f.prev;
+      const dir = direction(bits, f.prev, f.dir);
+      f.prev = bits;
+      if (pressed & Q.K.S) interact(st, f, remote);
+      if (f.trapped) continue;
+      if (pressed & Q.K.A) place(st, f);
+      move(st, f, dir, TUNE.speed + .43 * f.shoes, f.kick);
+      collect(st, f);
+    }
+    const ready = p.bombs.filter((b) => b.at <= st.t || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
+    if (ready.length) blast(st, ready);
+    const flames = new Map(p.flames.map((flame) => [flame.cell, flame]));
+    for (const f of players) if (flames.has(f.cell)) trap(st, f, flames.get(f.cell).owner);
+    for (const f of players) if (f.trapped) {
+      const other = players.find((a) => a !== f && !a.out && !a.trapped && a.cell === f.cell);
+      if (other && p.story) release(st, f);
+      if (other && !p.story) eliminate(st, f, other.slot);
+    }
+    for (const e of p.enemies) {
+      e.moving = false;
+      if (e.out) continue;
+      const dir = Q.popEnemy ? Q.popEnemy(st, e) : -1;
+      move(st, e, dir, [1.72, 2.18, 2.65][e.kind], false);
+      const hit = flames.get(e.cell);
+      if (hit) {
+        e.out = true;
+        e.hitAt = st.t;
+        const f = players.find((v) => v.slot === hit.owner);
+        if (f) f.kos++;
+      }
+    }
+    endCheck(st);
+  }
+
+  function carryOut(st) {
+    const host = stateOnly.get(st), carry = host.carry, sh = { ...carry.sh };
+    if (st.winTeam === 0) {
+      for (const f of st.fighters) if (!f.gone) sh[f.slot] = (sh[f.slot] || 0) + TUNE.supply;
+    }
+    // 只從進關時的補給推導，反覆讀取結果不再往上加。
+    return { ...carry, sh };
+  }
+
+  function remove(st, slot) {
+    const f = st.fighters.find((a) => a.slot === slot);
+    if (f) { eliminate(st, f, -1); f.gone = true; }
+  }
+
+  Q.pop = { W, H, TILE, TUNE, ITEMS, DIR, coords, next, distance, open, trace, wave,
+    newGame, step, carryOut, remove, ranks, cmp, host: (st) => stateOnly.get(st) };
+})(window.Q);

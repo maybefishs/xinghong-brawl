@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#23222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1209b">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1209b">
-<link rel="stylesheet" href="style.css?v=1209b">
+<link rel="manifest" href="app.webmanifest?v=1209pop">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1209pop">
+<link rel="stylesheet" href="style.css?v=1209pop">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -29,10 +29,27 @@
       <button id="btnMulti" class="big">多人遊玩</button>
       <button id="installApp" type="button" class="installApp" aria-haspopup="dialog">安裝手機 App</button>
       <button id="btnSettings">設定</button>
+      <button id="btnPop" type="button" class="pop-entry">星鴻爆爆樂 <small id="popLock"></small></button>
     </div>
     <p class="lineOpenHint" id="lineOpenHint" hidden>想隱藏瀏覽器工具列？點「安裝手機 App」。</p>
     <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
     <p id="stats" class="stats" hidden><span class="on">線上 <b id="statOn"></b> 人</span><span>累計 <b id="statAll"></b> 人玩過</span></p>
+  </div>
+</section>
+
+<section id="popMode" class="screen" aria-labelledby="popHeading" hidden>
+  <div class="panel pop-menu">
+    <div class="pop-menu-art" aria-hidden="true"></div>
+    <div class="pop-menu-content">
+      <h2 id="popHeading">星鴻爆爆樂</h2>
+      <p id="popModeHint" class="sub"></p>
+      <div id="popChoices" class="col">
+        <button id="popSolo" class="big" type="button">單人對戰</button>
+        <button id="popLocal" type="button">同機雙人（鍵盤）</button>
+        <button id="popOnline" type="button">線上對戰</button>
+      </div>
+      <button data-back type="button">回首頁</button>
+    </div>
   </div>
 </section>
 
@@ -183,6 +200,13 @@
 
 
 <section id="battle" class="screen" hidden>
+  <canvas id="popCanvas" aria-hidden="true" hidden></canvas>
+  <div id="popHud" hidden>
+    <div class="pop-clock"><span id="popObjective"></span><time id="popTime">3:00</time></div>
+    <div id="popTeam"></div>
+    <div id="popBoosts"></div>
+    <p id="popNotice" role="status"></p>
+  </div>
   <div id="tags"></div>
   <div id="fxLayer"></div>
   <div id="pz" hidden>
@@ -270,6 +294,10 @@
 </div>
 <div id="touch" hidden>
   <div class="stick"><div class="knob"></div></div>
+  <div class="pop-controls" role="group" aria-label="爆爆樂操作">
+    <button type="button" data-k="S">救援<br>道具</button>
+    <button type="button" data-k="A" class="big">水球</button>
+  </div>
   <div class="kartSteer" role="group" aria-label="左右方向盤">
     <div class="kartRing" aria-hidden="true">
       <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></span>
@@ -295,22 +323,25 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1209b"></script>
+<script src="js/mobile.js?v=1209pop"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1209b"></script>
-<script src="js/game.js?v=1209b"></script>
-<script src="js/ai.js?v=1209b"></script>
-<script src="js/sprites.js?v=1209b"></script>
-<script src="js/poses_xiaogeng.js?v=1209b"></script>
-<script src="js/poses.js?v=1209b"></script>
-<script src="js/world3d.js?v=1209b"></script>
-<script src="js/io.js?v=1209b"></script>
-<script src="js/net.js?v=1209b"></script>
-<script src="js/icons.js?v=1209b"></script>
-<script src="js/chat.js?v=1209b"></script>
-<script src="js/main.js?v=1209b"></script>
+<script src="js/data.js?v=1209pop"></script>
+<script src="js/game.js?v=1209pop"></script>
+<script src="js/ai.js?v=1209pop"></script>
+<script src="js/pop.js?v=1209pop"></script>
+<script src="js/pop-ai.js?v=1209pop"></script>
+<script src="js/sprites.js?v=1209pop"></script>
+<script src="js/poses_xiaogeng.js?v=1209pop"></script>
+<script src="js/poses.js?v=1209pop"></script>
+<script src="js/world3d.js?v=1209pop"></script>
+<script src="js/io.js?v=1209pop"></script>
+<script src="js/net.js?v=1209pop"></script>
+<script src="js/icons.js?v=1209pop"></script>
+<script src="js/chat.js?v=1209pop"></script>
+<script src="js/pop-view.js?v=1209pop"></script>
+<script src="js/main.js?v=1209pop"></script>
 </body>
 </html>
