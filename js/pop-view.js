@@ -245,15 +245,15 @@
     // 電腦：整張地圖放進畫面，左右留給隊伍與道具欄
     const side = Q.isTouch ? 0 : Math.min(144, width * .14), gutterY = Q.isTouch ? 0 : 96;
     const fit = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
-    const u = Q.isTouch ? Math.max(fit, height / (9 * .84)) : fit;
+    const u = Q.isTouch ? Math.max(height / (9 * .84), width / P.W) : fit;   // 手機：寬度剛好鋪滿，上下捲動
     const h = u * .84, w = u * P.W, bh = h * P.H;
     const wobble = !media.matches && now - lastBlast < .19 ? Math.sin((now - lastBlast) * 96) * (1 - (now - lastBlast) / .19) * 2.5 : 0;
     const me = st.fighters.find((f) => seats.includes(f.slot) && !f.out) || st.fighters.find((f) => !f.cpu && !f.out);
     if (me) { focus.x = me.x; focus.y = me.y; }
-    // top／bottom：地圖邊緣最多能推離螢幕邊多遠（手機上面留給左上角按鈕、下面留給圓環與水球鍵，角落的人不會被蓋住）
-    const follow = (screen, size, cell, at, top = 8, bottom = 8) => size <= screen ? (screen - size) / 2 :
-      Math.min(top, Math.max(screen - size - bottom, screen / 2 - (at + .5) * cell));
-    const ox = follow(width, w, u, focus.x) + wobble, oy = Q.isTouch ? follow(height, bh, h, focus.y, 56, 96) : (height - bh) / 2 + 12;
+    // 地圖比畫面大：鏡頭置中在自己身上，但地圖邊緣不離開螢幕邊（不留黑邊）；介面都疊在最外圈的牆上
+    const follow = (screen, size, cell, at) => size <= screen ? (screen - size) / 2 :
+      Math.min(0, Math.max(screen - size, screen / 2 - (at + .5) * cell));
+    const ox = follow(width, w, u, focus.x) + wobble, oy = Q.isTouch ? follow(height, bh, h, focus.y) : (height - bh) / 2 + 12;
     const at = (cell) => { const [x, y] = P.coords(cell); return [ox + (x + .5) * u, oy + (y + .5) * h]; };
     rect(0, 0, width, height, roomLight);
     rect(ox - 8, oy - 8, w + 16, bh + 16, '#112329', 16);

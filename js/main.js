@@ -49,7 +49,7 @@
     screen = id;
     document.body.classList.toggle('battleOn', id === 'battle');
     if (id === 'online') {
-      $('#online h2').textContent = MODES[selectedGame].name + '・線上遊玩';
+      $('#online h2').textContent = MODES[selectedGame].name + '・多人遊玩';
       $('#btnHost2').textContent = lockedGame(selectedGame) ? '建立房間：2 人' : '建立房間：1v1';
       $('#btnHost4').textContent = lockedGame(selectedGame) ? '建立房間：最多 4 人' : '建立房間：4 人大亂鬥';
     }

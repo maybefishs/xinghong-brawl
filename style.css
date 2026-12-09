@@ -77,10 +77,21 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
 #popNotice { bottom: max(var(--s1), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); margin: 0;
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
 #popNotice:empty { display: none; }
-/* 手機：棋盤滿版，計時、隊伍、道具欄改半透明浮在地圖上 */
+/* 手機：棋盤滿版，介面縮小、半透明，排在最外圈牆的位置（上排：離開、計時、道具欄、聊天；下排：隊伍），盡量不蓋到能走的格子 */
 @media (pointer: coarse) {
-  body.popOn :is(.pop-member, #popBoosts) { background: rgba(34,62,67,.64); }
-  body.popOn :is(.pop-clock, #popNotice) { background: rgba(20,44,49,.72); border-color: rgba(66,97,99,.72); }
+  body.popOn .keysBtn { display: none; }
+  body.popOn .quit { top: var(--s1); min-height: 40px; width: 40px; font-size: 1rem; opacity: .8; }
+  body.popOn .chat { top: var(--s1); }
+  body.popOn .chatBtn { width: 40px; min-height: 40px; font-size: 1rem; opacity: .8; }
+  body.popOn .pop-clock { top: var(--s1); padding: 4px var(--s2); border-width: 0; }
+  body.popOn .pop-clock time { font-size: 1.25rem; }
+  body.popOn :is(.pop-clock, #popNotice) { background: rgba(20,44,49,.72); }
+  body.popOn #popBoosts { top: var(--s1); right: calc(max(var(--s1), env(safe-area-inset-right)) + 48px); display: flex; gap: var(--s1);
+    padding: 4px var(--s1); background: rgba(34,62,67,.64); font-size: .64rem; line-height: 1.5; }
+  body.popOn .pop-boost-group { display: flex; gap: var(--s1); }
+  body.popOn #popTeam { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+  body.popOn .pop-member { padding: 0 var(--s1); background: rgba(34,62,67,.64); font-size: .64rem; }
+  body.popOn #popNotice { bottom: 32px; }
 }
 .pop-controls { display: none; }
 body.popOn .pop-controls { display: flex; flex-direction: column; position: absolute; align-items: center; gap: var(--s1);
@@ -991,6 +1002,10 @@ body:has(.cutin) .chat, body:has(.kaicut) .chat, body:has(.cine) .chat { opacity
 /* 對戰觸控：面板開在右手按鈕圈左邊，不壓任何按鈕。圈最外緣距右 = 邊距＋普攻半徑＋外圈半徑＋外圈按鈕半徑（24+56+224+32=336），
    左邊不碰搖桿（右緣 32+160=192，再留 8） */
 body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 344px; width: min(320px, 38.2vw, 100vw - 544px); }
+/* 手機打字中：聊天室變成鍵盤上方整條寬的面板（輸入框在最上、新訊息緊接在下），不被鍵盤蓋住、也不壓在按鈕間的小縫 */
+html body.chatTyping #chat #chatPanel { position: fixed; top: max(var(--s1), env(safe-area-inset-top)); right: max(var(--s1), env(safe-area-inset-right));
+  left: max(var(--s1), env(safe-area-inset-left)); width: auto; max-height: calc(var(--kbTop, 50vh) - var(--s2)); z-index: 8; background: rgba(35, 34, 46, .94); }
+body.chatTyping #touch { visibility: hidden; }
 @media (max-height: 480px) {
   .chat { top: var(--s1); } .chatPanel { padding: var(--s1); }
   body:has(#touch:not([hidden])) .chatPanel { top: 64px; right: 256px; width: min(320px, 38.2vw, 100vw - 416px); }   /* 16+44+168+24=252；搖桿右緣 16+128=144 */

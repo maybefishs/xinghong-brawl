@@ -61,7 +61,15 @@ window.Q = window.Q || {};
     if (Date.now() - sent < 1000) return;   // 伺服器每人每秒限一則：太快就先留著字，不要被吃掉
     if (send({ t: 'say', n: nick(), s: v })) { inp.value = ''; sent = Date.now(); }
   };
-  $('#chatInput').addEventListener('focus', Q.resetTouch);
+  // 手機打字：鍵盤疊在畫面上（viewport 的 interactive-widget=overlays-content），遊戲不再被擠壓重排而晃動；
+  // 打字時聊天室改成鍵盤上方整條寬的面板，高度跟著鍵盤上緣（visualViewport）
+  const fitKeyboard = () => document.documentElement.style.setProperty('--kbTop', (visualViewport?.height || innerHeight) + 'px');
+  visualViewport?.addEventListener('resize', fitKeyboard);
+  $('#chatInput').addEventListener('focus', () => {
+    Q.resetTouch(); fitKeyboard();
+    if (Q.isTouch) document.body.classList.add('chatTyping');
+  });
+  $('#chatInput').addEventListener('blur', () => document.body.classList.remove('chatTyping'));
   $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });   // Esc 只收聊天，不會離開對戰
 
   Q.chat = {
