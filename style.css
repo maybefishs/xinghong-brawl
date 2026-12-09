@@ -78,21 +78,21 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
 #popNotice:empty { display: none; }
 .pop-controls { display: none; }
-body.popOn .pop-controls { display: flex; position: absolute; align-items: end; gap: var(--s1);
+body.popOn .pop-controls { display: flex; flex-direction: column; position: absolute; align-items: center; gap: var(--s1);
   right: max(var(--s2), env(safe-area-inset-right)); bottom: max(var(--s2), env(safe-area-inset-bottom)); }
 .pop-controls button { pointer-events: auto; display: grid; place-content: center; width: 56px; height: 56px; padding: 0;
   line-height: 1.2; font-size: .8rem; border-radius: 50%; }
-.pop-controls .big { width: 72px; height: 72px; min-height: 0; font-size: 1rem; }
-body.popOn #touch > .stick { width: 96px; height: 96px; }
+.pop-controls .big { width: 80px; height: 80px; min-height: 0; font-size: 1rem; order: 1; }
+body.popOn #touch > .stick { width: 112px; height: 112px; }
 body.popOn .pop-controls button.on { transform: translateY(4px); box-shadow: none; background: var(--pop-aqua); }
 @media (max-width: 720px), (max-height: 360px) {
   #popTeam, #popBoosts { font-size: .8rem; }
   #popTeam { gap: 4px; }
   .pop-member { grid-template-columns: auto 1fr; gap: 4px; padding: 4px; }
   #popBoosts { top: var(--s8); }
-  .pop-controls button { width: 48px; height: 48px; }
-  .pop-controls .big { width: 56px; height: 56px; }
-  body.popOn #touch > .stick { width: 80px; height: 80px; }
+  .pop-controls button { width: 48px; height: 48px; }   /* 小螢幕：右側直排，寬度不超過棋盤留白 */
+  .pop-controls .big { width: 72px; height: 72px; }
+  body.popOn #touch > .stick { width: 96px; height: 96px; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
@@ -439,7 +439,14 @@ body:has(.kaicut) #touch, body:has(.kaicut) #hud, body:has(.kaicut) #tags, body:
   #result #winner { grid-row: 1 / span 4; margin: 0; }
   #result #winner .body { height: 184px !important; width: auto !important; }
   #result h2 { margin-bottom: var(--s1); }
+  /* 爆爆樂結算：名次一行一人、三顆按鈕排一列，矮螢幕也不會被切掉 */
+  #result.pop-result #winner .body { height: 128px !important; }
+  .pop-result .rank { font-size: 1rem; }
+  .pop-result .rank li { white-space: nowrap; }
+  .pop-result .row { flex-wrap: nowrap; gap: var(--s1); }
+  .pop-result .row > button { min-height: var(--s5); padding: 0 var(--s2); font-size: .8rem; }
 }
+.resLine:empty { display: none; }
 /* 操作說明：觸控裝置顯示搖桿說明，其他顯示鍵盤說明 */
 .tkeys { display: none; }
 @media (pointer: coarse) { .keys { display: none; } .tkeys { display: inline; } p.tkeys { display: block; } }

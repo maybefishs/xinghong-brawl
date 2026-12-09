@@ -3,7 +3,7 @@
   'use strict';
   const W = 13, H = 9, DT = Q.DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
-  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .42, speed: 3.25,
+  const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .6, speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
   const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick'];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
@@ -68,7 +68,7 @@
     const fighters = team.map((p, j) => ({
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
       cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, activeBombs: 0,
-      prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
+      prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, buf: -1, bufAt: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
       kos: 0, boxes: 0, items: 0
     }));
     const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
@@ -179,6 +179,21 @@
     return bits & DIR[last][2] ? last : DIR.findIndex((v) => bits & v[2]);
   }
 
+  // 玩家轉向手感：走到一半按的新方向先記 0.25 秒，到格子中心就轉；
+  // 想走的方向被擋住時，改走另一個同時按住的方向（斜推搖桿貼牆也能前進）
+  function steer(st, f, bits, d) {
+    const fresh = DIR.findIndex((v) => bits & ~f.prev & v[2]);
+    if (fresh >= 0) { f.buf = fresh; f.bufAt = st.t + .25; }
+    if (f.target >= 0) return d;
+    if (d < 0 && f.bufAt > st.t) d = f.buf;
+    f.bufAt = 0;
+    if (d < 0) return d;
+    const p = st.pop, free = (k) => { const i = next(f.cell, k); return open(p.board, i) && (f.kick || !p.bombs.some((b) => b.cell === i)); };
+    if (free(d)) return d;
+    const alt = DIR.findIndex((v, k) => k !== d && bits & v[2] && free(k));
+    return alt >= 0 ? alt : d;
+  }
+
   function trap(st, f, owner) {
     if (f.trapped || f.inv > st.t || f.out) return;
     if (f.shield) { f.shield--; f.inv = st.t + .65; return; }
@@ -274,7 +289,7 @@
         continue;
       }
       const bits = inputs[f.slot] | 0, pressed = bits & ~f.prev;
-      const dir = direction(bits, f.prev, f.dir);
+      const dir = steer(st, f, bits, direction(bits, f.prev, f.dir));
       f.prev = bits;
       if (pressed & Q.K.S) interact(st, f, remote);
       // 受困時連按水球／道具鍵掙脫泡泡

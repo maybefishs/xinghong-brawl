@@ -122,18 +122,23 @@
     const img = enemy ? art?.enemies[id] : art?.characters[id];
     const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
     const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
-    if (!prop(img, x, feet, h * .95, h * .94, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
+    const big = enemy ? .95 : 1.25;   // 玩家角色放大，手機上也看得清楚誰是誰
+    if (!prop(img, x, feet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
       if (enemy) {
         ellipse(x, feet - h * .31, u * .25, h * .29, ['#91b961', '#dd8646', '#989be0'][f.kind]);
         ellipse(x - u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
         ellipse(x + u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
       } else {
         if (!standIns.has(id)) standIns.set(id, Q.bodyEl(f.c, 'idle', 112));
-        const figure = standIns.get(id), hh = h * .85, ww = hh * figure.width / figure.height;
+        const figure = standIns.get(id), hh = h * 1.1, ww = hh * figure.width / figure.height;
         ctx.drawImage(figure, x - ww / 2, feet - hh, ww, hh);
       }
     }
     if (trapped) {
+      // 泡泡外圈：剩餘時間倒數圈
+      const total = st.pop.story ? P.TUNE.rescue : P.TUNE.duelTrap, left = Math.max(0, (f.trapped - st.t) / total);
+      ctx.lineWidth = Math.max(3, h * .07); ctx.strokeStyle = left < .35 ? '#ff6b5b' : '#ffd54f';
+      ctx.beginPath(); ctx.arc(x, y - h * .05, h * .54, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
       const glow = ctx.createRadialGradient(x - u * .12, y - h * .22, h * .02, x, y - h * .05, h * .44);
       glow.addColorStop(0, '#efffff45'); glow.addColorStop(.69, '#70dfff35');
       glow.addColorStop(.91, '#8ce4f9a0'); glow.addColorStop(1, '#75baf5');
@@ -144,11 +149,14 @@
       ctx.beginPath(); ctx.ellipse(x, y, h * .44, h * .44, 0, 0, Math.PI * 2); ctx.stroke();
     }
     if (!enemy) {
-      ctx.font = `900 ${Math.max(9, h * .20)}px system-ui`;
+      // 頭上名牌：玩家顏色底、白字，受困時顯示剩餘秒數
+      const size = Math.max(12, h * .3), label = String(trapped ? Math.ceil(f.trapped - st.t) : Q.label(f)), ly = feet - h * 1.32;
+      ctx.font = `900 ${size}px system-ui`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f6ffff'; ctx.strokeStyle = '#142c31'; ctx.lineWidth = Math.max(2, h * .06);
-      const label = trapped ? Math.ceil(f.trapped - st.t) : Q.label(f);
-      ctx.strokeText(label, x, feet - h * .91); ctx.fillText(label, x, feet - h * .91);
+      const lw = ctx.measureText(label).width + size * .7;
+      rect(x - lw / 2, ly - size * .62, lw, size * 1.24, '#142c31', size * .62);
+      rect(x - lw / 2 + 2, ly - size * .62 + 2, lw - 4, size * 1.24 - 4, tint, size * .6);
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x, ly + 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -163,8 +171,9 @@
       roomLight.addColorStop(0, '#193a3e'); roomLight.addColorStop(.55, '#162d34'); roomLight.addColorStop(1, '#102128');
     }
     if (!roomLight) roomLight = '#162d34';
-    const side = Q.isTouch ? Math.min(120, width * .15) : Math.min(144, width * .14);
-    const gutterY = height <= 320 ? 64 : 80;
+    // 手機兩側留給搖桿（最大 112px）與直排按鈕（80px），上下留給計時器與提示字，不再壓到棋盤
+    const side = Q.isTouch ? 144 : Math.min(144, width * .14);
+    const gutterY = 96;
     const u = Math.min((width - side * 2) / P.W, (height - gutterY) / (P.H * .84));
     const h = u * .84, w = u * P.W, bh = h * P.H;
     const wobble = !media.matches && now - lastBlast < .19 ? Math.sin((now - lastBlast) * 96) * (1 - (now - lastBlast) / .19) * 2.5 : 0;

@@ -238,6 +238,27 @@ test('trapped fighters escape by mashing, slower AI levels cannot', () => {
   }
 });
 
+test('diagonal input slides along walls and a quick tap mid-step still turns', () => {
+  const s = duel(), f = s.fighters[0], a = tile(1, 3);
+  floor(s, a, a + 1, a + 2, tile(1, 4), tile(1, 5));
+  park(f, a);
+  // 左邊是牆，同時按左＋下 → 改往下走
+  run(s, .4, { 0: K.L | K.D });
+  assert.equal(f.cell, tile(1, 4));
+  // 從 (2,3) 往右走到一半時點一下「下」就放開：走到 (3,3) 後自動轉下到 (3,4)
+  floor(s, tile(2, 3), tile(3, 3), tile(3, 4));
+  park(f, tile(2, 3));
+  run(s, .12, { 0: K.R });
+  run(s, Q.DT, { 0: K.D });
+  run(s, .6);
+  assert.equal(f.cell, tile(3, 4));
+  // 沒有點的話會停在 (3,3)
+  park(f, tile(2, 3));
+  run(s, .12, { 0: K.R });
+  run(s, .6);
+  assert.equal(f.cell, tile(3, 3));
+});
+
 test('the runtime art manifest contains all nine characters and every frame and lossless asset', () => {
   const dir = path.join(__dirname, '../art/pop');
   const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
