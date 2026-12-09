@@ -15,7 +15,7 @@
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。lock：戰勝凱哥才開放
   const MODES = {
     story: { name: '劇情模式', hint: '先打一場大亂鬥，接著闖卡丁車、行政大樓、爆爆樂，最後挑戰凱哥。', map: 1 },
-    brawl: { name: '星鴻快打', hint: '只打大亂鬥：把對手的血打光，最後還站著的人獲勝。' },
+    brawl: { name: '星鴻快打', hint: '只打大亂鬥：把對手的血打光，最後還站著的人獲勝。', cover: 'art/brawl/cover.webp' },
     kart: { name: '玩命關頭', hint: '彰化街區卡丁車：甩尾集氮氣、撿道具，搶先衝過紅門。', lock: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
     pop: { name: '星鴻爆爆樂', hint: '放水球沖開紙箱，避開水柱。撐到最後就獲勝。', lock: 1 },
   };
