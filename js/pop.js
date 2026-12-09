@@ -5,7 +5,8 @@
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
   const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .6, speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
-  const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick'];
+  // pin 迴紋針：受困時按道具鍵戳破泡泡（最多 3 根）；chair 辦公椅：坐騎，加速，被水柱打到先摔下椅子；pipe 大水管：水柱直接最長
+  const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick', 'pin', 'chair', 'pipe'];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
   const index = (x, y) => x + y * W;
   const coords = (i) => [i % W, Math.floor(i / W)];
@@ -34,11 +35,23 @@
     }
     return array;
   }
+  // 對戰地圖「彰化街區」（原創配置）：上下左右對稱，四角出生、中央大佛廣場。
+  // 這裡只寫左上 6×4，其餘鏡射。. 空地　c 紙箱　? 七成是紙箱　T 行道樹　M 肉圓攤　G 扇形車庫　S 八卦山大佛（後四種不可破壞）
+  const TOWN = ['...ccG', '.TcMcc', '.cccT?', 'ccc..S'];
+  const townAt = (x, y) => TOWN[Math.min(y, H - 1 - y) - 1][Math.min(x, W - 1 - x) - 1];
+  const DECO = { T: 'tree', M: 'stall', G: 'garage', S: 'buddha' };
   function generate(seed, story, humanCount) {
-    const rng = prng(seed), boxes = [];
+    const rng = prng(seed), boxes = [], deco = Array(W * H).fill('');
     const board = Array.from({ length: W * H }, (_, i) => {
       const [x, y] = coords(i);
       if (!x || !y || x === W - 1 || y === H - 1) return TILE.wall;
+      if (!story) {
+        const k = townAt(x, y);
+        if (DECO[k]) { deco[i] = DECO[k]; return TILE.cabinet; }
+        if (k === '.' || k === '?' && rng() < .3) return TILE.floor;
+        boxes.push(i);
+        return TILE.box;
+      }
       if (!(x % 2) && !(y % 2)) return TILE.cabinet;
       // 對戰：箱子鋪滿、只留出生角落，前段先拆箱撿道具；劇情關保留走廊讓小怪巡邏
       if (corners.some((c) => distance(c, i) <= 2) || story && (x === 5 || y === 3 || y === 5)) return TILE.floor;
@@ -56,7 +69,7 @@
     }
     const enemySpots = shuffle(board.flatMap((tile, i) =>
       tile === TILE.floor && corners.every((c) => distance(c, i) >= 5) ? [i] : []), rng);
-    return { board, exit, drops, enemySpots: story ? enemySpots.slice(0, humanCount + 1) : [], rng };
+    return { board, deco, exit, drops, enemySpots: story ? enemySpots.slice(0, humanCount + 1) : [], rng };
   }
   function actor(i) {
     const [x, y] = coords(i);
@@ -67,12 +80,12 @@
     const map = generate(seed, story, humans);
     const fighters = team.map((p, j) => ({
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
-      cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, activeBombs: 0,
+      cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, pins: 0, chair: false, activeBombs: 0,
       prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, buf: -1, bufAt: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
       kos: 0, boxes: 0, items: 0
     }));
     const st = { t: 0, over: false, winner: -1, winTeam: -1, events: [], fighters,
-      pop: { story, seed, ready, board: map.board, exit: -1, bombs: [], flames: [], items: [],
+      pop: { story, seed, ready, board: map.board, deco: map.deco, exit: -1, bombs: [], flames: [], items: [],
         enemies: map.enemySpots.map((i, id) => ({ ...actor(i), id, kind: id % 3, hitAt: -10 })) } };
     stateOnly.set(st, { rng: map.rng, exit: map.exit, drops: map.drops, carry, bombId: 0,
       ai: new Map(), hazards: null });
@@ -206,6 +219,7 @@
   function trap(st, f, owner) {
     if (f.trapped || f.inv > st.t || f.out) return;
     if (f.shield) { f.shield--; f.inv = st.t + .65; return; }
+    if (f.chair) { f.chair = false; f.inv = st.t + .9; st.events.push({ k: 'popTrap' }); return; }
     f.trapped = st.t + (st.pop.story ? TUNE.rescue : TUNE.duelTrap);
     f.trappedBy = owner;
     f.struggle = 0;
@@ -240,13 +254,17 @@
     if (kind === 'shield') f.shield = TUNE.shield;
     if (kind === 'remote') f.remote = true;
     if (kind === 'kick') f.kick = true;
+    if (kind === 'pin') f.pins = Math.min(f.pins + 1, 3);
+    if (kind === 'chair') f.chair = true;
+    if (kind === 'pipe') f.power = TUNE.power;
     f.items++;
     st.events.push({ k: 'popPickup' });
   }
 
   function interact(st, f, remote) {
     if (f.trapped) {
-      if (f.self) { f.self--; release(st, f); }
+      if (f.pins) { f.pins--; release(st, f); }
+      else if (f.self) { f.self--; release(st, f); }
       return;
     }
     if (st.pop.story) {
@@ -305,7 +323,7 @@
       if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
       if (f.trapped) continue;
       if (pressed & Q.K.A) place(st, f);
-      move(st, f, dir, TUNE.speed + .43 * f.shoes, f.kick);
+      move(st, f, dir, TUNE.speed + .43 * f.shoes + (f.chair ? .6 : 0), f.kick);
       collect(st, f);
     }
     const ready = p.bombs.filter((b) => b.at <= st.t || remote.has(b) || p.flames.some((v) => v.cell === b.cell));

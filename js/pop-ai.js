@@ -91,7 +91,7 @@
     const memory = host.ai.get(slot) || { fireAt: !p.story && st.fighters.some((a) => !a.cpu) ? lv.grace : 0, last: -1, dir: -1, mashAt: 0 };
     host.ai.set(slot, memory);
     if (f.trapped) {
-      if (f.self) return f.prev & Q.K.S ? 0 : Q.K.S;
+      if (f.pins || f.self) return f.prev & Q.K.S ? 0 : Q.K.S;   // 有迴紋針就馬上戳破
       // 電腦也會連按掙脫，但比真人慢：簡單不掙脫、普通約 4.6 秒、困難約 3.1 秒（受困 5 秒）
       if (!lv.mash || st.t < memory.mashAt || f.prev & Q.K.A) return 0;
       memory.mashAt = st.t + lv.mash;

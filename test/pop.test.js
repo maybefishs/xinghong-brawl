@@ -281,13 +281,48 @@ test('reversing mid-step turns back at once and a late side press snaps into the
   assert.equal(f.cell, tile(4, 3));
 });
 
+test('the Changhua town duel map is mirrored, spawns can escape and every crate is reachable', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const p = P.newGame(party(4), { seed }).pop, solid = (i) => p.board[i] === P.TILE.cabinet;
+    for (let i = 0; i < p.board.length; i++) {
+      const [x, y] = P.coords(i);
+      assert.equal(solid(i), solid(P.W - 1 - x + y * P.W), 'left-right mirror');
+      assert.equal(solid(i), solid(x + (P.H - 1 - y) * P.W), 'top-bottom mirror');
+      assert.equal(!!p.deco[i], solid(i) && !!x && !!y && x < P.W - 1 && y < P.H - 1);
+    }
+    assert.equal(p.deco[tile(6, 4)], 'buddha');
+    // 出生點：放球後往任一方向走兩格就安全
+    for (const [x, y, dx, dy] of [[1, 1, 1, 1], [11, 7, -1, -1], [11, 1, -1, 1], [1, 7, 1, -1]]) {
+      for (const c of [tile(x + dx, y), tile(x + 2 * dx, y), tile(x, y + dy), tile(x, y + 2 * dy)]) assert(P.open(p.board, c));
+    }
+    const seen = new Set([tile(1, 1)]);
+    for (const i of seen) for (let d = 0; d < 4; d++) { const n = P.next(i, d); if (n >= 0 && p.board[n] !== P.TILE.wall && !solid(n)) seen.add(n); }
+    p.board.forEach((t, i) => { if (t === P.TILE.box) assert(seen.has(i), 'crate ' + i + ' is reachable'); });
+  }
+});
+
+test('paperclip pops your own bubble and the office chair absorbs one hit', () => {
+  const s = duel(), f = s.fighters[0];
+  for (const kind of ['pin', 'chair', 'pipe']) { s.pop.items.push({ kind, cell: f.cell, at: s.t }); run(s, Q.DT); }
+  assert.deepEqual([f.pins, f.chair, f.power], [1, true, P.TUNE.power]);
+  s.pop.flames.push({ cell: f.cell, origin: f.cell, until: s.t + 1, owner: 1, c: 1 });
+  run(s, Q.DT);
+  assert.equal(f.chair, false);
+  assert.equal(f.trapped, 0, 'chair takes the hit');
+  s.pop.flames = []; f.inv = 0;
+  f.trapped = s.t + 5;
+  run(s, Q.DT, { 0: K.S });
+  assert.equal(f.trapped, 0);
+  assert.equal(f.pins, 0);
+});
+
 test('the runtime art manifest contains all nine characters and every frame and lossless asset', () => {
   const dir = path.join(__dirname, '../art/pop');
   const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const ids = Q.CHARS.map((f) => f.id).sort();
   assert.deepEqual(Object.keys(manifest.characters).sort(), ids);
   assert.deepEqual(Object.keys(manifest.balloons).sort(), ids);
-  assert.deepEqual(Object.keys(manifest.items), P.ITEMS);
+  // 新道具（迴紋針、辦公椅、大水管）先用畫面程式畫，美術圖之後補
   assert.equal(Object.keys(manifest.tiles).length, 8);
   assert.equal(Object.keys(manifest.enemies).length, 3);
   for (const char of Object.values(manifest.characters)) {

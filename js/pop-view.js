@@ -10,7 +10,7 @@
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
-    shield: '護盾', remote: '遙控', kick: '踢球' };
+    shield: '護盾', remote: '遙控', kick: '踢球', pins: '迴紋針', chair: '辦公椅' };
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
   let roomLight, lastBlast = -10, lastHud = '', padSide = -1;
@@ -66,6 +66,61 @@
     rect(x - u * .42, y - h * .54, u * .84, h * .72, colors[i], u * .06);
     rect(x - u * .29, y - h * .13, u * .58, h * .08, '#f1e9d5', u * .04);
   }
+  // 彰化街區地標（先用程式畫，之後可換美術圖）：底部對齊格子下緣，往上長，依 y 排序遮擋
+  function landmark(kind, x, y, u, h) {
+    const base = y + h * .38;
+    ellipse(x, base - h * .02, u * .44, h * .12, '#26393540');
+    if (kind === 'tree') {
+      rect(x - u * .06, base - h * .5, u * .12, h * .5, '#7a5230', u * .03);
+      ellipse(x, base - h * .82, u * .38, h * .36, '#3f8f3a');
+      ellipse(x - u * .17, base - h * .66, u * .24, h * .22, '#4fa64a');
+      ellipse(x + u * .17, base - h * .68, u * .24, h * .22, '#4fa64a');
+      ellipse(x - u * .1, base - h * .96, u * .12, h * .09, '#86cf78');
+    } else if (kind === 'stall') {   // 肉圓攤：木頭攤車、紅白遮陽棚、招牌
+      rect(x - u * .42, base - h * .55, u * .84, h * .55, '#b7793f', u * .05);
+      rect(x - u * .42, base - h * .58, u * .84, h * .1, '#e8c48a', u * .03);
+      for (const px of [-.4, .36]) rect(x + u * px, base - h * 1.05, u * .04, h * .5, '#5d4037');
+      for (let k = 0; k < 6; k++) rect(x - u * .46 + k * u * .153, base - h * 1.12, u * .154, h * .2, k % 2 ? '#fafafa' : '#d84332');
+      rect(x - u * .24, base - h * .44, u * .48, h * .26, '#d84332', u * .04);
+      ctx.fillStyle = '#fff'; ctx.font = `900 ${h * .2}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('肉圓', x, base - h * .31);
+    } else if (kind === 'garage') {   // 扇形車庫：紅磚拱門
+      rect(x - u * .47, base - h * 1.02, u * .94, h * 1.02, '#b5553c', u * .06);
+      rect(x - u * .47, base - h * 1.02, u * .94, h * .14, '#7f3a29', u * .06);
+      ctx.fillStyle = '#2d2a2a'; ctx.beginPath();
+      ctx.roundRect(x - u * .27, base - h * .74, u * .54, h * .74, [u * .27, u * .27, 0, 0]); ctx.fill();
+      for (const px of [-.12, .08]) rect(x + u * px, base - h * .3, u * .04, h * .3, '#8d8d8d');
+    } else if (kind === 'buddha') {   // 八卦山大佛：比一格高，廣場中央的地標
+      rect(x - u * .48, base - h * .3, u * .96, h * .3, '#a7a291', u * .05);
+      ellipse(x, base - h * .34, u * .42, h * .13, '#c9b98a');
+      ellipse(x, base - h * .72, u * .36, h * .42, '#8e7f4f');
+      ellipse(x, base - h * .7, u * .2, h * .16, '#a8975f');
+      ellipse(x, base - h * 1.28, u * .19, h * .2, '#9a8a56');
+      ellipse(x, base - h * 1.5, u * .08, h * .07, '#7d6f44');
+      ellipse(x - u * .06, base - h * 1.34, u * .05, h * .08, '#b9a873');
+    }
+  }
+  // 沒有美術圖的道具：圓形底座＋簡單圖示
+  function itemIcon(kind, x, y, u, h) {
+    ellipse(x, y, u * .27, h * .27, '#e2fff1');
+    ctx.lineWidth = Math.max(2, u * .05); ctx.lineCap = 'round';
+    if (kind === 'pin') {   // 迴紋針
+      ctx.strokeStyle = '#607d8b'; ctx.beginPath();
+      ctx.roundRect(x - u * .08, y - h * .2, u * .16, h * .4, u * .08);
+      ctx.roundRect(x - u * .04, y - h * .12, u * .08, h * .26, u * .04); ctx.stroke();
+    } else if (kind === 'chair') {   // 辦公椅
+      rect(x - u * .13, y - h * .22, u * .26, h * .2, '#1e88e5', u * .05);
+      rect(x - u * .15, y - h * .02, u * .3, h * .08, '#1565c0', u * .03);
+      rect(x - u * .02, y + h * .06, u * .04, h * .08, '#455a64');
+      ctx.strokeStyle = '#455a64'; ctx.beginPath(); ctx.moveTo(x - u * .14, y + h * .16); ctx.lineTo(x + u * .14, y + h * .16); ctx.stroke();
+    } else if (kind === 'pipe') {   // 大水管
+      ctx.strokeStyle = '#0288d1'; ctx.lineWidth = u * .1; ctx.beginPath(); ctx.moveTo(x - u * .16, y + h * .12); ctx.lineTo(x + u * .12, y - h * .1); ctx.stroke();
+      ellipse(x + u * .16, y - h * .14, u * .06, h * .06, '#4fc3f7');
+      ctx.fillStyle = '#c62828'; ctx.font = `900 ${h * .22}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('大', x - u * .08, y - h * .08);
+    } else {
+      ctx.fillStyle = '#28685b'; ctx.font = `900 ${h * .4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(itemMark[kind] || '?', x, y);
+    }
+  }
   function waterFx(st, fl, wet, x, y, u, h) {
     const left = Math.max(0, (fl.until - st.t) / P.TUNE.flame);
     if (left <= 0) return;
@@ -119,6 +174,13 @@
     ctx.globalAlpha = alpha;
     ellipse(x, feet - h * .04, u * .23, h * .075, '#1d353978');
     if (!enemy) ellipse(x, feet, u * .235, h * .05, tint);
+    if (!enemy && f.chair && !trapped) {   // 坐在辦公椅上：輪子＋藍色椅背
+      ctx.strokeStyle = '#455a64'; ctx.lineWidth = Math.max(2, u * .04);
+      ctx.beginPath(); ctx.moveTo(x - u * .26, feet); ctx.lineTo(x + u * .26, feet); ctx.stroke();
+      rect(x - u * .03, feet - h * .3, u * .06, h * .3, '#455a64');
+      rect(x - u * .24, feet - h * .38, u * .48, h * .1, '#1565c0', u * .04);
+      rect(x - u * .2, feet - h * .86, u * .4, h * .46, '#1e88e5', u * .08);
+    }
     const img = enemy ? art?.enemies[id] : art?.characters[id];
     const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
     const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
@@ -187,8 +249,9 @@
     const floor = loadImage(art?.tiles.floor?.file);
     for (let i = 0; i < p.board.length; i++) {
       const [x, y] = at(i), [col, row] = P.coords(i);
-      rect(x - u / 2, y - h / 2, u + .15, h + .15, (col + row) % 2 ? '#d5cec0' : '#e3ded0');
-      if (floor) {
+      // 對戰「彰化街區」：灰色街道石磚；劇情關沿用辦公室地板
+      rect(x - u / 2, y - h / 2, u + .15, h + .15, p.story ? ((col + row) % 2 ? '#d5cec0' : '#e3ded0') : (col + row) % 2 ? '#c9c3b5' : '#d6d1c4');
+      if (floor && p.story) {
         ctx.globalAlpha = (col + row) % 2 ? .58 : .4;
         ctx.drawImage(floor, x - u / 2, y - h / 2, u + .15, h + .15); ctx.globalAlpha = 1;
       }
@@ -208,6 +271,7 @@
       const tile = p.board[i];
       if (!tile || i === p.exit) continue;
       const [x, y] = at(i), low = tile === P.TILE.debris;
+      if (p.deco?.[i]) { queue.push([y, () => landmark(p.deco[i], x, y, u, h)]); continue; }
       queue.push([y, () => {
         if (low) { prop(art?.tiles.debris, x, y + h * .25, u * .45, h * .34); return; }
         ellipse(x, y + h * .34, u * .37, h * .1, '#2639353d');
@@ -223,11 +287,7 @@
       const [x, y] = at(item.cell);
       const bob = media.matches ? 0 : Math.sin(now * 5 + item.cell) * h * .065;
       ellipse(x, y + h * .21, u * .21, h * .07, '#1d353942');
-      if (!prop(art?.items[item.kind], x, y + h * .27 + bob, u * .63, h * .62)) {
-        ellipse(x, y + bob, u * .22, h * .22, '#e2fff1');
-        ctx.fillStyle = '#28685b'; ctx.font = `900 ${h * .4}px system-ui`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(itemMark[item.kind], x, y + bob);
-      }
+      if (!prop(art?.items[item.kind], x, y + h * .27 + bob, u * .63, h * .62)) itemIcon(item.kind, x, y + bob, u, h);
     }
     for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st.t, x, y, u, h)]); }
     for (const f of [...st.fighters.filter((player) => !player.out), ...p.enemies]) {
@@ -255,7 +315,7 @@
     set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
     const keys = Q.isTouch ? '左邊十字鍵移動・右邊按鈕放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
-      st.over ? '本局結束' : f?.trapped ? (f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
+      st.over ? '本局結束' : f?.trapped ? (f.pins ? '按道具鍵用迴紋針戳破泡泡' : f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
       p.ready > 0 || st.t < 3 ? keys : '';
     set(get('popNotice'), status);
@@ -279,6 +339,7 @@
         const label = document.createElement('b'); label.textContent = Q.label(a); group.append(label);
       }
       for (const [id, value] of Object.entries({ capacity: a.cap, power: a.power, speed: a.shoes,
+        ...(a.pins ? { pins: a.pins } : {}), ...(a.chair ? { chair: '✓' } : {}),
         ...(a.shield ? { shield: a.shield } : {}), ...(a.remote ? { remote: '✓' } : {}), ...(a.kick ? { kick: '✓' } : {}) })) {
         const row = document.createElement('div'), strong = document.createElement('b');
         strong.textContent = String(value);

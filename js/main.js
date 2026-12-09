@@ -209,8 +209,7 @@
   }
   function popKit(box, i) {
     box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))),
-      el('p', 'pop-copy', '起始能力相同。道具有', el('span', '', '水球容量'), '、', el('span', '', '水柱威力'), '、', el('span', '', '移動速度'),
-        '、', el('span', '', '護盾'), '、', el('span', '', '遙控'), '及', el('span', '', '踢球'), '。'),
+      el('p', 'pop-copy', '起始能力相同。撿', el('span', '', '迴紋針'), '被困時能自己戳破泡泡，坐上', el('span', '', '辦公椅'), '跑更快、還能擋一次水柱，', el('span', '', '大水管'), '讓水柱直接變最長。'),
       el('p', 'pop-copy', '放球後走進轉角，避開', el('span', '', '十字水柱'), '。'));
   }
 
@@ -249,7 +248,7 @@
     $('#optMap').hidden = pop || kart;   // 爆爆樂、卡丁車的場地固定
     if (pop) {
       current.hidden = true; preview.classList.add('pop-preview'); preview.style.backgroundImage = '';
-      $('#mapPreviewName').textContent = '星鴻辦公室・每局隨機';
+      $('#mapPreviewName').textContent = '彰化街區・箱子與道具每局隨機';
       return;
     }
     preview.classList.remove('pop-preview');
