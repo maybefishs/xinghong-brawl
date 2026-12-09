@@ -12,6 +12,17 @@
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady);
   const popUnlocked = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popUnlocked);
   const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
+  // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。lock：戰勝凱哥才開放
+  const MODES = {
+    story: { name: '劇情模式', hint: '先打一場大亂鬥，接著闖卡丁車、行政大樓、爆爆樂，最後挑戰凱哥。', map: 1 },
+    brawl: { name: '星鴻快打', hint: '只打大亂鬥：把對手的血打光，最後還站著的人獲勝。' },
+    kart: { name: '玩命關頭', hint: '彰化街區卡丁車：甩尾集氮氣、撿道具，搶先衝過紅門。', lock: 1, map: Q.CHAPTERS[0].map },
+    pop: { name: '星鴻爆爆樂', hint: '放水球沖開紙箱，避開水柱。撐到最後就獲勝。', lock: 1 },
+  };
+  const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
+  const storyOn = () => game() === 'story' || !!room?.recruit;
+  const kartOnly = () => game() === 'kart';
+  const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
   let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
@@ -31,19 +42,18 @@
     }
     if (id === 'title') {
       selectedGame = 'brawl';
-      $('#popLock').textContent = Q.kaiOpen() ? '' : '劇情通關後解鎖';
+      document.querySelectorAll('#title .lock').forEach((e) => { e.textContent = Q.kaiOpen() ? '' : '劇情通關後解鎖'; });
     }
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
     if (id !== screen && screen === 'lobby') renderFighterStage($('#lobbyFighter'), -1);
     screen = id;
     document.body.classList.toggle('battleOn', id === 'battle');
     if (id === 'online') {
-      const pop = selectedGame === 'pop';
-      $('#online').classList.toggle('pop-online', pop);
-      $('#online h2').textContent = pop ? '星鴻爆爆樂・線上對戰' : '多人遊玩';
-      $('#btnHost4').textContent = pop ? '建立房間：最多 4 人' : '建立房間：4 人大亂鬥';
+      $('#online h2').textContent = MODES[selectedGame].name + '・線上遊玩';
+      $('#btnHost2').textContent = lockedGame(selectedGame) ? '建立房間：2 人' : '建立房間：1v1';
+      $('#btnHost4').textContent = lockedGame(selectedGame) ? '建立房間：最多 4 人' : '建立房間：4 人大亂鬥';
     }
-    const popMenu = id === 'popMode' || id === 'result' && resultState()?.pop || id === 'lobby' && room?.game === 'pop' ||
+    const popMenu = id === 'modeMenu' && selectedGame === 'pop' || id === 'result' && resultState()?.pop || id === 'lobby' && room?.game === 'pop' ||
       ['select', 'online'].includes(id) && selectedGame === 'pop';
     document.body.classList.toggle('popMenuOn', popMenu);
     if (popMenu) Q.popView.preload();
@@ -234,9 +244,9 @@
   const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
 
   function renderSelectMap() {
-    const map = Q.MAPS[cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
+    const kart = selectedGame === 'kart', map = Q.MAPS[kart ? MODES.kart.map : cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
     const pop = selectedGame === 'pop';
-    $('#optMap').hidden = pop;
+    $('#optMap').hidden = pop || kart;   // 爆爆樂、卡丁車的場地固定
     if (pop) {
       current.hidden = true; preview.classList.add('pop-preview'); preview.style.backgroundImage = '';
       $('#mapPreviewName').textContent = '星鴻辦公室・每局隨機';
@@ -249,9 +259,9 @@
       image.alt = ''; image.src = map.url;
       preview.style.backgroundImage = `url(${map.thumb})`;
       current.replaceWith(image);
-      $('#mapPreviewName').textContent = map.name;
     }
-    mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelectMap(); });
+    $('#mapPreviewName').textContent = kart ? Q.CHAPTERS[0].place : map.name;
+    if (!kart) mapPick($('#optMap'), cfg.map, (i) => { pickMap(i); renderSelectMap(); });
   }
 
   // ===== 本機：單人（對戰電腦）／同一台雙人，最多 4 人 =====
@@ -266,13 +276,13 @@
   new ResizeObserver(syncKitCue).observe(selectKit);
 
   function renderSelect(preview) {
-    const nMin = cfg.vsCpu ? 1 : 0, nMax = 4 - humans();
+    const kart = selectedGame === 'kart', nMin = cfg.vsCpu && !kart ? 1 : 0, nMax = 4 - humans();   // 卡丁車的對手自動補，電腦是隊友
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
     const list = localPlayers(); act = Math.min(act, list.length - 1);
     const cur = list[act], fighter = preview ?? cur.c;
     const pop = selectedGame === 'pop';
-    $('#selMode').textContent = pop ? '星鴻爆爆樂・' + (cfg.vsCpu ? '單人' : '同機雙人') :
-      cfg.vsCpu ? '單人遊玩：對戰電腦' : '多人遊玩：同一台電腦';
+    $('#selMode').textContent = `${MODES[selectedGame].name}・${cfg.vsCpu ? '單人' : '同機雙人'}`;
+    $('#optLv').parentElement.hidden = kart;
     $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(i); }, fighter);   // 選完輪到下一位，畫面仍展示剛選的角色
     if (pop) popKit(selectKit, fighter); else kitInfo(selectKit, fighter);
@@ -306,9 +316,10 @@
     Q.battleArt.then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
   };
   function startLocal() {
-    if (selectedGame === 'pop' && !Q.kaiOpen()) return show('title');
+    if (lockedGame(selectedGame) && !Q.kaiOpen()) return show('title');
     mode = 'local';
     const list = roll(localPlayers());
+    if (selectedGame === 'kart') { loot = null; return startChapter(list, 0, {}, '#btnFight'); }   // 不帶劇情寶物
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(selectedGame === 'pop' ? Q.pop.newGame(list) : Q.newGame(list));
   }
@@ -329,7 +340,8 @@
     intro.hidden = pop || !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
     if (!intro.hidden) {
       const C = Q.CHAPTERS[ch];
-      if (!C || C.k === 'boss') intro.replaceChildren('最終魔王　', el('b', '', '凱哥'), ...(C ? [el('small', '', Q.STORY.ch[ch])] : []));
+      if (kartOnly()) intro.replaceChildren(MODES.kart.name + '　', el('b', '', C.place));
+      else if (!C || C.k === 'boss') intro.replaceChildren('最終魔王　', el('b', '', '凱哥'), ...(C ? [el('small', '', Q.STORY.ch[ch])] : []));
       else intro.replaceChildren(C.title + '　', el('b', '', C.place), el('small', '', Q.STORY.ch[ch]));
       intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
     }
@@ -401,7 +413,8 @@
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
     const pop = room.game === 'pop';
-    if (pop && (!Q.kaiOpen() || !popCompat() || !popUnlocked())) return hostToLobby();
+    if (lockedGame(room.game) && (!Q.kaiOpen() || !popCompat() || !popUnlocked())) return hostToLobby();
+    if (room.game === 'kart') { mode = 'host'; loot = null; return startChapter(roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu }))), 0, {}, '#btnStart'); }
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
     for (const p of room.players) { p.inp = p.popPress = 0; p.inpT = 0; }
     Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map, ...(pop ? { pop: 1 } : {}) });
@@ -435,7 +448,7 @@
         if (m.t === 'you') { room.you = m.slot; Q.net.send({ t: 'popReady', v: 1, unlocked: Q.kaiOpen() }); }
         if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
-          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: m.game === 'pop' ? 'pop' : 'brawl' });
+          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story' });
           mode = null; st = null; msg('');
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           show('lobby'); renderLobby();
@@ -474,11 +487,11 @@
   function renderLobby() {
     if (!room || screen !== 'lobby') return;
     $('#roomCode').textContent = room.code || '----';
-    const pop = room.game === 'pop', needUpdate = (pop || room.recruit) && !popCompat();
-    const needUnlock = pop && !popUnlocked();
+    const pop = room.game === 'pop', locked = lockedGame(room.game), needUpdate = (locked || room.recruit) && !popCompat();
+    const needUnlock = locked && !popUnlocked();
     $('#lobby').classList.toggle('pop-lobby', pop);
     $('#roomMode').textContent = room.recruit ? '找真人隊友：一起闖神秘關卡（最多 4 人）' :
-      pop ? `星鴻爆爆樂（最多 ${room.max} 人）` : room.max === 2 ? '線上 1v1' : '線上大亂鬥（最多 4 人）';
+      `${MODES[room.game].name}（${room.max === 2 && !locked ? '1v1' : `最多 ${room.max} 人`}）`;
     $('#btnShare').hidden = !room.host || !location.protocol.startsWith('http');
     const url = Q.mobile.roomUrl(room.code);
     const qr = $('#qr');
@@ -508,12 +521,12 @@
     $('#btnStart').disabled = needUpdate || needUnlock || (!room.recruit && room.players.length < 2);
     $('#btnStart').textContent = room.recruit ? '出發！' : '開始對戰';
     $('#btnLeave').textContent = room.recruit && room.host ? '不找了，回去選' : '離開房間';
-    $('.mapRow').hidden = !!room.recruit || pop;
+    $('.mapRow').hidden = !!room.recruit || locked;
     $('#cpuCtl').hidden = !room.host || !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
-    $('#lobbyWait').textContent = needUpdate ? popUpdateText : pop && !Q.kaiOpen()
-      ? '這是爆爆樂獨立對戰房。完成劇情並戰勝凱哥後就能參加。'
+    $('#lobbyWait').textContent = needUpdate ? popUpdateText : locked && !Q.kaiOpen()
+      ? `這是${MODES[room.game].name}房。完成劇情並戰勝凱哥後就能參加。`
       : needUnlock ? '有人尚未完成劇情，通關後才能一起開打。' : room.recruit
       ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : '等房主出發，一起闖凱哥的關卡…')
       : room.host
@@ -525,7 +538,8 @@
   // ===== 結算 =====
   const resultState = () => mode === 'client' ? snaps[snaps.length - 1]?.st : st;
   const isMultiplayer = () => mode === 'host' || mode === 'client' || (mode === 'local' && !cfg.vsCpu);
-  const canContinueWithoutLoot = (s) => isMultiplayer() && Q.isFinishedBrawl(s) && !Q.canClaimMatchLoot(s);
+  const canContinueWithoutLoot = (s) => storyOn() && isMultiplayer() && Q.isFinishedBrawl(s) && !Q.canClaimMatchLoot(s);
+  const canLoot = (s) => storyOn() && Q.canClaimMatchLoot(s);   // 星鴻快打：打完不領獎、不接劇情
   function showPopResult(s) {
     $('#result').classList.add('pop-result');
     const story = s.pop.story, won = s.winTeam === 0, proceed = story && won;
@@ -576,6 +590,16 @@
         li.textContent = `${Q.label(f)} ${Q.nameOf(f.c)}` + (f.item ? `　${Q.ITEMS[f.item].n}` : ''); return li;
       }));
       $('#resLine').textContent = `凱哥：「${won ? Q.STORY.win : Q.STORY.lose}」` + (first ? '　★ 解鎖神秘人物：凱哥' : '');
+    } else if (s.kart) {   // 玩命關頭：依抵達順序（沒跑完的照結束時的名次）
+      const rank = [...s.fighters].sort((a, b) => a.place - b.place), w = rank[0], who = (f) => `${f.cpu ? '電腦' : Q.label(f)} ${Q.nameOf(f.c)}`;
+      Q.sfx('win');
+      $('#winner').replaceChildren(Q.bodyEl(w.c, 'cheer', 192));
+      $('#winText').textContent = `${who(w)} 第一名！`;
+      $('#rankList').replaceChildren(...rank.map((f, i) => {
+        const li = document.createElement('li'); li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#888');
+        li.textContent = `第 ${i + 1} 名　${who(f)}`; return li;
+      }));
+      $('#resLine').textContent = '';
     } else {
       const rank = Q.ranking(s), w = rank[0];
       Q.sfx('win');
@@ -590,13 +614,13 @@
       }));
       $('#resLine').textContent = '';
     }
-    const story = !!s.coop || s.ch !== undefined, canClaim = Q.canClaimMatchLoot(s), canContinue = canContinueWithoutLoot(s);
+    const story = !!s.coop || s.ch !== undefined, canClaim = canLoot(s), canContinue = canContinueWithoutLoot(s);
     $('#btnLoot').hidden = $('#btnLootH').hidden = !canClaim;
     $('#btnLoot').textContent = $('#btnLootH').textContent = isMultiplayer() ? '領獎並前往下一關' : '領取獎勵';
     $('#btnStoryLocal').hidden = $('#btnStoryHost').hidden = !canContinue;
     $('#resClientWait').textContent = canClaim ? '等待房主開啟獎勵，挑完會接續下一關…'
       : canContinue ? '等待房主前往下一關…' : '等待房主決定下一步…';
-    $('#btnAgain').textContent = $('#btnHostAgain').textContent = story ? '再挑戰一次' : '再來一局';
+    $('#btnAgain').textContent = $('#btnHostAgain').textContent = s.kart ? '再跑一次' : story ? '再挑戰一次' : '再來一局';
     for (const b of ['#btnAgain', '#btnHostAgain']) $(b).classList.toggle('big', !(canClaim || canContinue));
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
@@ -616,7 +640,7 @@
         .map((f) => ({ slot: f.slot, c: f.c, cpu: f.cpu })) };
   }
   function startLoot() {
-    if (screen !== 'result' || (mode !== 'local' && (mode !== 'host' || !room)) || !Q.canClaimMatchLoot(st)) return;
+    if (screen !== 'result' || (mode !== 'local' && (mode !== 'host' || !room)) || !canLoot(st)) return;
     loot = makeLoot(st);
     if (mode === 'host') pushLoot();
     show('loot'); renderLoot();
@@ -1164,8 +1188,8 @@
       hud(view);
     }
     if (view.over && !(view.frz > 0) && !resultTimer) {
-      if (view.kart) resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) advanceChapter(); }, 4000);
-      else if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle' && twistTimer === null) showResult(); }, 1500);
+      if (view.kart && !kartOnly()) resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) advanceChapter(); }, 4000);
+      else if (!view.puz) resultTimer = setTimeout(() => { if (screen === 'battle' && twistTimer === null) showResult(); }, view.kart ? 4000 : 1500);   // 玩命關頭：看完抵達畫面再結算
       else { resultTimer = -1; if (mode !== 'client') advanceChapter(); }
     }
   }
@@ -1210,7 +1234,7 @@
   }
   function selectLocal(vsCpu) {
     cfg.vsCpu = vsCpu;
-    cfg.n = vsCpu ? 1 : 0;
+    cfg.n = vsCpu && selectedGame !== 'kart' ? 1 : 0;
     act = 0;
     show('select');
     renderSelect();
@@ -1219,19 +1243,23 @@
     show('online');
     msg('');
   }
-  on('#btnPop', () => {
-    const open = Q.kaiOpen();
-    $('#popChoices').hidden = !open;
-    $('#popModeHint').textContent = open ? '放水球沖開紙箱，避開水柱。撐到最後就獲勝。'
-      : '戰勝凱哥即可解鎖獨立對戰。';
-    show('popMode');
-  });
-  on('#popSolo', () => { if (Q.kaiOpen()) { selectedGame = 'pop'; selectLocal(true); } });
-  on('#popLocal', () => { if (Q.kaiOpen()) { selectedGame = 'pop'; selectLocal(false); } });
-  on('#popOnline', () => { if (Q.kaiOpen()) { selectedGame = 'pop'; openOnline(); } });
-  on('#btnSolo', () => { selectedGame = 'brawl'; selectLocal(true); });
-  on('#btnMulti', () => { selectedGame = 'brawl'; openOnline(); });
-  on('#btnLocal', () => selectLocal(false));
+  // 首頁四種玩法 → 模式選單（單人／同機雙人／線上）；鎖住的玩法只顯示解鎖條件
+  document.querySelectorAll('#title [data-mode]').forEach((b) => { b.onclick = () => {
+    const g = b.dataset.mode, M = MODES[g], open = !M.lock || Q.kaiOpen();
+    selectedGame = g;
+    $('#modeHeading').textContent = M.name;
+    $('#modeHint').textContent = open ? M.hint : '戰勝凱哥（劇情模式通關）即可解鎖。';
+    $('#modeChoices').hidden = !open;
+    const art = $('#modeMenu .pop-menu-art');   // 爆爆樂用自己的封面，其他用代表場地
+    if (M.map === undefined && g !== 'brawl') art.style.removeProperty('--mode-cover');
+    else art.style.setProperty('--mode-cover', `url("${Q.MAPS[M.map ?? cfg.map].url}")`);
+    show('modeMenu');
+    if (open) $('#modeSolo').focus({ preventScroll: true });
+  }; });
+  const modeOpen = () => !lockedGame(selectedGame) || Q.kaiOpen();
+  on('#modeSolo', () => { if (modeOpen()) selectLocal(true); });
+  on('#modeLocal', () => { if (modeOpen()) selectLocal(false); });
+  on('#modeOnline', () => { if (modeOpen()) openOnline(); });
   on('#btnSettings', () => show('settings'));
   on('#btnFight', () => afterArt('#btnFight', startLocal));
   on('#btnHost2', () => hostRoom(2));

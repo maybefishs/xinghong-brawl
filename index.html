@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#23222e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>星鴻彰化大亂鬥</title>
-<link rel="manifest" href="app.webmanifest?v=1209c">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1209c">
-<link rel="stylesheet" href="style.css?v=1209c">
+<link rel="manifest" href="app.webmanifest?v=1209d">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1209d">
+<link rel="stylesheet" href="style.css?v=1209d">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -25,11 +25,12 @@
       <p class="en">XINGHONG CHANGHUA BRAWL</p>
     </div>
     <div class="col">
-      <button id="btnSolo" class="big">單人遊玩</button>
-      <button id="btnMulti" class="big">多人遊玩</button>
+      <button type="button" class="big" data-mode="story">劇情模式</button>
+      <button type="button" class="big" data-mode="brawl">星鴻快打</button>
+      <button type="button" class="mode-entry" data-mode="kart">玩命關頭 <small class="lock"></small></button>
+      <button type="button" class="mode-entry" data-mode="pop">星鴻爆爆樂 <small class="lock"></small></button>
       <button id="installApp" type="button" class="installApp" aria-haspopup="dialog">安裝手機 App</button>
       <button id="btnSettings">設定</button>
-      <button id="btnPop" type="button" class="pop-entry">星鴻爆爆樂 <small id="popLock"></small></button>
     </div>
     <p class="lineOpenHint" id="lineOpenHint" hidden>想隱藏瀏覽器工具列？點「安裝手機 App」。</p>
     <p class="hint">把對手的血打光！最後還站著的人獲勝</p>
@@ -37,16 +38,16 @@
   </div>
 </section>
 
-<section id="popMode" class="screen" aria-labelledby="popHeading" hidden>
+<section id="modeMenu" class="screen" aria-labelledby="modeHeading" hidden>
   <div class="panel pop-menu">
     <div class="pop-menu-art" aria-hidden="true"></div>
     <div class="pop-menu-content">
-      <h2 id="popHeading">星鴻爆爆樂</h2>
-      <p id="popModeHint" class="sub"></p>
-      <div id="popChoices" class="col">
-        <button id="popSolo" class="big" type="button">單人對戰</button>
-        <button id="popLocal" type="button">同機雙人（鍵盤）</button>
-        <button id="popOnline" type="button">線上對戰</button>
+      <h2 id="modeHeading"></h2>
+      <p id="modeHint" class="sub"></p>
+      <div id="modeChoices" class="col">
+        <button id="modeSolo" class="big" type="button">單人遊玩</button>
+        <button id="modeLocal" type="button">同機雙人（鍵盤）</button>
+        <button id="modeOnline" type="button">線上遊玩</button>
       </div>
       <button data-back type="button">回首頁</button>
     </div>
@@ -128,20 +129,8 @@
 
 <section id="online" class="screen" hidden>
   <div class="panel multi">
-    <h2>多人遊玩</h2>
-    <p class="sub">選一種玩法：</p>
+    <h2>線上遊玩</h2>
     <div class="ways">
-      <div class="way">
-        <h3 style="--pc:#e53935">同一台電腦一起玩</h3>
-        <ol class="how">
-          <li>兩人共用一個鍵盤，看同一個畫面</li>
-          <li>P1：WASD 移動、空白鍵跳、F 攻擊、R／T 技能、G 必殺、H 防禦、左 Shift 閃避</li>
-          <li>P2：方向鍵移動、J 跳、K 攻擊、O／P 技能、L 必殺、; 防禦、I 閃避</li>
-          <li>還可以加電腦，湊滿 4 人大亂鬥</li>
-        </ol>
-        <p class="sub tkeys">手機、平板只有一組觸控按鈕：兩人請各拿一台，改用線上對戰</p>
-        <button id="btnLocal" class="big">開始選角</button>
-      </div>
       <div class="way">
         <h3 style="--pc:#1e88e5">各用自己的手機或電腦</h3>
         <ol class="how">
@@ -323,25 +312,25 @@
   </div>
 </div>
 
-<script src="js/mobile.js?v=1209c"></script>
+<script src="js/mobile.js?v=1209d"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script src="js/data.js?v=1209c"></script>
-<script src="js/game.js?v=1209c"></script>
-<script src="js/ai.js?v=1209c"></script>
-<script src="js/pop.js?v=1209c"></script>
-<script src="js/pop-ai.js?v=1209c"></script>
-<script src="js/sprites.js?v=1209c"></script>
-<script src="js/poses_xiaogeng.js?v=1209c"></script>
-<script src="js/poses.js?v=1209c"></script>
-<script src="js/world3d.js?v=1209c"></script>
-<script src="js/io.js?v=1209c"></script>
-<script src="js/net.js?v=1209c"></script>
-<script src="js/icons.js?v=1209c"></script>
-<script src="js/chat.js?v=1209c"></script>
-<script src="js/pop-view.js?v=1209c"></script>
-<script src="js/main.js?v=1209c"></script>
+<script src="js/data.js?v=1209d"></script>
+<script src="js/game.js?v=1209d"></script>
+<script src="js/ai.js?v=1209d"></script>
+<script src="js/pop.js?v=1209d"></script>
+<script src="js/pop-ai.js?v=1209d"></script>
+<script src="js/sprites.js?v=1209d"></script>
+<script src="js/poses_xiaogeng.js?v=1209d"></script>
+<script src="js/poses.js?v=1209d"></script>
+<script src="js/world3d.js?v=1209d"></script>
+<script src="js/io.js?v=1209d"></script>
+<script src="js/net.js?v=1209d"></script>
+<script src="js/icons.js?v=1209d"></script>
+<script src="js/chat.js?v=1209d"></script>
+<script src="js/pop-view.js?v=1209d"></script>
+<script src="js/main.js?v=1209d"></script>
 </body>
 </html>
