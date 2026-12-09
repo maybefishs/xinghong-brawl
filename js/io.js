@@ -22,7 +22,7 @@ window.Q = window.Q || {};
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
   let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
-  let popPress = 0, dpad = 0, dpadPointer = null;
+  let popPress = 0, dpad = 0, dpadAssist = 0, dpadPointer = null;
   function clearTouch(keepPopPress = false) {
     const release = (el, id) => { if (id !== null && el.hasPointerCapture(id)) el.releasePointerCapture(id); };
     if (touchRoot) {
@@ -36,7 +36,7 @@ window.Q = window.Q || {};
       touchRoot.querySelector('.kartKnob').style.transform = '';
       touchRoot.querySelector('.kartSteer').removeAttribute('data-turn');
     }
-    stick = steer = dpad = 0; stickPointer = steerPointer = dpadPointer = null; btn.clear();
+    stick = steer = dpad = dpadAssist = 0; stickPointer = steerPointer = dpadPointer = null; btn.clear();
     if (!keepPopPress) popPress = 0;
   }
   Q.resetTouch = () => clearTouch();
@@ -82,17 +82,20 @@ window.Q = window.Q || {};
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) move(e); });
     const up = (e) => { if (e.pointerId !== stickPointer) return; stickPointer = null; stick = 0; knob.style.transform = ''; };
     zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up); zone.addEventListener('lostpointercapture', up);
-    // 爆爆樂移動圓環：手指相對中心取主要方向（斜角時維持原方向，避免左右抖動），滑動即換方向；
-    // 圓鈕只沿上下左右四個方向移動，看得出現在往哪走
+    // 圓環維持四向移動，斜推貼牆時也能沿另一條軸走。
     const pad = root.querySelector('.popDpad'), arms = [...pad.querySelectorAll('[data-d]')], popKnob = pad.querySelector('.popKnob');
+    let padX = 0, padY = 0;
     const aim = (e) => {
-      const r = pad.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+      const dx = e.clientX - padX, dy = e.clientY - padY;
       const ax = Math.abs(dx), ay = Math.abs(dy), keepX = dpad & (K.L | K.R), keepY = dpad & (K.U | K.D);
-      const horizontal = keepX ? ax * 1.18 >= ay : keepY ? ax > ay * 1.18 : ax > ay;
-      const bit = Math.hypot(dx, dy) < (dpad ? 6 : 9) ? 0 : horizontal ? (dx < 0 ? K.L : K.R) : (dy < 0 ? K.U : K.D);
-      if (bit === dpad) return;
-      dpad = bit;
-      if (bit) popPress = Q.pop.latch(popPress, bit);
+      const horizontal = keepX ? ax * 1.12 >= ay : keepY ? ax > ay * 1.12 : ax > ay;
+      const xBit = dx < 0 ? K.L : K.R, yBit = dy < 0 ? K.U : K.D;
+      const bit = Math.hypot(dx, dy) < (dpad ? 4 : 8) ? 0 : horizontal ? xBit : yBit;
+      const shortAxis = Math.min(ax, ay), longAxis = Math.max(ax, ay);
+      const assist = bit && shortAxis >= 8 && shortAxis >= longAxis * .64 ? (horizontal ? yBit : xBit) : 0;
+      if (bit === dpad && assist === dpadAssist) return;
+      if (bit && (bit !== dpad || assist)) popPress = Q.pop.latch(popPress, bit);
+      dpad = bit; dpadAssist = assist;
       for (const el of arms) el.classList.toggle('on', K[el.dataset.d] === bit);
       const reach = (pad.clientWidth - popKnob.offsetWidth) / 2;
       const [kx, ky] = bit === K.L ? [-reach, 0] : bit === K.R ? [reach, 0] : bit === K.U ? [0, -reach] : bit === K.D ? [0, reach] : [0, 0];
@@ -100,10 +103,16 @@ window.Q = window.Q || {};
     };
     pad.addEventListener('pointerdown', (e) => {
       if (dpadPointer !== null || e.button !== 0) return;
-      e.preventDefault(); dpadPointer = e.pointerId; capture(pad, e.pointerId); aim(e);
+      e.preventDefault();
+      const r = pad.getBoundingClientRect();
+      padX = r.left + r.width / 2; padY = r.top + r.height / 2;
+      if (Math.hypot(e.clientX - padX, e.clientY - padY) <= r.width / 6) {
+        padX = e.clientX; padY = e.clientY;
+      }
+      dpadPointer = e.pointerId; capture(pad, e.pointerId); aim(e);
     });
     pad.addEventListener('pointermove', (e) => { if (e.pointerId === dpadPointer) aim(e); });
-    const lift = (e) => { if (e.pointerId !== dpadPointer) return; dpadPointer = null; dpad = 0; arms.forEach((el) => el.classList.remove('on')); popKnob.style.transform = ''; };
+    const lift = (e) => { if (e.pointerId !== dpadPointer) return; dpadPointer = null; dpad = dpadAssist = 0; arms.forEach((el) => el.classList.remove('on')); popKnob.style.transform = ''; };
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, lift);
     const hitArea = root.querySelector('.kartSteer');
     const ring = hitArea.querySelector('.kartRing'), kartKnob = ring.querySelector('.kartKnob');
@@ -153,7 +162,7 @@ window.Q = window.Q || {};
   const touchBits = () => {
     let bits = 0;
     for (const bit of btn.keys()) bits|=bit;
-    if (!document.body.classList.contains('kartOn')) return bits|stick|dpad;
+    if (!document.body.classList.contains('kartOn')) return bits | stick | dpad | dpadAssist;
     bits |= steer;
     if (bits&K.D) return bits&~(K.U|K.J);
     return bits&K.J ? bits|K.U : bits;

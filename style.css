@@ -61,76 +61,83 @@ body.popMenuOn #game { visibility: hidden; }
 #popCanvas, #popHud { position: absolute; inset: 0; width: 100%; height: 100%; }
 #popCanvas { pointer-events: none; }
 body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad) { visibility: hidden; }
-.pop-clock, #popTeam, #popBoosts, #popNotice { position: absolute; color: #f3fbfa; }
+.pop-clock, #popTeam, #popItems, #popNotice { position: absolute; color: #f3fbfa; }
 .pop-clock { top: max(var(--s1), env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2);
-  background: var(--pop-ink); border: 4px solid #426163; border-radius: var(--s3); white-space: nowrap; font-size: .8rem; }
-.pop-clock time { color: var(--pop-aqua); font-size: 1.563rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  display: grid; place-items: center; min-width: 120px; padding: var(--s1) var(--s2);
+  background: var(--pop-ink); border: 4px solid #426163; border-radius: var(--s3); }
+.pop-clock time { color: var(--pop-aqua); font-size: clamp(1.953rem, 4vw, 3.052rem); font-weight: 900;
+  line-height: 1; font-variant-numeric: tabular-nums; }
+.pop-clock[data-low] time { color: #ffca7a; }
 #popTeam { left: max(var(--s2), env(safe-area-inset-left)); top: calc(2 * var(--s8)); display: grid; gap: var(--s1); }
-.pop-member { display: grid; grid-template-columns: var(--s3) 1fr; align-items: center; gap: var(--s1);
+.pop-member { display: grid; grid-template-columns: minmax(var(--s3), max-content) 1fr; align-items: center; gap: var(--s1);
   padding: 4px var(--s1); background: #223e43; border-radius: var(--s1); font-size: .8rem; color: #f3fbfa; }
-.pop-member span:first-child { color: var(--pop-aqua); font-variant-numeric: tabular-nums; }
+.pop-member span:first-child { color: var(--pop-aqua); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pop-member[data-state="trapped"] { outline: 4px solid var(--pop-aqua); }
 .pop-member[data-state="out"] { opacity: .68; }
-#popBoosts { right: max(var(--s2), env(safe-area-inset-right)); top: var(--s8);
-  background: #223e43; padding: var(--s1); border-radius: var(--s1); font-size: .8rem; line-height: 1.5; text-align: end; }
-#popBoosts b { color: var(--pop-lime); }
-.pop-boost-group + .pop-boost-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid #aec2bf; }
+#popItems { right: max(var(--s2), env(safe-area-inset-right)); bottom: var(--s3); display: grid; gap: 4px;
+  justify-items: end; pointer-events: none; }
+.pop-stock { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px;
+  max-width: 128px; padding: 4px; border-radius: var(--s2); background: #142c31e8; }
+.pop-stock span { padding: 0 4px; color: var(--pop-aqua); font-size: .8rem; }
+.pop-stock img { display: block; width: 32px; height: 32px; object-fit: contain; }
 #popNotice { bottom: max(var(--s1), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); margin: 0;
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
 #popNotice:empty { display: none; }
-/* 手機：棋盤滿版，介面縮小、半透明，排在最外圈牆的位置（上排：離開、計時、道具欄、聊天；下排：隊伍），盡量不蓋到能走的格子 */
+/* 手機介面沿外圈排列，持有道具靠近水球鍵。 */
 @media (pointer: coarse) {
+  #popHud::before { content: ""; position: absolute; inset: 0; border-radius: var(--s1); pointer-events: none;
+    box-shadow: inset 0 0 0 4px #16323c, inset 0 0 0 8px #51868d80; }
   body.popOn .keysBtn { display: none; }
   body.popOn .quit { top: var(--s1); min-height: 40px; width: 40px; font-size: 1rem; opacity: .8; }
   body.popOn .chat { top: var(--s1); }
   body.popOn .chatBtn { width: 40px; min-height: 40px; font-size: 1rem; opacity: .8; }
-  body.popOn .pop-clock { top: var(--s1); padding: 4px var(--s2); border-width: 0; }
-  body.popOn .pop-clock time { font-size: 1.25rem; }
+  body.popOn .pop-clock { min-width: 96px; padding: 4px var(--s2); border-width: 0; }
   body.popOn :is(.pop-clock, #popNotice) { background: rgba(20,44,49,.72); }
-  body.popOn #popBoosts { top: var(--s1); right: calc(max(var(--s1), env(safe-area-inset-right)) + 48px); display: flex; gap: var(--s1);
-    padding: 4px var(--s1); background: rgba(34,62,67,.64); font-size: .64rem; line-height: 1.5; }
-  body.popOn .pop-boost-group { display: flex; gap: var(--s1); }
-  body.popOn #popTeam { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
-  body.popOn .pop-member { padding: 0 var(--s1); background: rgba(34,62,67,.64); font-size: .64rem; }
-  body.popOn #popNotice { bottom: 32px; }
+  #popItems { right: calc(max(var(--s2), env(safe-area-inset-right)) + 88px);
+    bottom: calc(max(var(--s2), env(safe-area-inset-bottom)) + 32px); }
+  .pop-stock { max-width: 168px; }
+  .pop-stock img { width: 28px; height: 28px; }
+  body.popOn #popTeam { top: auto; bottom: max(var(--s2), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+  body.popOn .pop-member { grid-template-columns: auto 1fr; padding: 4px var(--s1); background: rgba(34,62,67,.84); font-size: .8rem; }
+  body.popOn #popNotice { bottom: calc(max(var(--s2), env(safe-area-inset-bottom)) + 64px); }
 }
 .pop-controls { display: none; }
 body.popOn .pop-controls { display: flex; flex-direction: column; position: absolute; align-items: center; gap: var(--s1);
   right: max(var(--s2), env(safe-area-inset-right)); bottom: max(var(--s2), env(safe-area-inset-bottom)); }
 .pop-controls button { pointer-events: auto; display: grid; place-content: center; width: 56px; height: 56px; padding: 0;
-  line-height: 1.2; font-size: .8rem; border-radius: 50%; }
+  line-height: 1.2; font-size: .8rem; border-radius: 50%; touch-action: none; }
 .pop-controls .big { width: 80px; height: 80px; min-height: 0; font-size: 1rem; order: 1; }
 .pop-controls button[hidden] { display: none; }
-/* 水球鍵：就是自己角色的水球圖（--balloon 由畫面依角色設定） */
-.pop-controls .popBalloon { background: var(--balloon, url(art/pop/balloon-xin.webp)) center / contain no-repeat; border: 0; box-shadow: none;
-  filter: drop-shadow(0 4px 0 rgba(20,44,49,.55)); }
+/* 高對比的放球鍵，所有角色使用同一個操作符號。 */
+.pop-controls .popBalloon { background: url(art/pop/control-balloon.webp) center / contain no-repeat; border: 0; box-shadow: none;
+  filter: drop-shadow(0 4px 4px #10273380); }
 /* 道具鍵：拿到能用的道具才出現，顯示道具圖與數量 */
-.pop-controls .popItem { position: relative; background: rgba(243,251,250,.88); color: var(--pop-ink); font-weight: 900; }
+.pop-controls .popItem { position: relative; background: #e6f9ee; color: var(--pop-ink); font-weight: 900;
+  border-color: #234b51; box-shadow: 0 4px 0 #142c3180; }
 .popItem img, .popItem svg { width: 40px; height: 40px; object-fit: contain; }
 .popItem b { position: absolute; right: -4px; bottom: -4px; min-width: 24px; padding: 0 4px; border-radius: 12px; background: var(--pop-ink); color: #fff; font-size: .8rem; line-height: 24px; }
-/* 爆爆樂移動：半透明圓環，只認上下左右（取手指偏離中心較多的那個方向），滑動即換方向不用放開 */
+/* 爆爆樂移動：圓環顯示當前主要方向。 */
 .popDpad { display: none; }
 body.popOn #touch > .stick { display: none; }
 body.popOn .popDpad { --pad: 160px; position: absolute; display: block; border-radius: 50%;
   left: max(var(--s2), env(safe-area-inset-left)); bottom: max(var(--s2), env(safe-area-inset-bottom));
-  width: var(--pad); height: var(--pad); background: rgba(255,255,255,.16); border: 4px solid rgba(255,255,255,.48);
+  width: var(--pad); height: var(--pad); background: #142c3138; border: 4px solid #dff8f2b3;
+  box-shadow: 0 4px 0 #102d355c, inset 0 0 0 4px #102d3542;
   pointer-events: auto; touch-action: none; }
-.popDpad span { position: absolute; width: 0; height: 0; border: 8px solid transparent; border-bottom: 12px solid rgba(255,255,255,.56); }
+.popDpad span { position: absolute; width: 0; height: 0; border: 8px solid transparent; border-bottom: 12px solid #f3fbfae8; }
 .popDpad [data-d="U"] { left: calc(50% - 8px); top: 4px; }
 .popDpad [data-d="D"] { left: calc(50% - 8px); bottom: 4px; rotate: 180deg; }
 .popDpad [data-d="L"] { top: calc(50% - 12px); left: 0; rotate: -90deg; }
 .popDpad [data-d="R"] { top: calc(50% - 12px); right: 0; rotate: 90deg; }
 .popDpad span.on { border-bottom-color: var(--pop-aqua); }
 .popKnob { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; pointer-events: none;
-  background: rgba(255,255,255,.48); border: 4px solid rgba(255,255,255,.72); transition: transform .06s; }
+  background: #edf9efbf; border: 4px solid #254957b3; box-shadow: 0 4px 0 #102d355c; }
 body.popOn .pop-controls button.on { transform: scale(.9); }
 body.popOn .pop-controls .popItem.on { background: var(--pop-aqua); }
 @media (max-width: 720px), (max-height: 360px) {
-  #popTeam, #popBoosts { font-size: .8rem; }
+  #popTeam { font-size: .8rem; }
   #popTeam { gap: 4px; }
   .pop-member { grid-template-columns: auto 1fr; gap: 4px; padding: 4px; }
-  #popBoosts { top: var(--s8); }
   .pop-controls button { width: 48px; height: 48px; }   /* 小螢幕：右側直排，寬度不超過棋盤留白 */
   .pop-controls .big { width: 72px; height: 72px; }
   body.popOn .popDpad { --pad: 136px; }
