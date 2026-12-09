@@ -10,13 +10,12 @@
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
-    shield: '護盾', remote: '遙控', kick: '踢球', pins: '迴紋針', chair: '辦公椅' };
-  const pickupText = { capacity: '水球 +1', power: '水柱 +1', speed: '速度 +1', shield: '護盾', remote: '遙控水球', kick: '可以踢球',
-    pin: '迴紋針 +1', chair: '坐上辦公椅', pipe: '水柱最長' };
-  const toasts = [];   // 撿到道具時頭上飄字：{ slot, text, at }
+    shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管' };
+  const toasts = [];
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
-  const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
-  let roomLight, lastBlast = -10, lastHud = '';
+  const itemTint = { capacity: '#49c5ff', power: '#ff9146', speed: '#ffd355', shield: '#b790ff',
+    remote: '#ff7784', kick: '#a9e450', pin: '#f2a995', chair: '#43dadd', pipe: '#fb826b' };
+  let roomLight, lastBlast = -10, lastHud = '', lastItems = '';
   const get = (id) => document.getElementById(id);
   const set = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   function loadImage(file) {
@@ -36,7 +35,7 @@
       if (!m) return;
       if (m.cover) document.documentElement.style.setProperty('--pop-cover', `url("${root}${m.cover}${v}")`);
       if (!team.length) return;
-      for (const set of [m.tiles, m.items, m.enemies]) for (const s of Object.values(set || {})) loadImage(s.file);
+      for (const set of [m.tiles, m.items, m.enemies, m.effects]) for (const s of Object.values(set || {})) loadImage(s.file);
       for (const f of team) {
         const id = Q.CHARS[f.c]?.id;
         loadImage(m.characters[id]?.file);
@@ -109,69 +108,104 @@
       ellipse(x - u * .1 + sway, base - h * .76, u * .08, h * .06, '#8fd68a');
     }
   }
-  // 沒有美術圖的道具：圓形底座＋簡單圖示
-  function itemIcon(kind, x, y, u, h) {
-    ellipse(x, y, u * .27, h * .27, '#e2fff1');
-    ctx.lineWidth = Math.max(2, u * .05); ctx.lineCap = 'round';
-    if (kind === 'pin') {   // 迴紋針
-      ctx.strokeStyle = '#607d8b'; ctx.beginPath();
-      ctx.roundRect(x - u * .08, y - h * .2, u * .16, h * .4, u * .08);
-      ctx.roundRect(x - u * .04, y - h * .12, u * .08, h * .26, u * .04); ctx.stroke();
-    } else if (kind === 'chair') {   // 辦公椅
-      rect(x - u * .13, y - h * .22, u * .26, h * .2, '#1e88e5', u * .05);
-      rect(x - u * .15, y - h * .02, u * .3, h * .08, '#1565c0', u * .03);
-      rect(x - u * .02, y + h * .06, u * .04, h * .08, '#455a64');
-      ctx.strokeStyle = '#455a64'; ctx.beginPath(); ctx.moveTo(x - u * .14, y + h * .16); ctx.lineTo(x + u * .14, y + h * .16); ctx.stroke();
-    } else if (kind === 'pipe') {   // 大水管
-      ctx.strokeStyle = '#0288d1'; ctx.lineWidth = u * .1; ctx.beginPath(); ctx.moveTo(x - u * .16, y + h * .12); ctx.lineTo(x + u * .12, y - h * .1); ctx.stroke();
-      ellipse(x + u * .16, y - h * .14, u * .06, h * .06, '#4fc3f7');
-      ctx.fillStyle = '#c62828'; ctx.font = `900 ${h * .22}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('大', x - u * .08, y - h * .08);
-    } else {
-      ctx.fillStyle = '#28685b'; ctx.font = `900 ${h * .4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(itemMark[kind] || '?', x, y);
+  function itemIcon(kind, x, y, size) {
+    if (!prop(art?.items[kind], x, y, size, size)) {
+      ellipse(x, y, size * .24, size * .24, itemTint[kind]);
+      ellipse(x - size * .08, y - size * .08, size * .09, size * .06, '#ffffffbf');
     }
   }
-  function waterFx(st, fl, wet, x, y, u, h) {
-    const left = Math.max(0, (fl.until - st.t) / P.TUNE.flame);
-    if (left <= 0) return;
-    const hue = skin[fl.c] ?? 194, fade = Math.min(1, left * 2 + .14);
-    ctx.globalAlpha = fade * .92;
-    const jets = P.DIR.filter((_, d) => {
-      const neighbor = wet.get(P.next(fl.cell, d));
-      return neighbor && (neighbor.origin === fl.origin || neighbor.origin === neighbor.cell || fl.origin === fl.cell);
-    });
-    const tide = h * (.56 + .15 * left);
-    function stream(color, width) {
-      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'butt';
-      ctx.beginPath();
-      for (const [dx, dy] of jets) {
-        ctx.moveTo(x, y); ctx.lineTo(x + dx * (u * .5 + .5), y + dy * (h * .5 + .5));
+  function waterFx(st, at, u, h) {
+    const active = new Map(st.pop.flames.filter((f) => f.until > st.t).map((f) => [f.cell, f]));
+    if (!active.size) return;
+    const effects = art?.effects;
+    const impact = loadImage(effects?.impact.file), ribbon = loadImage(effects?.ribbon.file);
+    const tip = loadImage(effects?.tip.file), crown = loadImage(effects?.crown.file);
+    const groups = new Map(), reduce = media.matches;
+    const phaseOf = (f) => Math.max(0, 1 - (f.until - st.t) / P.TUNE.flame);
+    ctx.save();
+    // 相同判定格生成裁切範圍。連鎖時水花也不會越過牆或紙箱後方。
+    ctx.beginPath();
+    for (const f of active.values()) {
+      const [x, y] = at(f.cell);
+      ctx.rect(x - u / 2, y - h / 2, u, h);
+      if (!groups.has(f.origin)) groups.set(f.origin, { phase: phaseOf(f), reach: [0, 0, 0, 0] });
+      const group = groups.get(f.origin);
+      group.phase = Math.min(group.phase, phaseOf(f));
+      if (f.cell === f.origin) continue;
+      const [cx, cy] = P.coords(f.cell), [sx, sy] = P.coords(f.origin);
+      const dx = cx - sx, dy = cy - sy;
+      const dir = P.DIR.findIndex(([x, y]) => x === Math.sign(dx) && y === Math.sign(dy));
+      if (dir >= 0) group.reach[dir] = Math.max(group.reach[dir], Math.abs(dx) + Math.abs(dy));
+    }
+    ctx.clip();
+    for (const f of active.values()) {
+      const [x, y] = at(f.cell), phase = phaseOf(f);
+      const hue = skin[f.c] ?? 194;
+      ctx.globalAlpha = .66 * (1 - phase);
+      rect(x - u * .43, y - h * .43, u * .86, h * .86, `hsl(${hue} 89% 64%)`, h * .16);
+    }
+    for (const [origin, group] of groups) {
+      const [x, y] = at(origin), { phase, reach } = group;
+      const pose = reduce ? .34 : phase;
+      const fade = Math.min(1, (1 - phase) * 1.7);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(u, h);
+      for (const [dir, distance] of reach.entries()) {
+        if (!distance) continue;
+        const [dx, dy] = P.DIR[dir];
+        const front = (distance + .38) * Math.min(1, .68 + pose * 4.6);
+        const breadth = .56 + .28 * Math.sin(Math.PI * pose);
+        ctx.save();
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.beginPath(); ctx.rect(-.15, -.48, front + .2, .96); ctx.clip();
+        ctx.globalAlpha = fade * .76;
+        rect(-.16, -breadth * .34, front + .18, breadth * .68, '#0c90c7', .2);
+        if (ribbon) {
+          ctx.globalAlpha = fade;
+          for (let i = 0; i <= distance; i++) {
+            const rise = Math.sin(i * 1.7 + pose * 8) * .06;
+            ctx.drawImage(ribbon, i - .32 + pose * .26, rise - breadth * .5, 1.22, breadth);
+          }
+        }
+        if (tip) {
+          ctx.globalAlpha = fade;
+          ctx.drawImage(tip, front - 1, -breadth * .57, 1.04, breadth * 1.14);
+        }
+        ctx.restore();
       }
-      ctx.stroke();
+      const size = .76 + pose * .6;
+      ctx.globalAlpha = fade * (1 - pose * .55);
+      if (impact) ctx.drawImage(impact, -size / 2, -size / 2, size, size);
+      else ellipse(0, 0, .32, .32, '#7aeef6');
+      if (crown) {
+        const { columns, frames, size: frameSize } = effects.crown;
+        const frame = Math.floor(pose * (frames - 1));
+        ctx.globalAlpha = fade * .76;
+        ctx.drawImage(crown, frame % columns * frameSize, Math.floor(frame / columns) * frameSize, frameSize, frameSize, -.62, -.62, 1.24, 1.24);
+      }
+      ctx.restore();
     }
-    stream(`hsl(${hue} 91% 56% / .76)`, tide);
-    stream(`hsl(${hue} 98% 76% / .90)`, tide * .62);
-    stream('#dffaffbd', tide * .22);
-    const light = ctx.createRadialGradient(x, y, 0, x, y, u * .49);
-    light.addColorStop(0, '#efffff'); light.addColorStop(.35, `hsl(${hue} 91% 83% / .94)`);
-    light.addColorStop(1, `hsl(${hue} 88% 60% / .05)`);
-    ellipse(x, y, u * .43, h * .36, light);
-    if (!media.matches) for (let i = 0; i < 5; i++) {
-      const phase = (1 - left) + i / 7, sign = i % 2 ? -1 : 1, wobble = Math.sin(fl.cell + i * 2.4);
-      ellipse(x + u * wobble * (.18 + phase * .29), y + sign * h * phase * .28,
-        u * (.038 + i * .005), h * .045, i % 2 ? '#eaffff' : '#83d5f4');
-    }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
   function balloon(b, t, x, y, u, h) {
     const c = skin[b.c] ?? 194;
-    const swell = media.matches ? 1 : 1 + Math.sin(t * (b.at - t < .75 ? 27 : 8) + b.id) * .075;
-    if (prop(art?.balloons[Q.CHARS[b.c]?.id], x, y + h * .26, u * .66 * swell, h * .74 * swell)) return;
-    ellipse(x, y + h * .22, u * .26, h * .095, '#192d3850');
-    const water = ctx.createRadialGradient(x - u * .11, y - h * .15, 0, x, y, u * .33);
-    water.addColorStop(0, '#edffff'); water.addColorStop(.25, `hsl(${c} 95% 82%)`);
-    water.addColorStop(.75, `hsl(${c} 82% 57%)`); water.addColorStop(1, `hsl(${c} 71% 41%)`);
-    ellipse(x, y, u * .30 * swell, h * .28 * swell, water);
-    ellipse(x + u * .17, y - h * .18, u * .052, h * .037, `hsl(${c} 74% 53%)`);
+    const hurry = Math.max(0, 1 - (b.at - t) / .85);
+    const beat = t * 10 + hurry * hurry * 9 + b.id;
+    const stretch = media.matches ? 0 : Math.sin(beat) * (.12 + hurry * .08);
+    const lift = media.matches ? 0 : h * .12 * Math.pow((1 + Math.sin(beat - .65)) / 2, 2);
+    ellipse(x, y + h * .27, u * .27 * (1 - lift / h), h * .07, '#192d3850');
+    ctx.save();
+    ctx.translate(x, y + h * .26 - lift);
+    ctx.scale(1 - stretch * .7, 1 + stretch);
+    if (!prop(art?.balloons[Q.CHARS[b.c]?.id], 0, 0, u * .73, h * .8)) {
+      const water = ctx.createRadialGradient(-u * .11, -h * .38, 0, 0, -h * .26, u * .33);
+      water.addColorStop(0, '#edffff'); water.addColorStop(.25, `hsl(${c} 95% 82%)`);
+      water.addColorStop(.75, `hsl(${c} 82% 57%)`); water.addColorStop(1, `hsl(${c} 71% 41%)`);
+      ellipse(0, -h * .26, u * .30, h * .28, water);
+      ellipse(u * .17, -h * .44, u * .052, h * .037, `hsl(${c} 74% 53%)`);
+    }
+    ctx.restore();
   }
   function actor(st, f, x, y, u, h) {
     const enemy = f.slot === undefined;
@@ -183,18 +217,14 @@
     ctx.globalAlpha = alpha;
     ellipse(x, feet - h * .04, u * .23, h * .075, '#1d353978');
     if (!enemy) ellipse(x, feet, u * .235, h * .05, tint);
-    if (!enemy && f.chair && !trapped) {   // 坐在辦公椅上：輪子＋藍色椅背
-      ctx.strokeStyle = '#455a64'; ctx.lineWidth = Math.max(2, u * .04);
-      ctx.beginPath(); ctx.moveTo(x - u * .26, feet); ctx.lineTo(x + u * .26, feet); ctx.stroke();
-      rect(x - u * .03, feet - h * .3, u * .06, h * .3, '#455a64');
-      rect(x - u * .24, feet - h * .38, u * .48, h * .1, '#1565c0', u * .04);
-      rect(x - u * .2, feet - h * .86, u * .4, h * .46, '#1e88e5', u * .08);
-    }
+    const riding = !enemy && f.chair && !trapped;
+    if (riding) itemIcon('chair', x, feet - h * .43, h * 1.04);
     const img = enemy ? art?.enemies[id] : art?.characters[id];
     const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
     const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
     const big = enemy ? .95 : 1.25;   // 玩家角色放大，手機上也看得清楚誰是誰
-    if (!prop(img, x, feet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
+    const spriteFeet = feet - (riding ? h * .17 : 0);
+    if (!prop(img, x, spriteFeet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
       if (enemy) {
         ellipse(x, feet - h * .31, u * .25, h * .29, ['#91b961', '#dd8646', '#989be0'][f.kind]);
         ellipse(x - u * .08, feet - h * .33, u * .045, h * .059, '#27343f');
@@ -202,7 +232,7 @@
       } else {
         if (!standIns.has(id)) standIns.set(id, Q.bodyEl(f.c, 'idle', 112));
         const figure = standIns.get(id), hh = h * 1.1, ww = hh * figure.width / figure.height;
-        ctx.drawImage(figure, x - ww / 2, feet - hh, ww, hh);
+        ctx.drawImage(figure, x - ww / 2, spriteFeet - hh, ww, hh);
       }
     }
     if (trapped) {
@@ -263,8 +293,16 @@
     const p = st.pop, w = u * P.W, bh = h * P.H;
     const at = (cell) => { const [x, y] = P.coords(cell); return [ox + (x + .5) * u, oy + (y + .5) * h]; };
     rect(0, 0, width, height, preview ? '#162d34' : roomLight);
-    rect(ox - 8, oy - 8, w + 16, bh + 16, '#112329', 16);
-    rect(ox - 4, oy - 4, w + 8, bh + 8, '#668382', 12);
+    if (!Q.isTouch || preview) {
+      const bevel = ctx.createLinearGradient(0, oy - 8, 0, oy + bh + 8);
+      bevel.addColorStop(0, '#5cb7b8');
+      bevel.addColorStop(.16, '#244651');
+      bevel.addColorStop(.8, '#203743');
+      bevel.addColorStop(1, '#4d8991');
+      rect(ox - 12, oy - 8, w + 24, bh + 24, '#0e222bd9', 16);
+      rect(ox - 8, oy - 8, w + 16, bh + 16, bevel, 12);
+      rect(ox - 4, oy - 4, w + 8, bh + 8, '#16323c', 8);
+    }
     const floor = loadImage(art?.tiles.floor?.file);
     for (let i = 0; i < p.board.length; i++) {
       const [x, y] = at(i), [col, row] = P.coords(i);
@@ -326,8 +364,9 @@
     for (const item of p.items) if (item.at <= st.t) {
       const [x, y] = at(item.cell);
       const bob = media.matches ? 0 : Math.sin(now * 5 + item.cell) * h * .065;
-      ellipse(x, y + h * .21, u * .21, h * .07, '#1d353942');
-      if (!prop(art?.items[item.kind], x, y + h * .27 + bob, u * .63, h * .62)) itemIcon(item.kind, x, y + bob, u, h);
+      ellipse(x, y + h * .25, u * .26, h * .09, '#142c3170');
+      ellipse(x, y + h * .20, u * .22, h * .06, itemTint[item.kind]);
+      itemIcon(item.kind, x, y - h * .07 + bob, h * .86);
     }
     for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st.t, x, y, u, h)]); }
     // 樹叢畫在同一格的人前面；躲在裡面（沒被困住）的人整個不畫，只有樹叢會搖
@@ -344,19 +383,18 @@
     queue.sort((a, b) => a[0] - b[0]);
     for (const [, paint] of queue) paint();
     if (preview) return;
-    // 撿到道具：角色頭上飄出道具效果，1.2 秒內往上淡出
+    // 用同一張圖示確認拾取成功。
     for (let i = toasts.length - 1; i >= 0; i--) {
       const k = toasts[i], age = now - k.at, f = st.fighters.find((a) => a.slot === k.slot);
-      if (age > 1.2 || !f) { toasts.splice(i, 1); continue; }
-      const x = ox + (f.x + .5) * u, y = Math.max(h * .6, oy + (f.y + .5) * h - h * (1.7 + age * .6));   // 在最上排也不超出畫面
-      ctx.globalAlpha = Math.min(1, (1.2 - age) * 3);
-      ctx.font = `900 ${Math.max(14, h * .36)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4; ctx.strokeStyle = '#142c31'; ctx.fillStyle = '#ffd54f';
-      ctx.strokeText(k.text, x, y); ctx.fillText(k.text, x, y);
+      if (age > .95 || !f) { toasts.splice(i, 1); continue; }
+      const x = ox + (f.x + .5) * u, rise = media.matches ? 0 : age * .45;
+      const y = Math.max(Q.isTouch ? 64 : 96, oy + (f.y + .5) * h - h * (1.14 + rise));
+      ctx.globalAlpha = Math.min(1, (.95 - age) * 4);
+      ellipse(x, y, h * .37, h * .37, '#142c31e8');
+      itemIcon(k.kind, x, y, h * .76);
       ctx.globalAlpha = 1;
     }
-    const wet = new Map(p.flames.map((f) => [f.cell, f]));
-    for (const f of wet.values()) waterFx(st, f, wet, ...at(f.cell), u, h);
+    waterFx(st, at, u, h);
     // 開局倒數 3、2、1、開始！
     const count = p.ready > 0 ? String(Math.ceil(p.ready)) : st.t < .6 ? '開始！' : '';
     if (count) {
@@ -388,38 +426,74 @@
     });
     return townPreview;
   }
-  // 手機右邊：水球鍵是自己角色的水球圖；道具鍵只有手上有能用的東西才出現
-  const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7v9a3 3 0 0 0 6 0V5a2 2 0 0 0-4 0v10a1 1 0 0 0 2 0V8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  function itemImage(kind, decorative = false) {
+    const img = document.createElement('img'), file = art?.items[kind]?.file;
+    if (file) img.src = root + file + v;
+    img.alt = decorative ? '' : itemLabel[kind];
+    img.draggable = false;
+    return img;
+  }
+
+  const RESCUE_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="#9feaef" stroke="#1a637b" stroke-width="2"/><path d="M16 11v10m-5-5h10" stroke="#144356" stroke-width="3" stroke-linecap="round"/></svg>';
   function touchButtons(st, me) {
-    const ball = document.querySelector('.popBalloon'), item = document.querySelector('.popItem');
-    if (!ball || !item) return;
-    const file = me && art?.balloons[Q.CHARS[me.c]?.id]?.file, url = file ? `url("${root}${file}${v}")` : '';
-    if (url && ball.style.getPropertyValue('--balloon') !== url) ball.style.setProperty('--balloon', url);
+    const item = document.querySelector('.popItem');
     const kind = P.actionFor(st, me)?.kind || '';
-    const key = kind && `${kind}${me.pins}`;
+    const key = kind && `${kind}:${me.pins}:${!!art}`;
     if (item.dataset.key === key) return;
     item.dataset.key = key;
     item.hidden = !kind;
     const name = { pin: '迴紋針戳破泡泡', self: '自救', ally: '救隊友', remote: '遙控引爆' }[kind] || '';
     item.setAttribute('aria-label', name);
-    item.innerHTML = kind === 'pin' ? PIN_SVG + `<b>${me.pins}</b>` : kind === 'remote' ? `<img src="${root}items-remote.webp${v}" alt="">` :
-      kind === 'self' ? '自救' : kind === 'ally' ? '救人' : '';
+    if (kind === 'pin' || kind === 'remote') {
+      item.replaceChildren(itemImage(kind, true));
+      if (kind === 'pin' && me.pins > 1) {
+        const count = document.createElement('b'); count.textContent = me.pins; item.append(count);
+      }
+    } else {
+      item.innerHTML = kind ? RESCUE_ICON : '';
+    }
+  }
+
+  function heldItems(st, local) {
+    const groups = local.map((a) => {
+      const action = Q.isTouch ? P.actionFor(st, a)?.kind : '';
+      const items = Object.entries({ pin: a.pins, shield: a.shield, remote: a.remote, kick: a.kick, chair: a.chair })
+        .filter(([id, has]) => has && id !== action).map(([id]) => id);
+      return [a.slot, a.out ? [] : items];
+    });
+    const key = JSON.stringify([!!art, groups]);
+    if (key === lastItems) return;
+    lastItems = key;
+    const tray = get('popItems'), stocks = groups.filter(([, items]) => items.length);
+    tray.hidden = !stocks.length || !art;
+    tray.replaceChildren(...stocks.map(([slot, items]) => {
+      const group = document.createElement('div');
+      group.className = 'pop-stock';
+      if (local.length > 1) {
+        const label = document.createElement('span');
+        label.textContent = Q.label(local.find((a) => a.slot === slot));
+        group.append(label);
+      }
+      group.append(...items.map((id) => itemImage(id)));
+      return group;
+    }));
   }
   function hud(st, seats) {
     const p = st.pop, remaining = Math.max(0, Math.ceil(P.TUNE.time - st.t - 1e-6));
     const local = st.fighters.filter((a) => seats.includes(a.slot));
     const f = local.find((a) => a.trapped) || local[0], left = p.enemies.filter((a) => !a.out).length;
-    set(get('popTime'), `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
-    set(get('popObjective'), p.story ? (left ? `小怪剩 ${left} 隻` : '尋找出口') : '最後存活者獲勝');
+    const clock = get('popTime');
+    set(clock, `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
+    clock.parentElement.toggleAttribute('data-low', remaining <= 15);
     const keys = Q.isTouch ? '左邊圓環移動・點水球放水球' : local.length > 1 ? 'P1：WASD 移動、F 水球　P2：方向鍵移動、K 水球' : 'WASD 移動・F 放水球・G 道具';
     const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
-      st.over ? '本局結束' : f?.trapped ? (f.pins ? '按道具鍵用迴紋針戳破泡泡' : f.self ? '按道具鍵自救一次' : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
+      st.over ? '本局結束' : f?.trapped ? (f.pins || f.self ? (Q.isTouch ? '點水球上方圖示脫困' : '按道具鍵脫困') : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
       p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
-      p.ready > 0 || st.t < 3 ? keys : '';
+      p.ready > 0 || st.t < 3 ? keys : p.story ? `小怪剩 ${left} 隻` : '';
     set(get('popNotice'), status);
     touchButtons(st, local[0]);
-    const key = JSON.stringify([st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]),
-      local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick, a.pins, a.chair])]);
+    heldItems(st, local);
+    const key = JSON.stringify(st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]));
     if (key === lastHud) return;
     lastHud = key;
     get('popTeam').replaceChildren(...st.fighters.map((a) => {
@@ -431,30 +505,16 @@
       row.append(tag, name);
       return row;
     }));
-    get('popBoosts').replaceChildren(...local.map((a) => {
-      const group = document.createElement('div');
-      group.className = 'pop-boost-group';
-      if (local.length > 1) {
-        const label = document.createElement('b'); label.textContent = Q.label(a); group.append(label);
-      }
-      for (const [id, value] of Object.entries({ capacity: a.cap, power: a.power, speed: a.shoes,
-        ...(a.pins ? { pins: a.pins } : {}), ...(a.chair ? { chair: '✓' } : {}),
-        ...(a.shield ? { shield: a.shield } : {}), ...(a.remote ? { remote: '✓' } : {}), ...(a.kick ? { kick: '✓' } : {}) })) {
-        const row = document.createElement('div'), strong = document.createElement('b');
-        strong.textContent = String(value);
-        row.append(itemLabel[id] + ' ', strong); group.append(row);
-      }
-      return group;
-    }));
   }
   function start(team) {
-    lastHud = '';
+    lastHud = lastItems = '';
     lastBlast = -10;
+    toasts.length = 0;
     preload(team);
   }
   function event(e) {
     if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
-    if (e.k === 'popPickup' && pickupText[e.kind]) toasts.push({ slot: e.slot, text: pickupText[e.kind], at: performance.now() / 1000 });
+    if (e.k === 'popPickup' && itemLabel[e.kind]) toasts.push({ slot: e.slot, kind: e.kind, at: performance.now() / 1000 });
     Q.sfx(e.k);
   }
   Q.popView = { preload, preview, render, hud, event, start };

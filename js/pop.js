@@ -180,19 +180,24 @@
     }
   }
 
-  function startMove(st, a, dir, canKick) {
+  function stepTarget(st, cell, dir, canKick) {
     const p = st.pop;
+    const target = next(cell, dir);
+    if (!open(p.board, target)) return null;
+    const ball = p.bombs.find((v) => v.cell === target);
+    if (!ball) return { target };
+    const landing = next(target, dir);
+    if (!canKick || !open(p.board, landing) || p.bombs.some((v) => v.cell === landing) ||
+        [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === landing || v.target === landing))) return null;
+    return { target, ball, landing };
+  }
+
+  function startMove(st, a, dir, canKick) {
     a.dir = dir;
-    const i = next(a.cell, dir);
-    if (!open(p.board, i)) return false;
-    const b = p.bombs.find((v) => v.cell === i);
-    if (b) {
-      const j = next(i, dir);
-      if (!canKick || !open(p.board, j) || p.bombs.some((v) => v.cell === j) ||
-          [...st.fighters, ...p.enemies].some((v) => !v.out && (v.cell === j || v.target === j))) return false;
-      Object.assign(b, { cell: j, dir, slideAt: st.t + .11 });
-    }
-    a.target = i;
+    const step = stepTarget(st, a.cell, dir, canKick);
+    if (!step) return false;
+    if (step.ball) Object.assign(step.ball, { cell: step.landing, dir, slideAt: st.t + .11 });
+    a.target = step.target;
     return true;
   }
 
@@ -251,7 +256,7 @@
     let d = fresh >= 0 ? fresh : bits & DIR[f.dir][2] ? f.dir : DIR.findIndex((v) => bits & v[2]);
     if (fresh >= 0) { f.buf = fresh; f.bufAt = st.t + .25; }
     if (f.target >= 0) return d;
-    const p = st.pop, free = (k) => { const i = next(f.cell, k); return open(p.board, i) && (f.kick || !p.bombs.some((b) => b.cell === i)); };
+    const free = (k) => stepTarget(st, f.cell, k, f.kick);
     if (f.bufAt > st.t && free(f.buf)) d = f.buf;
     f.bufAt = 0;
     if (d < 0) return d;

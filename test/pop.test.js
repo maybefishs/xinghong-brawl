@@ -49,6 +49,18 @@ test('15×13 seeds are repeatable, safe at the four spawns and connected once cr
   }
 });
 
+test('diagonal input takes the open path when a water balloon cannot be kicked', () => {
+  const s = duel(), f = s.fighters[0], cell = f.cell;
+  const ball = cell + 1, down = cell + P.W;
+  floor(s, ball, down);
+  s.pop.board[ball + 1] = P.TILE.wall;
+  f.kick = true;
+  s.pop.bombs.push({ id: 1, cell: ball, at: 2.5, dir: -1 });
+  P.step(s, { 0: P.input(K.R | K.D, K.R) });
+  assert.equal(f.target, down);
+  assert.equal(s.pop.bombs[0].cell, ball);
+});
+
 test('initial fuse is 2.5 seconds, owner can leave once and cannot enter again', () => {
   const s = duel(), f = s.fighters[0], start = f.cell;
   run(s, .42, { 0: K.A | K.R });
@@ -411,6 +423,7 @@ test('the runtime art manifest contains all nine characters and every frame and 
   const ids = Q.CHARS.map((f) => f.id).sort();
   assert.deepEqual(Object.keys(manifest.characters).sort(), ids);
   assert.deepEqual(Object.keys(manifest.balloons).sort(), ids);
+  assert.deepEqual(Object.keys(manifest.items).sort(), [...P.ITEMS].sort());
   // 新道具（迴紋針、辦公椅、大水管）先用畫面程式畫，美術圖之後補
   assert.equal(Object.keys(manifest.tiles).length, 8);
   assert.equal(Object.keys(manifest.enemies).length, 3);
@@ -420,8 +433,8 @@ test('the runtime art manifest contains all nine characters and every frame and 
     for (const d of char.order) assert.equal(char.directions[d].length, 3);
   }
   for (const e of Object.values(manifest.enemies)) assert.equal(e.move.length + e.hit.length, 3);
-  const groups = ['characters', 'tiles', 'balloons', 'items', 'enemies'];
-  const files = [...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)), manifest.cover];
+  const groups = ['characters', 'tiles', 'balloons', 'items', 'enemies', 'effects'];
+  const files = [...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)), manifest.cover, 'control-balloon.webp'];
   for (const file of files) {
     const webp = readFileSync(path.join(dir, file));
     assert.equal(webp.toString('ascii', 8, 16), 'WEBPVP8L', file);
