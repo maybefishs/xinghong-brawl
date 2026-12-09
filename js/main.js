@@ -210,7 +210,7 @@
   function popKit(box, i) {
     box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))),
       el('p', 'pop-copy', '起始能力相同。撿', el('span', '', '迴紋針'), '被困時能自己戳破泡泡，坐上', el('span', '', '辦公椅'), '跑更快、還能擋一次水柱，', el('span', '', '大水管'), '讓水柱直接變最長。'),
-      el('p', 'pop-copy', '放球後走進轉角，避開', el('span', '', '十字水柱'), '。'));
+      el('p', 'pop-copy', '躲進', el('span', '', '樹叢'), '別人看不到你，踩上', el('span', '', '傳送口'), '瞬間到對角。'));
   }
 
 

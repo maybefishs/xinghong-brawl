@@ -1,7 +1,7 @@
 // 星鴻爆爆樂：房主或本機以固定步長執行規則。
 (function (Q) {
   'use strict';
-  const W = 13, H = 9, DT = Q.DT;
+  const W = 15, H = 13, DT = Q.DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
   const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .6, speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
@@ -20,7 +20,7 @@
   };
   const open = (board, i) => board[i] === TILE.floor || board[i] === TILE.debris;
   const breakable = (tile) => tile === TILE.desk || tile === TILE.box;
-  const corners = [index(1, 1), index(11, 7), index(11, 1), index(1, 7)];
+  const corners = [index(1, 1), index(W - 2, H - 2), index(W - 2, 1), index(1, H - 2)];
   const stateOnly = new WeakMap();
   const prng = (a) => () => {
     a = (a + 0x6D2B79F5) | 0;
@@ -35,11 +35,15 @@
     }
     return array;
   }
-  // 對戰地圖「彰化街區」（原創配置）：上下左右對稱，四角出生、中央大佛廣場。
-  // 這裡只寫左上 6×4，其餘鏡射。. 空地　c 紙箱　? 七成是紙箱　T 行道樹　M 肉圓攤　G 扇形車庫　S 八卦山大佛（後四種不可破壞）
-  const TOWN = ['...ccG', '.TcMcc', '.cccT?', 'ccc..S'];
+  // 對戰地圖「彰化街區」（原創配置，15×13）：中央一條上下直通的大路，左右各一個街區，上下左右對稱。
+  // 這裡只寫左上 7×6（第 7 欄是大路、第 6 列是中線），其餘鏡射。
+  // . 空地　c 紙箱　? 七成是紙箱　B 樹叢（可走進去躲，被水柱沖掉）　P 傳送口（對角成對）
+  // H 街屋　T 行道樹　M 肉圓攤　G 扇形車庫（後四種不可破壞）
+  const TOWN = ['...ccT.', '.HcHccB', 'BcPc?T.', 'cHBH?c.', '?cc.cTB', 'cGcMc..'];
   const townAt = (x, y) => TOWN[Math.min(y, H - 1 - y) - 1][Math.min(x, W - 1 - x) - 1];
-  const DECO = { T: 'tree', M: 'stall', G: 'garage', S: 'buddha' };
+  const SOLID = { T: 'tree', M: 'stall', G: 'garage', H: 'house' }, WALK = { B: 'bush', P: 'portal' };
+  // 傳送口對角成對：左上 ↔ 右下、右上 ↔ 左下
+  const warpOf = (i) => { const [x, y] = coords(i); return index(W - 1 - x, H - 1 - y); };
   function generate(seed, story, humanCount) {
     const rng = prng(seed), boxes = [], deco = Array(W * H).fill('');
     const board = Array.from({ length: W * H }, (_, i) => {
@@ -47,19 +51,20 @@
       if (!x || !y || x === W - 1 || y === H - 1) return TILE.wall;
       if (!story) {
         const k = townAt(x, y);
-        if (DECO[k]) { deco[i] = DECO[k]; return TILE.cabinet; }
+        if (SOLID[k]) { deco[i] = SOLID[k]; return TILE.cabinet; }
+        if (WALK[k]) { deco[i] = WALK[k]; return TILE.floor; }
         if (k === '.' || k === '?' && rng() < .3) return TILE.floor;
         boxes.push(i);
         return TILE.box;
       }
       if (!(x % 2) && !(y % 2)) return TILE.cabinet;
-      // 對戰：箱子鋪滿、只留出生角落，前段先拆箱撿道具；劇情關保留走廊讓小怪巡邏
-      if (corners.some((c) => distance(c, i) <= 2) || story && (x === 5 || y === 3 || y === 5)) return TILE.floor;
-      if (rng() < (story ? .28 : .1)) return TILE.floor;
+      // 劇情關保留走廊讓小怪巡邏
+      if (corners.some((c) => distance(c, i) <= 2) || x === 7 || y === 5 || y === 7) return TILE.floor;
+      if (rng() < .28) return TILE.floor;
       boxes.push(i);
       return rng() < .26 ? TILE.desk : TILE.box;
     });
-    const doorSpots = [index(6, 1), index(6, 7), index(7, 4), index(9, 4), index(3, 4)];
+    const doorSpots = [index(8, 1), index(6, 11), index(9, 6), index(11, 6), index(3, 6)];
     const exit = story ? doorSpots[Math.floor(rng() * doorSpots.length)] : -1;
     if (story) board[exit] = TILE.box;
     const drops = new Map(), order = shuffle(boxes.filter((i) => i !== exit), rng);
@@ -126,6 +131,7 @@
     }
     for (const [i, b] of cells) {
       p.flames.push({ cell: i, origin: b.cell, until: st.t + TUNE.flame, owner: b.owner, c: b.c });
+      if (p.deco[i] === 'bush') p.deco[i] = '';   // 水柱沖掉樹叢
       if (!breakable(p.board[i])) continue;
       p.board[i] = TILE.debris;
       const f = st.fighters.find((f) => f.slot === b.owner);
@@ -191,7 +197,14 @@
     a.walk += DT;
     a.moving = true;
     a.cell = index(Math.round(a.x), Math.round(a.y));
-    if (a.x === x && a.y === y) a.target = -1;
+    if (a.x === x && a.y === y) {
+      a.target = -1;
+      // 走進傳送口：瞬間到對角那一個（落地那格不會再傳回來，要先走出去）
+      if (p.deco?.[a.cell] === 'portal' && a.slot !== undefined) {
+        a.cell = warpOf(a.cell); [a.x, a.y] = coords(a.cell);
+        st.events.push({ k: 'popWarp' });
+      }
+    }
   }
 
   function direction(bits, prev, last) {
@@ -366,5 +379,5 @@
   }
 
   Q.pop = { W, H, TILE, TUNE, ITEMS, DIR, coords, next, distance, open, trace, wave,
-    newGame, step, carryOut, remove, ranks, cmp, host: (st) => stateOnly.get(st) };
+    warpOf, newGame, step, carryOut, remove, ranks, cmp, host: (st) => stateOnly.get(st) };
 })(window.Q);

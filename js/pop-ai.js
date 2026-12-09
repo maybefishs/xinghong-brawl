@@ -108,7 +108,8 @@
     const allies = p.story ? st.fighters.filter((a) => a !== f && !a.out && a.trapped) : [];
     if (allies.some((a) => distance(a.cell, f.cell) <= 1) && !(f.prev & Q.K.S)) return Q.K.S;
     const foes = p.story ? p.enemies.filter((e) => !e.out) :
-      st.fighters.filter((a) => a.slot !== slot && !a.out && !a.trapped);
+      // 躲在樹叢裡的人，電腦要靠近到兩格內才看得到
+      st.fighters.filter((a) => a.slot !== slot && !a.out && !a.trapped && (p.deco?.[a.cell] !== 'bush' || distance(a.cell, f.cell) <= 2));
     const bubbles = p.story ? [] : st.fighters.filter((a) => a.slot !== slot && a.trapped && !a.out);
     const targets = foes.map((a) => a.cell), own = p.bombs.filter((b) => b.owner === slot);
     const canPop = f.remote && own.some((b) => P.trace(p.board, b).some((i) => targets.includes(i) || breakout(p.board[i])));

@@ -308,6 +308,7 @@ window.Q = window.Q || {};
     popTrap: () => tone(500, 860, .21, 'sine', .14),
     popRescue: () => chime([67, 72, 76], .065, 'sine', .13, .21),
     popPickup: () => chime([74, 81], .035, 'triangle', .11, .12),
+    popWarp: () => tone(300, 1200, .18, 'triangle', .12),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音

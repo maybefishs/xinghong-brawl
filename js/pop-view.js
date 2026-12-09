@@ -90,14 +90,20 @@
       ctx.fillStyle = '#2d2a2a'; ctx.beginPath();
       ctx.roundRect(x - u * .27, base - h * .74, u * .54, h * .74, [u * .27, u * .27, 0, 0]); ctx.fill();
       for (const px of [-.12, .08]) rect(x + u * px, base - h * .3, u * .04, h * .3, '#8d8d8d');
-    } else if (kind === 'buddha') {   // 八卦山大佛：比一格高，廣場中央的地標
-      rect(x - u * .48, base - h * .3, u * .96, h * .3, '#a7a291', u * .05);
-      ellipse(x, base - h * .34, u * .42, h * .13, '#c9b98a');
-      ellipse(x, base - h * .72, u * .36, h * .42, '#8e7f4f');
-      ellipse(x, base - h * .7, u * .2, h * .16, '#a8975f');
-      ellipse(x, base - h * 1.28, u * .19, h * .2, '#9a8a56');
-      ellipse(x, base - h * 1.5, u * .08, h * .07, '#7d6f44');
-      ellipse(x - u * .06, base - h * 1.34, u * .05, h * .08, '#b9a873');
+    } else if (kind === 'house') {   // 街屋：磚牆、遮雨棚、小窗
+      rect(x - u * .46, base - h * 1.08, u * .92, h * 1.08, '#d9c7a5', u * .05);
+      rect(x - u * .5, base - h * 1.16, u * 1, h * .16, '#8a4b3a', u * .04);
+      rect(x - u * .3, base - h * .9, u * .24, h * .26, '#6fa3b8', u * .03);
+      rect(x + u * .06, base - h * .9, u * .24, h * .26, '#6fa3b8', u * .03);
+      rect(x - u * .46, base - h * .56, u * .92, h * .1, '#3f7d6b');
+      rect(x - u * .14, base - h * .44, u * .28, h * .44, '#5d4037', u * .03);
+    } else if (kind === 'bush') {   // 樹叢：蓋住走進去的人，有人在裡面走動會搖
+      const sway = Math.sin(performance.now() / 70) * u * .03 * (landmark.shake || 0);
+      ellipse(x + sway, base - h * .38, u * .5, h * .42, '#2f7a36');
+      ellipse(x - u * .22 + sway, base - h * .5, u * .26, h * .26, '#3d9442');
+      ellipse(x + u * .22 + sway, base - h * .52, u * .26, h * .26, '#3d9442');
+      ellipse(x + sway, base - h * .7, u * .26, h * .22, '#57b05a');
+      ellipse(x - u * .1 + sway, base - h * .76, u * .08, h * .06, '#8fd68a');
     }
   }
   // 沒有美術圖的道具：圓形底座＋簡單圖示
@@ -258,6 +264,15 @@
       rect(x - u / 2, y + h / 2 - 1, u, 1, '#3e4a473a');
       rect(x - u / 2, y - h / 2, 1, h, '#3e4a472c');
     }
+    // 傳送口：地上發光的圓圈，同一對顏色相同（左上↔右下藍、右上↔左下紫）
+    p.deco?.forEach((d, i) => {
+      if (d !== 'portal') return;
+      const [x, y] = at(i), [col, row] = P.coords(i), hue = (col < P.W / 2) === (row < P.H / 2) ? 200 : 285;
+      const pulse = media.matches ? 1 : 1 + Math.sin(now * 4 + i) * .08;
+      ellipse(x, y, u * .42, h * .38, `hsl(${hue} 60% 30%)`);
+      ellipse(x, y, u * .34 * pulse, h * .3 * pulse, `hsl(${hue} 85% 60%)`);
+      ellipse(x, y, u * .2, h * .17, `hsl(${hue} 90% 85%)`);
+    });
     // 爆炸預警：水球最後 0.8 秒，把十字水柱會到的地板閃紅
     for (const b of p.bombs) {
       const left = b.at - st.t;
@@ -290,7 +305,14 @@
       if (!prop(art?.items[item.kind], x, y + h * .27 + bob, u * .63, h * .62)) itemIcon(item.kind, x, y + bob, u, h);
     }
     for (const b of p.bombs) { const [x, y] = at(b.cell); queue.push([y - .5, () => balloon(b, st.t, x, y, u, h)]); }
-    for (const f of [...st.fighters.filter((player) => !player.out), ...p.enemies]) {
+    // 樹叢畫在同一格的人前面；躲在裡面（沒被困住）的人整個不畫，只有樹叢會搖
+    const hidden = (f) => p.deco?.[f.cell] === 'bush' && !(f.trapped > st.t);
+    p.deco?.forEach((d, i) => {
+      if (d !== 'bush') return;
+      const [x, y] = at(i), inside = st.fighters.some((f) => !f.out && f.cell === i && f.moving);
+      queue.push([y + h * .02, () => { landmark.shake = inside ? 1 : 0; landmark('bush', x, y, u, h); }]);
+    });
+    for (const f of [...st.fighters.filter((player) => !player.out && !hidden(player)), ...p.enemies]) {
       const x = ox + (f.x + .5) * u, y = oy + (f.y + .5) * h;
       queue.push([y, () => actor(st, f, x, y, u, h)]);
     }
@@ -320,7 +342,7 @@
       p.ready > 0 || st.t < 3 ? keys : '';
     set(get('popNotice'), status);
     const key = JSON.stringify([st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]),
-      local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick])]);
+      local.map((a) => [a.slot, a.cap, a.power, a.shoes, a.shield, a.remote, a.kick, a.pins, a.chair])]);
     if (key === lastHud) return;
     lastHud = key;
     get('popTeam').replaceChildren(...st.fighters.map((a) => {

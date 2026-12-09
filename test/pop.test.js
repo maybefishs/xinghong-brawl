@@ -27,11 +27,11 @@ function park(f, cell) {
 const floor = (s, ...cells) => { for (const i of cells) s.pop.board[i] = P.TILE.floor; };
 const flame = (s, cell) => s.pop.flames.some((f) => f.cell === cell);
 
-test('13×9 seeds are repeatable, safe at the four spawns and connected once crates clear', () => {
+test('15×13 seeds are repeatable, safe at the four spawns and connected once crates clear', () => {
   for (let n = 1; n <= 4; n++) for (let seed = 0; seed < 80; seed++) {
     const s = P.newGame(party(n), { story: true, seed }), p = s.pop;
     const host = P.host(s), seen = new Set([s.fighters[0].cell]);
-    assert.equal(p.board.length, 117);
+    assert.equal(p.board.length, 15 * 13);
     assert.deepEqual(P.newGame(party(n), { story: true, seed }).pop, p);
     assert.equal(p.enemies.length, n + 1);
     for (const i of seen) for (let d = 0; d < 4; d++) {
@@ -197,7 +197,7 @@ test('four AI rivals roam and use the map while surviving their opening blasts',
 test('directional inputs clear generated missions end to end for parties of one through four', () => {
   for (let n = 1; n <= 4; n++) for (const seed of [2, 17, 54]) {
     const s = P.newGame(party(n), { story: true, seed });
-    run(s, 40, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot, 3)])));
+    run(s, 90, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot, 3)])));
     assert.equal(s.winTeam, 0, `mission for ${n} players with seed ${seed}`);
     assert(s.pop.enemies.every((e) => e.out));
     assert(s.pop.exit >= 0 && s.fighters.some((f) => !f.out && f.cell === s.pop.exit));
@@ -240,6 +240,7 @@ test('trapped fighters escape by mashing, slower AI levels cannot', () => {
 
 test('diagonal input slides along walls and a quick tap mid-step still turns', () => {
   const s = duel(), f = s.fighters[0], a = tile(1, 3);
+  s.pop.deco.fill('');   // 只測走路手感，拿掉地圖上的傳送口
   floor(s, a, a + 1, a + 2, tile(1, 4), tile(1, 5));
   park(f, a);
   // 左邊是牆，同時按左＋下 → 改往下走
@@ -261,6 +262,7 @@ test('diagonal input slides along walls and a quick tap mid-step still turns', (
 
 test('reversing mid-step turns back at once and a late side press snaps into the corner', () => {
   const s = duel(), f = s.fighters[0];
+  s.pop.deco.fill('');
   floor(s, tile(3, 3), tile(4, 3), tile(5, 3), tile(3, 4));
   park(f, tile(3, 3));
   run(s, .15, { 0: K.R });
@@ -288,17 +290,36 @@ test('the Changhua town duel map is mirrored, spawns can escape and every crate 
       const [x, y] = P.coords(i);
       assert.equal(solid(i), solid(P.W - 1 - x + y * P.W), 'left-right mirror');
       assert.equal(solid(i), solid(x + (P.H - 1 - y) * P.W), 'top-bottom mirror');
-      assert.equal(!!p.deco[i], solid(i) && !!x && !!y && x < P.W - 1 && y < P.H - 1);
+      assert.equal(p.deco[i], p.deco[P.W - 1 - x + (P.H - 1 - y) * P.W], 'decor mirrored');
+      if (solid(i) && x && y && x < P.W - 1 && y < P.H - 1) assert(p.deco[i], 'every fixed obstacle is a street landmark');
     }
-    assert.equal(p.deco[tile(6, 4)], 'buddha');
+    // 中央大路：第 7 欄從上到下都走得通
+    for (let y = 1; y < P.H - 1; y++) assert(P.open(p.board, tile(7, y)), 'centre road row ' + y);
+    assert.equal(p.deco.filter((d) => d === 'portal').length, 4);
+    assert(p.deco.filter((d) => d === 'bush').length >= 8);
     // 出生點：放球後往任一方向走兩格就安全
-    for (const [x, y, dx, dy] of [[1, 1, 1, 1], [11, 7, -1, -1], [11, 1, -1, 1], [1, 7, 1, -1]]) {
+    for (const [x, y, dx, dy] of [[1, 1, 1, 1], [13, 11, -1, -1], [13, 1, -1, 1], [1, 11, 1, -1]]) {
       for (const c of [tile(x + dx, y), tile(x + 2 * dx, y), tile(x, y + dy), tile(x, y + 2 * dy)]) assert(P.open(p.board, c));
     }
     const seen = new Set([tile(1, 1)]);
     for (const i of seen) for (let d = 0; d < 4; d++) { const n = P.next(i, d); if (n >= 0 && p.board[n] !== P.TILE.wall && !solid(n)) seen.add(n); }
     p.board.forEach((t, i) => { if (t === P.TILE.box) assert(seen.has(i), 'crate ' + i + ' is reachable'); });
   }
+});
+
+test('portals send you to the opposite corner and water clears bushes', () => {
+  const s = duel(), f = s.fighters[0], a = tile(3, 3), b = P.warpOf(a);
+  assert.deepEqual([s.pop.deco[a], s.pop.deco[b], P.coords(b)], ['portal', 'portal', [11, 9]]);
+  floor(s, tile(3, 2), tile(3, 1));
+  park(f, tile(3, 2));
+  run(s, .5, { 0: K.D });
+  assert.equal(f.cell, b, 'arrives at the paired portal');
+  run(s, .5);
+  assert.equal(f.cell, b, 'standing still on the far portal does not bounce back');
+  const bush = s.pop.deco.indexOf('bush');
+  s.pop.bombs.push({ cell: bush, power: 1, at: s.t, c: 1, owner: 1, dir: -1 });
+  run(s, Q.DT);
+  assert.equal(s.pop.deco[bush], '');
 });
 
 test('paperclip pops your own bubble and the office chair absorbs one hit', () => {
