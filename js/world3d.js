@@ -1376,6 +1376,7 @@ window.Q = window.Q || {};
   let kart=null; Q._kart=() => kart;
 
   function setTrackVisibility(track, zone, showOffice) {
+    track.officeProps.visible=showOffice;
     for (const surface of track.art?.children || []) {
       const view=surface.userData.trackView;
       surface.visible=view==='office' ? showOffice : view!=='outdoor' || zone!=='office';
@@ -1435,6 +1436,80 @@ window.Q = window.Q || {};
     const signY=Q.TRACK.loop[0][1]+1.4;
     const turnBoard=board('← 回市區',3.7,.92,6.48,signY,2.47);
     const officeBoard=board('↑ 星鴻辦公室',3.7,.92,6.48,signY,2.47,0,'#56683a');
+    // 稅務局、戶政事務所的門面招牌：跟星鴻大樓一樣黑底金字的大招牌，貼在原本小字的位置（往外凸一點蓋住舊字）
+    for (const m of Object.values(Q.TRACK.landmarks)) if (m.sign) {
+      const [x,y,z,w]=m.sign, W=w*scale, H=W/4, yaw=m.yaw*PI/180;
+      const tex=canvasTex(1024,256,(g) => {
+        g.fillStyle='#1f2224'; g.fillRect(0,0,1024,256);
+        g.strokeStyle='#c9a04a'; g.lineWidth=12; g.strokeRect(14,14,996,228);
+        g.font='900 168px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+        g.fillStyle='#f6d77a'; g.fillText(m.label,512,136,920);
+      });
+      const board=new T.Mesh(new T.BoxGeometry(W,H,.4),[...Array(4).fill(new T.MeshLambertMaterial({color:'#1f2224'})),new T.MeshBasicMaterial({map:tex}),new T.MeshLambertMaterial({color:'#1f2224'})]);
+      board.position.set(x*scale+Math.sin(yaw)*.35,z*scale,-y*scale+Math.cos(yaw)*.35); board.rotation.y=yaw; s.add(board);
+    }
+    // 辦公室比例提示：照星鴻辦公室實景擺上放大約 9 倍的家具（天花板 25 公尺 ≈ 實際 2.7 公尺）→ 卡丁車只有約 20 公分，一看就知道縮小了
+    // 位置都在跑道外（Q.officeProps 測試檢查與跑道的距離），只是佈景，不影響行車
+    const officeProps=new T.Group(); s.add(officeProps);
+    Q.officeProps=[];
+    {
+      let os=P.branch; while (Q.kartZone(os)!=='office') os+=1;
+      const end=P.finish-8, lam=(color,o) => new T.MeshLambertMaterial({color,...o});
+      const mesh=(geo,mat,x=0,y=0,z=0) => { const m=new T.Mesh(geo,mat); m.position.set(x,y,z); return m; };
+      const prop=(name,r,x,z,yaw,...parts) => { const g=new T.Group(); g.add(...parts); g.position.set(x,0,z); g.rotation.y=yaw; officeProps.add(g); Q.officeProps.push({ name, x, z, r }); return g; };
+      // 地上的便利貼（貼在路面上，只是貼圖）
+      const notes=['#fff176','#f48fb1','#80deea','#c5e1a5'];
+      for (let d=os+10, i=0; d<end; d+=13, i++) {
+        const q=Q.trackPt(d,(i%2 ? -1 : 1)*4.2), note=mesh(new T.PlaneGeometry(1.6,1.6).rotateX(-PI/2),lam(notes[i%4]),q.x,q.y+.04+i*.001,q.z);
+        note.rotation.y=q.h+(i*37%60-30)*PI/180; officeProps.add(note);
+      }
+      // 藍色透明小豬撲滿（進門右前方）
+      const piggyBlue=lam('#3b8be0',{transparent:true,opacity:.86}), dark=lam('#1d2b3a');
+      const body=mesh(new T.SphereGeometry(1,24,16),piggyBlue,0,1.45,0); body.scale.set(1.25,1.15,1.6);
+      const snout=mesh(new T.CylinderGeometry(.5,.55,.5,20).rotateX(PI/2),piggyBlue,0,1.55,1.68);
+      const ears=[-1,1].map((k) => { const e=mesh(new T.ConeGeometry(.35,.6,12),piggyBlue,k*.6,2.55,.75); e.rotation.z=-k*.35; return e; });
+      const legs=[[-.7,-.8],[.7,-.8],[-.7,.8],[.7,.8]].map(([x,z]) => mesh(new T.CylinderGeometry(.28,.3,.5,12),piggyBlue,x,.25,z));
+      const eyes=[-1,1].map((k) => mesh(new T.SphereGeometry(.1,8,6),dark,k*.45,1.95,1.3));
+      prop('撲滿',2.2,9,-12,-.5,body,snout,...ears,...legs,...eyes,mesh(new T.BoxGeometry(.12,.05,.9),dark,0,2.6,-.1));
+      // 飲水機＋藍色大水桶（左轉後的牆邊）
+      const cream=lam('#eeebe2'), lilac=lam('#8c87c9'), bottle=lam('#3f7fc8',{transparent:true,opacity:.72});
+      prop('飲水機',2.6,-33,-8,PI/2,
+        mesh(new T.BoxGeometry(3.4,8,3.2),cream,0,4,0), mesh(new T.BoxGeometry(3.42,1.6,1.2),lilac,0,6.2,1.1),
+        mesh(new T.BoxGeometry(2.2,1.4,.1),lam('#4fc3f7'),0,3.4,1.62),
+        ...[-.8,0,.8].map((x) => mesh(new T.CylinderGeometry(.12,.12,.5,8),lam('#e0e0e0'),x,5.1,1.65)),
+        mesh(new T.CylinderGeometry(1.5,1.5,3.8,24),bottle,0,10.3,0), mesh(new T.CylinderGeometry(.5,.6,.5,16),bottle,0,8.2,0));
+      // 藍色垃圾桶
+      prop('垃圾桶',2.4,-34,-19,PI/2,mesh(new T.BoxGeometry(4,4.6,3.4),lam('#2f5fa8'),0,2.3,0),mesh(new T.BoxGeometry(4.2,.6,3.6),lam('#c8ccd0'),0,4.9,0));
+      // 橘色沙發（終點直線左側，靠牆）
+      const orange=lam('#e08a2e'), orangeD=lam('#c9741f');
+      prop('沙發',4.6,-38.5,-88,PI/2,
+        mesh(new T.BoxGeometry(19,2.4,7.4),orangeD,0,1.6,0), mesh(new T.BoxGeometry(18.6,1.3,6.6),orange,0,3.4,.4),
+        mesh(new T.BoxGeometry(19,6,2),orange,0,5,-2.9), mesh(new T.BoxGeometry(1.8,4.2,7.4),orange,-9.3,3.5,0), mesh(new T.BoxGeometry(1.8,4.2,7.4),orange,9.3,3.5,0),
+        mesh(new T.BoxGeometry(3.6,3.2,1.2),lam('#f5f0e6'),-5,5.4,-1.4));
+      // 白色鬱金香圓桌＋黃色、灰綠色圓背椅（終點直線右側）
+      const white=lam('#f7f7f5'), black=lam('#222');
+      const table=(x,z) => prop('圓桌',3.7,x,z,0,mesh(new T.CylinderGeometry(2.4,2.6,.5,32),white,0,.25,0),mesh(new T.CylinderGeometry(.35,.8,6.4,20),white,0,3.4,0),mesh(new T.CylinderGeometry(3.7,3.7,.35,40),white,0,6.8,0));
+      const chair=(x,z,yaw,seat) => {
+        const pad=lam(seat), s1=mesh(new T.CylinderGeometry(2.1,2.1,.6,28),pad,0,4.2,0), back=mesh(new T.CylinderGeometry(2,2,.5,28).rotateX(PI/2),pad,0,7.2,-1.9);
+        back.scale.set(1,1.15,1);
+        const rails=[-1.4,1.4].flatMap((k) => [mesh(new T.CylinderGeometry(.1,.1,4.2,6),black,k,2,1.2),mesh(new T.CylinderGeometry(.1,.1,6,6),black,k,3,-1.5),mesh(new T.CylinderGeometry(.1,.1,3,6).rotateX(PI/2),black,k,.1,0)]);
+        return prop('椅子',2.4,x,z,yaw,s1,back,...rails);
+      };
+      table(-9,-87); chair(-14,-82,2.4,'#e3b23c'); chair(-4,-92,-.8,'#e3b23c');
+      table(4,-97); chair(8,-92,-.6,'#9aa99a');
+      // 大型盆栽
+      const leaf=lam('#4f8f3a',{side:T.DoubleSide});
+      const leaves=Array.from({length:9},(_,i) => { const a=i*2.4, l=mesh(new T.SphereGeometry(1,12,8),leaf,Math.sin(a)*1.6,7+i%4*2,Math.cos(a)*1.6); l.scale.set(.5,3.2,1.6); l.rotation.set(Math.cos(a)*.5,a,-Math.sin(a)*.5); return l; });
+      prop('盆栽',2.4,-8,-102,0,mesh(new T.CylinderGeometry(2.2,1.7,3.6,24),white,0,1.8,0),mesh(new T.CylinderGeometry(.18,.25,8,8),lam('#3d6b2c'),0,6,0),...leaves);
+      // 終點後方的 SKY FUN 綠牆（實景入口的招牌牆）
+      const logo=canvasTex(1024,512,(g) => {
+        g.fillStyle='#6d8768'; g.fillRect(0,0,1024,512);
+        g.fillStyle='#e2c37a'; g.textAlign='center'; g.textBaseline='middle';
+        g.font='900 190px Georgia,serif'; g.fillText('SKY FUN',512,200,940);
+      });
+      const wall=mesh(new T.PlaneGeometry(30,15),new T.MeshLambertMaterial({map:logo}),Q.trackPt(P.finish).x,17.5,-104.6);
+      officeProps.add(wall);
+    }
     const signPost=place(new T.Mesh(new T.BoxGeometry(.16*scale,2.05*scale,.16*scale),new T.MeshLambertMaterial({color:'#56615d'})),6.48,signY,1.03);
     s.add(signPost);
     const shutter=Q.TRACK.shutter, shutterW=shutter.half*scale*2, shutterH=shutter.height*scale;
@@ -1499,7 +1574,7 @@ window.Q = window.Q || {};
       g.fillStyle = '#90a4ae'; for (const y of [88, 104]) g.fillRect(24, y, 48, 4);
     });
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
     loadTrackArt().then((model) => {
       if (model) { track.art=model; s.add(model); s.remove(fallback); }
     });
