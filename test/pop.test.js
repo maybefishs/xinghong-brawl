@@ -322,6 +322,23 @@ test('portals send you to the opposite corner and water clears bushes', () => {
   assert.equal(s.pop.deco[bush], '');
 });
 
+test('a speed pickup is clearly faster and every pickup announces what it was', () => {
+  const walk = (shoes) => {
+    const s = duel(), f = s.fighters[0];
+    s.pop.deco.fill('');
+    for (let x = 1; x <= 9; x++) s.pop.board[tile(x, 1)] = P.TILE.floor;
+    f.shoes = shoes; run(s, .8, { 0: K.R });
+    return f.x - 1;   // 0.8 秒走了幾格
+  };
+  assert(walk(1) >= walk(0) * 1.15, 'one pair of shoes is at least 15% faster');
+  const s = duel(), f = s.fighters[0], seen = [];
+  for (const kind of P.ITEMS) {
+    s.pop.items.push({ kind, cell: f.cell, at: s.t });
+    P.step(s, {}); seen.push(...s.events.filter((e) => e.k === 'popPickup').map((e) => e.kind)); s.events = [];
+  }
+  assert.deepEqual(seen, P.ITEMS);
+});
+
 test('paperclip pops your own bubble and the office chair absorbs one hit', () => {
   const s = duel(), f = s.fighters[0];
   for (const kind of ['pin', 'chair', 'pipe']) { s.pop.items.push({ kind, cell: f.cell, at: s.t }); run(s, Q.DT); }

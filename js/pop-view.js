@@ -11,6 +11,9 @@
   const skin = [194, 120, 254, 342, 187, 283, 154, 45, 215];
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
     shield: '護盾', remote: '遙控', kick: '踢球', pins: '迴紋針', chair: '辦公椅' };
+  const pickupText = { capacity: '水球 +1', power: '水柱 +1', speed: '速度 +1', shield: '護盾', remote: '遙控水球', kick: '可以踢球',
+    pin: '迴紋針 +1', chair: '坐上辦公椅', pipe: '水柱最長' };
+  const toasts = [];   // 撿到道具時頭上飄字：{ slot, text, at }
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemMark = { capacity: '+', power: '↔', speed: '»', shield: '◇', remote: '⌁', kick: '➤' };
   let roomLight, lastBlast = -10, lastHud = '';
@@ -324,6 +327,17 @@
     }
     queue.sort((a, b) => a[0] - b[0]);
     for (const [, paint] of queue) paint();
+    // 撿到道具：角色頭上飄出道具效果，1.2 秒內往上淡出
+    for (let i = toasts.length - 1; i >= 0; i--) {
+      const k = toasts[i], age = now - k.at, f = st.fighters.find((a) => a.slot === k.slot);
+      if (age > 1.2 || !f) { toasts.splice(i, 1); continue; }
+      const x = ox + (f.x + .5) * u, y = Math.max(h * .6, oy + (f.y + .5) * h - h * (1.7 + age * .6));   // 在最上排也不超出畫面
+      ctx.globalAlpha = Math.min(1, (1.2 - age) * 3);
+      ctx.font = `900 ${Math.max(14, h * .36)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#142c31'; ctx.fillStyle = '#ffd54f';
+      ctx.strokeText(k.text, x, y); ctx.fillText(k.text, x, y);
+      ctx.globalAlpha = 1;
+    }
     const wet = new Map(p.flames.map((f) => [f.cell, f]));
     for (const f of wet.values()) waterFx(st, f, wet, ...at(f.cell), u, h);
     // 開局倒數 3、2、1、開始！
@@ -344,14 +358,13 @@
     if (url && ball.style.getPropertyValue('--balloon') !== url) ball.style.setProperty('--balloon', url);
     const p = st.pop, live = me && !me.out && !st.over;
     const ally = live && p.story && !me.trapped && st.fighters.some((a) => a !== me && !a.out && a.trapped && P.distance(a.cell, me.cell) <= 1);
-    // 被困：迴紋針 > 自救；沒被困：救隊友 > 遙控引爆 > 迴紋針（先亮著提醒手上有，被困時才按得動）
-    const kind = !live ? '' : me.trapped ? (me.pins ? 'pin' : me.self ? 'self' : '') :
-      ally ? 'ally' : me.remote ? 'remote' : me.pins ? 'pin' : '';
-    const key = kind && `${kind}${me.pins}${!!me.trapped}`;
+    // 按下去一定有作用時才出現：被困時迴紋針／自救；沒被困時救隊友、或場上有自己的遙控水球可以引爆
+    const remote = me?.remote && p.bombs.some((b) => b.owner === me.slot && b.remote);
+    const kind = !live ? '' : me.trapped ? (me.pins ? 'pin' : me.self ? 'self' : '') : ally ? 'ally' : remote ? 'remote' : '';
+    const key = kind && `${kind}${me.pins}`;
     if (item.dataset.key === key) return;
     item.dataset.key = key;
     item.hidden = !kind;
-    item.classList.toggle('idle', kind === 'pin' && !me.trapped);
     const name = { pin: '迴紋針戳破泡泡', self: '自救', ally: '救隊友', remote: '遙控引爆' }[kind] || '';
     item.setAttribute('aria-label', name);
     item.innerHTML = kind === 'pin' ? PIN_SVG + `<b>${me.pins}</b>` : kind === 'remote' ? `<img src="${root}items-remote.webp${v}" alt="">` :
@@ -406,6 +419,7 @@
   }
   function event(e) {
     if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
+    if (e.k === 'popPickup' && pickupText[e.kind]) toasts.push({ slot: e.slot, text: pickupText[e.kind], at: performance.now() / 1000 });
     Q.sfx(e.k);
   }
   Q.popView = { preload, render, hud, event, start };

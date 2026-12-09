@@ -107,7 +107,6 @@ body.popOn .pop-controls { display: flex; flex-direction: column; position: abso
 .pop-controls .popItem { position: relative; background: rgba(243,251,250,.88); color: var(--pop-ink); font-weight: 900; }
 .popItem img, .popItem svg { width: 40px; height: 40px; object-fit: contain; }
 .popItem b { position: absolute; right: -4px; bottom: -4px; min-width: 24px; padding: 0 4px; border-radius: 12px; background: var(--pop-ink); color: #fff; font-size: .8rem; line-height: 24px; }
-.popItem.idle { opacity: .6; }
 /* 爆爆樂移動：半透明圓環，只認上下左右（取手指偏離中心較多的那個方向），滑動即換方向不用放開 */
 .popDpad { display: none; }
 body.popOn #touch > .stick { display: none; }

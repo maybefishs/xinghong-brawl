@@ -98,7 +98,7 @@
       return Q.K.A;
     }
     if (f.target >= 0) return DIR[f.dir][2];
-    const danger = dangerNow(st), speed = TUNE.speed + .43 * f.shoes;
+    const danger = dangerNow(st), speed = P.speedOf(f);
     const nodes = paths(st, f.cell, speed, danger);
     const safe = escape(nodes, danger, st.t + 1.5);
     if (!clear(danger, f.cell, st.t, st.t + 1.05)) {

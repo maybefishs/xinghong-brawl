@@ -4,7 +4,9 @@
   const W = 15, H = 13, DT = Q.DT;
   const TILE = { floor: 0, wall: 1, cabinet: 2, desk: 3, box: 4, debris: 5 };
   const TUNE = { time: 180, fuse: 2.5, remoteFuse: 9, flame: .6, speed: 3.25,
-    safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1 };
+    safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1,
+    shoe: .6, chair: .6 };   // 每雙鞋、辦公椅各加多少格／秒
+  const speedOf = (f) => TUNE.speed + TUNE.shoe * f.shoes + (f.chair ? TUNE.chair : 0);   // 玩家與電腦算速度都用這一個
   // pin 迴紋針：受困時按道具鍵戳破泡泡（最多 3 根）；chair 辦公椅：坐騎，加速，被水柱打到先摔下椅子；pipe 大水管：水柱直接最長
   const ITEMS = ['capacity', 'power', 'speed', 'shield', 'remote', 'kick', 'pin', 'chair', 'pipe'];
   const DIR = [[0, 1, Q.K.D], [0, -1, Q.K.U], [-1, 0, Q.K.L], [1, 0, Q.K.R]];
@@ -271,7 +273,7 @@
     if (kind === 'chair') f.chair = true;
     if (kind === 'pipe') f.power = TUNE.power;
     f.items++;
-    st.events.push({ k: 'popPickup' });
+    st.events.push({ k: 'popPickup', kind, slot: f.slot });
   }
 
   function interact(st, f, remote) {
@@ -336,7 +338,7 @@
       if (f.trapped && pressed & (Q.K.A | Q.K.S) && ++f.struggle >= TUNE.struggle) release(st, f);
       if (f.trapped) continue;
       if (pressed & Q.K.A) place(st, f);
-      move(st, f, dir, TUNE.speed + .43 * f.shoes + (f.chair ? .6 : 0), f.kick);
+      move(st, f, dir, speedOf(f), f.kick);
       collect(st, f);
     }
     const ready = p.bombs.filter((b) => b.at <= st.t || remote.has(b) || p.flames.some((v) => v.cell === b.cell));
@@ -378,6 +380,6 @@
     if (f) { eliminate(st, f, -1); f.gone = true; }
   }
 
-  Q.pop = { W, H, TILE, TUNE, ITEMS, DIR, coords, next, distance, open, trace, wave,
+  Q.pop = { W, H, TILE, TUNE, ITEMS, speedOf, DIR, coords, next, distance, open, trace, wave,
     warpOf, newGame, step, carryOut, remove, ranks, cmp, host: (st) => stateOnly.get(st) };
 })(window.Q);
