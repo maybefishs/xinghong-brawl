@@ -241,8 +241,8 @@ window.Q = window.Q || {};
     door: { img: 'art/story/kai_door.webp' },
     stage: { img: 'art/story/kai_stage.webp' },
     kaiOk: { img: 'art/story/end_kai.webp', comp: 'kai' },   // 凱哥在開彰祖廟前（comp＝沒圖時的暫代：開彰祖廟背景＋凱哥待機）
-    photo: { img: '', comp: 'photo' },           // 正式圖：art/story/end_photo.webp｜暫代：劇情封面的星鴻大樓＋八位角色面向鏡頭歡呼
-    photoKai: { img: '', comp: 'photoKai' },     // 正式圖：art/story/end_photo_kai.webp｜暫代：合照＋凱哥從右邊探頭
+    photo: { img: 'art/story/end_photo.webp', comp: 'photo' },          // 星鴻大樓前八人合照（12/10 Colab：SDXL 修掉封面背影＋角色合成；腳本在雲端 xinghong-art/end/gen_end.py）
+    photoKai: { img: 'art/story/end_photo_kai.webp', comp: 'photoKai' }, // 同一張合照＋凱哥從右邊探頭，大家頭上驚嘆號
   };
   // ===== 第二期：行政大樓敲門問答 → 屋主開門、漩渦捲入（穿越）→ 開彰祖廟打凱哥 =====
   // 敲門問答：一個情境、四個行動選項，只有一個 ok。圖片由 id 推得：art/story/<id>/scene.webp、a1～a4.webp（16:9、圖上不印字）
