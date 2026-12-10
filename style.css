@@ -933,9 +933,21 @@ body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); t
 .twistBox .line { margin: var(--s1) 0 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; min-height: 3em; }
 .twistBox .tap { margin: var(--s1) 0 0; text-align: right; font-size: .8rem; color: #b39ddb; animation: tapBlink 1.2s ease-in-out infinite; }
 @keyframes tapBlink { 50% { opacity: .3; } }
-/* ===== 爆爆樂通關 → 魔王戰前：神秘人舞台獨白 =====
-   全黑淡入 → 電流聲、16:9 原圖整張浮現（contain：不拉伸、不裁切，多出來的地方黑邊）→ 慢推近＋紅光脈動＋背景能量擾動（中央人物用遮罩避開，人物不變形）
-   → 最後紅光爆發、震動、淡出全黑 → main.js 接魔王戰。台詞框沿用反轉過場的 .twistBox，放左下，不擋臉和麥克風 */
+/* ===== 劇情過場（玩命關頭紅門、爆爆樂後魔王宣戰、結局三幕；main.js ksStart） =====
+   全黑淡入 → 16:9 原圖整張浮現（contain：不拉伸、不裁切，多出來的地方黑邊）→ 慢推近＋紅光脈動；.fx 再加背景能量擾動（中央人物用遮罩避開，人物不變形）
+   → burst：紅光爆發、震動、淡出全黑；cut：瞬間全黑。台詞框沿用反轉過場的 .twistBox，放左下，不擋臉和麥克風 */
+#kaiStage:not(.fx) .ksFx, #kaiStage[data-s="end"] .ksPulse { display: none; }
+#ksComp { position: absolute; inset: 0; }   /* 沒有正式插圖：現有素材拼的暫代畫面 */
+#ksComp .ksBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#ksComp .ksBg.soft { filter: blur(4px) brightness(.88); transform: scale(1.04); }
+.ksCast { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: flex-end; pointer-events: none; }
+.ksCast .body, .ksPeek .body { display: block; height: 100% !important; width: auto !important; filter: drop-shadow(0 8px 0 rgba(0, 0, 0, .35)); }
+.ksCast.solo { bottom: 8%; height: 72%; justify-content: flex-start; padding-left: 54%; }
+.ksCast.back { bottom: 24%; height: 40%; gap: 4%; }
+.ksCast.front { bottom: 2%; height: 48%; gap: 2%; }
+.ksPeek { position: absolute; right: 0; bottom: 0; height: 80%; animation: ksPeek .48s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes ksPeek { from { translate: 64% 0; } to { translate: 0 0; } }
+#kaiStage.cut > * { visibility: hidden; }   /* 結局彩蛋：音樂戛然而止、瞬間全黑 */
 #kaiStage { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; transition: opacity .8s ease-in; cursor: pointer; overflow: hidden; }
 #kaiStage.dark { opacity: 1; }
 #kaiStage.gone { opacity: 0; transition-duration: .4s; }
@@ -1083,7 +1095,7 @@ body:has(#pz.vortex) :is(#hud, #tags) { visibility: hidden; }   /* 穿越時血�
 #pzKai { position: absolute; inset: 0; pointer-events: none; }
 #pz.vortex #pzKai { transform-origin: 50% 38.2%; animation: pzSuck 1.4s ease-in calc(var(--pzKai) - 2.4s) forwards; }
 #pzKai .talk { position: absolute; left: 8.333%; bottom: 38.2%; height: 50%; transform-origin: 50% 100%; animation: pzTalk .32s ease-in-out infinite alternate; }
-#pzKai .body { display: block; height: 100% !important; width: auto !important; filter: drop-shadow(0 8px 0 rgba(0,0,0,.35)); animation: pzFlip .8s steps(1) infinite; }
+#pzKai .body { display: block; height: 100% !important; width: auto !important; filter: brightness(0) drop-shadow(0 0 8px #ff1744) drop-shadow(0 0 24px #b71c1c);   /* 剪影＋紅光：魔王關前不露臉 */ animation: pzFlip .8s steps(1) infinite; }
 #pzKai .body + .body { position: absolute; left: 0; bottom: 0; animation-delay: -.4s; }
 @keyframes pzTalk { from { transform: rotate(-2deg); } to { transform: rotate(2deg) translateY(-8px) scaleY(1.02); } }
 @keyframes pzFlip { 50% { opacity: 0; } }

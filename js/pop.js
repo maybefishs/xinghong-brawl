@@ -171,6 +171,7 @@
       if (p.deco[i] === 'bush') p.deco[i] = '';   // 水柱沖掉樹叢
       if (!breakable(p.board[i])) continue;
       p.board[i] = TILE.debris;
+      if (p.story) st.events.push({ k: 'popThought', cell: i });   // 劇情：雜念消散（純畫面，pop-view.js 限量）
       const f = st.fighters.find((f) => f.slot === b.owner);
       if (f) f.boxes++;
       if (host.exit === i) p.exit = i;
@@ -590,6 +591,7 @@
       if (hit) {
         e.out = true;
         e.hitAt = st.t;
+        if (p.story) st.events.push({ k: 'popThought', cell: actorCell(e) });
         const f = players.find((v) => v.slot === hit.owner);
         if (f) f.kos++;
       }

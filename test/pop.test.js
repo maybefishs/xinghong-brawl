@@ -263,6 +263,20 @@ test('a late turn can kick a water balloon without restarting its fuse', () => {
   assert.equal(s.pop.bombs.length, 0);
 });
 
+test('story boxes and enemies release a thought event; standalone pop never does', () => {
+  for (const story of [true, false]) {
+    const s = P.newGame(party(2), { story, seed: 3 }), seen = [];
+    const box = s.pop.board.findIndex((t) => t === P.TILE.box), [x, y] = P.coords(box);
+    const free = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].map(([a, b]) => tile(a, b)).find((i) => s.pop.board[i] !== P.TILE.wall && s.pop.board[i] !== P.TILE.cabinet);
+    floor(s, free); fixtureBall(s, ...P.coords(free), { atTick: s.pop.tick + 1 });
+    if (story) Object.assign(s.pop.enemies[0], { x: P.coords(free)[0], y: P.coords(free)[1], cell: free });
+    for (let i = 0; i < 4; i++) { P.step(s, {}); seen.push(...s.events); s.events = []; }
+    const thoughts = seen.filter((e) => e.k === 'popThought');
+    if (story) assert(thoughts.some((e) => e.cell === box) && thoughts.some((e) => e.cell === free), JSON.stringify(thoughts));
+    else assert.equal(thoughts.length, 0);
+  }
+});
+
 test('short taps are consumed once, held actions do not repeat and a remote acts on that tick', () => {
   const s = duel(), f = s.fighters[0];
   f.cap = 3;

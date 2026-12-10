@@ -13,7 +13,7 @@
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
     shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管',
     pen: '鋼筆', spring: '彈簧鞋', banana: '香蕉皮', tack: '圖釘', glove: '手套' };
-  const toasts = [], toolFx = [];
+  const toasts = [], toolFx = [], thoughts = [];   // thoughts：劇情雜念消散字（同時最多 3 個、至少隔 0.5 秒，擋不到人太久）
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemTint = { capacity: '#49c5ff', power: '#ff9146', speed: '#ffd355', shield: '#b790ff',
     remote: '#ff7784', kick: '#a9e450', pin: '#f2a995', chair: '#43dadd', pipe: '#fb826b',
@@ -450,6 +450,20 @@
     waterFx(p, at, u, h, true);
     burstFx(p, at, u, h);
     tacticalFx(now, at, u, h);
+    // 劇情雜念：從破掉的紙箱／被消滅的小怪往上飄，字一個個散開、淡出（半透明、1.2 秒就消失）
+    for (let i = thoughts.length - 1; i >= 0; i--) {
+      const t = thoughts[i], age = now - t.at;
+      if (age > 1.2) { thoughts.splice(i, 1); continue; }
+      const [x, y0] = at(t.cell), k = media.matches ? 0 : age / 1.2, chars = [...t.word], size = Math.max(14, h * .42);
+      ctx.font = `900 ${Math.round(size)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(3, size * .16); ctx.strokeStyle = '#1b1030'; ctx.fillStyle = '#e8dcff';
+      ctx.globalAlpha = .84 * Math.min(1, (1.2 - age) * 2.5);
+      chars.forEach((c, j) => {   // 碎裂：每個字往自己的方向飄
+        const off = j - (chars.length - 1) / 2, cx = x + off * size * (1 + k * .8), cy = y0 - h * (.5 + k * 1.4) + (j % 2 ? 1 : -1) * k * size * .32;
+        ctx.strokeText(c, cx, cy); ctx.fillText(c, cx, cy);
+      });
+      ctx.globalAlpha = 1;
+    }
     // 開局倒數 3、2、1、開始！
     const count = p.ready > 0 ? String(Math.ceil(p.ready)) : st.t < .6 ? '開始！' : '';
     if (count) {
@@ -590,9 +604,17 @@
     lastBlast = -10;
     toasts.length = 0;
     toolFx.length = 0;
+    thoughts.length = 0;
     preload(team);
   }
   function event(e) {
+    if (e.k === 'popThought') {
+      const now = performance.now() / 1000, W = Q.STORY.thoughts, last = thoughts.at(-1);
+      if (thoughts.length >= 3 || (last && now - last.at < .5) || !Number.isInteger(e.cell)) return;
+      const left = W.filter((w) => w !== last?.word);
+      thoughts.push({ cell: e.cell, word: left[Math.floor(Math.random() * left.length)], at: now });
+      return;
+    }
     if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
     if (e.k === 'popPickup' && itemLabel[e.kind]) toasts.push({ slot: e.slot, kind: e.kind, at: performance.now() / 1000 });
     if (e.k === 'popPen' || e.k === 'popThrow') toolFx.push({ ...e, at: performance.now() / 1000 });
