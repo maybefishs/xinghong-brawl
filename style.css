@@ -1283,3 +1283,10 @@ body.kartOn .kartPad {
 @media (max-height: 304px) {
   body:not(.kartOn):has(#touch:not([hidden])) .chatPanel { right: 184px; width: min(320px, calc(100vw - 312px)); }
 }
+
+/* 回到遊戲（首頁，有可接回的那場才出現）與對戰中「再按一次 ✕ 離開」提示 */
+button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18; box-shadow: 0 0 0 4px #ffffff55, 0 8px 24px #2fa86088; animation: backPulse 1.6s ease-in-out infinite; }
+@keyframes backPulse { 50% { box-shadow: 0 0 0 8px #ffffff22, 0 8px 24px #2fa86088; } }
+@media (prefers-reduced-motion: reduce) { button.backGame { animation: none; } }
+.quitHint { position: absolute; z-index: 30; top: calc(var(--s2) + 56px); left: max(var(--s2), env(safe-area-inset-left)); padding: var(--s1) var(--s2);
+  border-radius: 8px; background: #101826e6; color: #fff; font-size: 1rem; line-height: 1.5; font-weight: 700; pointer-events: none; box-shadow: 0 4px 16px #0008; }

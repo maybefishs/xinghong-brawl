@@ -1602,9 +1602,68 @@ window.Q = window.Q || {};
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
     const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
     loadTrackArt().then((model) => {
-      if (model) { track.art=model; s.add(model); s.remove(fallback); }
+      if (model) { track.art=model; s.add(model); s.remove(fallback); splitCovers(track,model); }
     });
     return track;
+  }
+  // 分岔口：模型路面按材質合併、拆不開，改在上面補草皮＋路緣護欄（碰撞本來就照這樣算，這裡只管畫面）。
+  // coverA（第 1、2 圈）：蓋掉直行支線 → 只看到左彎、右邊柵欄連續；coverB（第 3 圈）：蓋掉左彎 → 只看到直直往前，左邊柵欄連續
+  function splitCovers(track,model) {
+    const E=Q.TRACK.roadEdge*Q.TRACK.scale, pad=1.6, lift=.1, split=Q.kartUnder.split, P=Q.trackPath;
+    model.updateMatrixWorld(true);
+    const pick=(x,z,ok,color) => {   // 往下打一條線，借那裡模型的材質（草地、柏油），顏色紋理才一致
+      const m=new T.Raycaster(new T.Vector3(x,60,z),new T.Vector3(0,-1,0)).intersectObject(model,true)[0]?.object.material;
+      return m && ok(m.color) ? m : new T.MeshLambertMaterial({color,side:T.DoubleSide});
+    };
+    const grass=pick(E+6,20,(c) => c.g>c.r && c.g>c.b,'#7d8f5c'), tar=pick(-4,33,(c) => Math.abs(c.r-c.g)<.06 && Math.abs(c.g-c.b)<.06,'#525961');
+    const geo=(pos,idx) => { const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+    const sheet=(rows,mat=grass) => {   // rows：每排同樣數量的點 [x, y, z]…，一排一排連成地皮
+      const pos=[], idx=[], n=rows[0].length;
+      rows.forEach((r,i) => { for (const p of r) pos.push(...p); if (i) for (let j=0; j<n-1; j++) { const a=(i-1)*n+j, b=i*n+j; idx.push(a,a+1,b,a+1,b+1,b); } });
+      return new T.Mesh(geo(pos,idx),mat);
+    };
+    const lam=(color) => new T.MeshLambertMaterial({color,side:T.DoubleSide});
+    const curbM=lam('#e6d6b0'), beamM=lam('#f2eee1'), postM=lam('#8b928d'), postG=new T.BoxGeometry(.22,1,.22), bushM=lam('#4f7a3a'), bushG=new T.IcosahedronGeometry(1.3,1);
+    const wall=(pts,y0,y1,mat) => {
+      const pos=[], idx=[];
+      pts.forEach((p,i) => { pos.push(p.x,p.y+y0,p.z,p.x,p.y+y1,p.z); if (i) idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i); });
+      return new T.Mesh(geo(pos,idx),mat);
+    };
+    const fence=(pts) => {   // 路緣石＋白色護欄（每 2.5 公尺一根柱子），跟原本路邊的護欄同一個樣子
+      const g=new T.Group(); g.add(wall(pts,0,.3,curbM),wall(pts,.78,1.02,beamM));
+      for (let i=0; i<pts.length; i+=5) { const m=new T.Mesh(postG,postM); m.position.set(pts[i].x,pts[i].y+.5,pts[i].z); g.add(m); }
+      return g;
+    };
+    // A：左彎的外側邊線（第一圈）；直行支線在這條線外面的部分鋪草，一路鋪到原本的鐵門
+    const outer=[]; for (let v=0; v<=80; v+=.5) { const q=Q.trackPt(split+v,-E); outer.push(q); if (q.x<-E-3) break; }
+    const xOuter=(z) => {
+      for (let i=1; i<outer.length; i++) { const a=outer[i-1], b=outer[i]; if (a.z!==b.z && (a.z-z)*(b.z-z)<=0) return a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z); }
+      return z>=outer[0].z ? E : -Infinity;
+    };
+    const z0=Q.trackPt(split).z, zEnd=-Q.TRACK.shutter.y*Q.TRACK.scale-1.4, rowsA=[];
+    for (let z=z0; z>=zEnd; z-=.5) rowsA.push([[Math.min(E+pad,Math.max(-E-pad,xOuter(z))),lift,z],[E+pad,lift,z]]);
+    // 直行支線的中線虛線有一段畫在左彎路面上：鋪一條柏油蓋掉（z 20.2 以上離左彎自己的中線太近，不蓋）
+    const dashA=[]; for (let z=20.2; z>=xToZ(.9); z-=.5) dashA.push([[-.9,lift,z],[.9,lift,z]]);
+    function xToZ(x) { let z=z0; while (z>-5 && xOuter(z)>x) z-=.25; return z; }
+    const coverA=new T.Group(); coverA.add(sheet(rowsA),sheet(dashA,tar),fence(outer));
+    // B：第三圈直行路的左邊線以外，把左彎路面鋪草到 x < -36，盡頭種一排矮樹擋住後面的路。
+    // 左彎內側的路緣石凸出地面：那一段地皮拱起來蓋過去（K：橫向位置、高度）
+    const K=[[-E-pad,lift],[E-1.4,lift],[E-.6,.45],[E+.8,.45],[E+2.4,lift]];
+    const yAt=(lat) => { for (let i=1; i<K.length; i++) if (lat<=K[i][0]) return K[i-1][1]+(K[i][1]-K[i-1][1])*(lat-K[i-1][0])/(K[i][0]-K[i-1][0]); return lift; };
+    const rowsB=[], dashB=[]; let last=null;
+    for (let v=0; v<=120; v+=.5) {
+      const q=Q.trackPt(split+v), q1=Q.trackPt(split+v,1), nx=q1.x-q.x, nz=q1.z-q.z;
+      let lo=-E-pad, hi=K.at(-1)[0];
+      if (Math.abs(nx)<1e-4) { if (q.x>=-E) lo=hi; } else { const b=(-E-q.x)/nx; if (nx<0) lo=Math.max(lo,b); else hi=Math.min(hi,b); }
+      if (lo>hi) lo=hi;
+      rowsB.push(K.map(([k]) => { const l=Math.min(hi,Math.max(lo,k)); return [q.x+nx*l,q.y+yAt(l),q.z+nz*l]; })); last={q,nx,nz};
+      if (q.x<-1.3 && q.x>-E+.3) dashB.push([-.7,.7].map((l) => [q.x+nx*l,q.y+lift,q.z+nz*l]));   // 左彎中線虛線落在直行路面上的那段：鋪柏油蓋掉
+      if (q.x<-36) break;
+    }
+    const left=[]; for (let u=0; u<=z0+3; u+=.5) left.push(Q.trackPt(P.branch+u,E));
+    const coverB=new T.Group(); coverB.add(sheet(rowsB),sheet(dashB,tar),fence(left));
+    for (let k=-E-pad; k<=E+pad; k+=1.8) { const m=new T.Mesh(bushG,bushM); m.position.set(last.q.x+last.nx*k,last.q.y+.9,last.q.z+last.nz*k); m.scale.y=.8; coverB.add(m); }
+    coverA.visible=coverB.visible=false; track.s.add(coverA,coverB); Object.assign(track,{coverA,coverB});
   }
   function kartCar(K3, c) {
     const g = new T.Group(), spr = new T.Sprite(new T.SpriteMaterial({ transparent: true, alphaTest: 0.05, fog: true }));
@@ -1662,7 +1721,8 @@ window.Q = window.Q || {};
       const vista=nearCrest*nearCrest*(3-2*nearCrest);
       const approachingSplit=localDistance>=Q.kartUnder.s1;
       K3.signPost.visible=approachingSplit && zone!=='office';
-      K3.turnBoard.visible=K3.barrier.visible=approachingSplit && !last;
+      K3.turnBoard.visible=approachingSplit && !last; K3.barrier.visible=false;   // 直行支線改用 coverA 草皮＋護欄封起來，鐵門不用了
+      if (K3.coverA) { K3.coverA.visible=!last; K3.coverB.visible=last; }
       K3.officeBoard.visible=approachingSplit && last && zone!=='office';
       setTrackVisibility(K3,zone,last && approachingSplit);
       K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;

@@ -31,10 +31,11 @@ window.Q = window.Q || {};
   });
 
   Q.net = {
-    // h: { ready(code), join(conn)→slot|-1, data(slot,msg), leave(slot), error(text) }
-    host(h) { Q.net.close(); if (Q.NET && Q.NET.relay) relayHost(h, gen); else peerHost(h); },
-    // h: { data(msg), close(), error(text), status(text) }
+    // h: { ready(code, k), join(conn, re)→slot|-1, key(slot), data(slot,msg), leave(slot), error(text) }；o：{ code, k } 回到遊戲時沿用原房號
+    host(h, o) { Q.net.close(); if (Q.NET && Q.NET.relay) relayHost(h, gen, o); else peerHost(h, o); },
+    // h: { data(msg), close(), error(text), status(text), hello()→第一句（回到遊戲：帶原位子＋密語） }
     join(code, h) { Q.net.close(); if (Q.NET && Q.NET.relay) relayJoin(code, h, gen); else peerJoin(code, h); },
+    sendTo(slot, m) { send(conns[slot], m); },
     broadcast(m) {
       const s = str(m);
       if (ws && ws.host) { if (ws.readyState === 1 && Object.keys(conns).length) ws.send('*|' + s); return; }   // 中繼：送一次，中繼幫忙發給每個人
@@ -50,20 +51,27 @@ window.Q = window.Q || {};
   };
 
   // ===== 房主：兩種連線共用的玩家處理與心跳 =====
+  // 新連線先等第一句：{t:'hi', re:{slot,key}}＝回到遊戲（接回原位子）；舊版客戶端不會講，收到心跳或 1.5 秒後照新玩家處理
   function accept(h, c) {
-    c.on('open', () => {
-      const slot = h.join(c);
-      if (slot < 0) { send(c, { t: 'full' }); setTimeout(() => c.close(), 500); return; }
+    const take = (re) => {
+      if (c.slot != null || c.dead) return;
+      clearTimeout(c.tw);
+      const slot = h.join(c, re);
+      if (slot < 0) { c.dead = true; send(c, { t: 'full' }); setTimeout(() => c.close(), 500); return; }
+      const old = conns[slot];
+      if (old && old !== c) { old.slot = null; try { old.close(); } catch (e) { /* 已關閉 */ } }   // 舊連線還沒逾時就回來了：換成新的，不算離開
       c.slot = slot; c.last = performance.now(); conns[slot] = c;
-      send(c, { t: 'you', slot });
-    });
+      send(c, { t: 'you', slot, key: h.key && h.key(slot) });
+      if (h.back) setTimeout(() => h.back(slot, !!re), 50);
+    };
+    c.on('open', () => { c.tw = setTimeout(() => take(null), 1500); });
     c.on('data', (d) => {
       c.last = performance.now();
-      if (c.slot == null) return;
       let m; try { m = JSON.parse(d); } catch (e) { return; }
+      if (c.slot == null) { take(m && m.t === 'hi' && m.re && typeof m.re === 'object' ? m.re : null); if (c.slot == null || m?.t === 'hi') return; }
       if (m && typeof m === 'object') h.data(c.slot, m);
     });
-    c.on('close', () => drop(h, c));
+    c.on('close', () => { clearTimeout(c.tw); drop(h, c); });
   }
   function drop(h, c) { if (c.slot == null || conns[c.slot] !== c) return; delete conns[c.slot]; h.leave(c.slot); }
   function hostBeat(h) {
@@ -75,9 +83,9 @@ window.Q = window.Q || {};
   }
 
   // ===== 中繼 =====
-  function relayHost(h, my) {
-    const R = { code: newCode(), k: Math.random().toString(36).slice(2), cs: {}, up: false, lost: 0 };
-    const toPeer = () => { ws = null; peerHost(h); };   // 中繼不能用：改開直連房間
+  function relayHost(h, my, o) {
+    const R = { code: o?.code || newCode(), k: o?.k || Math.random().toString(36).slice(2), cs: {}, up: false, lost: 0 };
+    const toPeer = () => { ws = null; peerHost(h, o); };   // 中繼不能用：改開直連房間
     const connect = () => {
       if (my !== gen) return;
       const w = ws = new WebSocket(relayUrl(R.code, 'as=host&k=' + R.k)); w.host = true;
@@ -85,7 +93,7 @@ window.Q = window.Q || {};
       w.onmessage = (e) => {
         if (w !== ws) return;
         const s = String(e.data);
-        if (s === 'ok') { R.lost = 0; if (!R.up) { R.up = true; h.ready(R.code); } return; }
+        if (s === 'ok') { R.lost = 0; if (!R.up) { R.up = true; h.ready(R.code, R.k); } return; }
         const bar = s.indexOf('|'), id = +s.slice(1, bar < 0 ? s.length : bar);
         if (s[0] === 'o') {
           const c = R.cs[id] = fake((m) => { if (ws && ws.readyState === 1) ws.send(id + '|' + m); },
@@ -113,7 +121,7 @@ window.Q = window.Q || {};
       if (w !== ws) return;
       last = performance.now();
       const s = String(e.data);
-      if (s === 'ok') { opened = c.open = true; return; }
+      if (s === 'ok') { opened = c.open = true; if (h.hello) send(c, h.hello()); return; }
       let m; try { m = JSON.parse(s); } catch (x) { return; }
       if (m && typeof m === 'object' && m.t !== 'p') h.data(m);
     };
@@ -129,15 +137,19 @@ window.Q = window.Q || {};
   }
 
   // ===== PeerJS 直連 =====
-  function peerHost(h) {
+  function peerHost(h, o, tries = 0) {
     if (!window.Peer) return h.error('連線元件載入失敗，請確認網路後重新整理');
-    const code = newCode();
+    const code = o?.code || newCode(), my = gen;
     peer = new Peer(PREFIX + code, OPT);
     let up = false;
-    peer.on('open', () => { if (!up) h.ready(code); up = true; });
+    peer.on('open', () => { if (!up) h.ready(code, o?.k); up = true; });
     peer.on('disconnected', () => { if (peer && up) try { peer.reconnect(); } catch (e) { /* 下次心跳再試 */ } });
     peer.on('error', (e) => {
-      if (e.type === 'unavailable-id' && !up) { try { peer.destroy(); } catch (x) { /* 已關閉 */ } return peerHost(h); }   // 房號撞到，換一個
+      if (e.type === 'unavailable-id' && !up) {
+        try { peer.destroy(); } catch (x) { /* 已關閉 */ }
+        if (o?.code && tries < 10) return setTimeout(() => { if (my === gen) peerHost(h, o, tries + 1); }, 2000);   // 回到遊戲：舊連線還佔著原房號，20 秒內等它放掉
+        return peerHost(h);   // 房號撞到：換一個
+      }
       if (up && SOFT.includes(e.type)) return;   // 房間已開：配對伺服器斷線不影響已連上的玩家，等 disconnected 自動重連
       h.error(errText(e));
     });
@@ -155,7 +167,7 @@ window.Q = window.Q || {};
     const dial = () => {
       if (!peer || opened) return;
       const c = hostConn = peer.connect(PREFIX + code, { reliable: true });
-      c.on('open', () => { if (c === hostConn) { opened = true; last = performance.now(); } });
+      c.on('open', () => { if (c === hostConn) { opened = true; last = performance.now(); if (h.hello) send(c, h.hello()); } });
       c.on('data', (d) => { if (c !== hostConn) return; last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object' && m.t !== 'p') h.data(m); });
       c.on('close', () => { if (peer && c === hostConn && opened) h.close(); });
       c.on('error', () => { if (peer && c === hostConn && !opened) fail(NOLINK); });   // 找到房主但打不通（ICE 失敗）

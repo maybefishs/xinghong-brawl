@@ -45,7 +45,9 @@
       if (graphicsLost) $('#graphicsWait').hidden = false;
     }
     if (id === 'title') {
+      if (screen !== 'title') dropTicket();   // 自己回首頁＝不回去了（開機第一次進首頁不算）
       selectedGame = 'brawl';
+      $('#btnBack').hidden = !ticket();
       document.querySelectorAll('#title .lock').forEach((e) => { e.textContent = Q.kaiOpen() ? '' : '劇情通關後解鎖'; });
     }
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
@@ -346,6 +348,7 @@
       Q.popView.start(state?.fighters || []);
     }
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
+    if (!history.state?.battle) history.pushState({ battle: 1 }, '');   // 手機返回鍵／返回手勢先被這層吃掉（見 popstate），不會直接關掉遊戲
     const cIdx = ch ?? (state?.pop?.story ? POP_CH : undefined);   // 爆爆樂狀態不帶章節編號：劇情爆爆樂就是第三章
     intro.hidden = pop ? cIdx === undefined : !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);   // 獨立爆爆樂不顯示
     if (!intro.hidden) {
@@ -373,14 +376,53 @@
   });
 
   // ===== 線上：房主 =====
-  function hostRoom(max) {
+  // 回到遊戲：房主保留斷線的人的位子 GRACE 毫秒（不動、不輸入）；房主自己當掉 → 首頁「回到遊戲」用原房號、原密語重開，大家自動接回
+  const GRACE = 180000;
+  const TICKET = 'qsj.back';   // 回到遊戲的憑證：房主／客戶端／本機劇情章節，5 秒更新一次
+  let rejoinT = null;
+  function ticket() {
+    try { const b = JSON.parse(Q.store.get(TICKET)); return b && Date.now() - b.t < (b.as === 'local' ? 1800000 : GRACE) ? b : null; } catch (e) { return null; }
+  }
+  function keepTicket() {
+    let b = null;
+    if (room && room.code) {
+      if (room.host) b = { as: 'host', code: room.code, k: room.k, max: room.max, game: room.game, recruit: room.recruit, keys: room.keys, c: room.players[0].c,
+        resume: chap && st && st.ch !== undefined ? chap : room.resume };
+      else if (room.key) b = { as: 'guest', code: room.code, slot: room.you, key: room.key, game: room.game, c: (room.players.find((p) => p.slot === room.you) || {}).c };
+    } else if (mode === 'local' && chap && screen === 'battle' && st && st.ch !== undefined && !st.over) b = { as: 'local', chap, game: selectedGame };
+    if (b) Q.store.set(TICKET, JSON.stringify({ ...b, t: Date.now() }));
+  }
+  function dropTicket() { Q.store.del(TICKET); clearTimeout(rejoinT); rejoinT = null; }
+  setInterval(keepTicket, 5000);
+  function goBack() {   // 首頁「回到遊戲」
+    const b = ticket();
+    if (!b) { $('#btnBack').hidden = true; return; }
+    selectedGame = MODES[b.game] ? b.game : 'story';
+    if (b.as === 'host') return hostRoom(b.max, b);
+    if (b.as === 'guest') { show('online'); $('#codeInput').value = b.code; return joinRoom(b.code); }
+    startChapter(b.chap.team, b.chap.ch, b.chap.carry, null);
+  }
+  function hostRoom(max, back) {   // back：房主的回到遊戲憑證（原房號、密語、每個位子的密語、劇情進度）
     leaveRoom();
-    room = { host: true, max, you: 0, phase: 'lobby', game: selectedGame, players: [{ slot: 0, c: 0, inp: 0 }] };
-    msg('建立房間中…');
+    room = { host: true, max: back ? back.max : max, you: 0, phase: 'lobby', game: back ? back.game : selectedGame, recruit: back ? back.recruit : undefined,
+      keys: back ? back.keys : {}, resume: back ? back.resume : null, players: [{ slot: 0, c: back ? back.c : 0, inp: 0 }] };
+    msg(back ? '重新開啟房間中…' : '建立房間中…');
     Q.net.host({
-      ready(code) { room.code = code; act = 0; msg(''); show('lobby'); renderLobby(); },
-      join() {
-        if (!room || room.phase !== 'lobby') return -1;
+      ready(code, k) { room.code = code; room.k = k; act = 0; msg(''); show('lobby'); renderLobby(); keepTicket(); },
+      key: (slot) => room && room.keys[slot],
+      back(slot, re) { if (re) resync(slot); },
+      join(c, re) {
+        if (!room) return -1;
+        if (re && Number.isInteger(re.slot) && re.slot > 0 && typeof re.key === 'string' && room.keys[re.slot] === re.key) {   // 原位子接回
+          const p = room.players.find((x) => x.slot === re.slot);
+          if (p && !p.cpu) { p.away = 0; p.inp = 0; renderLobby(); return re.slot; }
+          if (room.phase === 'lobby' && (p || room.players.length < room.max)) {
+            room.players = room.players.filter((x) => x !== p);
+            room.players.push({ slot: re.slot, c: Number.isInteger(re.c) ? re.c : Q.CAST[re.slot % Q.CAST.length], inp: 0 });
+            setTimeout(pushLobby, 50); renderLobby(); return re.slot;
+          }
+        }
+        if (room.phase !== 'lobby') return -1;
         if (room.players.length >= room.max) {    // 滿了但有電腦：真人優先，讓出一台電腦的位子
           const bot = [...room.players].reverse().find((p) => p.cpu);
           if (!bot) return -1;
@@ -388,12 +430,14 @@
         }
         const slot = [1, 2, 3].find((s) => !room.players.some((p) => p.slot === s));
         room.players.push({ slot, c: Q.CAST[slot % Q.CAST.length], inp: 0 });
+        room.keys[slot] = Math.random().toString(36).slice(2);   // 這個位子的密語：斷線後憑它接回
         setTimeout(pushLobby, 50); renderLobby();
         return slot;
       },
       data(slot, m) {
         const p = room && room.players.find((x) => x.slot === slot);
         if (!p) return;
+        if (m.t === 'bye') { p.bye = 1; return; }   // 自己按離開：斷線時不保留位子
         if (m.t === 'popReady' && m.v === POP_VERSION) {
           p.popReady = true; p.popUnlocked = m.unlocked === true; renderLobby();
         }
@@ -411,13 +455,37 @@
       },
       leave(slot) {
         if (!room) return;
-        room.players = room.players.filter((p) => p.slot !== slot);
-        if (st && mode === 'host' && !st.over) Q.removeSlot(st, slot);
-        if (loot && screen === 'loot' && !loot.taken[slot] && loot.order.includes(slot)) { loot.order = loot.order.filter((s) => s !== slot); pushLoot(); renderLoot(); }   // 挑寶物時離開：跳過他，不然卡住
-        pushLobby(); renderLobby();
+        const p = room.players.find((x) => x.slot === slot);
+        if (p && room.phase !== 'lobby' && !p.bye) {   // 對戰中斷線（接電話、切 App、閃退）：先留位子，GRACE 內回來接著玩
+          p.away = Date.now(); p.inp = 0;
+          setTimeout(() => { if (room && room.players.includes(p) && p.away && Date.now() - p.away >= GRACE - 100) dropPlayer(slot); }, GRACE);
+          return;
+        }
+        dropPlayer(slot);
       },
       error(t) { leaveRoom(); show('online'); msg(t); },
-    });
+    }, back && { code: back.code, k: back.k });
+  }
+  function dropPlayer(slot) {   // 真的離隊：從房間、這場、挑寶物順序拿掉
+    if (!room) return;
+    room.players = room.players.filter((p) => p.slot !== slot);
+    if (st && mode === 'host' && !st.over) Q.removeSlot(st, slot);
+    if (loot && screen === 'loot' && !loot.taken[slot] && loot.order.includes(slot)) { loot.order = loot.order.filter((s) => s !== slot); pushLoot(); renderLoot(); }   // 挑寶物時離開：跳過他，不然卡住
+    pushLobby(); renderLobby();
+  }
+  function resync(slot) {   // 回到遊戲的人：補送現在進行到哪（開打訊息、最新畫面、寶物、反轉台詞、劇情過場）
+    if (!room) return;
+    if (room.phase === 'lobby') return pushLobby();
+    const to = (m) => Q.net.sendTo(slot, m);
+    if (room.startMsg) to(room.startMsg);
+    if (st) to(`{"t":"s","st":${Q.snapshot(st)},"ev":[]}`);
+    if (loot) to({ t: 'loot', loot });
+    if (screen === 'twist') { to({ t: 'twist', n: tw.people }); to({ t: 'twI', i: tw.i }); }
+    if (ks) {
+      to({ t: 'ks', s: ks.s, k: 'start', n: ks.n });
+      if (ks.i >= 0) to({ t: 'ks', s: ks.s, k: ks.typing ? 'line' : 'full', i: ks.i });
+      if (ks.end) to({ t: 'ks', s: ks.s, k: 'end' });
+    }
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
   const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
@@ -430,7 +498,7 @@
     if (room.game === 'kart') { mode = 'host'; loot = null; return startChapter(roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu }))), 0, {}, '#btnStart'); }
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
     for (const p of room.players) { p.inp = p.popPress = 0; p.inpT = 0; }
-    Q.net.broadcast({ t: 'start', names: NAMES(), map: cfg.map, ...(pop ? { pop: 1 } : {}) });
+    Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map: cfg.map, ...(pop ? { pop: 1 } : {}) });
     cpus = Object.fromEntries(room.players.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     const list = roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: p.cpu })));
     begin(pop ? Q.pop.newGame(list) : Q.newGame(list));   // 複本才抽：回大廳還是「？」，下一局重抽
@@ -447,19 +515,30 @@
     room.players = room.players.filter((p) => p !== bot);
     pushLobby(); renderLobby();
   }
-  function hostToLobby() { room.phase = 'lobby'; mode = null; st = null; pushLobby(); show('lobby'); renderLobby(); }
+  function hostToLobby() {
+    for (const p of room.players.filter((x) => x.away)) dropPlayer(p.slot);   // 斷線還沒回來的人：回大廳就先拿掉（之後回來照樣接回大廳）
+    room.phase = 'lobby'; room.startMsg = null; mode = null; st = null; pushLobby(); show('lobby'); renderLobby();
+  }
 
   // ===== 線上：加入 =====
   function joinRoom(code) {
     if (!/^\d{4}$/.test(code)) return msg('請輸入 4 位數房號');
     leaveRoom();
+    const b = ticket(), re = b && b.as === 'guest' && b.code === code ? { slot: b.slot, key: b.key, c: b.c } : null;
     room = { host: false, code, you: -1, phase: 'lobby', players: [] };
-    msg('連線中…');
+    msg(re ? '回到遊戲中…' : '連線中…');
+    const retry = (t) => {   // 回到遊戲：房主可能也在重開房間，GRACE 內每 3 秒再試一次
+      leaveRoom(); show('online');
+      if (!ticket()) { msg(t); return; }
+      msg('連線中斷，重新連線中…（按返回可放棄）'); rejoinT = setTimeout(() => { rejoinT = null; joinRoom(code); }, 3000);
+    };
     Q.net.join(code, {
+      hello: () => ({ t: 'hi', re }),
       data(m) {
         if (!room) return;
-        if (m.t === 'you') { room.you = m.slot; Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen() }); }
-        if (m.t === 'full') { leaveRoom(); show('online'); msg('房間已滿或已經開打'); }
+        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen() }); }
+        if (m.t === 'bye') { dropTicket(); leaveRoom(); show('online'); msg('房主關閉了房間'); return; }
+        if (m.t === 'full') { dropTicket(); leaveRoom(); show('online'); msg(re ? '那一場已經結束了' : '房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story' });
           mode = null; st = null; msg('');
@@ -495,12 +574,13 @@
           if (!graphicsLost) for (const e of m.ev) (m.st.pop ? Q.popView.event : Q.fx)(e);
         }
       },
-      close() { if (room) { leaveRoom(); show('online'); msg('與房主的連線中斷了'); } },
-      error(t) { leaveRoom(); show('online'); msg(t); },
+      close() { if (room) retry('與房主的連線中斷了'); },
+      error(t) { if (re || room?.key) retry(t); else { leaveRoom(); show('online'); msg(t); } },
       status(t) { if (room && room.you < 0) msg(t); },
     });
   }
-  function leaveRoom() {
+  function leaveRoom() {   // 自己離開先講一聲 bye：對方馬上放掉位子，不用等斷線保留時間
+    if (room && (room.host || room.you >= 0)) (room.host ? Q.net.broadcast : Q.net.send)({ t: 'bye' });
     Q.net.close(); room = null; mode = null; st = null; snaps = [];
     clearTimeout(resultTimer); resultTimer = null; Q.setMap(cfg.map);   // 離開別人的房間：換回自己的地圖
   }
@@ -916,7 +996,7 @@
       if (host) {
         room.phase = 'battle'; pendingEv = [];
         for (const p of room.players) { p.inp = p.popPress = 0; p.inpT = 0; }
-        Q.net.broadcast({ t: 'start', names: NAMES(), map, coop: 1, ch });
+        Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map, coop: 1, ch });
       }
       begin(s);
     });
@@ -1070,7 +1150,7 @@
         el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。')]));
   });
   // 瀏覽器會在 click 前收起外點的操作說明，先記下同一次按壓開始時的狀態。
-  let quitPressedWithKeys = false;
+  let quitPressedWithKeys = false, quitArmed = false;
   $('#btnQuit').addEventListener('pointerdown', () => { quitPressedWithKeys = $('#keysBox').matches(':popover-open'); });
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && (s.pop || f.team === 0)).map((f) => f.slot) : [0]);
@@ -1446,7 +1526,15 @@
   on('#btnHost4', () => hostRoom(4));
   on('#btnJoin', () => joinRoom($('#codeInput').value.trim()));
   $('#codeInput').onkeydown = (e) => { if (e.key === 'Enter') joinRoom(e.target.value.trim()); };
-  on('#btnStart', () => { if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
+  on('#btnBack', goBack);
+  addEventListener('popstate', () => {   // 對戰中按返回：等於按一下左上 ✕（線上、劇情要按兩下才離開）
+    if (screen !== 'battle') return;
+    history.pushState({ battle: 1 }, '');
+    $('#btnQuit').click();
+  });
+  on('#btnStart', () => {
+    if (room && room.host && room.resume) { const r = room.resume; room.resume = null; mode = 'host'; return startChapter(r.team, r.ch, r.carry, '#btnStart'); }   // 房主重開房間：從斷掉的那一章接著打
+    if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
   on('#btnLeave', () => {
     if (room && room.host && room.recruit && loot) { leaveRoom(); mode = 'local'; show('twist'); $('#twistTap').hidden = true; twistChoices(1); return; }   // 招募房不找了：回到神秘任務的選項
     leaveRoom(); show('online'); msg('');
@@ -1466,6 +1554,12 @@
       if (keysOpen) keysBox.hidePopover();
       return;
     }
+    if (screen === 'battle' && (room || st?.ch !== undefined) && !quitArmed) {   // 線上、劇情：怕誤觸，按第二下才離開
+      quitArmed = true; $('#quitHint').hidden = false;
+      setTimeout(() => { quitArmed = false; $('#quitHint').hidden = true; }, 2500);
+      return;
+    }
+    quitArmed = false; $('#quitHint').hidden = true;
     if (room) leaveRoom();
     show('title');
   });
