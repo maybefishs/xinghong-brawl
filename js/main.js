@@ -16,7 +16,7 @@
   const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。lock：戰勝凱哥才開放
   const MODES = {
-    story: { name: '劇情模式', cover: 'art/story/ch1.png' },
+    story: { name: '劇情模式', cover: 'art/story/ch1.webp' },
     brawl: { name: '星鴻快打', cover: 'art/brawl/cover.webp' },
     kart: { name: '玩命關頭', lock: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
     pop: { name: '星鴻爆爆樂', lock: 1 },
@@ -1005,6 +1005,7 @@
   // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
   // 圖：art/story/<題目id>/scene.webp、a1～a4.webp；還沒給圖（或載不到）就用行政大樓地圖＋選的人的表情代替
   const VER = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1] || '';
+  if (VER && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=' + VER).catch(() => {});   // 離線快取：sw.js 開頭有說明
   const pzArt = {};   // 網址 → 'ok'｜'bad'（還在載 = undefined）
   const pzUrl = (q, k, c) => `art/story/${q.id}/${k < 0 ? 'scene' : 'a' + (k + 1) + (q.opts[k].byChar ? '-' + (Q.CHARS[c] || {}).id : '')}.webp`;
   let pzKey = '';
@@ -1037,16 +1038,19 @@
     const k = P.ph === 'ask' ? -1 : P.pick, by = s.fighters.find((f) => f.slot === P.by), u = pzUrl(q, k, by ? by.c : 0);
     const o0 = P.pick >= 0 && q.opts[P.pick], n0 = o0 && Array.isArray(o0.say) ? Math.floor((P.t0 - P.t) / Q.PZ.rant) : 0;
     const wait = P.ph === 'show' && P.t <= 1e-6;   // 台詞講完，等人點一下
-    // 答對穿越：神秘人的台詞在被捲進去前（最後 2.4 秒是縮進隧道）一句一句換
-    const kaiL = [q.kai].flat(), kaiI = P.ph === 'kai' ? Math.min(kaiL.length - 1, Math.floor((Q.PZ.kai - P.t) / (Q.PZ.kai - 2.4) * kaiL.length)) : kaiL.length - 1;
+    // 答對穿越：神秘人一句一句講，點一下換下一句；最後一句再點才捲進隧道（P.go）
+    const kaiL = [q.kai].flat(), kaiI = P.ph === 'kai' ? Math.min(kaiL.length - 1, P.li || 0) : kaiL.length - 1;
+    const talk = P.ph === 'kai' && !P.go;
     const mine = pzMine(s), why = q.opts.map((_, i) => (mine.some((m) => !Q.puzCan(s, m, i)) ? '' : Q.puzCan(s, mine[0], i)));   // 每個選項：'' 能選、used、lock、wait
-    const key = [u, P.ph, P.pick, n0, wait, P.used.join('.'), why.join('.'), pzArt[u], kaiI].join('|');
+    const key = [u, P.ph, P.pick, n0, wait, P.used.join('.'), why.join('.'), pzArt[u], kaiI, P.go].join('|');
     if (key === pzKey && !box.hidden) return;
     pzKey = key; box.hidden = false; document.body.classList.add('pzOn');
     const kai = P.ph === 'kai' || P.ph === 'done';   // 答對：門的畫面轉著縮進隧道（3D 在 world3d.js warpRender）、凱哥講一句；done = 捲完全白，等下一章開打
     box.classList.toggle('vortex', kai);
+    box.classList.toggle('warp', kai && !talk);   // 捲進隧道：CSS 閃白、神秘人縮進消失點
     box.classList.toggle('pzShow', P.ph === 'show');   // 看反應：圖片在對話框上方整張顯示（不被蓋住），點畫面繼續
-    $('#pzNext').hidden = P.ph !== 'show'; $('#pzNext').textContent = wait ? '點一下繼續 ▼' : '點一下看完';
+    box.classList.toggle('pzTalk', talk);
+    $('#pzNext').hidden = P.ph !== 'show' && !talk; $('#pzNext').textContent = wait || talk ? '點一下繼續 ▼' : '點一下看完';
     if (kai && !$('#pzKai').children.length) $('#pzKai').replaceChildren(el('div', 'talk', Q.bodyEl(Q.KAI, 'wave', 384), Q.bodyEl(Q.KAI, 'cheer', 384)));   // 兩個動作輪流 = 邊講邊比手勢
     if (!kai) $('#pzKai').replaceChildren();
     const o = q.opts[k];
@@ -1071,9 +1075,9 @@
   document.addEventListener('keydown', (e) => {   // 鍵盤：1～4 選；看反應時 Enter／空白鍵繼續
     if (screen !== 'battle' || $('#pz').hidden) return;
     if (/^[1-4]$/.test(e.key)) pzChoose(+e.key - 1);
-    else if ((e.key === 'Enter' || e.key === ' ') && $('#pz').classList.contains('pzShow')) { e.preventDefault(); pzChoose(-1); }
+    else if ((e.key === 'Enter' || e.key === ' ') && $('#pz').matches('.pzShow, .pzTalk')) { e.preventDefault(); pzChoose(-1); }
   });
-  $('#pz').addEventListener('click', () => { if ($('#pz').classList.contains('pzShow')) pzChoose(-1); });   // 點對話框（或圖）繼續
+  $('#pz').addEventListener('click', () => { if ($('#pz').matches('.pzShow, .pzTalk')) pzChoose(-1); });   // 點對話框（或圖）繼續
 
   // ===== 血條面板（DOM）：格鬥遊戲式。1v1 左右對稱、從頭像那側往內排；3～4 人一排四格 =====
   // 血條 = 剩餘血量 / 各自血量上限 Q.hpMax（規則在 game.js）；白色殘影慢一拍才追上（看得出剛剛被打掉多少）

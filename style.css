@@ -75,6 +75,8 @@ body.popOn #bossIntro { z-index: 2; }   /* 劇情第三章開場字幕疊在爆�
 .pop-member span:first-child { color: var(--pop-aqua); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pop-member[data-state="trapped"] { outline: 4px solid var(--pop-aqua); }
 .pop-member[data-state="out"] { opacity: .68; }
+/* 劇情爆爆樂：血條（被小怪咬掉的帶進魔王戰） */
+.pop-hp { grid-column: 1 / -1; height: 8px; min-width: 64px; border-radius: 4px; background: linear-gradient(90deg, #7ee081 var(--hp), #45252c 0); }
 #popItems { right: max(var(--s2), env(safe-area-inset-right)); bottom: var(--s3); display: grid; gap: 4px;
   justify-items: end; pointer-events: none; }
 .pop-stock { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px;
@@ -1113,10 +1115,12 @@ body.chatTyping #touch { visibility: hidden; }
 body:has(#pz.vortex) :is(#hud, #tags) { visibility: hidden; }   /* 穿越時血條、名牌先收起來（名牌會透過隧道疊在神秘人腳邊） */
 #pz::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #pz.vortex #pzPic { transform-origin: 50% 38.2%; animation: pzSuck 1.2s ease-in forwards; }
-#pz.vortex::after { animation: pzWhite var(--pzKai) ease-in forwards; }
-/* 神秘人：站在隧道前講話（揮手／歡呼兩張輪流＋身體晃），閃白前 2.4 秒整層轉著縮進消失點 = 跟著被吸進去 */
+#pz.warp::after { animation: pzWhite var(--pzKai) ease-in forwards; }
+/* 神秘人：站在隧道前講話（揮手／歡呼兩張輪流＋身體晃），點掉最後一句（.warp）整層轉著縮進消失點 = 跟著被吸進去 */
 #pzKai { position: absolute; inset: 0; pointer-events: none; }
-#pz.vortex #pzKai { transform-origin: 50% 38.2%; animation: pzSuck 1.4s ease-in calc(var(--pzKai) - 2.4s) forwards; }
+#pz.pzTalk { cursor: pointer; pointer-events: auto; }   /* #battle 整層不吃點擊：神秘人講話時要能點對話框換下一句 */
+#pz.warp #pzKai { transform-origin: 50% 38.2%; animation: pzSuck 1.4s ease-in forwards; }
+#pz.warp .pzBox { opacity: 0; transition: opacity .4s; }
 #pzKai .talk { position: absolute; left: 8.333%; bottom: 38.2%; height: 50%; transform-origin: 50% 100%; animation: pzTalk .32s ease-in-out infinite alternate; }
 #pzKai .body { display: block; height: 100% !important; width: auto !important; filter: brightness(0) drop-shadow(0 0 8px #ff1744) drop-shadow(0 0 24px #b71c1c);   /* 剪影＋紅光：魔王關前不露臉 */ animation: pzFlip .8s steps(1) infinite; }
 #pzKai .body + .body { position: absolute; left: 0; bottom: 0; animation-delay: -.4s; }

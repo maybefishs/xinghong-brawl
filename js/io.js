@@ -362,7 +362,8 @@ window.Q = window.Q || {};
     if (!el) {
       el = new Audio(); el.loop = true; bus = ac.createGain();
       ac.createMediaElementSource(el).connect(bus).connect(musBus);
-      fetch(BGM.battle).catch(() => {});   // 在首頁就先下載對戰音樂，開打時不用等
+      // 在首頁就先依序下載三種模式的音樂（離線快取會存起來，下次開不用再下載），開打時不用等
+      ['battle', 'pop', 'kart'].reduce((p, k) => p.then(() => fetch(BGM[k])).then((r) => r.blob()).catch(() => {}), Promise.resolve());
     }
     const k = track = want;
     el.src = BGM[k]; el.playbackRate = 1;

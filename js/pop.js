@@ -10,7 +10,11 @@
   const TUNE = { time: 180, fuse: toTime(TICKS.fuse), remoteFuse: toTime(TICKS.remoteFuse),
     flame: toTime(TICKS.flame), harmful: toTime(TICKS.harmful), speed: 3.25,
     safe: 1.35, rescue: 8, duelTrap: 5, ready: 3, struggle: 14, supply: 15, cap: 5, power: 5, shoes: 3, shield: 1,
-    shoe: .6, chair: .6, slip: 10 };
+    shoe: .6, chair: .6, slip: 10,
+    // 劇情：小怪碰到扣血（血量上限的比例，帶進魔王戰；最多扣到剩 floor，到底了再被碰就包進泡泡）、碰完無敵秒數
+    // 小怪清光後出現凱哥剪影 Boss：會放水球、追人，要被水柱打中 bossHp 次（每次之後無敵 bossInv 秒）
+    bite: .05, bossBite: .1, floor: .3, hurtInv: 1.5, bossHp: 3, bossInv: 1.2, bossSpeed: 2.5, bossCap: 1, bossPower: 2, bossFire: 1.8 };
+  const BOSS = -2;   // 凱哥剪影放的水球 owner（不是任何玩家 slot）
   const speedOf = (f) => TUNE.speed + TUNE.shoe * f.shoes + (f.chair ? TUNE.chair : 0);   // 玩家與電腦算速度都用這一個
   // pin 迴紋針：受困時按道具鍵戳破泡泡（最多 3 根）；chair 辦公椅：坐騎，加速，被水柱打到先摔下椅子；pipe 大水管：水柱直接最長
   const TACTICAL = ['pen', 'spring', 'banana', 'tack', 'glove'];
@@ -117,14 +121,16 @@
     const map = generate(seed, story, humans);
     const fighters = team.map((p, j) => ({
       ...actor(corners[j]), slot: p.slot, c: p.c, cpu: !!p.cpu, team: story ? 0 : p.slot,
+      dmg: story ? Math.min(Q.hpMax({}) - 1, Math.max(0, +carry[p.slot] || 0)) : 0, hurt: -10,   // 劇情：上一章帶來的傷害（dmg0 = 進關時，這關最多再扣到 TUNE.floor）
       cap: 1, power: 1, shoes: 0, shield: 0, remote: false, kick: false, pins: 0, chair: false, activeBombs: 0,
       prev: 0, inv: 0, trapped: 0, trappedBy: -1, struggle: 0, self: story && humans === 1 && !p.cpu ? 1 : 0,
       tools: {}, tool: '', jump: null, slip: -1,
       kos: 0, boxes: 0, items: 0
     }));
+    for (const f of fighters) f.dmg0 = f.dmg;
     const st = { get t() { return toTime(this.pop.tick); }, set t(seconds) { this.pop.tick = toTick(seconds); },
       over: false, winner: -1, winTeam: -1, events: [], fighters,
-      pop: { story, seed, ready, tick: 0, board: map.board, deco: map.deco, exit: -1,
+      pop: { story, seed, ready, tick: 0, board: map.board, deco: map.deco, exit: -1, boss: 0,
         bombs: [], flames: [], bursts: [], items: [], traps: [],
         enemies: map.enemySpots.map((i, id) => ({ ...actor(i), id, kind: id % 3, hitAt: -10 })) } };
     stateOnly.set(st, { rng: map.rng, exit: map.exit, drops: map.drops, carry, bombId: 0,
@@ -162,7 +168,7 @@
     const untilTick = p.tick + TICKS.flame, hitUntilTick = p.tick + TICKS.harmful;
     p.bombs = p.bombs.filter((b) => !chain.has(b));
     for (const b of chain) {
-      const f = st.fighters.find((f) => f.slot === b.owner);
+      const f = b.owner === BOSS ? p.enemies.find((e) => e.boss) : st.fighters.find((f) => f.slot === b.owner);
       if (f) f.activeBombs = Math.max(0, f.activeBombs - 1);
       p.bursts.push({ id: b.id ?? b.cell, cell: b.cell, c: b.c, untilTick });
     }
@@ -321,6 +327,40 @@
     f.carry = 0;
     f.slip = -1;
     st.events.push({ k: 'popTrap' });
+  }
+
+  // 劇情：被小怪／凱哥剪影碰到扣血（護盾先擋）；扣到只剩 TUNE.floor 再被碰 = 包進泡泡等隊友救（不會一路扣到魔王戰只剩 1 滴）
+  function bite(st, f, e) {
+    if (f.out || f.trapped || f.jump || f.inv > st.t) return;
+    if (f.shield) { f.shield--; f.inv = st.t + .65; return; }
+    const H = Q.hpMax(f), cap = Math.max(f.dmg0 || 0, Math.round(H * (1 - TUNE.floor))), n = Math.round(H * (e.boss ? TUNE.bossBite : TUNE.bite));
+    if (f.dmg >= cap) { trap(st, f, -1); return; }
+    f.dmg = Math.min(cap, f.dmg + n);
+    f.inv = st.t + TUNE.hurtInv;
+    f.hurt = st.t;
+    st.events.push({ k: 'popHurt', slot: f.slot, n });
+  }
+
+  // 小怪清光：凱哥剪影從離大家最遠的空地現身
+  function spawnBoss(st) {
+    const p = st.pop, live = st.fighters.filter((f) => !f.out);
+    const far = (i) => Math.min(99, ...live.map((f) => distance(f.cell, i)));
+    const spots = p.board.flatMap((t, i) => open(p.board, i) && p.deco[i] !== 'portal' && !p.bombs.some((b) => b.cell === i) ? [i] : []);
+    p.boss = 1;
+    if (!spots.length) return;
+    const cell = spots.reduce((a, b) => (far(b) > far(a) ? b : a));
+    p.enemies.push({ ...actor(cell), id: p.enemies.length, kind: 3, boss: true, hp: TUNE.bossHp, hitAt: -10, hurtAt: -10,
+      c: Q.KAI, cap: TUNE.bossCap, power: TUNE.bossPower, activeBombs: 0 });
+    st.events.push({ k: 'popBoss', cell });
+  }
+  function bossFire(st, e) {
+    const p = st.pop;
+    if (!e?.boss || e.out || e.activeBombs >= e.cap || p.bombs.some((b) => b.cell === e.cell)) return false;
+    p.bombs.push({ id: ++stateOnly.get(st).bombId, cell: e.cell, owner: BOSS, c: e.c,
+      power: e.power, atTick: p.tick + TICKS.fuse, remote: false, dir: -1, slideTick: 0 });
+    e.activeBombs++;
+    st.events.push({ k: 'popPlace' });
+    return true;
   }
 
   function release(st, f) {
@@ -569,7 +609,10 @@
       e.moving = false;
       if (e.out) continue;
       const dir = Q.popEnemy ? Q.popEnemy(st, e) : -1;
-      move(st, e, dir, [1.72, 2.18, 2.65][e.kind], false);
+      move(st, e, dir, e.boss ? TUNE.bossSpeed : [1.72, 2.18, 2.65][e.kind], false);
+    }
+    if (p.story) for (const e of p.enemies) if (!e.out) for (const f of players) {   // 碰到：同一格附近（不到 0.6 格）
+      if (Math.abs(f.x - e.x) + Math.abs(f.y - e.y) < .6) bite(st, f, e);
     }
     // 踢、拋、滑到圖釘或進入仍有威力的水柱，與自然到期一起在此 tick 結算。
     for (const v of p.traps) if (v.kind === 'tack') ignites.add(v.cell);
@@ -588,6 +631,11 @@
     for (const e of p.enemies) {
       if (e.out) continue;
       const hit = flames.get(actorCell(e));
+      if (hit && e.boss) {   // 凱哥剪影：自己的水柱不會傷到自己；中一次扣一格，之後短暫無敵
+        if (hit.owner === BOSS || st.t < e.hurtAt + TUNE.bossInv) continue;
+        e.hurtAt = st.t;
+        if (--e.hp > 0) { st.events.push({ k: 'popBossHit', hp: e.hp }); continue; }
+      }
       if (hit) {
         e.out = true;
         e.hitAt = st.t;
@@ -596,17 +644,20 @@
         if (f) f.kos++;
       }
     }
+    if (p.story && !p.boss && p.enemies.length && p.enemies.every((e) => e.out)) spawnBoss(st);
     stepBananas(st, flames);
     endCheck(st);
   }
 
   function carryOut(st) {
-    const host = stateOnly.get(st), carry = host.carry, sh = { ...carry.sh };
+    const host = stateOnly.get(st), carry = host.carry, sh = { ...carry.sh }, out = { ...carry, sh };
     if (st.winTeam === 0) {
       for (const f of st.fighters) if (!f.gone) sh[f.slot] = (sh[f.slot] || 0) + TUNE.supply;
     }
+    // 劇情：被小怪咬掉的血帶進魔王戰（這關淘汰的人跟其他章一樣半血歸隊）
+    if (st.pop.story) for (const f of st.fighters) if (!f.gone) out[f.slot] = f.out ? Q.hpMax(f) * (1 - Q.CARRY.outHp) : f.dmg;
     // 只從進關時的補給推導，反覆讀取結果不再往上加。
-    return { ...carry, sh };
+    return out;
   }
 
   function remove(st, slot) {
@@ -616,6 +667,6 @@
 
   Q.pop = { W, H, TILE, TUNE, TICKS, ITEMS, TACTICAL, speedOf, DIR, coords, next, distance, open, trace, wave, due,
     flameActive, flameHarmful, flamePhase, harmEndTick, deadlineTick, fuseLeft, toTime,
-    input, inputMask, latch, actionFor, toolChoices, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp,
+    input, inputMask, latch, actionFor, toolChoices, townGround, warpOf, newGame, step, carryOut, remove, ranks, cmp, bossFire, BOSS,
     host: (st) => stateOnly.get(st) };
 })(window.Q);

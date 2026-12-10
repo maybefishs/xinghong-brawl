@@ -731,10 +731,15 @@ console.log('qi ok');
   assert(pick(1, bads[2]) && Q.puzCan(s, 1, good) === 'wait' && Q.puzCan(s, 0, good) === '', 'all three tried → shezhai opens, for whoever has not picked this round');
   Q.puzChoose(s, 0, good); run(s, sec(Z.show), idle); Q.puzNext(s, 1);
   assert(s.puz.ph === 'kai' && s.puz.i === 0, 'right: click → kai speaks first');
-  assert(!Q.puzNext(s, 0), 'kai/vortex cannot be clicked through');
+  const kaiN = [q.kai].flat().length, talkOut = (x, by) => { for (let j = 0; j < kaiN; j++) Q.puzNext(x, by); };   // 每句點一下，最後一句再點 → 捲進隧道
+  run(s, 600, idle); assert(s.puz.ph === 'kai' && s.puz.li === 0 && !s.puz.go, 'kai waits on each line until someone clicks');   // 12/10：不再自動講
+  assert(Q.puzNext(s, 0) && s.puz.li === 1, 'click → next kai line');
+  assert(!Q.puzNext(s, 7), 'only a teammate can advance kai');
+  s.puz.li = 0; talkOut(s, 0); assert(s.puz.go === 1 && s.puz.ph === 'kai', 'last line clicked → warp starts');
+  assert(!Q.puzNext(s, 0), 'warp cannot be clicked through');
   run(s, sec(Z.kai), idle); assert(s.puz.i === 1 && s.puz.ph === 'ask' && !s.puz.used.length && !s.puz.who.length, 'next question, greys and turns cleared');
   pick(0, bads[0]); pick(1, bads[1]); pick(0, bads[2]);
-  Q.puzChoose(s, 1, good); Q.puzNext(s, 1); assert(s.puz.ph === 'show' && s.puz.t === 0, 'early click shows the whole reaction first'); Q.puzNext(s, 1); run(s, sec(Z.kai), idle);
+  Q.puzChoose(s, 1, good); Q.puzNext(s, 1); assert(s.puz.ph === 'show' && s.puz.t === 0, 'early click shows the whole reaction first'); Q.puzNext(s, 1); talkOut(s, 1); run(s, sec(Z.kai), idle);
   assert(s.over && s.winTeam === 0 && s.puz.ph === 'done', 'all answered: chapter cleared');
   const so = Q.newPuzzle([{ slot: 0, c: 0 }]);   // 單人：自己連選四次，不用等誰
   for (const k of [...bads, good]) assert(Q.puzChoose(so, 0, k), 'solo picks every option in turn ' + k), Q.puzNext(so, 0), Q.puzNext(so, 0);

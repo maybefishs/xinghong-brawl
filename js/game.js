@@ -669,15 +669,18 @@ window.Q = window.Q || {};
     return true;
   };
   // 看完反應要有人點一下才往下走（12/7 使用者：自動跳回去來不及看圖）。台詞還沒講完就點 = 一次全部顯示，再點才繼續
+  // 漩渦（kai）：神秘人一句一句講，點一下換下一句（12/10 使用者：自動講來不及看）；最後一句再點 → go，Q.PZ.kai 秒捲進隧道
   Q.puzNext = (st, slot) => {
     const P = st.puz, f = bySlot(st, slot);
-    if (!P || st.over || P.ph !== 'show' || !f || f.out || f.team !== 0) return false;
+    if (!P || st.over || !f || f.out || f.team !== 0) return false;
+    if (P.ph === 'kai' && !P.go) { if ((P.li || 0) < [puzOf(st).kai].flat().length - 1) P.li = (P.li || 0) + 1; else P.go = 1; return true; }
+    if (P.ph !== 'show') return false;
     if (P.t > 0.1) P.t = 0; else puzResolve(st);   // 0.1：快照四捨五入到 0.1，客戶端看到「點一下繼續」時房主可能還剩一點點
     return true;
   };
   function stepPuzzle(st) {
     const P = st.puz;
-    if (st.over || P.ph === 'ask') return;
+    if (st.over || P.ph === 'ask' || P.ph === 'kai' && !P.go) return;   // 神秘人講話中：等人點
     if (P.ph === 'show') { P.t = Math.max(0, P.t - DT); return; }   // 停在最後一句，等 puzNext
     if ((P.t -= DT) <= 1e-6) puzResolve(st);
   }
@@ -689,7 +692,7 @@ window.Q = window.Q || {};
       ev(st, 'pzbad', 800, GY - 200, ZC, P.ids[P.i]);
       return;
     }
-    if (P.ph === 'show' && q.kai) { Object.assign(P, { ph: 'kai', t: Z.kai }); ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]); return; }
+    if (P.ph === 'show' && q.kai) { Object.assign(P, { ph: 'kai', t: Z.kai, li: 0, go: 0 }); ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]); return; }
     if (P.ph === 'show') ev(st, 'pzok', 800, GY - 200, ZC, P.ids[P.i]);
     if (++P.i >= P.ids.length) { st.over = true; st.winner = P.by; st.winTeam = 0; Object.assign(P, { ph: 'done' }); return; }
     Object.assign(P, { ph: 'ask', pick: -1, by: -1, used: [], who: [] });

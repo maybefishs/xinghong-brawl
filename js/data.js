@@ -261,7 +261,7 @@ window.Q = window.Q || {};
       ] },
   ];
   // bad：12/7 改成社宅要其他選項都選過才開 → 選錯變必經，不再扣血
-  Q.PZ = { bad: 0, show: 3, kai: 10, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、穿越秒數（main.js 寫進 CSS --pzKai；12/10 三句台詞 → 10 秒）、連珠炮每句間隔、講完停留
+  Q.PZ = { bad: 0, show: 3, kai: 2.4, rant: 0.6, hold: 1.5 };   // 答錯每人扣血上限的比例、反應演出秒數、神秘人講完（點掉最後一句）後捲進隧道的秒數（main.js 寫進 CSS --pzKai）、連珠炮每句間隔、講完停留
   Q.CHAPTERS = [
     { k: 'kart', map: 2, title: '第一章', place: '彰化街區・八卦山', next: 'puz' },
     { k: 'puz', map: 3, title: '第二章', place: '行政大樓', next: 'pop' },

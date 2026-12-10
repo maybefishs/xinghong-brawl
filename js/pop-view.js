@@ -14,6 +14,8 @@
     shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管',
     pen: '鋼筆', spring: '彈簧鞋', banana: '香蕉皮', tack: '圖釘', glove: '手套' };
   const toasts = [], toolFx = [], thoughts = [];   // thoughts：劇情雜念消散字（同時最多 3 個、至少隔 0.5 秒，擋不到人太久）
+  const hurts = [];   // 劇情：被小怪咬到頭上飄的「-5」
+  let bossCall = -10, shade = null;   // 凱哥剪影現身的大字時間；剪影圖（凱哥走路圖塗黑，第一次用到才做）
   const tileName = ['floor', 'wall', 'cabinet', 'desk', 'box', 'debris'];
   const itemTint = { capacity: '#49c5ff', power: '#ff9146', speed: '#ffd355', shield: '#b790ff',
     remote: '#ff7784', kick: '#a9e450', pin: '#f2a995', chair: '#43dadd', pipe: '#fb826b',
@@ -39,6 +41,7 @@
       if (m.cover) document.documentElement.style.setProperty('--pop-cover', `url("${root}${m.cover}${v}")`);
       if (!team.length) return;
       for (const set of [m.tiles, m.items, m.enemies, m.effects]) for (const s of Object.values(set || {})) loadImage(s.file);
+      loadImage(m.characters.kai?.file); loadImage(m.balloons.kai?.file);   // 劇情 Boss：凱哥剪影與他的水球
       for (const f of team) {
         const id = Q.CHARS[f.c]?.id;
         loadImage(m.characters[id]?.file);
@@ -245,9 +248,12 @@
     const tint = enemy ? '#b36140' : Q.PCOLORS[f.slot];
     const ground = y + h * .41, lift = (f.z || 0) * h, feet = ground - lift;
     const id = enemy ? f.kind : Q.CHARS[f.c]?.id;
-    const hit = enemy && f.out, alpha = hit ? Math.max(0, 1 - (st.t - f.hitAt) * 2.8) : 1;
-    if (alpha <= 0) return;
+    const hit = enemy && f.out, fade = hit ? Math.max(0, 1 - (st.t - f.hitAt) * (f.boss ? 1.2 : 2.8)) : 1;
+    if (fade <= 0) return;
+    const hurt = enemy ? st.t - (f.hurtAt ?? -10) < P.TUNE.bossInv : st.t - (f.hurt ?? -10) < P.TUNE.hurtInv;   // 剛被咬／剛中水柱：閃爍
+    const alpha = hurt && !hit && Math.floor(st.t * 12) % 2 ? fade * .35 : fade;
     ctx.globalAlpha = alpha;
+    if (f.boss) { bossActor(st, f, x, y, u, h); ctx.globalAlpha = 1; return; }
     ellipse(x, ground - h * .04, u * .23, h * .075, '#1d353978');
     if (!enemy) ellipse(x, ground, u * .235, h * .05, tint);
     const seated = !enemy && f.chair && !trapped && art?.seated?.[id];
@@ -293,6 +299,39 @@
       ctx.fillStyle = '#fff'; ctx.fillText(label, x, ly + 1);
     }
     ctx.globalAlpha = 1;
+  }
+  // 凱哥剪影：凱哥的走路圖整張塗黑＋紅光、紅眼睛，頭上三格血
+  function silhouette(img) {
+    if (shade?.img === img) return shade.c;
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#16081f'; g.fillRect(0, 0, c.width, c.height);
+    shade = { img, c };
+    return c;
+  }
+  function bossActor(st, f, x, y, u, h) {
+    const ground = y + h * .41, size = h * 1.45, entry = art?.characters?.kai, img = loadImage(entry?.file);
+    ellipse(x, ground - h * .04, u * .3, h * .09, '#1d353990');
+    ellipse(x, ground, u * .3, h * .06, '#ff174488');
+    const dir = entry?.order?.[f.dir] || 'down', frames = entry?.directions?.[dir];
+    const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1, frame = frames?.[Math.min(step, (frames?.length || 1) - 1)];
+    ctx.save();
+    ctx.shadowColor = '#ff1744'; ctx.shadowBlur = media.matches ? h * .2 : h * (.3 + .12 * Math.sin(st.t * 6));
+    if (img && frame) {
+      const [sx, sy, sw, sh] = frame, k = size / sh, [ax, ay] = entry.anchor || [sw / 2, sh];
+      ctx.drawImage(silhouette(img), sx, sy, sw, sh, x - ax * k, ground - ay * k, sw * k, sh * k);
+    } else ellipse(x, ground - size * .45, u * .32, size * .45, '#16081f');
+    ctx.restore();
+    if (dir !== 'up') {   // 紅眼睛：正面兩顆、側面一顆
+      const ey = ground - size * .6, ex = dir === 'left' ? [-.1] : dir === 'right' ? [.1] : [-.08, .08];
+      for (const k of ex) { ellipse(x + u * k, ey, u * .045, h * .035, '#ff1744'); ellipse(x + u * k, ey, u * .02, h * .016, '#ffe0e6'); }
+    }
+    if (f.out) return;
+    for (let i = 0; i < P.TUNE.bossHp; i++) {   // 頭上血格
+      const px = x + (i - (P.TUNE.bossHp - 1) / 2) * u * .3, py = ground - size * 1.04;
+      ellipse(px, py, u * .12, u * .12, '#142c31');
+      ellipse(px, py, u * .085, u * .085, i < f.hp ? '#ff4d6d' : '#4a3a44');
+    }
   }
   function tacticalFx(now, at, u, h) {
     for (let i = toolFx.length - 1; i >= 0; i--) {
@@ -464,6 +503,26 @@
       });
       ctx.globalAlpha = 1;
     }
+    // 被咬：頭上飄紅字「-5」
+    for (let i = hurts.length - 1; i >= 0; i--) {
+      const k = hurts[i], age = now - k.at, f = st.fighters.find((a) => a.slot === k.slot);
+      if (age > .9 || !f) { hurts.splice(i, 1); continue; }
+      const size = Math.max(16, h * .46), x = ox + (f.x + .5) * u, y = oy + (f.y + .5) * h - h * (1.5 + (media.matches ? 0 : age * .6));
+      ctx.font = `900 ${Math.round(size)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = Math.min(1, (.9 - age) * 4); ctx.lineWidth = Math.max(3, size * .18); ctx.strokeStyle = '#2a0710'; ctx.fillStyle = '#ff5c7a';
+      ctx.strokeText(`-${k.n}`, x, y); ctx.fillText(`-${k.n}`, x, y);
+      ctx.globalAlpha = 1;
+    }
+    // 小怪清光：神秘人（凱哥剪影）現身大字 1.8 秒（魔王關前不破梗，用 Q.STORY.anon）
+    const call = now - bossCall;
+    if (call < 1.8) {
+      const size = Math.round(Math.min(h * 1.6, width / 10));
+      ctx.font = `900 ${size}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = Math.min(1, (1.8 - call) * 3); ctx.lineWidth = Math.max(4, size * .14); ctx.strokeStyle = '#16081f'; ctx.fillStyle = '#ff4d6d';
+      const text = `${Q.STORY.anon}現身了！`;
+      ctx.strokeText(text, width / 2, height / 3); ctx.fillText(text, width / 2, height / 3);
+      ctx.globalAlpha = 1;
+    }
     // 開局倒數 3、2、1、開始！
     const count = p.ready > 0 ? String(Math.ceil(p.ready)) : st.t < .6 ? '開始！' : '';
     if (count) {
@@ -586,7 +645,7 @@
     if (big) { set(big, banner); big.classList.toggle('lose', banner === Q.STORY.popLose); }
     touchButtons(st, local[0]);
     heldItems(local);
-    const key = JSON.stringify(st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]));
+    const key = JSON.stringify(st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped, p.story ? a.dmg : 0]));
     if (key === lastHud) return;
     lastHud = key;
     get('popTeam').replaceChildren(...st.fighters.map((a) => {
@@ -596,6 +655,12 @@
       tag.textContent = Q.label(a);
       name.textContent = Q.nameOf(a.c) + (a.out ? ' · 淘汰' : a.trapped ? ' · 受困' : '');
       row.append(tag, name);
+      if (p.story) {   // 劇情：血條（被小怪咬掉的會帶進魔王戰）
+        const left = Math.max(0, Math.round((1 - (a.dmg || 0) / Q.hpMax(a)) * 100)), bar = document.createElement('i');
+        bar.className = 'pop-hp'; bar.style.setProperty('--hp', left + '%');
+        bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `血量 ${left}%`);
+        row.append(bar);
+      }
       return row;
     }));
   }
@@ -605,6 +670,8 @@
     toasts.length = 0;
     toolFx.length = 0;
     thoughts.length = 0;
+    hurts.length = 0;
+    bossCall = -10;
     preload(team);
   }
   function event(e) {
@@ -618,7 +685,9 @@
     if (e.k === 'popBlast') lastBlast = performance.now() / 1000;
     if (e.k === 'popPickup' && itemLabel[e.kind]) toasts.push({ slot: e.slot, kind: e.kind, at: performance.now() / 1000 });
     if (e.k === 'popPen' || e.k === 'popThrow') toolFx.push({ ...e, at: performance.now() / 1000 });
-    Q.sfx(e.k);
+    if (e.k === 'popHurt') hurts.push({ slot: e.slot, n: e.n, at: performance.now() / 1000 });
+    if (e.k === 'popBoss') bossCall = performance.now() / 1000;
+    Q.sfx({ popHurt: 'hit', popBoss: 'glitch', popBossHit: 'sphit' }[e.k] || e.k);
   }
   Q.popView = { preload, preview, render, hud, event, start };
 })(window.Q, window.Q.pop);

@@ -1319,10 +1319,12 @@ window.Q = window.Q || {};
     s.add(glow);
     return { s, cam, curve, tex, glow, t0: -1 };
   }
-  function warpRender(t, dt) {
+  // go = 神秘人講完、玩家點了最後一句：Q.PZ.kai 秒內越飛越快；講話中只在隧道口慢慢轉（等玩家點）
+  function warpRender(t, dt, go) {
     const W = warp || (warp = warpBuild()), { cam, curve } = W;
-    if (W.t0 < 0) W.t0 = t;
-    const k = Math.min(1.2, (t - W.t0) / Q.PZ.kai), p = 0.01 + 0.55 * k * k;   // 越飛越快（位置 ∝ k²）
+    if (W.t0 < 0) { W.t0 = t; W.tw = -1; }
+    if (go && W.tw < 0) W.tw = t;
+    const k = go ? Math.min(1.2, 0.12 + (t - W.tw) / Q.PZ.kai) : 0.12 * Math.min(1, (t - W.t0) / 1.2), p = 0.01 + 0.55 * k * k;   // 越飛越快（位置 ∝ k²）
     W.tex.offset.x -= dt * (0.4 + 3 * k);   // 螺旋紋一直往後流
     curve.getPoint(p, cam.position); cam.lookAt(curve.getPoint(Math.min(1, p + 0.04)));
     cam.rotateZ(CALM ? 0 : k * k * 6 + t * 0.8);   // 鏡頭滾轉 = 被捲進去
@@ -1807,7 +1809,7 @@ window.Q = window.Q || {};
   Q.render3d = (st, t, dt, me = [0]) => {
     if (!renderer) return;
     if (st.kart) { if (cv.style.transform) cv.style.transform = ''; kartMe = me; return kartRender(st, t, dt, me); }
-    if (st.puz && (st.puz.ph === 'kai' || st.puz.ph === 'done')) return warpRender(t, dt);
+    if (st.puz && (st.puz.ph === 'kai' || st.puz.ph === 'done')) return warpRender(t, dt, st.puz.ph === 'done' || !!st.puz.go);
     if (warp) warp.t0 = -1;
     if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
     // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）

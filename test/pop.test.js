@@ -340,13 +340,17 @@ test('story rescues nearby teammates, solo can rescue once and supply is idempot
   run(s, Q.DT);
   run(s, Q.DT, { 1: K.S });
   assert.equal(a.trapped, 4);
-  assert.deepEqual(P.carryOut(s), carry);
+  assert.deepEqual(P.carryOut(s), { ...carry, 1: 0 });   // 劇情：每人帶走自己的傷害（進關帶來的 26 原封不動）
   s.pop.enemies.forEach((e) => { e.out = true; });
   s.pop.exit = b.cell;
   run(s, Q.DT);
+  assert.equal(s.winTeam, -1, 'small monsters cleared → the Kai silhouette boss appears, exit stays shut');
+  assert(s.pop.boss && s.pop.enemies.some((e) => e.boss && !e.out));
+  s.pop.enemies.forEach((e) => { e.out = true; });
+  run(s, Q.DT);
   assert.equal(s.winTeam, 0);
-  assert.deepEqual(P.carryOut(s), { ...carry, sh: { 0: 23, 1: 15 } });
-  assert.deepEqual(P.carryOut(s), { ...carry, sh: { 0: 23, 1: 15 } });
+  assert.deepEqual(P.carryOut(s), { ...carry, 1: 0, sh: { 0: 23, 1: 15 } });
+  assert.deepEqual(P.carryOut(s), { ...carry, 1: 0, sh: { 0: 23, 1: 15 } });
   const solo = P.newGame(party(1), { story: true });
   const f = solo.fighters[0];
   f.trapped = 4;
@@ -442,13 +446,42 @@ test('four AI rivals roam and use the map while surviving their opening blasts',
 });
 
 test('directional inputs clear generated missions end to end for parties of one through four', () => {
+  // 12/10：小怪清光後還有凱哥剪影 Boss（會放水球、碰到扣血），電腦隊伍不保證每局都贏，但大多數要能通關
+  let wins = 0;
   for (let n = 1; n <= 4; n++) for (const seed of [2, 17, 54]) {
     const s = P.newGame(party(n), { story: true, seed });
-    run(s, 90, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot, 3)])));
-    assert.equal(s.winTeam, 0, `mission for ${n} players with seed ${seed}`);
+    run(s, P.TUNE.time - 4, (st) => Object.fromEntries(st.fighters.map((f) => [f.slot, Q.popAI(st, f.slot, 3)])));
+    assert(s.pop.boss && s.pop.enemies.some((e) => e.boss), `small monsters cleared and boss appeared: ${n} players, seed ${seed}`);
+    if (s.winTeam !== 0) continue;
+    wins++;
     assert(s.pop.enemies.every((e) => e.out));
     assert(s.pop.exit >= 0 && s.fighters.some((f) => !f.out && f.cell === s.pop.exit));
   }
+  assert(wins >= 9, `AI parties cleared ${wins}/12 missions`);
+});
+
+test('story monsters bite HP (carried to the boss fight) and the Kai silhouette boss throws balloons and takes three hits', () => {
+  const s = P.newGame(party(2), { story: true, seed: 17, carry: { 0: 10 } }), [a] = s.fighters, H = Q.hpMax(a);
+  s.pop.ready = 0;
+  const e = s.pop.enemies[0];
+  Object.assign(e, { x: a.x, y: a.y, cell: a.cell, target: -1 });
+  P.step(s, {});
+  assert.equal(a.dmg, 10 + Math.round(H * P.TUNE.bite), 'bite takes HP');
+  assert(s.events.some((v) => v.k === 'popHurt' && v.slot === a.slot));
+  const d = a.dmg; P.step(s, {}); assert.equal(a.dmg, d, 'short mercy window after a bite');
+  a.dmg = Math.round(H * (1 - P.TUNE.floor)); a.inv = 0; Object.assign(e, { x: a.x, y: a.y, cell: a.cell, target: -1 });
+  P.step(s, {}); assert(a.trapped && a.dmg === Math.round(H * (1 - P.TUNE.floor)), 'bitten at the floor → bubble, HP never below the floor');
+  assert.equal(P.carryOut(s)[a.slot], a.dmg, 'damage carries out to the boss fight');
+  s.pop.enemies.forEach((v) => { v.out = true; });
+  P.step(s, {});
+  const B = s.pop.enemies.find((v) => v.boss);
+  assert(B && B.hp === P.TUNE.bossHp && B.c === Q.KAI && s.events.some((v) => v.k === 'popBoss'), 'boss spawns once the minions are gone');
+  assert(P.bossFire(s, B) && s.pop.bombs.some((b) => b.owner === P.BOSS), 'boss throws balloons');
+  const hitBoss = () => { s.pop.flames.push({ cell: B.cell, origin: B.cell, untilTick: s.pop.tick + 9, hitUntilTick: s.pop.tick + 9, owner: 0, c: 0 }); P.step(s, {}); };
+  s.pop.bombs = []; B.activeBombs = 0;
+  hitBoss(); assert.equal(B.hp, 2); hitBoss(); assert.equal(B.hp, 2, 'invulnerable right after a hit');
+  s.t += P.TUNE.bossInv; hitBoss(); s.t += P.TUNE.bossInv; hitBoss();
+  assert(B.out, 'third hit knocks the boss out');
 });
 
 test('rounds open with a frozen 3 second countdown that ignores held keys', () => {
@@ -670,7 +703,7 @@ test('the runtime art manifest contains all nine characters and every frame and 
   const groups = ['characters', 'tiles', 'balloons', 'items', 'enemies', 'effects'];
   const files = [
     ...groups.flatMap((g) => Object.values(manifest[g]).map((entry) => entry.file)),
-    ...Object.values(manifest.seated), ...Object.values(manifest.bursts), manifest.cover, 'control-balloon.webp'
+    ...Object.values(manifest.seated), ...Object.values(manifest.bursts), 'control-balloon.webp'   // 封面是插畫：12/10 改有損壓縮（863KB → 160KB），不在這裡檢查
   ];
   for (const file of files) {
     const webp = readFileSync(path.join(dir, file));

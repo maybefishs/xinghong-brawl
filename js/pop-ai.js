@@ -136,6 +136,9 @@
     }
     const best = nodes.slice(1).filter((n) => clear(danger, n.cell, n.eta, n.eta + .26));
     if (!best.length) return 0;
+    // 劇情：小怪、凱哥剪影碰到會扣血 → 別走到牠們身邊（0 格最糟、1 格次之）
+    const bites = p.story ? p.enemies.filter((e) => !e.out).map((e) => e.cell) : [];
+    const shy = (cell) => bites.reduce((s, c) => s + ([6, 2.5][distance(c, cell)] || 0), 0);
     const drops = p.items.map((v) => v.cell);
     const toExit = p.story && !targets.length && p.exit >= 0;
     const score = (n) => {
@@ -146,7 +149,7 @@
       const pop = Math.min(10, ...bubbles.map((a) => distance(a.cell, n.cell)));
       return .48 * n.depth + (toExit ? distance(n.cell, p.exit) * 1.8 :
         allies.length ? aid * 2 : lv.hunt * near + .7 * item - (adj && f.activeBombs < f.cap ? 2.5 : 0)) +
-        (bubbles.length ? pop * 1.4 : 0) + (next(f.cell, n.dir) === memory.last ? .8 : 0);
+        (bubbles.length ? pop * 1.4 : 0) + (next(f.cell, n.dir) === memory.last ? .8 : 0) + shy(n.cell) + shy(next(f.cell, n.dir));
     };
     best.sort((a, b) => score(a) - score(b));
     memory.last = f.cell;
@@ -154,7 +157,32 @@
     return DIR[memory.dir][2];
   }
 
+  // 凱哥剪影：像困難電腦一樣躲水柱；放得到人就放水球再躲開，否則一路追最近的人（碰到也會扣血）
+  function popBoss(st, e) {
+    if (e.target >= 0) return e.dir;
+    const p = st.pop, host = P.host(st), speed = TUNE.bossSpeed;
+    const memory = host.ai.get('boss') || { fireAt: st.t + 1.5, last: -1 };
+    host.ai.set('boss', memory);
+    const danger = dangerNow(st), nodes = paths(st, e.cell, speed, danger);
+    if (!clear(danger, e.cell, st.t, st.t + 1.05)) {
+      const d = escape(nodes, danger, st.t + 1.5) || nodes[1];
+      return d ? d.dir : -1;
+    }
+    const foes = st.fighters.filter((f) => !f.out && !f.trapped), targets = foes.map((f) => f.cell);
+    if (st.t >= memory.fireAt && P.trace(p.board, { cell: e.cell, power: e.power }).some((i) => targets.includes(i))) {
+      const retreat = firePlan(st, e, targets, speed);
+      if (retreat && P.bossFire(st, e)) { memory.fireAt = st.t + TUNE.bossFire; host.hazards = null; return retreat.dir; }
+    }
+    const best = nodes.slice(1).filter((n) => clear(danger, n.cell, n.eta, n.eta + .26));
+    if (!best.length) return -1;
+    const score = (n) => .3 * n.depth + Math.min(18, ...targets.map((cell) => distance(cell, n.cell))) + (n.cell === memory.last ? .8 : 0);
+    best.sort((a, b) => score(a) - score(b));
+    memory.last = e.cell;
+    return best[0].dir;
+  }
+
   function popEnemy(st, e) {
+    if (e.boss) return popBoss(st, e);
     if (e.target >= 0) return e.dir;
     const host = P.host(st);
     const memory = host.ai.get('enemy' + e.id) || { origin: e.cell, last: -1, moveAt: 0 };
@@ -165,8 +193,10 @@
       !st.pop.flames.some((v) => v.cell === cell && P.flameHarmful(v, st.pop)));
     if (!options.length) return -1;
     const radius = [2, 4, 3][e.kind];
-    const score = ({ cell }) => Math.max(0, distance(cell, memory.origin) - radius) * 3 +
-      (cell === memory.last ? 1.5 : 0) + host.rng();
+    // 瘋狗（kind 2）：有人進到 3 格內就衝過去咬
+    const prey = e.kind === 2 ? st.fighters.filter((f) => !f.out && !f.trapped && distance(f.cell, e.cell) <= 3) : [];
+    const score = ({ cell }) => (prey.length ? Math.min(...prey.map((f) => distance(f.cell, cell))) * 3
+      : Math.max(0, distance(cell, memory.origin) - radius) * 3) + (cell === memory.last ? 1.5 : 0) + host.rng();
     const ranked = options.map((n) => ({ n, score: score(n) })).sort((a, b) => a.score - b.score);
     memory.last = e.cell;
     memory.moveAt = st.t + [.96, .68, .85][e.kind];
