@@ -965,8 +965,13 @@ body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); t
 #kaiStage.tbc .ksFrame { filter: sepia(.72) contrast(1.08) brightness(.92); }
 #kaiStage.tbc :is(.twistBox, .ksSkip) { display: none; }
 @keyframes ksTbc { from { translate: -120% 0; } to { translate: 0 0; } }
-@media (max-height: 480px) { #ksTbc { left: var(--s2); bottom: var(--s2); width: 288px; } }
-@media (prefers-reduced-motion: reduce) { #kaiStage.tbc #ksTbc { animation: none; } }
+/* 右下「繼續」：跟箭頭同一條底線，箭頭滑進來後才浮出；不按就一直停在這裡放 tbc 音樂 */
+.ksGo { position: absolute; right: var(--s5); bottom: var(--s5); z-index: 1; min-height: 48px; padding: var(--s1) var(--s3); font-size: 1.25rem; font-weight: 900;
+  background: rgba(10, 10, 16, .82); color: #ffd23c; border: 4px solid #ffd23c; border-radius: 24px; animation: ksGo .4s .48s ease-out both; }
+.ksGo:disabled { color: #fff; border-color: rgba(255, 255, 255, .64); font-size: 1rem; }
+@keyframes ksGo { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+@media (max-height: 480px) { #ksTbc { left: var(--s2); bottom: var(--s2); width: 288px; } .ksGo { right: var(--s2); bottom: var(--s2); min-height: 40px; padding: 4px var(--s2); font-size: 1rem; } }
+@media (prefers-reduced-motion: reduce) { #kaiStage.tbc #ksTbc, .ksGo { animation: none; } }
 #kaiStage { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; transition: opacity .8s ease-in; cursor: pointer; overflow: hidden; }
 #kaiStage.dark { opacity: 1; }
 #kaiStage.gone { opacity: 0; transition-duration: .4s; }
@@ -1042,7 +1047,6 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
   transform-origin: 50% 25%; filter: drop-shadow(8px 8px 0 var(--ink)); animation: kcZoom var(--d) cubic-bezier(.2,.9,.3,1) both; }
 .kaicut .kcTxt { display: flex; flex-direction: column; justify-content: center; gap: var(--s2); padding: var(--s6) var(--s4);
   background: var(--ink); border-left: 8px solid var(--cc); color: #fff; animation: kcSlide var(--d) cubic-bezier(.2,.9,.3,1) both; }
-.kaicut .kcTxt small { font-size: 1rem; font-weight: 900; color: var(--yellow); letter-spacing: 4px; }
 .kaicut .kcTxt b { font-size: 2.441rem; font-weight: 900; line-height: 1.25; }
 .kaicut .say { margin: 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; animation: kcIn var(--d) both; }
 .kaicut .mean { margin: 0; padding-top: var(--s2); border-top: 4px solid rgba(255,255,255,.24); font-size: 1rem; line-height: 1.5; color: #ddd6ea;
@@ -1056,7 +1060,7 @@ body.glitch #game, body.glitch .screen:not([hidden]) { animation: glitchB .16s s
 @media (max-height: 480px) {
   .kaicut .kcTxt { gap: var(--s1); padding: var(--s2); }
   .kaicut .mean::before { display: inline; margin: 0 var(--s1) 0 0; }   /* 矮螢幕：提示／效果標籤跟內文同一行，省高度 */
-  .kaicut .kcTxt small { font-size: .8rem; } .kaicut .kcTxt b { font-size: 1.953rem; } .kaicut .say { font-size: 1.25rem; } .kaicut .mean { font-size: .8rem; }
+  .kaicut .kcTxt b { font-size: 1.953rem; } .kaicut .say { font-size: 1.25rem; } .kaicut .mean { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .kaicut .body, .kaicut .kcTxt, .kaicut .say, .kaicut .mean, .kaicut .kcArt::before { animation: none; } }
 
@@ -1160,14 +1164,22 @@ body:has(#pz.pzShow) #hud { visibility: hidden; }   /* 血條會蓋到圖的上�
 }
 
 /* 卡丁車（第二章）：左上即時名次、右上自己的名次＋圈數＋小地圖；觸控只留搖桿、甩尾、煞車 */
-#hud.kart { display: block; height: 0;
-  left: calc(max(16px, env(safe-area-inset-left)) + 56px);
+#hud.kart { display: block; height: 0; top: var(--s2);
+  --hl: calc(max(16px, env(safe-area-inset-left)) + 56px); left: var(--hl);
   right: calc(max(16px, env(safe-area-inset-right)) + 56px);
 }
-.kRank { position: absolute; left: 0; top: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.kRank li { display: flex; align-items: center; gap: var(--s1); height: 32px; padding-right: var(--s2); border-radius: 16px; background: rgba(35,34,46,.6); color: #fff; font-size: .8rem; }
-.kRank li.me { background: var(--pc); color: var(--pt); box-shadow: 0 0 0 4px var(--ink); }
-.kRank .n { width: 24px; text-align: center; font-size: 1rem; }
+/* 左上角：離開鍵貼角落（圓角螢幕的弧線碰不到 40px 圓鈕），名次牌接在正下方；都用搖桿那套鋼藍玻璃，跟賽車畫面同一個調子 */
+body.kartOn .quit { top: var(--s2); left: var(--s2); width: 40px; min-height: 40px; border-radius: 50%; font-size: 1rem; color: #e7f3ff;
+  background: radial-gradient(ellipse at 50% 20%, #53687beb, #172736e0 65%, #121b2b); border: 4px solid #303845; box-shadow: inset 0 0 0 2px #d2e5f044, 0 4px 8px #0c122668; }
+body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1)); }
+.kRank { position: absolute; left: calc(var(--s2) - var(--hl)); top: 48px; margin: 0; padding: 0 0 0 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.kRank li { display: flex; align-items: center; gap: var(--s1); height: 32px; padding-right: var(--s2); border-radius: 4px 12px 12px 4px;
+  background: linear-gradient(90deg, #172736eb, #1727368c); border: 2px solid #303845; box-shadow: inset 0 0 0 1px #d2e5f033;
+  color: #e7f3ff; font-size: .8rem; transform: skewX(-12deg); }
+.kRank li > * { transform: skewX(12deg); }
+.kRank li.me { background: linear-gradient(90deg, var(--pc) 61.8%, color-mix(in srgb, var(--pc) 40%, transparent)); border-color: #fff; color: var(--pt); translate: 8px 0; }
+.kRank .n { width: 24px; text-align: center; font-size: 1.25rem; font-style: italic; color: #e7f3ff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.kRank li[data-r="1"] .n { color: #ffd23c; } .kRank li[data-r="2"] .n { color: #dde6ee; } .kRank li[data-r="3"] .n { color: #ffab73; }
 .kRank .head { width: 32px !important; height: 32px !important; border-width: 2px; }
 .kMe { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; align-items: flex-end; color: #fff; paint-order: stroke fill; }
 .kPlace { font-size: 3.815rem; line-height: 1; color: var(--yellow); -webkit-text-stroke: 8px var(--ink); }
@@ -1238,6 +1250,7 @@ body.kartOn .kartPad {
   .kRank li { height: 24px; font-size: .64rem; }
   .kRank .head { width: 24px !important; height: 24px !important; }
   .kRank .nm { display: none; }
+  .kRank .n { font-size: 1rem; }
   .kPlace { font-size: 2.441rem; -webkit-text-stroke: 4px var(--ink); }
   .kMap { top: 72px; width: 120px; height: 120px; }
   .kHint { bottom: auto; top: 104px; font-size: .8rem; }

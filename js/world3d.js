@@ -761,7 +761,7 @@ window.Q = window.Q || {};
     const box = mk('div', 'kaicut'), art = mk('div', 'kcArt'), txt = mk('div', 'kcTxt');
     box.style.setProperty('--cc', CH_COL[Q.KAI]); box.style.setProperty('--d', Q.BOSS.cut + 's');
     art.append(Q.bodyEl(Q.KAI, K.pose, 512));
-    txt.append(mk('small', '', Q.nameOf(Q.KAI) + '・新招'), mk('b', '', K.n), mk('p', 'say', `「${K.say}」`), mk('p', 'mean', K.mean));
+    txt.append(mk('b', '', K.n), mk('p', 'say', `「${K.say}」`), mk('p', 'mean', K.mean));
     if (K.info) txt.append(mk('p', 'mean info', K.info));
     box.append(art, txt);
     document.getElementById('fxLayer').append(box); cutEl = box;

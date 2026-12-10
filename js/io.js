@@ -351,9 +351,10 @@ window.Q = window.Q || {};
   // 同一個 <audio> 換歌：手機只要第一次點擊時播過，之後線上對戰由網路訊息開局也能直接換歌播放
   // 接進 Web Audio 的音樂音量線（iPhone 不理 audio.volume，滑桿要靠這條線才調得動）
   const BGM = { menu: 'bgm/retrogamecenter3.mp3?v=2', battle: 'bgm/bgm-000040.mp3?v=2', twist: 'bgm/kai-twist.mp3?v=1',
-    door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1', kart: 'bgm/kart.mp3?v=2', pop: 'bgm/il-vento-doro.mp3?v=1' };
-  // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1
-  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.13, pop: 0.16 };
+    door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1', kart: 'bgm/kart.mp3?v=2', pop: 'bgm/il-vento-doro.mp3?v=1',
+    preboss: 'bgm/beforeboss.mp3?v=1', end: 'bgm/end.mp3?v=1', tbc: 'bgm/tbc.mp3?v=1' };   // 劇情過場：魔王宣戰、結局三幕、To Be Continued
+  // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1、preboss -12.3、end -15.3、tbc -20.9
+  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.13, pop: 0.16, preboss: 0.17, end: 0.24, tbc: 0.46 };
   let el = null, bus = null, want = null, track = null;
   function startMusic() {
     if (!ac || !vol.music || !want || track === want) return;

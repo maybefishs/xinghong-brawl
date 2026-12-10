@@ -488,6 +488,7 @@
           if ((m.k === 'line' || m.k === 'full') && Number.isInteger(m.i) && ks.i !== m.i) ksLine(m.i);
           if (m.k === 'full' && ks.i === m.i) ksTyped();   // 房主這句已整句出來（打完或點快進）：客戶端同步整句
           else if (m.k === 'end') ksEnd();
+          else if (m.k === 'done') { ksEnd(); ksDone(); }
         }
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
@@ -710,9 +711,9 @@
   function pushLoot() { if (mode === 'host' && room) Q.net.broadcast({ t: 'loot', loot }); }
 
   // ===== 劇情過場（只在劇情模式）：Q.STORY.kart 紅門／stage 魔王宣戰／end 結局三幕 =====
-  // 全螢幕 16:9 圖＋下方對話框逐字顯示。房主／本機推進：點一下＝還在打字就整句出來、打完就下一句；講完 hold 秒自動下一句；可跳過。
+  // 全螢幕 16:9 圖＋下方對話框逐字顯示。房主／本機推進：點一下＝還在打字就整句出來、打完就下一句；不自動往下講（每段配樂一直放到玩家點）；可跳過。
   // 房主廣播 {t:'ks', s, k, i, n} 給客戶端照播，客戶端點一下只把自己畫面的字打完（進度跟房主走）。
-  // 演完：kart → 第二章、stage → 紅光爆發 → 魔王戰、end → 音樂戛然而止全黑 → 通關結算（客戶端自己接結算）
+  // 演完：kart → 第二章、stage → 紅光爆發 → 魔王戰、end → 定格＋To Be Continued（tbc 音樂）→ 房主／本機按「繼續」→ 通關結算（廣播 done，客戶端跟著接）
   const SC = Q.STORY, ksSeen = new WeakMap();   // st → 這場演過的過場（同一場只演一次；重試是新的一場）
   const ksLead = () => mode !== 'client';
   const ksSend = (k, x = {}) => { if (mode === 'host') Q.net.broadcast({ t: 'ks', s: ks.s, k, ...x }); };
@@ -751,10 +752,10 @@
     }
     ks = { s, n: n === 1 ? 1 : 2, i: -1, typing: false, end: false, pic: '' };
     ksSend('start', { n: ks.n });
-    if (S.music) Q.music.play(S.music); else Q.music.stop();   // 魔王宣戰：勝利音樂突然斷掉
+    if (S.music) Q.music.play(S.music); else Q.music.stop();
     const box = $('#kaiStage');
     ksPic(ksItem(0).pic); $('#ksSay').textContent = '';
-    $('#ksBox').hidden = $('#ksTap').hidden = true; $('#ksSkip').hidden = !ksLead();
+    $('#ksBox').hidden = $('#ksTap').hidden = $('#ksGo').hidden = true; $('#ksSkip').hidden = !ksLead();
     box.className = S.fx ? 'fx' : ''; box.dataset.s = s; box.hidden = false; void box.offsetWidth; box.classList.add('dark');   // 淡出到全黑
     ks.t = setTimeout(() => {
       if (S.mic) Q.sfx('mic');
@@ -775,10 +776,10 @@
     Q.sfx('line');
     ks.ty = setInterval(() => { say.textContent = text.slice(0, ++n); if (n >= text.length) ksTyped(); }, 1000 / SC.cps);   // 逐字
   }
-  function ksTyped() {   // 整句出來；房主／本機 hold 秒後自動下一句
+  function ksTyped() {   // 整句出來；等房主／本機點下一句
     if (!ks || ks.i < 0) return;
     ksTimers(); ks.typing = false; $('#ksSay').textContent = Q.said(ksItem(ks.i).say, ks.n); $('#ksTap').hidden = !ksLead();
-    if (ksLead()) { ksSend('full', { i: ks.i }); ks.t = setTimeout(ksNext, SC.hold * 1000); }
+    if (ksLead()) ksSend('full', { i: ks.i });
   }
   function ksNext() { if (ks && !ks.end) { if (ksItem(ks.i + 1)) ksLine(ks.i + 1); else ksEnd(); } }
   function ksTap() {   // 只有房主／本機能推進；客戶端畫面完全跟房主（點了沒反應）
@@ -790,9 +791,9 @@
     if (!ks || ks.end) return;
     const S = SC[ks.s], box = $('#kaiStage');
     ksTimers(); ks.end = true; ksSend('end');
-    if (S.cut) {   // 結局彩蛋：音樂戛然而止、畫面定格＋To Be Continued → 通關結算（房主、客戶端各自接）
-      Q.music.stop(); box.classList.add('tbc');
-      ks.t = setTimeout(() => { ksStop(); showResult(); }, 3200);
+    if (S.cut) {   // 結局彩蛋：換 tbc 音樂、畫面定格＋To Be Continued；右下「繼續」按了才到通關結算（音樂想聽多久都行）
+      Q.music.play('tbc'); box.classList.add('tbc');
+      const go = $('#ksGo'); go.hidden = false; go.disabled = !ksLead(); go.textContent = ksLead() ? '繼續 ▶' : '等待房主…';
       return;
     }
     if (S.burst) { box.classList.add('burst'); Q.sfx('kaicut'); Q.sfx('boom'); }   // 紅光爆發＋低頻衝擊＋震動
@@ -804,6 +805,10 @@
       }, 600);
     }, S.burst ? 700 : 300);
   }
+  function ksDone() {   // To Be Continued 按「繼續」：收掉過場 → 通關結算（房主廣播 done，客戶端收到也走這裡）
+    if (!ks?.end || !SC[ks.s].cut) return;
+    ksSend('done'); ksStop(); showResult();
+  }
   function ksStop() {
     if (!ks) return;
     ksTimers(); ks = null;
@@ -812,7 +817,7 @@
   }
   $('#kaiStage').addEventListener('click', (e) => { if (!e.target.closest('button')) ksTap(); });
   document.addEventListener('keydown', (e) => {   // 鍵盤：Enter／空白鍵＝點一下
-    if (ks && (e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('button')) { e.preventDefault(); ksTap(); }
+    if (ks && (e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('button')) { e.preventDefault(); if (!ks.end) ksTap(); else if (ksLead()) ksDone(); }   // To Be Continued：點畫面不跳（怕誤觸），鍵盤等於按「繼續」
   });
 
   // ===== 劇情反轉：訊號干擾 → 藏鏡人台詞（依真人人數）→ 選擇 =====
@@ -1096,7 +1101,7 @@
     }
     if (!document.body.classList.contains('kartOn')) Q.resetTouch();
     document.body.classList.add('kartOn');
-    for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); } }
+    for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); if (li.dataset.r !== String(f.rank)) li.dataset.r = f.rank; } }   // data-r：前三名號碼金銀銅
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Q.trackLap(F.prog)}／${KC.laps} 圈`);
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
@@ -1470,6 +1475,7 @@
   const continueStory = () => st?.pop?.story && st.winTeam === 0 ? (ksStart('stage') || advanceChapter()) : continueWithoutLoot();   // 爆爆樂通關：確認前往 → 先演魔王宣戰
   on('#btnStoryLocal', continueStory);
   on('#btnStoryHost', continueStory);
+  on('#ksGo', () => { if (ksLead()) ksDone(); });
   on('#ksSkip', () => { if (ks && ksLead()) ksEnd(); });   // 跳過劇情：直接爆發接魔王戰（客戶端沒有這顆，跟房主走）
   on('#btnLootDone', () => {
     if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist();
