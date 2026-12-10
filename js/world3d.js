@@ -39,7 +39,7 @@ window.Q = window.Q || {};
   const loadImg = (url) => new Promise((ok) => {
     artN++;
     const img = new Image(), end = (v) => { if (bootEl && !bootEl.dataset.err) bootEl.textContent = `載入中… ${Math.round(++artDone / artN * 100)}%`; ok(v); };
-    img.onload = () => end(img); img.onerror = () => end(null);
+    img.onload = () => end(img); img.onerror = () => end(null); img.crossOrigin = 'anonymous';   // 圖走 CDN（另一個網域）：要 CORS 才能當貼圖
     img.src = ART_VERSION && url.startsWith('art/') ? url + '?v=' + ART_VERSION : url;
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
@@ -702,6 +702,7 @@ window.Q = window.Q || {};
   };
   // 每個角色的招式主色（光暈、殘影、必殺氣場）
   const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65', '#9c4dcc'];
+  Q.CH_COL = CH_COL;   // 手機按鍵底色也用這組（main.js）
   const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a', makeup: '#ff4081' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
@@ -916,14 +917,17 @@ window.Q = window.Q || {};
     if (KEV.has(e.k)) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(e.k, e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
     lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
     const p = new T.Vector3(X(e.x), Y(e.y), Z(e.z) + 0.4), z0 = p.z - 0.4;
-    if (e.k === 'hit') {
-      const kb = e.n | 0, big = kb > 900, r = nearestRig(p);
+    if (e.k === 'hit') {   // 打中：火花用攻擊者的角色色；自己打中的放大、頓格，別人打中的縮小（看得出誰打中誰）
+      const kb = e.n | 0, big = kb > 900, r = nearestRig(p), att = atkOf(e), mine = !!att && fxMe.includes(att.slot), k = !att || mine ? 1 : 0.6, col = att ? CH_COL[att.c] : '#ffcc40';
       if (r) r.flash = 0.09;
-      flash(p, '#fff6c8', big ? 2.4 : 1.6);
-      shock(p, big ? '#ffd54f' : '#ffffff', big ? 2.2 : 1.3, 0.25);
-      glow(p, 10 + Math.min(14, kb / 60), '#ffcc40', 6, 0.35, 0.3, 4);
-      burst(p, 4, partGeo, '#ffffff', 9, 0.3);
-      shake = Math.max(shake, Math.min(0.3, kb / 3000)); if (big) punch = 0.6;
+      flash(p, '#fff6c8', (big ? 2.4 : 1.6) * k); if (att) flash(p, col, (big ? 2 : 1.3) * k, 0.18);
+      shock(p, big ? '#ffd54f' : att ? col : '#ffffff', (big ? 2.2 : 1.3) * k, 0.25);
+      glow(p, Math.round((10 + Math.min(14, kb / 60)) * k), col, 6, 0.35, 0.3, 4);
+      burst(p, mine ? 6 : 3, partGeo, '#ffffff', 9, 0.3);
+      if (att) slash(p, col, att.face || 1, k);
+      dmgNum(e, att, mine);
+      if (mine) stopT = Math.max(stopT, big ? 0.1 : 0.06);
+      shake = Math.max(shake, Math.min(0.3, kb / 3000) * (mine || !att ? 1 : 0.5)); if (big && (mine || !att)) punch = 0.6;
     }
     if (e.k === 'block') { flash(p, '#90caf9', 1.2, 0.1); shock(p, '#64b5f6', 1.1, 0.2); glow(p, 6, '#90caf9', 4, 0.25, 0.22); }
     if (e.k === 'swing') { const r = nearestRig(p); if (r) ghost(r); }
@@ -936,6 +940,9 @@ window.Q = window.Q || {};
         popText(e.n.s, e.x, e.y - 140, 'skn', e.z);
         flash(p, col, 2, 0.16); glow(p, 10, col, 3.5, 0.4, 0.3, -2);   // 共同部分只留角色色閃一下；主要造型交給各招 SK_FX（不再每招都一樣的光圈）
         const F = e.n.f || 1, own = SK_FX[e.n.b ? 'boss' + e.n.k : Q.CHARS[C].id + e.n.k];
+        const s = Q.kitOf(C, !!e.n.b)['s' + e.n.k] || {}, rr = s.ring || (s.belle && s.belle.r);   // 判定範圍提示（ZW = 64：前方判定的縱深半寬，見 game.js）
+        if (rr) decal(X(e.x), Z(e.z), rr / 100, rr / 200, col, true);
+        if (s.box) { const back = -s.box[0], w = s.box[1]; decal(X(e.x + F * (w - back) / 2), Z(e.z), (w + back) / 200, 0.64, col, false); }
         if (own) own((dx, dy = 0) => new T.Vector3(X(e.x + F * dx), Y(e.y + dy), z0 + 0.4), (dx) => new T.Vector3(X(e.x + F * dx), Y(Q.GY) + 0.05, z0 + 0.2));
       }
     }
@@ -972,9 +979,15 @@ window.Q = window.Q || {};
       glow(p, 26, col, 8, 0.55, 0.38, 3); burst(p, 12, partGeo, '#ffe082', 11, 0.5);
       popText('重擊！', e.x, e.y - 60, 'stamp', e.z);
       shake = Math.max(shake, 0.35); punch = Math.max(punch, 0.8);
+      impact(); stopT = Math.max(stopT, 0.14);   // 衝擊幀＋頓格：必殺命中的那一下最重
     }
     if (e.k === 'down') { glow(new T.Vector3(p.x, p.y + 0.1, z0 + 0.3), 12, '#d7ccc8', 2.6, 0.5, 0.5, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 1.4, 0.3, true); shake = Math.max(shake, 0.18); }
-    if (e.k === 'armor') { flash(p, '#ffffff', 1.2, 0.1); shock(p, '#ffd54f', 1.2, 0.2); }   // 霸體：被打中但不中斷
+    if (e.k === 'armor') {   // 霸體（魔王、必殺中）：被打中但不中斷；一樣顯示是誰打的、打多少
+      const att = atkOf(e), mine = !!att && fxMe.includes(att.slot);
+      flash(p, '#ffffff', 1.2, 0.1); shock(p, att ? CH_COL[att.c] : '#ffd54f', mine ? 1.6 : 1.2, 0.2);
+      if (att) slash(p, CH_COL[att.c], att.face || 1, mine ? 0.9 : 0.55);
+      dmgNum(e, att, mine); if (mine) stopT = Math.max(stopT, 0.05);
+    }
     if (e.k === 'num') { popText(String(e.n), e.x, e.y, 'num n' + e.n, e.z); flash(p, '#b388ff', 1.2 + e.n * 0.2, 0.2); shock(p, '#b388ff', 1 + e.n * 0.2, 0.35); glow(p, 6 + e.n * 2, '#e1bee7', 5, 0.5, 0.3, 0, starTex); }
     if (e.k === 'paper') { flash(p, '#ff8a80', 2.6, 0.2); shock(p, '#ff5252', 2.4, 0.35); burst(p, 30, paperGeo, paperMat, 10, 1.1, 6); shock(p, '#ffffff', 1.6, 0.25); glow(p, 20, '#ff8a80', 7, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff5252'); popText('退件', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     if (e.k === 'booze') { flash(p, '#ffd54f', 2.6, 0.2); shock(p, '#ffb300', 2.6, 0.4); burst(p, 36, dropGeo, '#ffb300', 9, 0.6, 14, 1.8); glow(p, 22, '#ffb300', 6, 0.45, 0.42, 6); glow(p, 14, '#fff8e1', 4, 0.6, 0.3, -3, puffTex); screenFlash('#ffb300'); shake = Math.max(shake, 0.15); }
@@ -1047,6 +1060,51 @@ window.Q = window.Q || {};
     el.style.left = ((v.x + 1) / 2 * 100) + '%'; el.style.top = ((1 - v.y) / 2 * 100) + '%';
     const ms = fxLife(1) * 1000; el.style.animationDuration = ms + 'ms';
     document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), ms);
+    return el;
+  }
+
+  // ===== 打擊感（12/11）：四人混戰也看得出「誰打中誰」 =====
+  // 自己打中：攻擊者色的斜斬光、大的傷害數字（玩家色，跟名牌同色）、畫面頓一下；別人打中：特效縮小、數字小而淡
+  let fxMe = [], stopT = 0;   // fxMe：這台裝置操作的 slot（render3d 帶進來）；stopT：頓格剩幾秒（只停畫面，規則照跑）
+  const slashTex = canvasTex(256, 64, (g) => {
+    const gr = g.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(0, 32); g.quadraticCurveTo(128, 8, 256, 32); g.quadraticCurveTo(128, 56, 0, 32); g.fill();
+  });
+  function slash(p, col, dir, k) {   // 交叉兩道斬光，往攻擊方向斜
+    for (let i = 0; i < 2; i++) {
+      const m = new T.Mesh(new T.PlaneGeometry(2.2 * k, 0.48 * k), addMat(col, { map: slashTex }));
+      m.position.copy(p); m.rotation.z = i ? -0.55 * dir : 0.4 * dir;
+      anim(m, 0.24, (o, q) => { o.scale.set(0.3 + ease(q) * 1.1, 1 - q * 0.7, 1); o.material.opacity = 1 - q; }, i * 0.04);
+    }
+  }
+  const atkOf = (e) => (e.o === undefined || !lastSt ? null : lastSt.fighters.find((f) => f.slot === e.o));
+  function dmgNum(e, att, mine) {
+    if (!(e.d > 0)) return;
+    const el = popText(String(e.d), e.x + (Math.random() - 0.5) * 64, e.y - 72, 'dmg' + (mine ? ' me' : ''), e.z);
+    el.style.setProperty('--pc', att && !att.boss ? Q.PCOLORS[att.slot] : CH_COL[att ? att.c : 0]);
+  }
+  function impact() {   // 必殺命中的「衝擊幀」：畫面黑白反相一瞬間（PS5 動作遊戲常見的重擊演出）
+    if (CALM || !cv) return;
+    cv.classList.add('impact'); setTimeout(() => cv.classList.remove('impact'), 70);
+  }
+  // 招式範圍提示：出招瞬間地上亮出判定形狀（圓 = 身邊範圍、方 = 前方判定），0.5 秒淡掉
+  const ringTex = radial([[0, 'rgba(255,255,255,.12)'], [0.8, 'rgba(255,255,255,.3)'], [0.92, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
+  const rectTex = canvasTex(128, 128, (g) => { g.fillStyle = 'rgba(255,255,255,.24)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeRect(6, 6, 116, 116); });
+  function decal(x, z, w, d, col, round) {
+    const m = new T.Mesh(round ? new T.CircleGeometry(1, 48) : new T.PlaneGeometry(2, 2), addMat(col, { map: round ? ringTex : rectTex }));
+    m.rotation.x = -PI / 2; m.position.set(x, 0.03, z);
+    anim(m, 0.5, (o, q) => { const s = 0.85 + 0.15 * ease(Math.min(1, q * 4)); o.scale.set(w * s, d * s, 1); o.material.opacity = q < 0.15 ? q / 0.15 : (1 - q) / 0.85; });
+  }
+  // 被必殺鎖定：腳下一圈攻擊者顏色的光環（這段時間只有他打得到，別人的攻擊會穿過去）
+  const lockGeo = new T.RingGeometry(0.7, 0.86, 48).rotateX(-PI / 2);
+  function lockRing(r, f, x3, st) {
+    const on = f.spLock > 0 && !f.out;
+    if (!r.lock) { if (!on) return; r.lock = new T.Mesh(lockGeo, new T.MeshBasicMaterial({ ...add, side: T.DoubleSide })); r.lock.renderOrder = 4; scene.add(r.lock); }
+    r.lock.visible = on; if (!on) return;
+    const by = st.fighters.find((x) => x.slot === f.spBy);
+    r.lock.material.color.set(by ? CH_COL[by.c] : '#ffffff');
+    r.lock.position.set(x3, 0.04, Z(f.z)); r.lock.scale.setScalar((f.boss ? Q.BOSS.scale : 1) * (1 + 0.08 * S(liveT * 12)));
+    r.lock.material.opacity = Math.min(1, f.spLock * 3) * 0.9;
   }
 
   // ===== 連擊數：跟著規則狀態畫（被打的人身上的 cb／cbBy），線上客戶端看到的一樣 =====
@@ -1140,7 +1198,7 @@ window.Q = window.Q || {};
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
     r.used = true; return r;
   }
-  const sweep = () => { for (const r of rigs.values()) { if (!r.used) r.root.visible = false; r.used = false; } };
+  const sweep = () => { for (const r of rigs.values()) { if (!r.used) { r.root.visible = false; if (r.lock) r.lock.visible = false; } r.used = false; } };
   const tmpV = new T.Vector3();   // 每格重複使用，不在迴圈裡 new
   function moveCam(px, py, dist, dt) {   // 選單用：鏡頭緩緩移動
     camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
@@ -1185,7 +1243,7 @@ window.Q = window.Q || {};
     comboEls.clear(); spfxEl = null;
     for (const a of [parts, rings, ghosts]) for (const m of a) m.userData.l = 0;
     for (const a of anims) { a.l = 0; a.d = 0; }
-    tickFx(0); shake = punch = 0;
+    tickFx(0); shake = punch = stopT = 0;
     document.getElementById('fxLayer').replaceChildren();
   };
 
@@ -1572,12 +1630,23 @@ window.Q = window.Q || {};
       const q=Q.trackPt(d), line=new T.Mesh(new T.PlaneGeometry(Q.TRACK.w*.93,1.15).rotateX(-PI/2),new T.MeshBasicMaterial({map:checkTex}));
       line.position.set(q.x,q.y+.06,q.z); line.rotation.y=q.h; s.add(line);
     }
+    // 加速板（12/11 重畫）：路面上凸起一塊深色亮面板，兩側霓虹邊條，中間粉橘黃漸層箭頭一路往前流（kartRender 捲動 arrowTex）
+    const arrowTex=canvasTex(128,256,(g) => {
+      const gr=g.createLinearGradient(0,0,0,256); gr.addColorStop(0,'#ffe600'); gr.addColorStop(.5,'#ff9100'); gr.addColorStop(1,'#ff2d95');
+      g.fillStyle='#1d2548'; g.fillRect(0,0,128,256);
+      g.lineWidth=28; g.lineJoin=g.lineCap='round'; g.strokeStyle=gr;
+      g.beginPath(); g.moveTo(20,24); g.lineTo(64,200); g.lineTo(108,24); g.stroke();   // 一個又尖又長的箭頭（從車後低角度看也認得出），朝畫布下方 = 賽道前方
+    });
+    arrowTex.wrapS=arrowTex.wrapT=T.RepeatWrapping; arrowTex.anisotropy=8; arrowTex.repeat.set(1,2);
+    const padBase=new T.MeshStandardMaterial({color:'#2a2f4a',roughness:.3,metalness:.35}), padRail=new T.MeshBasicMaterial({color:'#7df9ff'}), padTop=new T.MeshBasicMaterial({map:arrowTex});
     for (const p of Q.TRACK.pads) {
       const distance=p.at*P.L, q=Q.trackPt(distance,p.lat);
-      const glow=new T.Mesh(new T.PlaneGeometry(p.w,4).rotateX(-PI/2),new T.MeshBasicMaterial({color:'#65dce6',transparent:true,opacity:.74}));
       const a=Q.trackPt(distance-2), b=Q.trackPt(distance+2);
-      const pad=new T.Group();
-      glow.rotation.x=Math.atan2(a.y-b.y,4); pad.rotation.y=q.h; pad.position.set(q.x,q.y+.065,q.z); pad.add(glow); s.add(pad);
+      const pad=new T.Group(), tilt=new T.Group();
+      tilt.add(new T.Mesh(new T.BoxGeometry(p.w+.5,.12,4.4),padBase));
+      const top=new T.Mesh(new T.PlaneGeometry(p.w,4).rotateX(-PI/2),padTop); top.position.y=.065; tilt.add(top);
+      for (const x of [-1,1]) { const r=new T.Mesh(new T.BoxGeometry(.16,.18,4.4),padRail); r.position.x=x*(p.w/2+.12); tilt.add(r); }
+      tilt.rotation.x=Math.atan2(a.y-b.y,4); pad.rotation.y=q.h; pad.position.set(q.x,q.y+.02,q.z); pad.add(tilt); s.add(pad);
     }
     for (const r of Q.TRACK.ramps) {
       const pts=Array.from({length:13},(_,i) => {
@@ -1587,22 +1656,34 @@ window.Q = window.Q || {};
       s.add(strip(pts,Q.TRACK.w*.998,new T.MeshLambertMaterial({color:'#87463b',side:T.DoubleSide}),.04));
     }
     const glowT = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
-    // 道具箱：半透明的彩色問號方塊（規則位置 Q.kartBoxes），被吃掉時藏起來
-    const boxTex = canvasTex(64, 64, (g) => {
-      const gr = g.createLinearGradient(0, 0, 64, 64); gr.addColorStop(0, '#ff7043'); gr.addColorStop(0.5, '#ffd54f'); gr.addColorStop(1, '#4fc3f7');
-      g.fillStyle = gr; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(3, 3, 58, 58);
-      g.fillStyle = '#fff'; g.font = '900 44px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 32, 35);
+    // 道具箱（12/11 重畫）：圓角的彩虹半透明方塊＋裡面一顆浮著的白色問號＋外圈光暈（規則位置 Q.kartBoxes），被吃掉時藏起來
+    const boxTex = canvasTex(128, 128, (g) => {
+      const gr = g.createLinearGradient(0, 0, 128, 128);
+      ['#ff5fa2', '#ffd54f', '#69f0ae', '#40c4ff', '#b388ff'].forEach((c, i) => gr.addColorStop(i / 4, c));
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.moveTo(0, 40); g.lineTo(40, 0); g.lineTo(64, 0); g.lineTo(0, 64); g.fill();   // 斜斜一道反光
+      g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeRect(6, 6, 116, 116);
     });
-    const boxGeo = new T.BoxGeometry(1.3, 1.3, 1.3), boxMat = new T.MeshBasicMaterial({ map: boxTex, transparent: true, opacity: 0.88 });
-    const boxes = Q.kartBoxes.map((b) => { const m = new T.Mesh(boxGeo, boxMat); m.position.set(b.x, b.y + 1.1, b.z); s.add(m); return m; });
-    const emo = (ic) => canvasTex(128, 128, (g) => { g.font = '96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, 64, 72); });
-    const ticketTex = canvasTex(96, 128, (g) => {
-      g.fillStyle = '#fff'; g.fillRect(8, 8, 80, 112); g.strokeStyle = '#c62828'; g.lineWidth = 6; g.strokeRect(8, 8, 80, 112);
-      g.fillStyle = '#c62828'; g.font = '900 48px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('罰', 48, 52);
-      g.fillStyle = '#90a4ae'; for (const y of [88, 104]) g.fillRect(24, y, 48, 4);
+    const qTex = canvasTex(128, 128, (g) => {
+      g.font = '900 104px "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 12; g.strokeStyle = '#23222e'; g.strokeText('?', 64, 70); g.fillStyle = '#fff'; g.fillText('?', 64, 70);
     });
+    const rbox = (sz, r) => {   // 圓角方塊：細分的方塊把頂點往內縮再沿法線推出去
+      const g = new T.BoxGeometry(sz, sz, sz, 6, 6, 6), p = g.attributes.position, v = new T.Vector3(), c = new T.Vector3(), h = sz / 2 - r;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.copy(v).clampScalar(-h, h); v.sub(c).normalize().multiplyScalar(r).add(c); p.setXYZ(i, v.x, v.y, v.z); }
+      g.computeVertexNormals(); return g;
+    };
+    const boxGeo = rbox(1.3, 0.22), boxMat = new T.MeshStandardMaterial({ map: boxTex, emissive: '#ffffff', emissiveMap: boxTex, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, depthWrite: false });
+    const qMat = new T.SpriteMaterial({ map: qTex, transparent: true }), haloMat = new T.SpriteMaterial({ map: glowT, color: '#fff3b0', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+    const boxes = Q.kartBoxes.map((b) => {
+      const m = new T.Group(), body = new T.Mesh(boxGeo, boxMat), q = new T.Sprite(qMat), halo = new T.Sprite(haloMat);
+      q.scale.setScalar(0.8); q.renderOrder = 2; body.renderOrder = 1; halo.scale.setScalar(2.6);
+      m.add(halo, q, body); m.userData.body = body; m.position.set(b.x, b.y + 1.1, b.z); s.add(m); return m;
+    });
+    // 香蕉皮、罰單：Colab 畫的 3D Q 版道具圖（art/ui/i_*.webp）
+    const itemTex = (k) => { const t = new T.TextureLoader().load(`art/ui/i_${k}.webp?v=${ART_VERSION}`); t.encoding = T.sRGBEncoding; return t; };
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, peelT: emo('🍌'), ticketT: ticketTex, bubble, peels: [], tickets: [], pp: [], rings: [] };
+    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, arrowTex, peelT: itemTex('peel'), ticketT: itemTex('ticket'), bubble, peels: [], tickets: [], pp: [], rings: [] };
     loadTrackArt().then((model) => {
       if (model) { track.art=model; s.add(model); s.remove(fallback); splitCovers(track,model); }
     });
@@ -1667,14 +1748,24 @@ window.Q = window.Q || {};
     for (let k=-E-pad; k<=E+pad; k+=1.8) { const m=new T.Mesh(bushG,bushM); m.position.set(last.q.x+last.nx*k,last.q.y+.9,last.q.z+last.nz*k); m.scale.y=.8; coverB.add(m); }
     coverA.visible=coverB.visible=false; track.s.add(coverA,coverB); Object.assign(track,{coverA,coverB});
   }
+  const RAINBOW = ['#ff5252', '#ffab40', '#ffd740', '#69f0ae', '#40c4ff', '#b388ff'];   // 跳台飛行的彩虹光尾
   function kartCar(K3, c) {
     const g = new T.Group(), spr = new T.Sprite(new T.SpriteMaterial({ transparent: true, alphaTest: 0.05, fog: true }));
     spr.center.set(0.5, 0.02); g.add(spr);
     const sh = new T.Mesh(new T.PlaneGeometry(2.6, 1.8).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); sh.position.y = 0.06; g.add(sh);
     const fire = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#ff9100', blending: T.AdditiveBlending, depthWrite: false })), spark = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, blending: T.AdditiveBlending, depthWrite: false }));
     const shd = new T.Sprite(new T.SpriteMaterial({ map: K3.bubble, transparent: true, depthWrite: false })); shd.scale.setScalar(3.6);   // 護身公文：罩住車子的泡泡
-    g.add(fire, spark, shd); K3.s.add(g);
-    return { c, g, spr, sh, fire, spark, shd, h0: null, tilt: 0 };
+    // 12/11 加速噴射：車尾左右兩管火焰（外橘、內白黃核心，往後拉長的圓錐），jet 群組每格轉到車頭方向
+    if (!K3.jetG) {
+      K3.jetG = new T.ConeGeometry(1, 1, 12, 1, true).translate(0, 0.5, 0).rotateX(-PI / 2);   // 底在原點、尖端朝 -z（車尾後方）
+      const jm = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+      K3.jetOut = jm('#ff6d00', 0.75); K3.jetIn = jm('#fff3b0', 0.95);
+    }
+    const jet = new T.Group();
+    for (const x of [-0.38, 0.38]) for (const [m, r] of [[K3.jetOut, 0.3], [K3.jetIn, 0.15]]) { const c = new T.Mesh(K3.jetG, m); c.position.set(x, 0, -1.15); c.userData.r = r; jet.add(c); }
+    jet.add(fire); fire.position.set(0, 0, -1.3);
+    g.add(jet, spark, shd); K3.s.add(g);
+    return { c, g, spr, sh, fire, jet, spark, shd, h0: null, tilt: 0, bst: 0 };
   }
   function kartRender(st, t, dt, me) {
     const K3 = kart || (kart = kartBuild()), { s, cam } = K3, fs = st.fighters, KC = Q.KART, E = Q.BOSS.entry;
@@ -1700,15 +1791,27 @@ window.Q = window.Q || {};
       const fly2 = f.fly === 2 && !f.gone;
       o.air = (o.air || 0) + ((fly2 ? 1 : 0) - (o.air || 0)) * Math.min(1, dt * (fly2 ? 6 : 3));
       o.sqv = (o.sqv || 0) + (-(o.sq || 0) * 220 - (o.sqv || 0) * 14) * dt; o.sq = (o.sq || 0) + o.sqv * dt;
-      if (!o.tr) { o.tr = Array.from({ length: 16 }, () => { const sp = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#b3e5fc', blending: T.AdditiveBlending, depthWrite: false, transparent: true })); sp.visible = false; s.add(sp); return { sp, age: 9 }; }); o.tri = 0; }
-      if (fly2) { const q = o.tr[o.tri = (o.tri + 1) % o.tr.length]; q.age = 0; q.sp.position.set(f.x - S(f.h) * 1.2, f.y + 0.6, f.z - Cs(f.h) * 1.2); }
-      for (const q of o.tr) { q.age += dt; q.sp.visible = q.age < 0.45; if (q.sp.visible) { const k = 1 - q.age / 0.45; q.sp.scale.setScalar(1.4 * k + 0.2); q.sp.material.opacity = k; } }
+      if (!o.tr) { o.tr = Array.from({ length: 40 }, () => { const sp = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#b3e5fc', blending: T.AdditiveBlending, depthWrite: false, transparent: true })); sp.visible = false; s.add(sp); return { sp, age: 9 }; }); o.tri = 0; }
+      const fx = S(f.h), fz = Cs(f.h), fl = Math.max(0, f.boost) > 0 && !f.gone;
+      o.bst += ((fl ? 1 : 0) - o.bst) * Math.min(1, dt * (fl ? 10 : 2.5));   // 加速感 0→1：噴射、鏡頭、速度線共用
+      if ((fly2 || fl) && dt > 0) for (let n = 0; n < 2; n++) {   // 光尾：飛行時彩虹、加速時橘紅火星（每格兩顆，拉得比較長）
+        const q = o.tr[o.tri = (o.tri + 1) % o.tr.length]; q.age = 0; q.life = fly2 ? 0.6 : 0.35;
+        q.sp.material.color.set(fly2 ? RAINBOW[(o.tri >> 1) % RAINBOW.length] : n ? '#ffab40' : '#ff3d00');
+        const back = 1.2 + n * 0.5, j = (Math.random() - 0.5) * 0.6;
+        q.sp.position.set(f.x - fx * back + fz * j, f.y + (fly2 ? 0.6 : 0.4), f.z - fz * back - fx * j);
+      }
+      for (const q of o.tr) { q.age += dt; const L = q.life || 0.45; q.sp.visible = q.age < L; if (q.sp.visible) { const k = 1 - q.age / L; q.sp.scale.setScalar(1.4 * k + 0.2); q.sp.material.opacity = k; } }
       o.vh = f.h + (f.spin > 0 ? (KC.spin - f.spin) * PI * 4 : 0);   // 打轉：看起來原地轉圈（換圖用這個方向）
-      const fx = S(f.h), fz = Cs(f.h), fl = Math.max(0, f.boost) > 0;
-      o.fire.visible = fl; if (fl) { o.fire.position.set(-fx * 1.3, up + 0.5, -fz * 1.3); o.fire.scale.setScalar(1.2 + Math.random() * 0.6); }
+      o.jet.visible = o.bst > 0.05;
+      if (o.jet.visible) {
+        o.jet.position.set(0, up + 0.45, 0); o.jet.rotation.y = f.h;
+        for (const c of o.jet.children) if (c.userData.r) { const L = (1.2 + 1.6 * o.bst) * (0.8 + Math.random() * 0.4) * (c.userData.r < 0.2 ? 0.7 : 1); c.scale.set(c.userData.r * o.bst, c.userData.r * o.bst, L); }
+        o.fire.scale.setScalar((1.4 + Math.random() * 0.8) * o.bst);
+      }
       o.spark.visible = !!f.dr; if (f.dr) { o.spark.material.color.set(f.dc >= KC.driftCharge ? '#ff6d00' : '#40c4ff'); o.spark.position.set(-fx * 1.1 + fz * f.dr * 0.8, 0.3, -fz * 1.1 - fx * f.dr * 0.8); o.spark.scale.setScalar(0.6 + Math.random() * 0.5); }
     }
-    K3.boxes.forEach((m, j) => { m.visible = !(st.kb && st.kb[j] > 0); m.rotation.set(t * 0.7, t * 1.3 + j, 0); m.position.y = Q.kartBoxes[j].y + 1.1 + S(t * 3 + j) * 0.15; });
+    K3.boxes.forEach((m, j) => { m.visible = !(st.kb && st.kb[j] > 0); m.userData.body.rotation.set(t * 0.7, t * 1.3 + j, 0); m.position.y = Q.kartBoxes[j].y + 1.1 + S(t * 3 + j) * 0.15; });
+    K3.arrowTex.offset.y = (t * 1.2) % 1;   // 加速板箭頭往前流
     const pool = (arr, n, tex, size) => { while (arr.length < n) { const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.center.set(0.5, 0); sp.scale.setScalar(size); s.add(sp); arr.push(sp); } arr.forEach((sp, i) => { sp.visible = i < n; }); return arr; };
     pool(K3.peels, (st.kp || []).length, K3.peelT, 1.2).forEach((sp, i) => { const p = st.kp[i]; if (p) sp.position.set(p.x, p.y, p.z); });
     pool(K3.tickets, (st.kt || []).length, K3.ticketT, 1.1).forEach((sp, i) => { const p = st.kt[i]; if (p) { sp.position.set(p.x, p.y - 0.5, p.z); sp.material.rotation = S(t * 12 + i) * 0.4; } });
@@ -1730,17 +1833,17 @@ window.Q = window.Q || {};
       K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;
       K3.summitLight.intensity=vista*1.1;
       K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
-      const air=o.air || 0, a=fwd+PI*sw*sw, back=(interior ? 5.6 : 6.4)+6*sw+3.5*air;
+      const air=o.air || 0, bst=o.bst || 0, a=fwd+PI*sw*sw, back=(interior ? 5.6 : 6.4)+6*sw+3.5*air+1.6*bst;   // 加速：鏡頭被甩到後面一點
       const up=(zone==='office' ? 1.87 : 2.6)+2.4*sw+1.4*air, gy=F.gy || 0;
-      const shake=k===0 && !CALM ? (Math.random()-.5)*K3.shake : 0;
+      const shake=k===0 && !CALM ? (Math.random()-.5)*(K3.shake+bst*0.06) : 0;
       const eye=Q.kartChaseEye(F,a,back,up+shake,air);
       cam.position.set(eye.x,eye.y,eye.z);
       const statueAngle=Math.atan2(K3.buddha.x-cam.position.x,K3.buddha.z-cam.position.z);
       const aim=fwd+Math.max(-.8,Math.min(.8,wrapA(statueAngle-fwd)))*vista*.90;
       const lookAhead=4+vista*13;
       cam.lookAt(F.x+S(aim)*lookAhead,gy+(zone==='office' ? 2.8 : 1.3)-air*.6+vista*4.1,F.z+Cs(aim)*lookAhead);
-      cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 12 + vista * 13; cam.aspect = W / vh;
-      if (k === 0) kartWind(air); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 16 + bst * 12 + (k === 0 ? (K3.kick || 0) * 8 : 0) + vista * 13; cam.aspect = W / vh;   // 加速、飛行時視角放大＝速度感；觸發加速瞬間再衝一下（kick）
+      if (k === 0) kartWind(Math.max(air, bst * 0.8)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
         const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - (c.vh ?? f.h)), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = kartTex(f.c, KV[i]), img = tex.image;
         c.spr.visible = !!(img && img.width);
@@ -1754,7 +1857,7 @@ window.Q = window.Q || {};
       renderer.render(s, cam);
     });
     if (split) { renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); }
-    K3.shake = Math.max(0, K3.shake - dt * 2);
+    K3.shake = Math.max(0, K3.shake - dt * 2); K3.kick = Math.max(0, (K3.kick || 0) - dt * 3);
     // 名牌：單一畫面才畫（分割畫面兩台鏡頭位置不同）；名次＋名字，自己這隊用玩家色
     const layer = document.getElementById('tags'), seen = new Set();
     if (!split) for (const f of fs) {
@@ -1796,6 +1899,10 @@ window.Q = window.Q || {};
     if (e.k === 'kland' && mine) kart.shake = Math.max(kart.shake, 0.2);
     if ((e.k === 'khit' || e.k === 'kbump') && mine) kart.shake = Math.max(kart.shake, e.k === 'khit' ? 0.5 : 0.3);
     const o = kart.cars.get(e.n), f = kart.st && kart.st.fighters.find((g) => g.slot === e.n);
+    if (e.k === 'kboost') {   // 觸發加速（氮氣、甩尾、加速板、跳台落地）：車尾噴一圈光環＋火星；自己的再加鏡頭衝刺
+      kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.4, e.z, 10, ['#ff6d00', '#ffd54f', '#fff'], 5);
+      if (mine && !CALM) kart.kick = 1;
+    }
     if (e.k === 'kjump' && f && f.fly === 2) {
       if (o) { o.sqv = (o.sqv || 0) + 5; o.ramp = 1; }
       kBurst(e.x, e.y + 0.5, e.z, 26, ['#ffd54f', '#ff4081', '#40c4ff', '#69f0ae'], 9);
@@ -1811,7 +1918,8 @@ window.Q = window.Q || {};
     if (st.kart) { if (cv.style.transform) cv.style.transform = ''; kartMe = me; return kartRender(st, t, dt, me); }
     if (st.puz && (st.puz.ph === 'kai' || st.puz.ph === 'done')) return warpRender(t, dt, st.puz.ph === 'done' || !!st.puz.go);
     if (warp) warp.t0 = -1;
-    if (st.frz > 0) { t = liveT; dt = 0; } else liveT = t;
+    fxMe = me;
+    if (st.frz > 0) { t = liveT; dt = 0; } else if (stopT > 0) { stopT -= dt; t = liveT; dt = 0; } else liveT = t;   // 頓格：只停畫面，規則照跑
     // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）
     if (cutEl && !(st.frz > 0 && st.frzK !== 'hit')) { cutEl.remove(); cutEl = null; }
     if (cineEl && !(st.frz > 0 && st.frzK === 'hit')) { const v = cineEl.querySelector('video'); if (v) v.pause(); cineEl.remove(); cineEl = null; }
@@ -1835,6 +1943,7 @@ window.Q = window.Q || {};
       animate(r, f, t, dt);
       placeBlob(r, x3, y3, 0);   // 全平面：影子一律在地上
       trails(r, f, x3, y3, dt);
+      lockRing(r, f, x3, st);
       r.fx.shield.visible = f.block && !r.poses;
     }
     sweep();

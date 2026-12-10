@@ -360,7 +360,7 @@ window.Q = window.Q || {};
     if (!ac || !vol.music || !want || track === want) return;
     ensure();
     if (!el) {
-      el = new Audio(); el.loop = true; bus = ac.createGain();
+      el = new Audio(); el.loop = true; el.crossOrigin = 'anonymous'; bus = ac.createGain();   // 音樂走 CDN：沒 CORS 接進 Web Audio 會變無聲
       ac.createMediaElementSource(el).connect(bus).connect(musBus);
       // 在首頁就先依序下載三種模式的音樂（離線快取會存起來，下次開不用再下載），開打時不用等
       ['battle', 'pop', 'kart'].reduce((p, k) => p.then(() => fetch(BGM[k])).then((r) => r.blob()).catch(() => {}), Promise.resolve());

@@ -64,6 +64,7 @@ window.Q = window.Q || {};
     dodge: { cd: 3, t: 0.3, inv: 0.25, v: 900 },   // 滑鏟閃避：冷卻、全長、前段無敵、速度（px/秒）
     jumps: 2, jump2: 0.85,       // 二段跳：可跳次數、第二段跳力比例
     weakCut: 0.25,               // 被煙嗆到：輸出傷害 -25%
+    spLock: 0.5,                 // 必殺打中的人「被鎖定」到那招放完再多 0.5 秒：期間其他人的攻擊打不到他（四人混戰才看得清是誰的必殺打中誰）
   };
   // ===== 招式數值 =====
   // d = [傷害, 基礎擊退, 擊退成長, 角度]；cd 冷卻（普攻也有，= 兩次普攻最短間隔）；t 動作全長（施放中原地不動）；fire 生效時間點
@@ -281,7 +282,7 @@ window.Q = window.Q || {};
     peel: { r: 1.3, max: 12 }, ticket: { v: 40, r: 1.6, life: 6 },   // 香蕉皮：踩到的距離、場上最多幾片；罰單：飛行速度、命中距離、幾秒後消失
     bump: 3, knock: 6,                // 互撞：至少彈開 bump 公尺／秒、彈開速度每秒衰減 knock
     turn: 1.9, turnV: 6, steerR: 8,   // 電腦以原本的轉速追路線
-    driver: { turn: 2.35, turnV: 3.5, turnFast: 0.72, steerR: 11, steerReturn: 15, wallAlign: 4, reverseAt: 0.6 },
+    driver: { turn: 2.35, turnV: 3.5, turnFast: 0.72, steerR: 11, steerReturn: 15, wallAlign: 4 },
     driftMin: 10, driftX: 1.45, driftCharge: 0.8, driftBoost: 1, // 甩尾：速度要超過 driftMin、轉向 ×driftX；甩滿 driftCharge 秒放開就加速 driftBoost 秒
     boostX: 1.35, padBoost: 1.2,      // 加速時極速倍率；踩到加速板加速幾秒
     offX: 0.55, offDec: 16,           // 開出路面：極速 ×offX，每秒多減 offDec

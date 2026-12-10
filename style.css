@@ -421,26 +421,37 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .pad::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--r1) * 2 + var(--in)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
   border: 4px solid rgba(255,255,255,.35); pointer-events: none; }   /* 技能內圈的導引圓環 */
 .pad button { position: absolute; left: 0; top: 0; width: var(--out); height: var(--out); min-height: 0; padding: 0; translate: -50% -50%; border-radius: 50%;
-  pointer-events: auto; touch-action: none; font-size: 1rem; line-height: 1.25; background: rgba(255,255,255,.88); box-shadow: 0 4px 0 var(--ink); }
-.pad .b-atk { width: var(--atk); height: var(--atk); font-size: 1.953rem; background: radial-gradient(circle at 50% 35%, #fff6b0, var(--yellow) 61.8%, var(--yellow2)); }
-.pad .b-in { width: var(--in); height: var(--in); left: calc(cos(var(--a)) * var(--r1)); top: calc(sin(var(--a)) * var(--r1) * -1); background: #fff4d6; }
-.pad .b-out { left: calc(cos(var(--a)) * var(--r2)); top: calc(sin(var(--a)) * var(--r2) * -1); }
-.pad .b-sp { color: #fff; background: radial-gradient(circle at 50% 35%, #ff8a80, #e53935); paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
-.pad button.on { background: var(--yellow); transform: translateY(4px); box-shadow: none; }
+  pointer-events: auto; touch-action: none; font-size: 1rem; line-height: 1.25; }
+.pad .b-atk { width: var(--atk); height: var(--atk); font-size: 1.953rem; }
+.pad .b-in { width: var(--in); height: var(--in); left: calc(cos(var(--a)) * var(--r1)); top: calc(sin(var(--a)) * var(--r1) * -1); }
+.pad .b-out { left: calc(cos(var(--a)) * var(--r2)); top: calc(sin(var(--a)) * var(--r2) * -1); --cc: #90a4ae; }   /* 跳、閃、防：共用灰藍，跟自己的招式鍵分得開 */
+.pad .b-sp { color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .pad svg { display: block; width: 61.8%; height: 61.8%; margin: auto; pointer-events: none; }
+/* 12/11 可愛按鍵（戰鬥、卡丁車共用）：糖果感立體圓鈕，底色是自己角色的代表色 --me-cc，圖示是 Colab 畫的 3D Q 版招式道具 */
+:is(.pad, .kartPad) button { --cc: var(--me-cc, #ffd23c); border: 4px solid #fff; color: #fff;
+  background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--cc) 35%, #fff), var(--cc) 55%, color-mix(in srgb, var(--cc) 62%, #1a1530));
+  box-shadow: 0 0 0 4px var(--ink), 0 8px 0 color-mix(in srgb, var(--cc) 45%, var(--ink)), 0 12px 16px #0007; }
+:is(.pad, .kartPad) button::before { content: ''; position: absolute; left: 19%; top: 6%; width: 62%; height: 30%; border-radius: 50%;
+  background: linear-gradient(#ffffffb3, #fff0); pointer-events: none; }   /* 上緣高光：看起來圓圓亮亮的 */
+:is(.pad, .kartPad) button.on { transform: translateY(8px); filter: brightness(1.15); box-shadow: 0 0 0 4px var(--ink), 0 4px 8px #0007; opacity: 1; }
+/* 不擋畫面：平常半透明（看得到後面的車和招式），按下、必殺充好時全亮 */
+:is(.pad, .kartPad) button { opacity: .78; transition: opacity .12s; }
+.pad .b-sp.ready, .kartPad [data-k="A"].has { opacity: 1; }
+:is(.pad, .kartPad) .ic { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 4px 0 #0005); }
+.pad .b-sp .ic { left: 9%; top: 9%; width: 82% !important; height: 82% !important; border: 0 !important; border-radius: 50%; filter: none; }   /* 必殺：自己的大頭（headEl 自帶 inline 尺寸，要蓋掉） */
 /* 冷卻：深色扇形＝還剩多少（--p），白色指針沿順時針掃過，中間數字＝剩幾秒 */
 .pad .cd { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0;
   background: conic-gradient(transparent calc((1 - var(--p, 0)) * 1turn), rgba(20,19,28,.72) 0); }
 .pad .cd::after { content: ''; position: absolute; left: 50%; bottom: 50%; width: 4px; height: 50%; translate: -50% 0; transform-origin: 50% 100%;
   rotate: calc((1 - var(--p, 0)) * 1turn); border-radius: 4px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.8); }
 .pad .cool .cd { opacity: 1; }
-.pad .cool svg, .pad .lock svg { filter: grayscale(1) brightness(.85); }
+.pad .cool :is(svg, .ic), .pad .lock :is(svg, .ic) { filter: grayscale(1) brightness(.85); }
 .pad .lock { opacity: .5; }
 .pad button > b { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 1.25em; font-weight: 900; color: #fff;
   paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .pad .b-sp.ready { animation: spReady 1s ease-in-out infinite; }
-@keyframes spReady { 50% { box-shadow: 0 4px 0 var(--ink), 0 0 0 8px rgba(255,210,60,.7); } }
-@media (prefers-reduced-motion: reduce) { .pad .b-sp.ready { animation: none; box-shadow: 0 4px 0 var(--ink), 0 0 0 8px rgba(255,210,60,.7); } }
+@keyframes spReady { 50% { box-shadow: 0 0 0 4px var(--ink), 0 8px 0 color-mix(in srgb, var(--cc) 45%, var(--ink)), 0 0 0 16px rgba(255,210,60,.7); } }
+@media (prefers-reduced-motion: reduce) { .pad .b-sp.ready { animation: none; box-shadow: 0 0 0 4px var(--ink), 0 0 0 16px rgba(255,210,60,.7); } }
 @media (max-height: 480px) {
   .stick { left: var(--s2); bottom: var(--s2); width: 128px; height: 128px; }
   .pad { --atk: 88px; --in: 56px; --out: 48px; --r1: 96px; --r2: 168px; right: calc(var(--s2) + var(--atk) / 2); bottom: calc(var(--s2) + var(--atk) / 2); }
@@ -459,6 +470,10 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
   .pad .b-atk { grid-area: 3 / 3; }
 }
 .pop.skn { font-size: 1.563rem; color: #fff; }
+/* 傷害數字：攻擊者的玩家色（跟名牌同色）；自己打的大、別人打的小而淡 */
+.pop.dmg { font-size: 1.563rem; color: var(--pc, #fff); -webkit-text-stroke: 4px var(--ink); opacity: .72; }
+.pop.dmg.me { font-size: 2.441rem; opacity: 1; -webkit-text-stroke: 8px var(--ink); }
+canvas.impact { filter: invert(1) saturate(0) contrast(2); }   /* 必殺命中衝擊幀（70ms） */
 .pop.miss { font-size: 1.953rem; color: #b0bec5; }
 
 /* 必殺技過場：遊戲全場靜止 --d 秒（= Q.SUPER），全螢幕暗下＋角色色集中線。
@@ -1191,64 +1206,71 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
 .kLap { font-size: 1.25rem; -webkit-text-stroke: 4px var(--ink); }
 .kMap { position: absolute; right: 0; top: 104px; width: 160px; height: 160px; }
 .kHint { position: fixed; left: 50%; bottom: var(--s4); translate: -50% 0; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.72); color: #fff; font-size: 1rem; width: max-content; max-width: calc(100vw - 128px); text-align: center; }
-/* 道具格（上方中間，視線不用離開賽道）＋加速格：兩格 40×16，存滿全藍、正在充的那格照 --f 比例 */
-.kItem { position: absolute; left: 50%; top: 0; translate: -50% 0; width: 64px; height: 64px; display: grid; place-items: center; border: 4px solid var(--ink); border-radius: 16px; background: rgba(35,34,46,.6); }
-.kItem.has { background: radial-gradient(circle at 50% 35%, #fff6b0, var(--yellow) 61.8%, var(--yellow2)); }
-.kItem .ic { font-size: 2.441rem; line-height: 1; }
-.kItem .nm { position: absolute; top: 100%; margin-top: 4px; white-space: nowrap; color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
-.kNitro { position: absolute; left: 50%; top: 96px; translate: -50% 0; display: flex; align-items: center; gap: var(--s1); color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
-.kNitro i { width: 40px; height: 16px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, #40c4ff calc(var(--f, 0) * 100%), rgba(255,255,255,.3) 0); }
+/* 道具格（上方中間，視線不用離開賽道）：糖果框裡放 Colab 畫的 3D 道具圖；加速格：氮氣瓶＋兩格能量，存滿的那格發光、正在充的照 --f 比例 */
+.kItem { position: absolute; left: 50%; top: 0; translate: -50% 0; width: 64px; height: 64px; display: grid; place-items: center; border: 4px solid #fff; border-radius: 16px;
+  background: radial-gradient(circle at 50% 30%, #4a4f6acc, #1d2033cc); box-shadow: 0 0 0 4px var(--ink), 0 4px 8px #0006; }
+.kItem.has { background: radial-gradient(circle at 50% 30%, #fff6b0, var(--yellow) 61.8%, var(--yellow2)); animation: kGot .4s ease-out; }
+@keyframes kGot { 0% { scale: 1.4; } 100% { scale: 1; } }
+.kItem .ic { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 4px 0 #0004); }
+.kItem:not(.has) .ic { visibility: hidden; }
+.kItem .nm { position: absolute; top: 100%; margin-top: 8px; white-space: nowrap; color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
+.kNitro { position: absolute; left: 50%; top: 104px; translate: -50% 0; display: flex; align-items: center; gap: 4px; }
+.kNitro img { width: 32px; height: 32px; object-fit: contain; filter: drop-shadow(0 2px 0 var(--ink)); }
+.kNitro i { width: 40px; height: 16px; border: 4px solid var(--ink); border-radius: 8px;
+  background: linear-gradient(90deg, #40c4ff, #1de9b6) 0 0 / calc(var(--f, 0) * 100%) 100% no-repeat, #0b1729b3; box-shadow: inset 0 4px 0 #ffffff33; }
+.kNitro i.full { box-shadow: inset 0 4px 0 #ffffff66, 0 0 8px 4px #40c4ffaa; }
 .kartSteer, .kartPad, body.kartOn .stick, body.kartOn .pad { display: none; }
-body.kartOn #touch { --kart-ring: 168px; --kart-hit-pad: 16px; --kart-button: 72px; }
+/* 觸控鍵尺寸：油門 --kg 最大顆、其他 --kb；內圈半徑 --kr1、外圈 --kr2（間距都留 ≥ 8px，全是 8 的倍數） */
+body.kartOn #touch { --kart-ring: 168px; --kart-hit-pad: 16px; --kg: 96px; --kb: 64px; --kr1: 104px; --kr2: 184px; }
 body.kartOn .kartSteer {
   position: absolute; display: grid; place-items: center; padding: var(--kart-hit-pad);
   bottom: env(safe-area-inset-bottom); left: max(8px, env(safe-area-inset-left));
   pointer-events: auto; touch-action: none;
 }
+/* 方向盤：自己角色色的糖果圓盤，中間的握把是自己的大頭 */
 .kartRing {
   position: relative; display: flex; align-items: center; justify-content: space-between;
   width: var(--kart-ring); height: var(--kart-ring); padding: 16px;
-  border-radius: 50%; border: 4px solid #303845; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 20%, #53687beb, #172736e0 65%, #121b2b); color: #e7f3ff;
-  box-shadow: inset 0 0 0 4px #d2e5f044, 0 4px 12px #0c122668;
+  border-radius: 50%; border: 4px solid #fff; pointer-events: none; color: #fff; opacity: .72;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--me-cc, #4fc3f7) 30%, #fff), var(--me-cc, #4fc3f7) 60%, color-mix(in srgb, var(--me-cc, #4fc3f7) 55%, #1a1530));
+  box-shadow: 0 0 0 4px var(--ink), 0 8px 16px #0006;
 }
-.kartRing::before { content: ''; position: absolute; left: 24px; right: 24px; inset-block-start: calc(50% - 4px); height: 8px; border-radius: 8px; background: #0b1729; }
-.kartRing span { position: relative; width: 24px; height: 24px; z-index: 1; display: grid; place-items: center; pointer-events: none; }
+.kartRing::before { content: ''; position: absolute; left: 24px; right: 24px; inset-block-start: calc(50% - 4px); height: 8px; border-radius: 8px; background: #0b172966; }
+.kartRing span { position: relative; width: 24px; height: 24px; z-index: 1; display: grid; place-items: center; pointer-events: none; filter: drop-shadow(0 2px 0 var(--ink)); }
 .kartSteer svg { width: 24px; height: 24px; }
-.kartSteer[data-turn="l"] span:first-child, .kartSteer[data-turn="r"] span:last-child { color: #ffde7e; }
-.kartKnob { position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; pointer-events: none; border-radius: 50%; border: 4px solid #ddebfa;
-  background: radial-gradient(circle at 50% 31%, #728fa8, #233e57 72%); box-shadow: 0 4px 8px #101826; }
-body.kartOn .kartPad {
-  display: grid; position: absolute; gap: 8px; grid-template-columns: repeat(3, var(--kart-button));
-  right: max(24px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
-}
-.kartPad button {
-  display: grid; justify-items: center; align-content: center; gap: 0;
-  position: relative; width: var(--kart-button); height: var(--kart-button); min-height: 0; padding: 8px 0 0;
-  border: 0; border-radius: 50%; box-shadow: none; touch-action: none; pointer-events: auto;
-  font-size: .8rem; line-height: 1; font-weight: 900; color: #fff;
-  background-color: transparent; background-image: var(--kart-skin, none), radial-gradient(circle, #3c576b 55%, #112034 65%, transparent 70%);
-  background-size: 500% 100%, 100% 100%; background-position: var(--tile, 0%) 50%, center;
-  background-repeat: no-repeat; filter: drop-shadow(0 4px 4px #0d122383); text-shadow: 0 0 4px #0a1722;
-}
-.kartPad svg { display: block; width: 24px; height: 24px; filter: drop-shadow(0 0 4px #0a1722); }
-.kartPad svg, .kartSteer svg { stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.kartPad [data-k="A"].has { color: #fff1a6; }
-.kartPad [data-k="V"] { --tile: 25%; }
-.kartPad [data-k="J"] { --tile: 50%; }
-.kartPad [data-k="D"] { --tile: 75%; grid-column: 2; }
-.kartPad [data-k="U"] { --tile: 100%; }
-.kartPad button.on { transform: translateY(4px) scale(.96); filter: brightness(1.22) drop-shadow(0 0 8px #f8e6af66); }
+.kartSteer svg { stroke: currentColor; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.kartSteer[data-turn="l"] span:first-child, .kartSteer[data-turn="r"] span:last-child { color: #ffe600; }
+.kartKnob { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; pointer-events: none; border-radius: 50%; overflow: hidden;
+  border: 4px solid #fff; background: #fff; box-shadow: 0 0 0 4px var(--ink), 0 4px 8px #0008; }
+.kartKnob > * { display: block; width: 100% !important; height: 100% !important; border: 0 !important; border-radius: 50%; }
+/* 右手：油門最大顆在角落，其他鍵沿著油門的圓弧排（--a：180° 正左、90° 正上） */
+body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
+  right: calc(max(24px, env(safe-area-inset-right)) + var(--kg) / 2); bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--kg) / 2); }
+.kartPad button { position: absolute; width: var(--kb); height: var(--kb); min-height: 0; padding: 0; translate: -50% -50%; border-radius: 50%;
+  left: calc(cos(var(--a, 0deg)) * var(--kr1)); top: calc(sin(var(--a, 0deg)) * var(--kr1) * -1); touch-action: none; pointer-events: auto; }
+.kartPad .kGas { left: 0; top: 0; width: var(--kg); height: var(--kg); --cc: #ffc400; }   /* 油門：金色大鈕，左上角貼自己的大頭 */
+.kartPad .kOut { left: calc(cos(var(--a)) * var(--kr2)); top: calc(sin(var(--a)) * var(--kr2) * -1); }
+.kartPad button > span { position: absolute; left: 50%; bottom: -4px; translate: -50% 0; white-space: nowrap; font-size: .64rem; line-height: 1.25; font-weight: 900; color: #fff;
+  paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); pointer-events: none; }
+.kartPad .drv { position: absolute; left: -8px; top: -8px; width: 40%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 4px solid #fff; box-shadow: 0 0 0 4px var(--ink); background: #fff; pointer-events: none; }
+.kartPad .drv > * { display: block; width: 100% !important; height: 100% !important; border: 0 !important; }
+.kartPad .cnt { position: absolute; right: -4px; top: -4px; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; background: #40c4ff; color: #fff;
+  font-size: .8rem; line-height: 16px; border: 4px solid var(--ink); pointer-events: none; }
+.kartPad .cnt:empty { display: none; }
+.kartPad [data-k="V"].none { filter: grayscale(.8) brightness(.8); }   /* 沒有氮氣：灰掉 */
+.kartPad [data-k="A"].has { animation: kHas 1s ease-in-out infinite; }   /* 有道具：一閃一閃提醒可以丟 */
+@keyframes kHas { 50% { box-shadow: 0 0 0 4px var(--ink), 0 8px 0 color-mix(in srgb, var(--cc) 45%, var(--ink)), 0 0 0 12px #fff17699; } }
+@media (prefers-reduced-motion: reduce) { .kartPad [data-k="A"].has { animation: none; } }
 @media (max-width: 704px), (max-height: 392px) {
-  body.kartOn #touch { --kart-ring: 144px; --kart-button: 56px; }
+  body.kartOn #touch { --kart-ring: 144px; --kg: 80px; --kb: 56px; --kr1: 88px; --kr2: 160px; }
   .kartRing { padding: 8px; }
-  body.kartOn .kartPad { right: max(16px, env(safe-area-inset-right)); }
-  .kartPad svg { width: 20px; height: 20px; }
-  .kartKnob { width: 32px; height: 32px; }
+  body.kartOn .kartPad { right: calc(max(16px, env(safe-area-inset-right)) + var(--kg) / 2); }
+  .kartKnob { width: 48px; height: 48px; }
 }
 @media (max-width: 384px) {
-  body.kartOn #touch { --kart-ring: 120px; --kart-hit-pad: 8px; --kart-button: 48px; }
-  body.kartOn .kartPad { right: max(8px, env(safe-area-inset-right)); }
+  body.kartOn #touch { --kart-ring: 120px; --kart-hit-pad: 8px; --kg: 64px; --kb: 48px; --kr1: 72px; --kr2: 128px; }
+  body.kartOn .kartPad { right: calc(max(8px, env(safe-area-inset-right)) + var(--kg) / 2); }
+  .kartKnob { width: 40px; height: 40px; }
 }
 @media (max-height: 480px) {
   .kRank li { height: 24px; font-size: .64rem; }
@@ -1256,10 +1278,10 @@ body.kartOn .kartPad {
   .kRank .nm { display: none; }
   .kRank .n { font-size: 1rem; }
   .kPlace { font-size: 2.441rem; -webkit-text-stroke: 4px var(--ink); }
-  .kMap { top: 72px; width: 120px; height: 120px; }
+  .kMap { top: 72px; width: 88px; height: 88px; }   /* 縮小：不跟外圈的道具鍵重疊 */
   .kHint { bottom: auto; top: 104px; font-size: .8rem; }
-  .kItem { width: 48px; height: 48px; border-radius: 12px; } .kItem .ic { font-size: 1.563rem; } .kItem .nm { font-size: .64rem; }
-  .kNitro { top: 72px; font-size: .64rem; } .kNitro i { width: 32px; height: 12px; border-width: 2px; }
+  .kItem { width: 48px; height: 48px; border-radius: 12px; } .kItem .ic { width: 32px; height: 32px; } .kItem .nm { font-size: .64rem; margin-top: 4px; }
+  .kNitro { top: 80px; } .kNitro img { width: 24px; height: 24px; } .kNitro i { width: 32px; height: 12px; border-width: 2px; }
 }
 
 @media (max-height: 352px) {

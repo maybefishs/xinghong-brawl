@@ -29,7 +29,7 @@ window.Q = window.Q || {};
   Q.spPhase = (s, el) => { let i = 0, end = s.ph[0]; while (i < 3 && el >= end) end += s.ph[++i]; return i; };   // 目前第幾格（0～3）
   const kitOf = (c, boss) => KIT[boss ? 'kaiBoss' : Q.CHARS[c].id];   // 魔王凱哥用自己的招式表（玩家解鎖的凱哥是另一套）
   // 會隨時間遞減的狀態（秒）
-  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo', 'listen'];   // listen：玩家凱哥「聽大於說」反彈中   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸沛董、belle：沛董的女神正在圍繞（顯示用）
+  const TIMERS = ['inv', 'cd', 'cd1', 'cd2', 'acd', 'wrap', 'mute', 'tough', 'nap', 'slow', 'charm', 'stick', 'stamp', 'weak', 'cimm', 'slide', 'dg', 'pose', 'peid', 'belle', 'poise', 'moved', 'expo', 'listen', 'spLock'];   // spLock：被必殺鎖定中（只有放必殺的人打得到）   // listen：玩家凱哥「聽大於說」反彈中   // moved：自我感動（打了沒用）、expo：魔王破綻   // peid：琪琪正在吸沛董、belle：沛董的女神正在圍繞（顯示用）
   Object.assign(Q, { DT, GY, FLOOR, ZC, HP_MAX, DOWN, FW, FH, K, kitOf, W: 1600, H: 900, SUPER: 1.4, CINE_T: 2.4 });   // SUPER：必殺發動過場、CINE_T：必殺命中動畫的全場靜止秒數（角色有素材時可用 Q.CINE[id].t 改）
 
   // 建一個角色。p：{ slot, c, cpu, team（預設 = slot）, spawn: [x, z], hpMax, boss: { dmgX }, item }
@@ -58,7 +58,7 @@ window.Q = window.Q || {};
     return st;
   };
 
-  const ev = (st, k, x, y, z = ZC, n) => st.events.push({ k, x: Math.round(x), y: Math.round(y), z: Math.round(z), n });
+  const ev = (st, k, x, y, z = ZC, n, ex) => st.events.push({ k, x: Math.round(x), y: Math.round(y), z: Math.round(z), n, ...ex });   // ex：打中類事件帶 o（攻擊者 slot）、d（傷害）：畫面用攻擊者顏色、自己打中才頓格
   const clampX = (x) => Math.max(FLOOR.x0 + FW / 2, Math.min(FLOOR.x1 - FW / 2, x));
   const clampZ = (z) => Math.max(FLOOR.z0, Math.min(FLOOR.z1, z));
   const zIn = (z, t, r) => Math.abs(t.z - z) < r;   // 縱深有沒有對齊
@@ -87,6 +87,7 @@ window.Q = window.Q || {};
   // pierce：必殺技破防；kd：打飛後落地倒地
   function hit(st, t, o, dmg, base, growth, ang, dirX, stunPlus = 0, pierce = false, kd = false) {
     if (!alive(t) || t.inv > 0 || t.down > 0) return false;   // 倒地中打不到（不能一直追打躺著的人）
+    if (t.spLock > 0 && t.spBy !== o) return false;   // 被別人的必殺鎖定中：其他人的攻擊打穿過去，必殺獨佔這個人
     if (t.slide > TU.dodge.t - TU.dodge.inv) { if (!t.dodged) { t.dodged = 1; ev(st, 'dodge', t.x, t.y - 150, t.z); } return false; }   // 滑鏟前段無敵：穿過去
     const a = bySlot(st, o), BS = Q.BOSS;
     if (a && a.moved > 0) { ev(st, 'nope', t.x, t.y - 120, t.z); return 1; }   // 自我感動中：攻擊、技能都沒用
@@ -124,13 +125,14 @@ window.Q = window.Q || {};
     if (a && !(a.sp > 0)) a.cd = Math.max(0, a.cd - dmg * TU.spGainHit);   // 必殺能量：打人、被打都會充（必殺本身不算）
     if (!t.boss) t.cd = Math.max(0, t.cd - dmg * TU.spGainHurt);   // 魔王血多，被打充能會一直放必殺
     if (t.out) endCombo(st, t);
-    if (pierce && (kd || stunPlus)) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1);   // 被必殺打中：攻擊者顏色的大爆光（芭蕾分身的小下不爆）
+    if (pierce && a) { t.spBy = o; t.spLock = Math.max(t.spLock || 0, (a.sp || 0) + TU.spLock); }   // 必殺打中就鎖定：這招放完（再多一點）之前只有他打得到
+    if (pierce && (kd || stunPlus)) ev(st, 'sphit', t.x, t.y - 80, t.z, a ? a.c : -1, { o });   // 被必殺打中：攻擊者顏色的大爆光（芭蕾分身的小下不爆）
     if (t.out) { t.vx = dirX * 420; t.vy = -520; t.ground = false; return 2; }   // 這一下打到沒血：往後倒飛
     if (t.boss && !(t.sp > 0) && !(t.poise > 0)) {   // 魔王：不會被打飛；每 BOSS.poise 秒才會被打出一次短暫硬直（不然一直霸體換血，打不贏）
       t.poise = Q.BOSS.poise; t.stun = Math.max(t.stun, Q.BOSS.flinch); t.atk = 0; t.sk = 0; t.skT = 0;
-      ev(st, 'hit', t.x, t.y - 80, t.z, 0); return 2;
+      ev(st, 'hit', t.x, t.y - 80, t.z, 0, { o, d: dmg }); return 2;
     }
-    if (t.sp > 0 || t.boss) { ev(st, 'armor', t.x, t.y - 80, t.z); return 2; }   // 必殺施放中、魔王硬直冷卻中：霸體，照樣扣血但不會被打飛、打斷
+    if (t.sp > 0 || t.boss) { ev(st, 'armor', t.x, t.y - 80, t.z, 0, { o, d: dmg }); return 2; }   // 必殺施放中、魔王硬直冷卻中：霸體，照樣扣血但不會被打飛、打斷
     // 擊退：血越少飛越遠，整體縮成 0.6 倍；場地有邊界，飛到邊就停
     const kb = (base + Math.min(1, t.dmg / hpMax(t)) * 100 * growth) / Q.CHARS[t.c].wt, v = kb * 0.6, rad = ang * Math.PI / 180;
     t.vx = Math.cos(rad) * v * dirX; t.vy = -Math.sin(rad) * v; t.vz = 0;
@@ -138,7 +140,7 @@ window.Q = window.Q || {};
     t.stun = Math.max(t.stun, 0.22 + kb * 0.0003);   // 受擊硬直；不會把包膜／貼紙的長暈眩蓋短
     if (stunPlus > 0) { t.stun = Math.max(t.stun, Math.min(stunPlus, Math.max(TU.rootMax, TU.poseMax))); t.cc = 1; }   // 硬控：有上限（各招再各自限在 stunMax／rootMax／poseMax），結束後給 TU.ccImmune 秒免控
     if (kd) { t.kd = 1; t.vy = Math.min(t.vy, -420); t.stun = Math.max(t.stun, 0.5); }   // 必殺：一定被打飛、落地倒下
-    ev(st, 'hit', t.x, t.y - 80, t.z, Math.round(kb)); return 2;
+    ev(st, 'hit', t.x, t.y - 80, t.z, Math.round(kb), { o, d: dmg }); return 2;
   }
   // 連擊結束：2 下以上才報（總段數、總傷害），給畫面顯示評語
   function endCombo(st, t) {
@@ -883,23 +885,17 @@ window.Q = window.Q || {};
       const turn = tuning.turn * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
-      let brakeHold = false;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
-      else if (inp & K.D) {
+      else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
         f.boost = 0;
-        if (f.cpu && f.v > 0) f.v -= KC.brake * DT;
-        else if (f.cpu || f.v < 0 || ((press & K.D) && f.v <= tuning.reverseAt)) {
-          f.v = Math.max(-KC.rev * (off ? KC.offX : 1), Math.min(0, f.v) - KC.revAcc * DT);
-        } else {
-          f.v = Math.max(0, f.v - KC.brake * DT);
-          brakeHold = f.v === 0;
-        }
+        if (f.v > 0) f.v = Math.max(0, f.v - KC.brake * DT);
+        else f.v = Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);
       } else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
         else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
       } else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
-      if (!air && !brakeHold) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
+      if (!air && !(inp & K.D)) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
       // 前兩圈的閘門封住直行支線，左轉折返仍可通行。
       if (trackLap(n0.s)<KC.laps && f.z<shutterFront && f.z>shutterFront-3 && Math.abs(f.x)<shutterHalf) {

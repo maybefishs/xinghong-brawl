@@ -27,7 +27,12 @@ window.Q = window.Q || {};
   // 卡丁車：看中心線前方一段的點轉向；每隔幾秒換一條偏左／偏右的路線（不會排成一直線），急彎先煞車；卡住倒車；直線用加速、道具過一下才用。難度：idle 越高越常晚轉（開大彎）
   function aiKart(st, f, m) {
     const KC=Q.KART, rnd=Math.random;
-    if (st.t >= (m.lane || 0)) { m.lane = st.t + 2 + rnd() * 3; m.off=(rnd()-0.5)*Q.TRACK.w*.30; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
+    if (st.intro > 0) { m.slow = 0; m.lane = 0; return 0; }   // 12/11 修：倒數時停著不算「卡住」（以前一開跑就判卡住→倒車＋方向盤打反，起步又歪又慢）
+    if (!m.lane) {   // 起跑：先沿自己的起跑格直線衝 2.5 秒，再換隨機路線
+      const c = Q.trackPt(f.prog, 0), r = Q.trackPt(f.prog, 1);
+      m.lane = st.t + 2.5; m.off = (f.x - c.x) * (r.x - c.x) + (f.z - c.z) * (r.z - c.z); m.lazy = 0;
+    }
+    if (st.t >= m.lane) { m.lane = st.t + 2 + rnd() * 3; m.off=(rnd()-0.5)*Q.TRACK.w*.30; m.lazy = rnd() < m.lv.idle ? 0.6 : 0; }
     const preview=f.prog+8+Math.max(0,f.v)*.32, zone=Q.kartZone(preview);
     const off=zone==='street' && !Q.kartUnder.under(preview,20) ? m.off : 0;
     const {x:tx,z:tz,h:targetHeading}=Q.trackPt(preview,off);

@@ -27,6 +27,7 @@
     if (!file) return null;
     if (!images.has(file)) {
       const img = new Image();
+      img.crossOrigin = 'anonymous';   // CDN 圖畫進 canvas 後還要 toDataURL：沒 CORS 會被當成污染
       img.src = root + file + v;
       images.set(file, img);
     }

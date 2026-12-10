@@ -18,8 +18,19 @@ jobs:
         with: { fetch-depth: 2 }
       - name: 所有 ?v= 必須一樣
         run: test "$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | wc -l)" = 1
+      - name: CDN（jsDelivr）的 tag 要跟 ?v= 一樣
+        run: test "$(grep -o 'xinghong-brawl@[0-9a-z]*/' index.html | cut -d@ -f2 | tr -d /)" = "$(grep -o '?v=[0-9a-z]*' index.html | sort -u | cut -c4-)"
       - name: 改了 js 或 css 就要換 ?v=
         run: |
           if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|style\.css)'; then
             git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "js/css 有改但 index.html 的 ?v= 沒換"; exit 1; }
           fi
+  cdn-tag:   # 網頁從 jsDelivr 抓「@版號」這個 tag 的檔案：推上 main 就自動打 tag（已經有就跳過）
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          v=$(grep -o '?v=[0-9a-z]*' index.html | sort -u | head -1 | cut -c4-)
+          git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null || { git tag "$v" && git push origin "refs/tags/$v"; }

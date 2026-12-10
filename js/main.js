@@ -1005,7 +1005,7 @@
   // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
   // 圖：art/story/<題目id>/scene.webp、a1～a4.webp；還沒給圖（或載不到）就用行政大樓地圖＋選的人的表情代替
   const VER = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1] || '';
-  if (VER && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=' + VER).catch(() => {});   // 離線快取：sw.js 開頭有說明
+  if (VER && 'serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js?v=' + VER, location.href)).catch(() => {});   // 離線快取：sw.js 開頭有說明
   const pzArt = {};   // 網址 → 'ok'｜'bad'（還在載 = undefined）
   const pzUrl = (q, k, c) => `art/story/${q.id}/${k < 0 ? 'scene' : 'a' + (k + 1) + (q.opts[k].byChar ? '-' + (Q.CHARS[c] || {}).id : '')}.webp`;
   let pzKey = '';
@@ -1119,7 +1119,7 @@
     if (e.newState !== 'open') return;
     const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
     const rows = v.kart
-      ? [['前進', ['W'], ['↑']], ['煞車（停下再按＝倒車）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
+      ? [['前進', ['W'], ['↑']], ['倒車（往前開時先煞停）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
       : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
     const close = el('button', 'keysClose', '✕ 關閉');
     close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
@@ -1171,9 +1171,9 @@
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
-      el('div', 'kItem', el('b', 'ic', ''), el('span', 'nm', '')), el('div', 'kNitro', el('span', '', '加速'), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。煞停後放開再按可倒車。轉彎時按住甩尾，放開衝刺。'
-        : 'W／S 前進、後退（停下再按倒車）　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
+      el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')), el('div', 'kNitro', Object.assign(el('img', ''), { src: 'art/ui/k_nitro.webp' + assetVersion, alt: '加速' }), el('i', '', ''), el('i', '', '')),
+      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。按住倒車鍵會先煞停再倒退。轉彎時按住甩尾，放開衝刺。'
+        : 'W／S 前進、倒車　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
@@ -1189,18 +1189,22 @@
     setTxt(box.querySelector('.kPlace span'), String(F.rank));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Q.trackLap(F.prog)}／${KC.laps} 圈`);
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
-    ki.classList.toggle('has', !!I); setTxt(ki.firstChild, I ? I.ic : ''); setTxt(ki.lastChild, I ? I.n : '道具');
-    box.querySelectorAll('.kNitro i').forEach((e, i) => setVar(e, 'f', (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0).toFixed(2)));
+    const itemPic = I ? `art/ui/i_${F.it}.webp${assetVersion}` : '';   // 道具圖：Colab 畫的 3D Q 版（香蕉皮、罰單、咖啡、公文）
+    ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
+    box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
     if (Q.isTouch) {
       const pad = $('.kartPad'), id = Q.CHARS[F.c].id;
-      if (pad.dataset.driver !== id) {
+      if (pad.dataset.driver !== id) {   // 換駕駛：按鍵底色換成角色色，油門鍵和方向盤握把放自己的大頭
         pad.dataset.driver = id;
-        pad.style.setProperty('--kart-skin', `url("art/kart/hud/${id}.webp${assetVersion}")`);
+        $('#touch').style.setProperty('--me-cc', Q.CH_COL[F.c]);
+        pad.querySelector('.drv').replaceChildren(Q.headEl(F.c, 64));
+        $('.kartKnob').replaceChildren(Q.headEl(F.c, 64));
       }
-      const item = pad.querySelector('[data-k="A"]');
-      item.classList.toggle('has', !!I);
+      const item = pad.querySelector('[data-k="A"]'), ip = item.querySelector('.ic'), want = itemPic || 'art/ui/k_item.webp';   // 有道具：鍵上直接換成那個道具
+      item.classList.toggle('has', !!I); if (ip.getAttribute('src') !== want) ip.setAttribute('src', want);
       const itemName = I ? `使用道具，${I.n}` : '道具';
       if (item.getAttribute('aria-label') !== itemName) item.setAttribute('aria-label', itemName);
+      const nb = pad.querySelector('[data-k="V"]'); setTxt(nb.querySelector('.cnt'), F.nb > 0 ? String(F.nb) : ''); nb.classList.toggle('none', !(F.nb > 0));   // 加速鍵：右上角顯示存了幾次
     }
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
@@ -1297,11 +1301,14 @@
     const me = mode === 'client' ? room && room.you : 0, f = s.fighters.find((x) => x.slot === me);
     if (!f) return;
     const C = Q.CHARS[f.c], kit = Q.kitOf(f.c, f.boss), btn = (k) => $(`.pad [data-k="${k}"]`);
-    if (padC !== f.c) {
-      padC = f.c;
+    if (padC !== f.c) {   // 12/11：圖示換成 Colab 畫的 3D Q 版招式道具（art/ui/），必殺鍵放自己的大頭，按鍵底色是自己角色的代表色；圖載不到就退回原本的向量圖示
+      padC = f.c; $('#touch').style.setProperty('--me-cc', Q.CH_COL[f.c]);
       for (const [k, id, ic, lab] of [['A', C.id, 'atk', C.atk.n], ['Q', C.id, 's1', C.s1.n], ['E', C.id, 's2', C.s2.n], ['S', C.id, 'sp', C.spName],
         ['J', null, 'jump', '跳'], ['V', null, 'dodge', '閃避'], ['B', null, 'block', '防禦']]) {
-        const b = btn(k); b.innerHTML = Q.icon(id, ic) + '<i class="cd"></i><b></b>'; b.setAttribute('aria-label', lab);
+        const b = btn(k), pic = ic === 'sp' ? Q.headEl(f.c, 96) : new Image();
+        if (ic !== 'sp') { pic.alt = ''; pic.src = `art/ui/${id ? id + '_' : ''}${ic}.webp${assetVersion}`; pic.onerror = () => pic.replaceWith(document.createRange().createContextualFragment(Q.icon(id, ic))); }
+        pic.classList.add('ic');
+        b.replaceChildren(pic); b.insertAdjacentHTML('beforeend', '<i class="cd"></i><b></b>'); b.setAttribute('aria-label', lab);
       }
     }
     for (const [k, left, full] of [['Q', f.cd1, kit.s1.cd], ['E', f.cd2, kit.s2.cd], ['S', f.cd, Q.SP[C.sp].cd], ['V', f.dg, Q.TUNE.dodge.cd * (C.dodgeCd || 1)]]) {

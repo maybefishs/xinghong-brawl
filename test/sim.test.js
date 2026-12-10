@@ -807,6 +807,8 @@ console.log('qi ok');
     const inp = {}; for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
     Q.step(s, inp);
     if (s.intro > 0) assert(s.fighters.every((f, j) => f.x === x0[j]), 'frozen during countdown');
+    if (Math.abs(s.t - 1.5) < Q.DT / 2) assert(s.fighters.every((f) => f.v > 8 && Math.abs(Math.atan2(Math.sin(f.h - Q.trackPt(f.prog).h), Math.cos(f.h - Q.trackPt(f.prog).h))) < 0.3),   // 12/11：倒數後電腦不會誤判卡住而倒車、車頭打歪
+      'clean start: ' + s.fighters.map((f) => f.v.toFixed(1) + '/' + f.h.toFixed(2)).join(' '));
     walls += s.events.filter((e) => e.k === 'kwall').length; s.events = [];
     for (const f of s.fighters) maxLat = Math.max(maxLat, Math.abs(Q.trackNear(f.x, f.z, f.ti).lat));
   }
@@ -832,9 +834,7 @@ console.log('qi ok');
   go(s, 120, () => ({})); assert(A.v === 0 && A.prog < -5, 'no auto throttle');
   go(s, 120, () => ({ 0: K.U })); const v1 = A.v; assert(v1 > 12, 'throttle ' + v1);
   go(s, 60, () => ({})); assert(A.v > 0 && A.v < v1, 'coast slows down');
-  go(s, 100, () => ({ 0: K.D })); assert.equal(A.v, 0, 'held brake only stops');
-  go(s, 1, () => ({}));
-  go(s, 30, () => ({ 0: K.D })); assert(A.v < 0 && A.v >= -KC.rev, 'release and press to reverse');
+  go(s, 100, () => ({ 0: K.D })); assert(A.v < 0 && A.v >= -KC.rev, 'holding reverse brakes to a stop then backs up');
   [s, A, B] = mk(); A.nb = 1;
   go(s, 30, () => ({ 0: K.U | K.V })); assert(A.nb === 0 && A.boost > 0, 'boost button spends a charge');
   A.nb = 1; go(s, 120, () => ({ 0: K.U | K.V })); assert(A.nb === 1, 'holding boost does not fire again');
@@ -997,11 +997,8 @@ console.log('qi ok');
   assert(A.sw === 0 && Math.abs(headingChange(A.h, releaseHeading)) < 0.06, 'high-speed steering recenters without overshoot');
   const brakeSlope = U.s0 + (U.s1 - U.s0) * 0.27;
   [s, A] = driverAt(brakeSlope, 0, 8);
-  go(s, 75, () => ({ 0: K.D }));
-  assert.equal(A.v, 0, 'holding the brake stops on a slope without reversing');
-  go(s, 1, () => ({}));
-  go(s, 40, () => ({ 0: K.D }));
-  assert(A.v < -1, 'a second press after braking deliberately reverses');
+  go(s, 115, () => ({ 0: K.D }));
+  assert(A.v < -1, 'holding reverse on a slope stops and then backs up');
   [s, A] = driverAt(U.s0 + 14, U.inner - 0.01, 5, 0.75);
   const tunnelHeading = Q.trackPt(A.prog).h, beforeWall = A.prog;
   go(s, 40, () => ({ 0: K.U }));
@@ -1044,3 +1041,20 @@ console.log('qi ok');
   const puzzle=Q.newChapter([{slot:0,c:0}],1,Q.carryOut(s));
   assert.equal(puzzle.puz.ids[0],'door');
   console.log('kart controls ok'); }
+
+// 必殺鎖定：被 A 的必殺打中後，B 的攻擊打不到他（必殺獨佔，看得清誰打中誰）；A 還打得到；鎖定時間到就恢復
+{
+  const s = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2 }]), [A, B, T] = s.fighters;
+  A.sp = 1; for (const f of s.fighters) f.inv = 0;   // 開場無敵先拿掉
+  assert.strictEqual(Q._hit(s, T, A.slot, 10, 100, 1, 45, 1, 0, true, true), 2, 'super hits');
+  assert(T.spLock > 1 && T.spBy === A.slot, 'target locked to the super caster');
+  T.down = 0; T.inv = 0;
+  const hp = T.dmg;
+  assert.strictEqual(Q._hit(s, T, B.slot, 10, 100, 1, 45, 1), false, 'others pass through a locked target');
+  assert.strictEqual(T.dmg, hp);
+  assert.strictEqual(Q._hit(s, T, A.slot, 5, 100, 1, 45, 1), 2, 'caster still hits');
+  assert(s.events.some((e) => e.k === 'hit' && e.o === A.slot && e.d === 5), 'hit event carries attacker and damage');
+  T.spLock = 0; T.inv = 0; T.down = 0;
+  assert.strictEqual(Q._hit(s, T, B.slot, 10, 100, 1, 45, 1), 2, 'lock expires');
+  console.log('super lock ok');
+}

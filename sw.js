@@ -4,12 +4,14 @@
 const V = new URL(location).searchParams.get('v') || '';
 const C = 'xh';
 const DEPLOY = /^\d{4}[a-z]+$/;   // 部署版號長這樣（1210m）；音樂的 ?v=2 不是，換版也留著
+const CDN = 'https://cdn.jsdelivr.net';   // 12/11 起圖、音樂、程式從 jsDelivr 拿（網址裡 @1210o 是部署版號，內容不會變）
+const verOf = (url) => { const u = new URL(url); return u.origin === CDN ? (/@(\w+)\//.exec(u.pathname) || [])[1] : u.searchParams.get('v'); };
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   const c = await caches.open(C);
   for (const r of await c.keys()) {
-    const v = new URL(r.url).searchParams.get('v');
+    const v = verOf(r.url);
     if (v && DEPLOY.test(v) && v !== V) await c.delete(r);
   }
   await self.clients.claim();
@@ -31,8 +33,8 @@ async function range(req) {
 }
 
 self.addEventListener('fetch', (e) => {
-  const req = e.request, u = new URL(req.url);
-  if (req.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('/sw.js')) return;
+  const req = e.request, u = new URL(req.url), cdn = u.origin === CDN;
+  if (req.method !== 'GET' || (!cdn && u.origin !== location.origin) || u.pathname.endsWith('/sw.js')) return;
   if (req.headers.has('range')) return e.respondWith(range(req));
   if (req.mode === 'navigate') {   // 首頁：要最新的，網路卡住 4 秒就先用存的
     const live = net(req);
@@ -40,7 +42,7 @@ self.addEventListener('fetch', (e) => {
       .then((res) => res || caches.match(req).then((hit) => hit || live))
       .catch(() => caches.match(req)));
   }
-  if (u.searchParams.has('v')) return e.respondWith(caches.match(req).then((hit) => hit || net(req)));
+  if (cdn || u.searchParams.has('v')) return e.respondWith(caches.match(req).then((hit) => hit || net(req)));
   e.respondWith(caches.match(req).then((hit) => {   // 沒版號：先給存的，背景更新
     const live = net(req).catch(() => hit);
     if (hit) { e.waitUntil(live); return hit; }
