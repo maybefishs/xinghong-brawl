@@ -9,6 +9,7 @@
   }
   let screen = 'title', mode = null, battleMusic = 'battle', selectedGame = 'brawl';
   const POP_CH = Q.CHAPTERS.findIndex((c) => c.k === 'pop');
+  document.documentElement.style.setProperty('--pzKai', Q.PZ.kai + 's');   // 敲門答對的穿越秒數：CSS 動畫跟規則同一個數字
   const POP_VERSION = 3;
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady);
   const popUnlocked = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popUnlocked);
@@ -535,9 +536,9 @@
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
     $('#lobbyWait').textContent = needUpdate ? popUpdateText : locked && !Q.kaiOpen()
-      ? `這是${MODES[room.game].name}房。完成劇情並戰勝凱哥後就能參加。`
+      ? `這是${MODES[room.game].name}房。完成劇情並戰勝${Q.STORY.anon}後就能參加。`
       : needUnlock ? '有人尚未完成劇情，通關後才能一起開打。' : room.recruit
-      ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : '等房主出發，一起闖凱哥的關卡…')
+      ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : `等房主出發，一起闖${Q.STORY.anon}的關卡…`)
       : room.host
       ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
@@ -563,17 +564,17 @@
       row.style.setProperty('--pc', Q.PCOLORS[f.slot]);
       return row;
     }));
-    $('#resLine').textContent = story && won ? `每人帶走 ${Q.pop.TUNE.supply} 點護盾，下一關挑戰凱哥。` : '';
+    $('#resLine').textContent = story && won ? `每人帶走 ${Q.pop.TUNE.supply} 點護盾，下一關挑戰${Q.STORY.anon}。` : '';
     $('#btnLoot').hidden = $('#btnLootH').hidden = true;
     $('#btnStoryLocal').hidden = $('#btnStoryHost').hidden = !proceed;
-    $('#btnStoryLocal').textContent = $('#btnStoryHost').textContent = '前往挑戰凱哥';
+    $('#btnStoryLocal').textContent = $('#btnStoryHost').textContent = '前往挑戰' + Q.STORY.anon;
     for (const b of ['#btnAgain', '#btnHostAgain']) {
       $(b).hidden = proceed;
       $(b).classList.add('big');
       $(b).textContent = story ? '重試本關' : '再戰・新地圖';
     }
     $('#btnRepick').hidden = $('#btnHostLobby').hidden = story;
-    $('#resClientWait').textContent = proceed ? '等待房主前往挑戰凱哥…' : '等待房主決定下一步…';
+    $('#resClientWait').textContent = proceed ? `等待房主前往挑戰${Q.STORY.anon}…` : '等待房主決定下一步…';
     $('#resLocal').hidden = mode !== 'local';
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
@@ -847,7 +848,7 @@
       const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS.find((c) => c.k === 'puz').map].url; bg.className = 'pzBg'; bg.alt = '';
       $('#pzPic').replaceChildren(bg, ...(o && by ? [Q.headEl(by.c, 160, o.ok ? 'laugh' : 'cry')] : []));
     }
-    const who = kai ? Q.nameOf(Q.KAI) : o ? o.who : '';
+    const who = kai ? Q.STORY.anon : o ? o.who : '';   // 魔王關前不破梗
     $('#pzWho').hidden = !who; $('#pzWho').textContent = who;
     const n = !kai && o && Array.isArray(o.say) ? Math.min(o.say.length, Math.floor((P.t0 - P.t) / Q.PZ.rant) + 1) : 0;   // 連珠炮：照規則的倒數算出現在講到第幾句
     $('.pzBox').classList.toggle('rant', n > 0);   // 連珠炮：一行一句往上堆，對話框高度固定，舊的從上面推出去
@@ -1318,7 +1319,7 @@
   });
   on('#btnShare', async () => {   // 手機叫出分享選單（LINE 等）；電腦版複製連結
     const url = Q.mobile.roomUrl(room.code), title = room.game === 'pop' ? '星鴻爆爆樂' : '星鴻彰化大亂鬥';
-    const text = room.recruit ? `來幫我打凱哥！${title}` : `來跟我對戰！${title}`;
+    const text = room.recruit ? `來幫我打${Q.STORY.anon}！${title}` : `來跟我對戰！${title}`;
     try { if (navigator.share) return await navigator.share({ title, text, url }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { /* 不能複製就算了，連結字還在畫面上 */ }
   });
