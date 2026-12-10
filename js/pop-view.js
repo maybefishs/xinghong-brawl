@@ -260,7 +260,7 @@
     const img = enemy ? art?.enemies[id] : art?.characters[id];
     const frames = enemy ? (hit ? img?.hit : img?.move) : img?.directions[img.order[f.dir]];
     const step = f.moving ? [0, 1, 2, 1][Math.floor(f.walk * 11) % 4] : 1;
-    const big = enemy ? .95 : 1.25;   // 玩家角色放大，手機上也看得清楚誰是誰
+    const big = enemy ? 1.15 : 1.25;   // 玩家角色放大，手機上也看得清楚誰是誰；小怪 12/10 換 Colab 新圖後也放大，看得出是豬、阿伯、狗
     const sprite = seated && prop({ file: seated, anchor: [64, 136] }, x, feet, u * 1.08, h * 1.3,
       [(f.dir || 0) * 128, 0, 128, 144]);
     if (!sprite && !prop(img, x, feet, h * big, h * big, frames?.[Math.min(step, (frames?.length || 1) - 1)])) {
