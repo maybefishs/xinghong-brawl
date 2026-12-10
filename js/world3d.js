@@ -76,6 +76,20 @@ window.Q = window.Q || {};
   const DARK_TINT = [0.42, 0.28, 0.58], SOFA_SEAT = 0.26;
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
+  const coinTex = canvasTex(256, 256, (g) => {   // 自我感動的金幣：圓滾滾笑臉（大眼、腮紅、小嘴）
+    g.translate(128, 128);
+    const gr = g.createRadialGradient(-32, -40, 8, 0, 0, 120); gr.addColorStop(0, '#fff6c2'); gr.addColorStop(0.45, '#ffd54f'); gr.addColorStop(1, '#ffa000');
+    g.fillStyle = gr; g.strokeStyle = '#a65f00'; g.lineWidth = 12; g.beginPath(); g.arc(0, 0, 112, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(255,248,200,.9)'; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 88, 0, 7); g.stroke();
+    g.fillStyle = '#3e2400';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 32, -8, 13, 19, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#fff';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * 32 - 4, -16, 6, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(255,112,150,.6)';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 60, 24, 18, 10, 0, 0, 7); g.fill(); }
+    g.strokeStyle = '#3e2400'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(0, 20, 16, PI * 0.15, PI * 0.85); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-56, -60, 24, 12, -PI / 4, 0, 7); g.fill();   // 反光
+  });
   const magicTex = canvasTex(512, 512, (g) => {   // 沛董必殺技腳下的羅盤法陣
     g.translate(256, 256);
     const gr = g.createRadialGradient(0, 0, 40, 0, 0, 256); gr.addColorStop(0, 'rgba(255,236,150,.55)'); gr.addColorStop(0.7, 'rgba(176,120,255,.35)'); gr.addColorStop(1, 'rgba(176,120,255,0)');
@@ -482,9 +496,13 @@ window.Q = window.Q || {};
       mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
       mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
       const lb = mesh(new T.PlaneGeometry(1.2, 0.42), basic('#ffffff', { map: lblTex('慢半拍', '#8d6e63'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
-    coin:    () => { const g = new T.Group();   // 自我感動的解藥：金幣（只有中招的人撿得到）
-      mesh(new T.CylinderGeometry(0.24, 0.24, 0.05, 32).rotateX(PI / 2), mat('#ffca28', { metalness: 0.7, roughness: 0.25, emissive: '#7a5200' }), g);
-      mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('星', '#fff8e1'), transparent: true, depthWrite: false }), g, 0, 0, 0.03); return g; },
+    coin:    () => { const g = new T.Group();   // 自我感動的解藥：笑臉金幣（只有中招的人撿得到）。站在地上＋腳下光圈＝真正撿得到的位置
+      const A = { transparent: true, depthWrite: false };
+      mesh(flat(new T.CircleGeometry(0.3, 32)), basic('#000000', { ...A, opacity: 0.28 }), g, 0, 0.01).name = 'sh';
+      mesh(flat(new T.RingGeometry(0.48, 0.56, 48)), basic('#ffd54f', { ...A, opacity: 0.8, side: T.DoubleSide }), g, 0, 0.02).name = 'ring';
+      const c = mesh(new T.PlaneGeometry(0.56, 0.56), basic('#ffffff', { ...A, map: coinTex, side: T.DoubleSide }), g, 0, 0.3); c.name = 'c'; c.renderOrder = 3;
+      const s = new T.Sprite(sprMat(starTex, '#fff3b0')); s.name = 's'; s.material = s.material.clone(); g.add(s);
+      return g; },
     gateA:   () => gateMesh('#e53935', 'A 扣 '+Math.round(Q.BOSS.gate.cut*100)+'% 血'),
     gateB:   () => gateMesh('#1e88e5', 'B 封技 '+Q.BOSS.gate.mute+' 秒'),
     listen:  () => {   // 聽大於說：柔光＋三圈往身上收的聲波（在「聽」）＋兩側聲波弧線流向耳朵＋地上紫圈＋頭上一隻耳朵
@@ -517,7 +535,15 @@ window.Q = window.Q || {};
   }
   function placeBoss(o, it, t) {   // 金幣、門（座標是遊戲座標）
     if (it.k === 'coin') {
-      o.position.set(X(it.x), Y(Q.GY) + 0.45 + S(t * 5 + it.x) * 0.06, Z(it.z) + 0.2); o.rotation.set(0, t * 4, 0);
+      // 12/10：原本浮在 0.45 公尺高、又往鏡頭挪 0.2，低角度鏡頭看起來像在後面兩公尺的地上 → 走過去撿不到。改成貼地：腳下光圈＝撿取範圍
+      const k = t * 4 + it.x, hop = Math.max(0, S(k)) * 0.12;   // 一蹦一蹦
+      o.position.set(X(it.x), Y(Q.GY), Z(it.z)); o.rotation.set(0, 0, 0);
+      const c = o.getObjectByName('c'), s = o.getObjectByName('s'), ring = o.getObjectByName('ring');
+      c.position.y = 0.3 + hop; c.rotation.set(0, S(t * 2.4 + it.x) * 0.6, S(k + PI / 2) * 0.12);
+      c.scale.set(1 + (hop ? 0 : 0.08), 1 - (hop ? 0 : 0.08), 1);   // 落地壓扁一下
+      o.getObjectByName('sh').scale.setScalar(1 - hop * 2);
+      ring.scale.setScalar(1 + S(t * 6) * 0.04); ring.material.opacity = 0.55 + 0.3 * Math.abs(S(t * 3));
+      s.position.set(0.18, 0.5 + hop, 0.05); s.scale.setScalar(0.22 + 0.16 * Math.max(0, S(t * 5 + it.x)));
       o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;   // 快消失時閃爍
       return;
     }

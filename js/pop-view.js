@@ -578,12 +578,12 @@
     const clock = get('popTime');
     set(clock, `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
     clock.parentElement.toggleAttribute('data-low', remaining <= 15);
-    const status = p.story && st.winTeam === 0 ? '已找到出口！' : p.story && st.over ? '挑戰失敗' :
-      st.over ? '本局結束' : f?.trapped ? (f.pins || f.self ? (Q.isTouch ? '點水球上方圖示脫困' : '按道具鍵脫困') : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) :
-      p.story && !left ? (p.exit >= 0 ? '出口已打開，走進出口集合' : '用水球沖開紙箱找出口') :
-      p.story ? `小怪剩 ${left} 隻` : '';
-    const notice = get('popNotice');
+    // 劇情：通關／失敗只在畫面中央亮 1 秒大字（#popBanner，CSS 動畫），下方不再放任務提示
+    const banner = p.story && st.winTeam === 0 ? Q.STORY.popWin : p.story && st.over ? Q.STORY.popLose : '';
+    const status = st.over ? (p.story ? '' : '本局結束') : f?.trapped ? (f.pins || f.self ? (Q.isTouch ? '點水球上方圖示脫困' : '按道具鍵脫困') : `連按水球鍵掙脫泡泡！${f.struggle || 0}／${P.TUNE.struggle}`) : '';
+    const notice = get('popNotice'), big = get('popBanner');
     if (notice) set(notice, status);
+    if (big) { set(big, banner); big.classList.toggle('lose', banner === Q.STORY.popLose); }
     touchButtons(st, local[0]);
     heldItems(local);
     const key = JSON.stringify(st.fighters.map((a) => [a.slot, a.c, a.cpu, a.out, !!a.trapped]));

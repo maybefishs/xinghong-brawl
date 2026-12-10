@@ -60,7 +60,8 @@ body.popMenuOn #game { visibility: hidden; }
 
 #popCanvas, #popHud { position: absolute; inset: 0; width: 100%; height: 100%; }
 #popCanvas { pointer-events: none; }
-body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad) { visibility: hidden; }
+body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #touch .pad) { visibility: hidden; }
+body.popOn #bossIntro { z-index: 2; }   /* 劇情第三章開場字幕疊在爆爆樂畫面上（獨立爆爆樂 main.js 不顯示） */
 .pop-clock, #popTeam, #popItems, #popNotice { position: absolute; color: #f3fbfa; }
 .pop-clock { top: max(var(--s1), env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   display: grid; place-items: center; min-width: 120px; padding: var(--s1) var(--s2);
@@ -86,7 +87,16 @@ body.popOn :is(#game, #hud, #tags, #fxLayer, #gameText, #bossIntro, #touch .pad)
   background: var(--pop-ink); color: #fff; font-size: .8rem; line-height: var(--s2); text-align: center; }
 #popNotice { bottom: max(var(--s1), env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); margin: 0;
   padding: 4px var(--s2); border-radius: var(--s2); background: var(--pop-ink); font-size: .8rem; text-align: center; white-space: nowrap; }
-#popNotice:empty { display: none; }
+#popNotice:empty, #popBanner:empty { display: none; }
+/* 劇情爆爆樂通關／失敗：上三分線亮 1 秒大字（字出現就重播動畫） */
+#popBanner { position: absolute; left: 0; right: 0; top: 33.333%; transform: translateY(-50%); margin: 0; text-align: center;
+  font-size: 3.052rem; font-weight: 900; color: #ffd23c; paint-order: stroke fill; -webkit-text-stroke: 8px #000; pointer-events: none;
+  animation: popBanner 1s ease-out both; }
+#popBanner.lose { color: #ff6b6b; }
+@keyframes popBanner { from { opacity: 0; transform: translateY(-50%) scale(1.6); } 16%, 72% { opacity: 1; transform: translateY(-50%) scale(1); } to { opacity: 0; transform: translateY(-50%) scale(1); } }
+@media (max-height: 480px) { #popBanner { font-size: 1.953rem; -webkit-text-stroke: 4px #000; } }
+@media (prefers-reduced-motion: reduce) { #popBanner { animation: popBannerFade 1s linear both; } }
+@keyframes popBannerFade { 0%, 72% { opacity: 1; } to { opacity: 0; } }
 /* 手機介面沿外圈排列，持有道具靠近水球鍵。 */
 @media (pointer: coarse) {
   #popHud::before { content: ""; position: absolute; inset: 0; border-radius: var(--s1); pointer-events: none;
@@ -947,7 +957,18 @@ body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); t
 .ksCast.front { bottom: 2%; height: 48%; gap: 2%; }
 .ksPeek { position: absolute; right: 0; bottom: 0; height: 80%; animation: ksPeek .48s cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes ksPeek { from { translate: 64% 0; } to { translate: 0 0; } }
-#kaiStage.cut > * { visibility: hidden; }   /* 結局彩蛋：音樂戛然而止、瞬間全黑 */
+/* 結局彩蛋：音樂戛然而止、畫面定格泛黃，左下角 To Be Continued 箭頭（往左指）滑進來 */
+#ksTbc { position: absolute; left: var(--s5); bottom: var(--s5); width: 480px; height: auto; display: none; pointer-events: none; }
+#ksTbc polygon { fill: #8a6a32; stroke: #2b1d0b; stroke-width: 6; stroke-linejoin: round; }
+#ksTbc text { fill: #f6e7b4; stroke: #2b1d0b; stroke-width: 4; paint-order: stroke fill; font: italic 900 40px 'Arial Black', 'Noto Sans TC', sans-serif; text-anchor: middle; }
+#kaiStage.tbc #ksTbc { display: block; animation: ksTbc .32s cubic-bezier(.2, .9, .3, 1) both; }
+#kaiStage.tbc .ksPic { animation-play-state: paused; }
+#kaiStage.tbc .ksPic *, #kaiStage.tbc .ksFx * { animation-play-state: paused; }
+#kaiStage.tbc .ksFrame { filter: sepia(.72) contrast(1.08) brightness(.92); }
+#kaiStage.tbc :is(.twistBox, .ksSkip) { display: none; }
+@keyframes ksTbc { from { translate: -120% 0; } to { translate: 0 0; } }
+@media (max-height: 480px) { #ksTbc { left: var(--s2); bottom: var(--s2); width: 288px; } }
+@media (prefers-reduced-motion: reduce) { #kaiStage.tbc #ksTbc { animation: none; } }
 #kaiStage { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; transition: opacity .8s ease-in; cursor: pointer; overflow: hidden; }
 #kaiStage.dark { opacity: 1; }
 #kaiStage.gone { opacity: 0; transition-duration: .4s; }

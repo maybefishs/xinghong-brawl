@@ -346,12 +346,13 @@
       Q.popView.start(state?.fighters || []);
     }
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
-    intro.hidden = pop || !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);
+    const cIdx = ch ?? (state?.pop?.story ? POP_CH : undefined);   // 爆爆樂狀態不帶章節編號：劇情爆爆樂就是第三章
+    intro.hidden = pop ? cIdx === undefined : !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);   // 獨立爆爆樂不顯示
     if (!intro.hidden) {
-      const C = Q.CHAPTERS[ch];
+      const C = Q.CHAPTERS[cIdx], sub = C ? Q.STORY.ch[cIdx] : '';
       if (kartOnly()) intro.replaceChildren(MODES.kart.name + '　', el('b', '', C.place));
-      else if (!C || C.k === 'boss') intro.replaceChildren('最終魔王　', el('b', '', '凱哥'), ...(C ? [el('small', '', Q.STORY.ch[ch])] : []));
-      else intro.replaceChildren(C.title + '　', el('b', '', C.place), el('small', '', Q.STORY.ch[ch]));
+      else if (!C) intro.replaceChildren('最終魔王　', el('b', '', '凱哥'));
+      else intro.replaceChildren((C.k === 'boss' ? '最終魔王' : C.title) + '　', el('b', '', Q.STORY.chName[cIdx]), ...(sub ? [el('small', '', sub)] : []));
       intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
     }
     pzKey = '';
@@ -480,10 +481,12 @@
         }
         if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot &&
             (screen === 'loot' || (['battle', 'result'].includes(screen) && canContinueWithoutLoot(resultState())))) twist(m.n);
+        if (m.t === 'twI' && mode === 'client' && Number.isInteger(m.i) && m.i >= 0 && m.i <= tw.lines.length && ['twist', 'loot', 'battle', 'result'].includes(screen)) twShow(m.i);
         if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
         if (m.t === 'ks' && mode === 'client' && ['battle', 'result'].includes(screen) && ['kart', 'stage', 'end'].includes(m.s)) {   // 劇情過場：照房主的進度播
           if (!ks || ks.s !== m.s) { if (ks) ksStop(); ksStart(m.s, m.n === 1 ? 1 : 2); }   // 漏收開場訊息也從這句接上
-          if (m.k === 'line' && Number.isInteger(m.i)) ksLine(m.i);
+          if ((m.k === 'line' || m.k === 'full') && Number.isInteger(m.i) && ks.i !== m.i) ksLine(m.i);
+          if (m.k === 'full' && ks.i === m.i) ksTyped();   // 房主這句已整句出來（打完或點快進）：客戶端同步整句
           else if (m.k === 'end') ksEnd();
         }
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
@@ -564,7 +567,7 @@
     const winner = s.fighters.find((f) => f.slot === s.winner);
     Q.sfx(won || winner ? 'win' : 'ko');
     $('#winner').replaceChildren(winner ? Q.bodyEl(winner.c, 'cheer', 136) : el('div', 'pop-result-mark', story && !won ? '○' : '✦'));
-    $('#winText').textContent = story ? (won ? '找到辦公室出口！' : '挑戰失敗') :
+    $('#winText').textContent = story ? (won ? Q.STORY.popClear.title : Q.STORY.popLose) :
       winner ? `${Q.label(winner)} ${Q.nameOf(winner.c)} 獲勝！` : '平手！';
     const rank = story ? s.fighters.filter((f) => !f.gone) : Q.pop.ranks(s);
     $('#rankList').replaceChildren(...rank.map((f) => {
@@ -572,10 +575,10 @@
       row.style.setProperty('--pc', Q.PCOLORS[f.slot]);
       return row;
     }));
-    $('#resLine').textContent = story && won ? `每人帶走 ${Q.pop.TUNE.supply} 點護盾，下一關挑戰${Q.STORY.anon}。` : '';
+    $('#resLine').textContent = story && won ? Q.STORY.popClear.line.replace('{n}', Q.pop.TUNE.supply) : '';
     $('#btnLoot').hidden = $('#btnLootH').hidden = true;
     $('#btnStoryLocal').hidden = $('#btnStoryHost').hidden = !proceed;
-    $('#btnStoryLocal').textContent = $('#btnStoryHost').textContent = '前往挑戰' + Q.STORY.anon;
+    $('#btnStoryLocal').textContent = $('#btnStoryHost').textContent = Q.STORY.popClear.btn;
     for (const b of ['#btnAgain', '#btnHostAgain']) {
       $(b).hidden = proceed;
       $(b).classList.add('big');
@@ -775,11 +778,11 @@
   function ksTyped() {   // 整句出來；房主／本機 hold 秒後自動下一句
     if (!ks || ks.i < 0) return;
     ksTimers(); ks.typing = false; $('#ksSay').textContent = Q.said(ksItem(ks.i).say, ks.n); $('#ksTap').hidden = !ksLead();
-    if (ksLead()) ks.t = setTimeout(ksNext, SC.hold * 1000);
+    if (ksLead()) { ksSend('full', { i: ks.i }); ks.t = setTimeout(ksNext, SC.hold * 1000); }
   }
   function ksNext() { if (ks && !ks.end) { if (ksItem(ks.i + 1)) ksLine(ks.i + 1); else ksEnd(); } }
-  function ksTap() {
-    if (!ks || ks.end) return;
+  function ksTap() {   // 只有房主／本機能推進；客戶端畫面完全跟房主（點了沒反應）
+    if (!ks || ks.end || !ksLead()) return;
     if (ks.typing) ksTyped();
     else if (ksLead() && ks.i >= 0) ksNext();
   }
@@ -787,9 +790,9 @@
     if (!ks || ks.end) return;
     const S = SC[ks.s], box = $('#kaiStage');
     ksTimers(); ks.end = true; ksSend('end');
-    if (S.cut) {   // 結局彩蛋：音樂戛然而止、瞬間全黑 → 通關結算（房主、客戶端各自接）
-      Q.music.stop(); box.classList.add('cut');
-      ks.t = setTimeout(() => { ksStop(); showResult(); }, 1600);
+    if (S.cut) {   // 結局彩蛋：音樂戛然而止、畫面定格＋To Be Continued → 通關結算（房主、客戶端各自接）
+      Q.music.stop(); box.classList.add('tbc');
+      ks.t = setTimeout(() => { ksStop(); showResult(); }, 3200);
       return;
     }
     if (S.burst) { box.classList.add('burst'); Q.sfx('kaicut'); Q.sfx('boom'); }   // 紅光爆發＋低頻衝擊＋震動
@@ -818,18 +821,22 @@
     const people = n ?? loot.team.filter((p) => !p.cpu && (mode !== 'host' || room.players.some((r) => r.slot === p.slot))).length;
     if (mode === 'host') Q.net.broadcast({ t: 'twist', n: people });
     document.body.classList.add('glitch'); Q.sfx('glitch'); Q.music.play('twist'); Q.kartPreload([...Q.CAST, ...loot.team.map((p) => p.c)]);   // 劇情對話時先載卡丁車圖（下一關）   // 從收下獎勵到凱哥剪影結束都是反轉音樂
+    tw = { lines: [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, people))]].map((x) => Q.said(x, people)), people, i: 0 };
     twistTimer = setTimeout(() => {
       twistTimer = null; document.body.classList.remove('glitch'); show('twist');
-      const lines = [...Q.STORY.intro, ...Q.STORY.twist[Math.min(4, Math.max(1, people))]].map((x) => Q.said(x, people));
-      let i = 0; $('#twistEnd').hidden = true; $('#twistTap').hidden = false; $('#twistTap').textContent = '點一下繼續';
-      const next = () => {
-        if (screen !== 'twist') return;
-        if (i < lines.length) { $('#twistLine').textContent = `「${lines[i++]}」`; return; }
-        $('#twist').onclick = null; $('#twistTap').hidden = true; twistChoices(people);
-      };
-      $('#twist').onclick = (e) => { if (!e.target.closest('button')) next(); };   // 點畫面下一句
-      next();
+      $('#twistEnd').hidden = true; $('#twistTap').hidden = false; $('#twistTap').textContent = mode === 'client' ? '等待房主…' : '點一下繼續';
+      // 線上：只有房主點畫面推進，每句都廣播句號，大家畫面同一句（客戶端點了沒反應）
+      $('#twist').onclick = mode === 'client' ? null : (e) => { if (!e.target.closest('button')) twShow(tw.i + 1); };
+      twShow(tw.i);
     }, 1200);
+  }
+  let tw = { lines: [], people: 1, i: 0 };
+  function twShow(i) {   // 反轉台詞第 i 句；講完了＝選項（客戶端收到房主的 twI 也走這裡）
+    tw.i = i;
+    if (mode === 'host') Q.net.broadcast({ t: 'twI', i });
+    if (screen !== 'twist' || twistTimer !== null) return;   // 客戶端還在訊號干擾：先記著，開場時從這句接
+    if (i < tw.lines.length) { $('#twistLine').textContent = `「${tw.lines[i]}」`; return; }
+    $('#twist').onclick = null; $('#twistTap').hidden = true; twistChoices(tw.people);
   }
   function twistChoices(n) {
     $('#twistEnd').hidden = false;
@@ -838,13 +845,13 @@
       T.textContent = '神秘任務開啟';
       const solo = el('button', 'big', '獨自挑戰'), help = el('button', '', '找電腦隊友'), real = el('button', '', '找真人隊友（線上）'), back = el('button', '', '改天再說');
       real.onclick = recruitRoom;
-      solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go.solo);
+      solo.onclick = () => kaiGo(loot.team.filter((p) => !p.cpu), Q.STORY.go);
       help.onclick = () => {   // 加 1～3 位電腦隊友（場上還沒有的角色）
         const me = loot.team.filter((p) => !p.cpu), pick = [1, 2, 3].map((k) => el('button', k === 1 ? 'big' : '', `${k} 位電腦隊友`));
         pick.forEach((b, k) => { b.onclick = () => {
           const team = [...me];
           for (let j = 0; team.length < me.length + k + 1; j++) if (!team.some((p) => p.slot === j)) team.push({ slot: j, c: freeChar(team), cpu: true });
-          kaiGo(team, Q.STORY.go.team);
+          kaiGo(team, Q.STORY.go);
         }; });
         box.replaceChildren(...pick, back); pick[0].focus({ preventScroll: true });
       };
@@ -854,7 +861,7 @@
       T.replaceChildren('競爭模式解除', el('small', '', '合作任務開啟'));
       const go = el('button', 'big', mode === 'client' ? '等待房主…' : '進入未知關卡');
       go.disabled = mode === 'client';
-      go.onclick = () => kaiGo(loot.team, Q.STORY.go.multi);
+      go.onclick = () => kaiGo(loot.team, Q.STORY.go);
       box.replaceChildren(go);
     }
     const b = box.querySelector('button.big'); if (b) b.focus({ preventScroll: true });

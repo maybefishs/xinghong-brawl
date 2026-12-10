@@ -709,7 +709,7 @@ console.log('qi ok');
   if (miss.length) console.log('（提醒）題目缺圖：' + miss.join('、'));
   const order = [];
   for (let ch = 0; ch >= 0; ch = Q.nextChapter(ch)) order.push(Q.CHAPTERS[ch].k);
-  assert(order.join() === 'kart,puz,pop,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length, 'chapters');
+  assert(order.join() === 'kart,puz,pop,boss' && Q.CHAPTERS.every((c) => Q.okMap(c.map)) && Q.STORY.ch.length === Q.CHAPTERS.length && Q.STORY.chName.length === Q.CHAPTERS.length, 'chapters');
   console.log('chapter data ok'); }
 
 // 22. 解謎：先選先算、選錯全隊扣血不會倒且選項變灰、選對（有凱哥台詞先講）換下一題、全對過關
@@ -762,14 +762,16 @@ console.log('qi ok');
   console.log('chapters ok'); }
 // 劇情過場：魔王關前不破梗（沒有「凱哥」）、每張正式插圖都是 16:9 原圖、暫代畫面有拼法、台詞依人數（一個人不說「你們」）
 { const S = Q.STORY, said = (L) => typeof L === 'string' ? L : L.say, text = (k) => S[k].lines.map(said).join('');
-  const pre = [...S.intro, ...Object.values(S.twist).flat(), ...Object.values(S.go), ...S.ch.slice(0, 3), text('kart'), text('stage'), ...Q.PUZZLES.flatMap((q) => [q.kai].flat())].join('');
+  const boss = Q.CHAPTERS.findIndex((c) => c.k === 'boss'), notBoss = (a) => a.filter((_, i) => i !== boss);
+  const pre = [...S.intro, ...Object.values(S.twist).flat(), S.go, ...notBoss(S.ch), ...notBoss(S.chName), text('kart'), text('stage'), ...Object.values(S.popClear), S.popWin, S.popLose, ...Q.PUZZLES.flatMap((q) => [q.kai].flat())].join('');
   assert(!pre.includes('凱哥') && S.kart.who === S.anon && S.stage.who === '？？？', 'no spoiler before the boss');
   assert(S.stage.lines.length === 4 && S.kart.lines.length === 3 && S.end.lines.length === 6 && S.end.cut && S.stage.burst, 'scene lines');
   for (const k of ['kart', 'stage', 'end']) for (const L of S[k].lines) {
     assert(!L.pic || Q.SCENE_PIC[L.pic], 'scene pic ' + L.pic);
     assert(!Q.said(said(L), 1).includes('你們') && Q.said(said(L), 3).replace(/\{們\}/g, '') === Q.said(said(L), 3), 'solo wording ' + said(L));
   }
-  assert(Q.said(S.intro[3], 1).startsWith('你每天') && Q.said(S.intro[3], 2).startsWith('你們每天'), 'said');
+  assert(Q.said(S.end.lines[1], 1).includes('你真正') && Q.said(S.end.lines[1], 2).includes('你們真正'), 'said');
+  assert(typeof S.go === 'string' && S.chName[boss].includes('凱哥') && S.popClear.line.includes('{n}'), 'go / boss title / pop clear');
   for (const [k, P] of Object.entries(Q.SCENE_PIC)) {
     assert(P.img || ['kai', 'photo', 'photoKai'].includes(P.comp), 'pic source ' + k);
     if (!P.img) continue;
