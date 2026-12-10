@@ -64,10 +64,9 @@ window.Q = window.Q || {};
   const zIn = (z, t, r) => Math.abs(t.z - z) < r;   // 縱深有沒有對齊
   const box = (f) => ({ x: f.x - FW / 2, y: f.y - FH, w: FW, h: FH });
   const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-  const circleHits = (cx, cy, cz, r, f) => {   // 圓形範圍：縱深方向用半徑的一半（地面上的橢圓）
-    if (!zIn(cz, f, Math.max(ZR, r / 2))) return false;
-    const b = box(f), nx = Math.max(b.x, Math.min(cx, b.x + b.w)), ny = Math.max(b.y, Math.min(cy, b.y + b.h));
-    return (cx - nx) ** 2 + (cy - ny) ** 2 < r * r;
+  const circleHits = (cx, cy, cz, r, f) => {   // 地上的橢圓：左右 r（算身寬）、縱深 r/2，跟畫面上的範圍圈一樣；圈外的角落不算
+    const b = box(f), nx = Math.max(b.x, Math.min(cx, b.x + b.w)), ny = Math.max(b.y, Math.min(cy, b.y + b.h)), zr = Math.max(ZR, r / 2);
+    return ((cx - nx) ** 2 + (cy - ny) ** 2) / (r * r) + ((f.z - cz) / zr) ** 2 < 1;
   };
   const alive = (f) => !f.out;
   const bySlot = (st, s) => st.fighters.find((f) => f.slot === s);
@@ -485,15 +484,16 @@ window.Q = window.Q || {};
     });
     // 戰勝自己：血量到 dark.at 強制一次。凱哥飛上空中無敵，每位存活隊員出現一個黑化分身
     if (!st.gate && !B.darkDone && hp <= S.dark.at + 1e-9) {
-      Object.assign(B, { darkDone: 1, sofa: 0, refl: 0, aweT: 0, atk: 0, sk: 0, skT: 0, sp: 0 }); st.dark = 1; st.gate = null;
+      Object.assign(B, { darkDone: 1, sofa: 0, refl: 0, aweT: 0, expo: 0, atk: 0, sk: 0, skT: 0, sp: 0 }); st.dark = 1; st.gate = null;   // expo 清掉：飛上天無敵時血條不能還掛「破綻」
+      let slot = Math.max(...st.fighters.map((f) => f.slot));   // 新編號：玩家凱哥先前的分身（倒了也還在場上名單）不能撞號
       P.forEach((m, i) => {
-        const c = mkFighter({ slot: 5 + i, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
+        const c = mkFighter({ slot: ++slot, c: m.c, cpu: true, team: B.team, hpMax: Math.max(S.dark.cloneMin, Math.round((hpMax(m) - m.dmg) * S.dark.cloneHp)), spawn: [clampX(1120 - i * 96), m.z] }, 0);
         c.of = m.slot; c.dmgX = S.dark.cloneX; c.cd = SP[Q.CHARS[c.c].sp].cd; st.fighters.push(c); ev(st, 'clone', c.x, c.y - 80, c.z, m.slot);   // 分身必殺從零開始充
       });
       if (!kaiCut(st, B, 'dark')) line('dark');
     }
     if (st.dark) {
-      if (st.fighters.some((c) => c.of !== undefined && !c.out)) { Object.assign(B, { inv: 1, x: 800, z: ZC, fly: GY - 320, vx: 0, vz: 0 }); return lock(); }
+      if (st.fighters.some((c) => c.of !== undefined && c.team === B.team && !c.out)) { Object.assign(B, { inv: 1, x: 800, z: ZC, fly: GY - 320, vx: 0, vz: 0 }); return lock(); }   // 只等魔王這隊的分身：玩家凱哥召喚的分身不算
       st.dark = 0; st.rage = 1; B.inv = 0; B.fly = 0; B.spd = S.spd * S.rage.spdX; if (!kaiCut(st, B, 'rage')) line('rage');   // 分身全滅：凱哥認真了
     }
     // 空中漫步：跳到最高點後滯空
