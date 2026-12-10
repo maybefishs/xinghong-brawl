@@ -280,6 +280,7 @@ window.Q = window.Q || {};
     solved: () => chime([72, 76, 79, 84, 88, 91], 0.06, 'square', 0.07, 0.3),                                                         // 破解
     nope: bonk, immune: bonk, moved: bonk,
     getup: () => hiss(0.12, 0.1, 500, 1500, 'bandpass', 0, 1.5),                                                                       // 爬起來
+    mic: () => { tone(60, 60, 1.8, 'sawtooth', 0.05); tone(120, 120, 1.8, 'square', 0.015); for (let i = 0; i < 6; i++) hiss(0.04, 0.25, 5000, 3000, 'highpass', 0.1 + i * 0.22); tone(2400, 2600, 0.9, 'sine', 0.03, 0.6, 30); },   // 麥克風電流：嗡嗡＋劈啪＋一點回授
     kaicut: () => { boom(0.5, 0.9); tone(98, 98, 1.2, 'sawtooth', 0.08); tone(147, 147, 1.2, 'sawtooth', 0.06, 0.05); },                 // 凱哥特寫：低音重擊
     peiname: () => tone(900, 1100, 0.05, 'sine', 0.04),                                                                                // 沛董名字冒出來（很頻繁，輕輕的）
     // 必殺過場：時間停住的「鏘」＋蓄力上揚；過場結束（spgo）才放各角色的招式音效

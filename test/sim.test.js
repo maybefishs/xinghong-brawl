@@ -760,6 +760,12 @@ console.log('qi ok');
   assert(Math.abs(n.fighters[0].dmg - cr[0]) < 0.01 && !n.fighters[1].out && n.fighters.find((f) => f.boss).dmg === 0, 'carry applied to players only');
   assert(Q.carryOut(Q.newChapter(team, 1, {}))[0] === 0, 'carry never negative');
   console.log('chapters ok'); }
+// 爆爆樂通關 → 魔王戰前的神秘人舞台獨白：四句、不破梗（？？？）、插圖是 16:9 原圖
+{ const KS = Q.STORY.stage, b = require('fs').readFileSync(require('path').join(__dirname, '..', KS.img));
+  const x = b.toString('ascii', 12, 16) === 'VP8X', w = x ? b.readUIntLE(24, 3) + 1 : b.readUInt16LE(26) & 0x3fff, h = x ? b.readUIntLE(27, 3) + 1 : b.readUInt16LE(28) & 0x3fff;   // WebP 檔頭：延伸格式 VP8X／一般 VP8
+  assert(KS.lines.length === 4 && KS.who === '？？？' && !KS.lines.join('').includes('凱哥'), 'stage lines');
+  assert(b.toString('ascii', 8, 12) === 'WEBP' && Math.abs(w / h - 16 / 9) < 0.01, 'stage art 16:9 ' + w + 'x' + h);
+  console.log('stage ok'); }
 // 25. 魔王戰開場：凱哥從場外飛到中央落地、倒數 3 秒，期間誰都不能動；之後才開打
 { const E = Q.BOSS.entry, s = Q.newChapter([{ slot: 0, c: 0 }], 2, {}), B = s.fighters.find((f) => f.boss), P = s.fighters[0], x0 = P.x, ev = [];
   assert(s.intro > 0 && B.x > Q.FLOOR.x1 && !B.ground, 'boss starts off-stage in the air');

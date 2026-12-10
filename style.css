@@ -933,6 +933,38 @@ body.bossRage #game { filter: saturate(1.4) hue-rotate(-24deg) contrast(1.08); t
 .twistBox .line { margin: var(--s1) 0 0; font-size: 1.563rem; font-weight: 900; line-height: 1.5; min-height: 3em; }
 .twistBox .tap { margin: var(--s1) 0 0; text-align: right; font-size: .8rem; color: #b39ddb; animation: tapBlink 1.2s ease-in-out infinite; }
 @keyframes tapBlink { 50% { opacity: .3; } }
+/* ===== 爆爆樂通關 → 魔王戰前：神秘人舞台獨白 =====
+   全黑淡入 → 電流聲、16:9 原圖整張浮現（contain：不拉伸、不裁切，多出來的地方黑邊）→ 慢推近＋紅光脈動＋背景能量擾動（中央人物用遮罩避開，人物不變形）
+   → 最後紅光爆發、震動、淡出全黑 → main.js 接魔王戰。台詞框沿用反轉過場的 .twistBox，放左下，不擋臉和麥克風 */
+#kaiStage { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; transition: opacity .8s ease-in; cursor: pointer; overflow: hidden; }
+#kaiStage.dark { opacity: 1; }
+#kaiStage.gone { opacity: 0; transition-duration: .4s; }
+.ksPic { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity 2.4s ease-out; }
+#kaiStage.show .ksPic { opacity: 1; animation: ksPush 24s linear forwards; }
+.ksFrame { position: relative; width: min(100vw, calc(var(--view-height, 100dvh) * 16 / 9)); aspect-ratio: 16 / 9; overflow: hidden; }
+.ksFrame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ksFx { position: absolute; inset: 0; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 24% 64% at 52% 42%, transparent 64%, #000 100%); mask-image: radial-gradient(ellipse 24% 64% at 52% 42%, transparent 64%, #000 100%); }
+.ksStorm { position: absolute; inset: -32%; mix-blend-mode: screen; opacity: .64; animation: ksSpin 16s linear infinite;
+  background: conic-gradient(from 0deg at 50% 50%, transparent, rgba(255, 40, 40, .48), transparent 16%, rgba(150, 0, 48, .4), transparent 40%, rgba(255, 64, 64, .4), transparent 64%, rgba(200, 0, 32, .48), transparent 88%); }
+.ksPulse { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; animation: ksPulse 2.4s ease-in-out infinite;
+  background: radial-gradient(ellipse at 52% 40%, transparent 32%, rgba(255, 24, 24, .4) 100%); }
+#kaiStage .twistBox { position: absolute; left: var(--s5); bottom: var(--s5); margin: 0; border-color: #b71c1c; }
+#kaiStage .twistBox .line { min-height: 1.5em; }
+.ksSkip { position: absolute; top: var(--s2); right: var(--s2); z-index: 1; min-height: 40px; padding: var(--s1) var(--s2); font-size: .8rem;
+  background: rgba(10, 10, 16, .72); color: #fff; border: 2px solid rgba(255, 255, 255, .64); }
+#kaiStage [hidden] { display: none; }
+#kaiStage.burst .ksFrame { animation: ksShake .48s linear; }
+#kaiStage.burst::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle at 52% 40%, #fff 0, #ff1744 32%, #b71c1c 72%); animation: ksFlash .72s ease-out forwards; }
+#kaiStage.out .ksPic, #kaiStage.out .twistBox, #kaiStage.out .ksSkip { opacity: 0; transition: opacity .48s ease-in; }
+@keyframes ksPush { from { transform: scale(1); } to { transform: scale(1.08); } }
+@keyframes ksSpin { to { transform: rotate(360deg); } }
+@keyframes ksPulse { 50% { opacity: .32; } }
+@keyframes ksShake { 0%, 100% { translate: 0 0; } 16% { translate: -16px 8px; } 32% { translate: 16px -8px; } 48% { translate: -8px -8px; } 64% { translate: 8px 8px; } 80% { translate: -4px 4px; } }
+@keyframes ksFlash { 0% { opacity: 0; } 16% { opacity: .88; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #kaiStage.show .ksPic, .ksStorm, .ksPulse, #kaiStage.burst .ksFrame { animation: none; } }
+@media (max-height: 480px) { #kaiStage .twistBox { left: var(--s2); bottom: var(--s2); } .ksSkip { top: var(--s1); right: var(--s1); } }
 .twistEnd .ttl { margin: var(--s2) 0 0; font-size: 1.953rem; font-weight: 900; color: #ffd23c; }
 .twistEnd .ttl small { display: block; font-size: 1.25rem; color: #fff; }
 .twistEnd .row { margin-top: var(--s2); }

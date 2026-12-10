@@ -26,6 +26,7 @@
   const kartOnly = () => game() === 'kart';
   const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
+  let ks = null, ksWait = null;     // 爆爆樂通關後的神秘人舞台獨白（ksStart）：進行中的狀態、勝利音效後等著中斷的計時器
   let picks = [0, 1, Q.RND, Q.RND];  // 本機每個位置的角色：P1、P2（單人遊玩時是電腦）、其他電腦
   let act = 0;                      // 選角時正在幫哪個位置選（本機＝位置索引；線上房主＝slot）
   const cfg = { vsCpu: false, n: 0, lv: 2, map: Q.MAP0 };   // 本機：是否對戰電腦、電腦台數、難度、地圖（線上房主也用這些）
@@ -35,6 +36,7 @@
   let snaps = [], pendingEv = [], lastBits = -1, lastSend = 0;
 
   function show(id) {
+    if (id !== 'result') { clearTimeout(ksWait); ksWait = null; if (ks) ksStop(); }   // 離開結算（進魔王戰、回標題、斷線）：舞台獨白收掉
     if (twistTimer !== null) { clearTimeout(twistTimer); twistTimer = null; document.body.classList.remove('glitch'); }
     if (id === 'battle' || screen === 'battle') Q.clearFx();
     if (id !== 'battle') {
@@ -69,7 +71,7 @@
     Q.chat.where(id === 'battle' ? 'play' : room ? 'lobby' : '');   // 在線名單上的狀態：對戰中、在房間裡的人不能被邀請
     renderInvite();
     Q.resetTouch();   // 換畫面時手指可能還按著：清掉，下一局不會一開場就自己走
-    if (id !== 'twist') Q.music.play(id === 'battle' ? battleMusic : 'menu');   // 反轉過場：沿用按下收下獎勵時換的反轉音樂
+    if (id !== 'twist' && !ks) Q.music.play(id === 'battle' ? battleMusic : 'menu');   // 舞台獨白中音樂是斷的，客戶端晚一步進結算也不能把它接回來   // 反轉過場：沿用按下收下獎勵時換的反轉音樂
     if (id === 'battle') Q.sfx('start');
     else {   // 鍵盤使用者：焦點直接落在這個畫面的主要按鈕
       const b = [...document.querySelectorAll(`#${id} button.big`)].find((x) => x.offsetParent);
@@ -479,6 +481,11 @@
         if (m.t === 'twist' && mode === 'client' && Number.isInteger(m.n) && loot &&
             (screen === 'loot' || (['battle', 'result'].includes(screen) && canContinueWithoutLoot(resultState())))) twist(m.n);
         if (m.t === 'twLine' && mode === 'client' && screen === 'twist' && typeof m.line === 'string') kaiSay(m.line.slice(0, 64));
+        if (m.t === 'ks' && mode === 'client' && ['battle', 'result'].includes(screen)) {   // 神秘人舞台獨白：照房主的進度播
+          if (m.k === 'start') ksStart();
+          else if (m.k === 'line' && Number.isInteger(m.i) && Q.STORY.stage.lines[m.i]) ksLine(m.i);
+          else if (m.k === 'end') ksEnd();
+        }
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           if (!graphicsLost) for (const e of m.ev) (m.st.pop ? Q.popView.event : Q.fx)(e);
@@ -579,11 +586,15 @@
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
     show('result');
+    if (proceed) {   // 劇情通關：勝利音效響一下，接著音樂中斷、神秘人登台（房主／本機計時；客戶端等房主訊息）
+      new Image().src = Q.STORY.stage.img + '?v=' + VER;
+      clearTimeout(ksWait); ksWait = mode === 'client' ? null : setTimeout(() => { ksWait = null; if (screen === 'result') ksStart(); }, Q.STORY.stage.wait * 1000);
+    }
   }
   function showResult() {
     const s = resultState();
     if (mode === 'host') pushBattleState();
-    Q.music.play('menu');
+    if (!ks) Q.music.play('menu');
     if (s.pop) return showPopResult(s);
     $('#result').classList.remove('pop-result');
     $('#btnRepick').hidden = $('#btnHostLobby').hidden = $('#btnAgain').hidden = $('#btnHostAgain').hidden = false;
@@ -696,6 +707,75 @@
     renderLoot();
   }
   function pushLoot() { if (mode === 'host' && room) Q.net.broadcast({ t: 'loot', loot }); }
+
+  // ===== 爆爆樂通關 → 魔王戰前：神秘人舞台獨白（只在劇情模式，Q.STORY.stage）=====
+  // 房主／本機推進：點一下＝還在打字就整句出來、打完就下一句；講完 hold 秒自動下一句；可跳過。房主廣播 {t:'ks'} 給客戶端照播，
+  // 客戶端點一下只把自己畫面的字打完（進度跟房主走）。最後：紅光爆發＋低頻衝擊＋震動 → 淡出全黑 → advanceChapter（房主廣播 start）→ 魔王戰音樂
+  const KS = Q.STORY.stage, ksSeen = new WeakSet();   // 同一場爆爆樂只演一次（重試後再贏是新的一場）
+  const ksLead = () => mode !== 'client';
+  const ksSend = (k, i) => { if (mode === 'host') Q.net.broadcast({ t: 'ks', k, ...(i === undefined ? {} : { i }) }); };
+  const ksTimers = () => { clearTimeout(ks.t); clearInterval(ks.ty); };
+  function ksStart() {
+    if (ks) return;
+    if (ksLead()) { if (!st?.pop?.story || st.winTeam !== 0 || ksSeen.has(st)) return; ksSeen.add(st); }
+    clearTimeout(ksWait); ksWait = null;
+    ks = { i: -1, typing: false, end: false };
+    ksSend('start');
+    Q.music.stop();   // 勝利音樂突然斷掉
+    const box = $('#kaiStage');
+    $('#ksImg').src = KS.img + '?v=' + VER; $('#ksWho').textContent = KS.who; $('#ksSay').textContent = '';
+    $('#ksBox').hidden = $('#ksTap').hidden = true; $('#ksSkip').hidden = !ksLead();
+    box.className = ''; box.hidden = false; void box.offsetWidth; box.classList.add('dark');   // 結算畫面淡出到全黑
+    ks.t = setTimeout(() => {
+      Q.sfx('mic'); box.classList.add('show');   // 麥克風電流聲，圖從黑暗中浮現
+      if (ksLead()) ks.t = setTimeout(() => ksLine(0), KS.lead * 1000);
+    }, 900);
+  }
+  function ksLine(i) {
+    if (!ks) ksStart();   // 客戶端漏收開場訊息
+    if (!ks || ks.end) return;
+    ksTimers(); ks.i = i; ks.typing = true; ksSend('line', i);
+    $('#kaiStage').classList.add('dark', 'show');
+    const text = KS.lines[i], say = $('#ksSay'); let n = 0;
+    $('#ksBox').hidden = false; $('#ksTap').hidden = true; say.textContent = '';
+    Q.sfx('line');
+    ks.ty = setInterval(() => { say.textContent = text.slice(0, ++n); if (n >= text.length) ksTyped(); }, 1000 / KS.cps);   // 逐字
+  }
+  function ksTyped() {   // 整句出來；房主／本機 hold 秒後自動下一句
+    if (!ks || ks.i < 0) return;
+    ksTimers(); ks.typing = false; $('#ksSay').textContent = KS.lines[ks.i]; $('#ksTap').hidden = !ksLead();
+    if (ksLead()) ks.t = setTimeout(ksNext, KS.hold * 1000);
+  }
+  function ksNext() { if (ks && !ks.end) { if (ks.i < KS.lines.length - 1) ksLine(ks.i + 1); else ksEnd(); } }
+  function ksTap() {
+    if (!ks || ks.end) return;
+    if (ks.typing) ksTyped();
+    else if (ksLead() && ks.i >= 0) ksNext();
+  }
+  function ksEnd() {   // 最後一句講完（或跳過）
+    if (!ks) ksStart();
+    if (!ks || ks.end) return;
+    ksTimers(); ks.end = true; ksSend('end');
+    const box = $('#kaiStage'); box.classList.add('dark', 'show', 'burst');
+    Q.sfx('kaicut'); Q.sfx('boom');   // 紅光爆發＋低頻衝擊
+    ks.t = setTimeout(() => {
+      box.classList.add('out');   // 快速淡出到黑畫面
+      if (ksLead()) ks.t = setTimeout(() => {
+        if (mode === 'host' && !popCompat()) ksStop();   // 有人版本太舊開不了：收掉黑幕，結算畫面上的提示才看得到
+        advanceChapter();   // 魔王戰：begin → show('battle') 收掉黑幕、放魔王戰音樂
+      }, 600);
+    }, 700);
+  }
+  function ksStop() {
+    if (!ks) return;
+    ksTimers(); ks = null;
+    const box = $('#kaiStage'); box.classList.add('gone');
+    setTimeout(() => { if (!ks) { box.hidden = true; box.className = ''; } }, 400);
+  }
+  $('#kaiStage').addEventListener('click', (e) => { if (!e.target.closest('button')) ksTap(); });
+  document.addEventListener('keydown', (e) => {   // 鍵盤：Enter／空白鍵＝點一下
+    if (ks && (e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('button')) { e.preventDefault(); ksTap(); }
+  });
 
   // ===== 劇情反轉：訊號干擾 → 藏鏡人台詞（依真人人數）→ 選擇 =====
   function twist(n) {
@@ -1338,9 +1418,10 @@
   on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
   on('#btnLoot', startLoot);
   on('#btnLootH', startLoot);
-  const continueStory = () => st?.pop?.story && st.winTeam === 0 ? advanceChapter() : continueWithoutLoot();
+  const continueStory = () => st?.pop?.story && st.winTeam === 0 ? (ksSeen.has(st) ? advanceChapter() : ksStart()) : continueWithoutLoot();   // 爆爆樂通關：先演神秘人獨白（按鈕＝不等了，馬上開演）
   on('#btnStoryLocal', continueStory);
   on('#btnStoryHost', continueStory);
+  on('#ksSkip', () => { if (ks && ksLead()) ksEnd(); });   // 跳過劇情：直接爆發接魔王戰（客戶端沒有這顆，跟房主走）
   on('#btnLootDone', () => {
     if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist();
   });
