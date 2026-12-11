@@ -80,6 +80,7 @@
       if (b) b.focus({ preventScroll: true });
     }
   }
+  Q.show = show;   // meta.js（圖鑑、成就、排行榜、玩家資料）換畫面用
   const msg = (t) => { $('#onlineMsg').textContent = t || ''; };
 
   // ===== 選角（格鬥遊戲式）：上排角色頭像格，下排每個玩家一張卡 =====
@@ -185,8 +186,8 @@
   function slotCards(box, players, cur, h) {
     const cards = players.map((p) => {
       // 玩家卡：角色卡圖（名字畫在圖上）；隨機用玩家色底圖＋「？ 隨機」
-      const rnd = p.c === Q.RND, who = Q.label(p) + (p.you ? '（你）' : ''),
-        d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who), rnd ? el('b', 'rnd', '？ 隨機') : '', el('span', 'nm', Q.nameOf(p.c)));   // nm：手機縮成小籤時才顯示（大卡的名字畫在圖上）
+      const rnd = p.c === Q.RND, who = (!p.cpu && typeof p.n === 'string' && p.n ? p.n.slice(0, 12) : Q.label(p)) + (p.you ? '（你）' : ''),
+        d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who, !p.cpu && typeof p.tt === 'string' && p.tt ? el('small', 'tt', p.tt.slice(0, 8)) : ''), rnd ? el('b', 'rnd', '？ 隨機') : '', el('span', 'nm', Q.nameOf(p.c)));   // nm：手機縮成小籤時才顯示（大卡的名字畫在圖上）
       d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
       d.style.backgroundImage = `url(art/cards/${rnd ? 'p' + (p.slot + 1) : Q.CHARS[p.c].id}.webp)`;
       d.setAttribute('aria-label', `${who}：${Q.nameOf(p.c)}`);
@@ -462,6 +463,7 @@
         }
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
         if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
+        if (m.t === 'me') { const s = (v, k) => typeof v === 'string' ? v.trim().slice(0, k) : ''; p.nick = s(m.n, 12); p.tt = s(m.tt, 8); pushLobby(); renderLobby(); }
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
       },
       leave(slot) {
@@ -500,7 +502,7 @@
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
   const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
-    game: room.game, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu })) });
+    game: room.game, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號（舊版客戶端不認得，會略過）
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
@@ -554,6 +556,7 @@
           Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story' });
           mode = null; st = null; msg('');
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
+          if (!room.meSent) { room.meSent = 1; Q.net.send({ t: 'me', ...Q.prof.badge() }); }   // 只送一次：房主收到後會再廣播 lobby
           show('lobby'); renderLobby();
         }
         if (m.t === 'start') {
@@ -583,6 +586,7 @@
         if (m.t === 's' && mode === 'client' && m.st && Array.isArray(m.ev)) {
           snaps.push({ t: performance.now(), st: m.st }); if (snaps.length > 2) snaps.shift();
           if (!graphicsLost) for (const e of m.ev) (m.st.pop ? Q.popView.event : Q.fx)(e);
+          for (const e of m.ev) Q.prof.ev(e, m.st, room ? room.you : 0);   // 成就追蹤：畫面中斷時照樣記
         }
       },
       close() { if (room) retry('與房主的連線中斷了'); },
@@ -613,7 +617,7 @@
     qr.hidden = !room.host || !location.protocol.startsWith('http');
     $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
     // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己
-    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you })), me = list.find((p) => p.you);
+    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
     if (!room.host || !list.some((p) => p.slot === act && (p.you || p.cpu))) act = room.you;
     const cur = list.find((p) => p.slot === act) || me;
     slotCards($('#players'), list, cur, !room.host ? {} : {
@@ -1405,6 +1409,7 @@
     }
     let view = st;
     if (mode === 'local' || mode === 'host') {
+      if (!st.mid) st.mid = Q.prof.newMid();   // 這一場的編號：跟著畫面同步給客戶端，伺服器用來對同一場的多方回報、防重複結算
       // 爆爆樂留住前景掉幀的時間，避免低幀率拉長水球秒數。分批追上，隱藏分頁時暫停。
       if (st.pop) acc = document.hidden ? 0 : acc + elapsed;
       else acc += dt;
@@ -1442,7 +1447,7 @@
         for (const k in cpus) inputs[k] = st.pop ? Q.popAI(st, +k, cfg.lv) : Q.ai(st, +k, cpus[k]);
         prevF = new Map(st.fighters.map((f) => [f.slot, { x: f.x, y: f.y, z: f.z, walk: f.walk }]));
         Q.step(st, inputs);
-        for (const e of st.events) { (st.pop ? Q.popView.event : Q.fx)(e); if (mode === 'host') pendingEv.push(e); }
+        for (const e of st.events) { (st.pop ? Q.popView.event : Q.fx)(e); Q.prof.ev(e, st, 0); if (mode === 'host') pendingEv.push(e); }
         st.events = [];
         if (mode === 'host' && ++tick % 2 === 0) {
           if (st.pop) popBroadcast = true;
@@ -1468,6 +1473,7 @@
       return;
     }
     keysView = view;
+    Q.prof.tick(view, mode === 'client' ? (room ? room.you : 0) : 0);
     renderPuz(view);
     if (view.pop) {
       Q.popView.render(view, now / 1000, meSlots(view));
@@ -1478,6 +1484,8 @@
       hud(view);
     }
     if (view.over && !(view.frz > 0) && !resultTimer) {
+      // 成就、戰績、獎勵：每一場只在這裡結算一次（劇情章節、卡丁車、爆爆樂、大亂鬥都會經過這裡）
+      Q.prof.end(view, { me: mode === 'client' ? (room ? room.you : 0) : 0, game: storyOn() ? 'story' : game(), online: mode === 'host' || mode === 'client', room: room && room.code });
       if (view.kart && !kartOnly()) {   // 劇情玩命關頭：看完抵達名次 → 紅門過場 → 第二章（客戶端等房主訊息）
         new Image().src = Q.SCENE_PIC.door.img + '?v=' + VER;
         resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) ksStart('kart') || advanceChapter(); }, 4000);

@@ -275,6 +275,7 @@ window.Q = window.Q || {};
   const skKey = (n) => n && (n.b ? 'boss' + n.k : Q.CHARS[n.c] && Q.CHARS[n.c].id + n.k);
   const bonk = () => { tone(200, 140, 0.1, 'triangle', 0.15); hiss(0.06, 0.12, 900, 400, 'lowpass'); };   // 打了沒用：悶悶一聲
   const SFX = {
+    achv: () => { chime([72, 76, 79, 84, 88], 0.08, 'triangle', 0.1, 0.5); tone(1046, 1568, 0.3, 'sine', 0.05, 0.35); },   // 成就解鎖
     hit: (e) => { const big = (e && e.n) > 900; hiss(big ? 0.22 : 0.12, big ? 0.7 : 0.45, 2500, 300, 'lowpass'); tone(big ? 150 : 200, 50, big ? 0.22 : 0.14, 'sine', big ? 0.6 : 0.4); if (big) tone(90, 40, 0.3, 'square', 0.12); },
     block: () => { tone(1400, 1300, 0.12, 'triangle', 0.14); tone(2100, 2000, 0.1, 'sine', 0.08); hiss(0.05, 0.2, 6000, 6000, 'highpass'); },
     swing: () => hiss(0.13, 0.22, 700, 3200, 'bandpass', 0, 1.5),

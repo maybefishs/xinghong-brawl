@@ -2,9 +2,11 @@
 assets/
 tools/*
 !tools/prepare_pop_art.py
+!tools/meta-art.ipynb
 test/*
 !test/sim.test.js
 !test/pop.test.js
+!test/achv.test.js
 !test/harness.js
 !test/balance.js
 !test/boss.js
@@ -13,3 +15,4 @@ character-check.png
 *.md
 __pycache__/
 .wrangler/
+!tools/ASSETS.md

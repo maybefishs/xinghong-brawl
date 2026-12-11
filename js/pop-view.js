@@ -13,6 +13,7 @@
   const itemLabel = { capacity: '水球容量', power: '水柱威力', speed: '移動速度',
     shield: '護盾', remote: '遙控', kick: '踢球', pin: '迴紋針', chair: '辦公椅', pipe: '大水管',
     pen: '鋼筆', spring: '彈簧鞋', banana: '香蕉皮', tack: '圖釘', glove: '手套' };
+  Q.POP_ITEM_LABEL = itemLabel;   // 圖鑑也用同一份名稱
   const toasts = [], toolFx = [], thoughts = [];   // thoughts：劇情雜念消散字（同時最多 3 個、至少隔 0.5 秒，擋不到人太久）
   const hurts = [];   // 劇情：被小怪咬到頭上飄的「-5」
   let bossCall = -10, shade = null;   // 凱哥剪影現身的大字時間；剪影圖（凱哥走路圖塗黑，第一次用到才做）

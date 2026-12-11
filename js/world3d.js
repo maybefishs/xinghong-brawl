@@ -1311,7 +1311,7 @@ window.Q = window.Q || {};
     const wide = viewWidth / viewHeight > 1.2;
     moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
     camera.updateMatrixWorld();
-    const box = document.querySelector('.screen:not([hidden]) :is(.titleCol, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
+    const box = document.querySelector('.screen:not([hidden]) :is(.home, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
     const left = box ? box.getBoundingClientRect().right + 24 : viewWidth * 0.382, room = viewWidth - 24 - left;
     const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(viewWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
     document.body.classList.remove('bossRage');
