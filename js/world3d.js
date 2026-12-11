@@ -1394,7 +1394,7 @@ window.Q = window.Q || {};
   // ===== 第二章：稅務局卡丁車（同一個 renderer 換一個場景，像漩渦那樣）。座標直接用規則的公尺：x、z 平面，h = 車頭方向 =====
   // 車子是使用者畫的平面圖：依鏡頭看車的角度換 8 方向；右半邊用左半邊的圖左右翻（fl 斜前、l 左側、br 右後）
   const KV = ['f', 'fl', 'l', 'br', 'b', 'br', 'l', 'fl'], KFLIP = [0, 0, 0, 1, 0, 0, 1, 1];   // 鏡頭在車的 0°、45°…315°（往左為正）
-  const KH = { f: 1.9, fl: 1.9, l: 1.6, b: 1.9, br: 1.9 };   // 各角度圖的顯示高度（公尺）：側面圖比較扁，給矮一點，車長才不會太誇張
+  const KH = { f: 2.3, fl: 2.3, l: 1.9, b: 2.3, br: 2.3 };   // 各角度圖的顯示高度（公尺）：12/11 車圖改成頭大車小（頭佔上半），整張加高，車身才不會縮太小；側面圖比較扁，給矮一點
   const kTex = {};
   const kartTex = (c, v) => {
     const k = Q.CHARS[c].id + '-' + v;
@@ -1862,7 +1862,7 @@ window.Q = window.Q || {};
     const layer = document.getElementById('tags'), seen = new Set();
     if (!split) for (const f of fs) {
       if (f.gone || follow.includes(f)) continue;
-      const v = tmpV.set(f.x, f.y + 2.4, f.z).project(cam), d = Math.hypot(f.x - cam.position.x, f.z - cam.position.z);
+      const v = tmpV.set(f.x, f.y + 2.8, f.z).project(cam), d = Math.hypot(f.x - cam.position.x, f.z - cam.position.z);
       if (v.z > 1 || d > 90) continue;
       const key = 'k' + f.slot + ':' + f.c; seen.add(key);
       let el = tagEls.get(key);

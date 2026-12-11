@@ -1181,9 +1181,10 @@
       box.replaceChildren(el('ol', 'kRank', ...s.fighters.map((f) => {
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
-      })), el('div', 'kMe', el('b', 'kPlace', el('span', '', ''), el('small', '', '/' + n)), el('span', 'kLap', '')), map,
-      el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')), el('div', 'kNitro', Object.assign(el('img', ''), { src: 'art/ui/k_nitro.webp' + assetVersion, alt: '加速' }), el('i', '', ''), el('i', '', '')),
-      el('div', 'kHint', Q.isTouch ? '左手轉向，右手按油門。按住倒車鍵會先煞停再倒退。轉彎時按住甩尾，放開衝刺。'
+      })), el('p', 'kTime', ''), el('div', 'kMe', map, el('span', 'kLap', '')),
+      el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
+      el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
+      el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
         : 'W／S 前進、倒車　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -1197,25 +1198,25 @@
     if (!document.body.classList.contains('kartOn')) Q.resetTouch();
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); if (li.dataset.r !== String(f.rank)) li.dataset.r = f.rank; } }   // data-r：前三名號碼金銀銅
-    setTxt(box.querySelector('.kPlace span'), String(F.rank));
-    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！魔王戰護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `第 ${Q.trackLap(F.prog)}／${KC.laps} 圈`);
+    const rt = F.fin || (s.intro > 0 ? 0 : s.t), cs = Math.floor(rt * 100);   // 計時（分:秒:百分秒），完賽就停在完賽時間
+    setTxt(box.querySelector('.kTime'), [Math.floor(cs / 6000), Math.floor(cs / 100) % 60, cs % 100].map((v) => String(v).padStart(2, '0')).join(':'));
+    setTxt(box.querySelector('.kSpeed span'), (Math.abs(F.v || 0) * 3.6).toFixed(1));
+    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `${Q.trackLap(F.prog)}/${KC.laps}圈`);
     const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
     const itemPic = I ? `art/ui/i_${F.it}.webp${assetVersion}` : '';   // 道具圖：Colab 畫的 3D Q 版（香蕉皮、罰單、咖啡、公文）
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
     if (Q.isTouch) {
       const pad = $('.kartPad'), id = Q.CHARS[F.c].id;
-      if (pad.dataset.driver !== id) {   // 換駕駛：按鍵底色換成角色色，油門鍵和方向盤握把放自己的大頭
+      if (pad.dataset.driver !== id) {   // 換駕駛：DRIVE 外圈帶自己角色的代表色
         pad.dataset.driver = id;
         $('#touch').style.setProperty('--me-cc', Q.CH_COL[F.c]);
-        pad.querySelector('.drv').replaceChildren(Q.headEl(F.c, 64));
-        $('.kartKnob').replaceChildren(Q.headEl(F.c, 64));
       }
       const item = pad.querySelector('[data-k="A"]'), ip = item.querySelector('.ic'), want = itemPic || 'art/ui/k_item.webp';   // 有道具：鍵上直接換成那個道具
       item.classList.toggle('has', !!I); if (ip.getAttribute('src') !== want) ip.setAttribute('src', want);
       const itemName = I ? `使用道具，${I.n}` : '道具';
       if (item.getAttribute('aria-label') !== itemName) item.setAttribute('aria-label', itemName);
-      const nb = pad.querySelector('[data-k="V"]'); setTxt(nb.querySelector('.cnt'), F.nb > 0 ? String(F.nb) : ''); nb.classList.toggle('none', !(F.nb > 0));   // 加速鍵：右上角顯示存了幾次
+      pad.querySelectorAll('.kN2o').forEach((b, i) => b.classList.toggle('none', !(F.nb > i)));   // 兩顆 N₂O：存了幾格亮幾顆
     }
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';
