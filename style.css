@@ -392,8 +392,9 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 @media (prefers-reduced-motion: reduce) { .bar .trail, .bar .hp { transition: none; } .hc.low:not(.out) .bar, .sa.ok i { animation: none; } }
 #rotate { display: none; }
 @media (pointer: coarse) and (orientation: portrait) {
-  #rotate { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center;
-    background: rgba(35,34,46,.88); color: #fff; font-size: 1.563rem; pointer-events: auto; }
+  #rotate { display: flex; flex-direction: column; gap: var(--s2); position: fixed; inset: 0; z-index: 96; align-items: center; justify-content: center;
+    background: rgba(35,34,46,.94); color: #fff; font-size: 1.563rem; text-align: center; padding: var(--s3); pointer-events: auto; }
+  #rotate small { font-size: 1rem; opacity: .8; }
   #touch { visibility: hidden; }
 }
 @media (max-height: 480px) {   /* 手機橫拿：整體縮一級，左右各留 72px 給離開鍵、音樂鍵 */

@@ -359,8 +359,19 @@
       intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
     }
     pzKey = '';
-    if (Q.isTouch) try { document.documentElement.requestFullscreen().then(() => window.screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* 不支援 */ }
+    goLandscape();   // 中途退出全螢幕的話，開打時再轉一次
   }
+
+  // 12/11：手機一打開、第一次點畫面就全螢幕＋鎖橫向（選單、爆爆樂選單也是橫的），不用等開打。
+  // ponytail: iPhone Safari 沒有鎖方向的 API，只能靠「請把手機轉成橫向」提示；安裝成 App 的由 app.webmanifest 的 orientation 決定
+  function goLandscape() {
+    if (!Q.isTouch) return;
+    const lock = () => { try { window.screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* 不支援 */ } };
+    if (document.fullscreenElement) return lock();
+    try { document.documentElement.requestFullscreen().then(lock, lock); } catch (e) { lock(); }
+  }
+  document.addEventListener('pointerup', goLandscape, { once: true });
+  $('#rotate').addEventListener('click', goLandscape);   // 退出全螢幕後又直拿：點提示再轉一次
 
   // 設定頁：版本 = 網址上的 ?v=（每次部署都換，CI 檢查）；最後更新 = 首頁檔案的 Last-Modified（GitHub Pages 部署時間），都不用手動維護
   {
