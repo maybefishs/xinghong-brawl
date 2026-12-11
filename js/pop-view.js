@@ -358,7 +358,7 @@
   }
   const focus = { x: (P.W - 1) / 2, y: (P.H - 1) / 2 };   // 鏡頭中心（格子座標）；自己被淘汰後停在最後位置
   function render(st, now, seats = []) {
-    const width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    const width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2) * (Q.GFX?.[Q.gfx] ?? 1);   // 掉幀時跟 3D 一起降解析度
     if (!width || !height) return;
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);

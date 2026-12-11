@@ -1159,10 +1159,13 @@ window.Q = window.Q || {};
   }
 
   // ===== 初始化 =====
+  // 畫質等級：main.js 偵測到連續掉幀就 Q.gfx++（只降不升），3D 和爆爆樂畫布都乘上這個解析度倍率
+  Q.gfx = 0; Q.GFX = [1, .8, .66, .55];
+  const pixelRatio = () => Math.min(devicePixelRatio, LITE ? 1.25 : 1.75) * Q.GFX[Q.gfx];
   Q.init3D = (canvas) => {
     cv = canvas;
     renderer = new T.WebGLRenderer({ canvas, antialias: !LITE, alpha: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 1.75));
+    renderer.setPixelRatio(pixelRatio());
     renderer.outputEncoding = T.sRGBEncoding;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = LITE ? T.PCFShadowMap : T.PCFSoftShadowMap;
     scene = new T.Scene();
@@ -1172,7 +1175,7 @@ window.Q = window.Q || {};
     const fit = () => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
-      const ratio = Math.min(devicePixelRatio, LITE ? 1.25 : 1.75);
+      const ratio = pixelRatio();
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
       if (w === viewWidth && h === viewHeight) return;
       viewWidth = w; viewHeight = h;
@@ -1181,6 +1184,7 @@ window.Q = window.Q || {};
       camera.updateProjectionMatrix();
     };
     addEventListener('resize', fit);
+    Q.onGfx = fit;
     new ResizeObserver(fit).observe(canvas);
     fit();
   };

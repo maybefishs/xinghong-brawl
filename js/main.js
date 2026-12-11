@@ -1383,10 +1383,21 @@
   document.addEventListener('visibilitychange', () => {
     if (st?.pop) { last = performance.now(); acc = 0; }
   });
+  // 120／144Hz 手機每次 rAF 都重畫 → 顯卡工作量翻倍、一頓一頓。規則本來就是 60Hz，間隔不到 10ms 的那張跳過（90Hz 照畫）
+  // 對戰中最近 90 張有一半以上超過 24ms（低於約 40fps）→ 降一級解析度（Q.gfx 最多到 3，只降不升，同一次開啟都有效）
+  let drawN = 0, slowN = 0, fpsN = 0, fpsT = 0;
+  const fpsEl = /[?&]fps\b/.test(location.search) && document.body.appendChild(document.createElement('div'));   // 網址加 ?fps 顯示每秒張數，手機回報卡頓用
+  if (fpsEl) fpsEl.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:999;padding:4px 8px;border-radius:8px;background:#000a;color:#fff;font:700 .8rem/1 monospace;pointer-events:none';
   function frame(now) {
     requestAnimationFrame(frame);
+    if (now - last < 10) return;
     const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, elapsed);
     last = now;
+    if (fpsEl && ++fpsN === 30) { fpsEl.textContent = `${Math.round(30000 / (now - fpsT))} fps · 畫質 ${Q.gfx}`; fpsT = now; fpsN = 0; }
+    if (screen === 'battle' && elapsed < .2 && Q.gfx < Q.GFX.length - 1) {   // 切背景、讀圖的長停頓不算
+      drawN++; if (elapsed > .024) slowN++;
+      if (drawN >= 90) { if (slowN > 45) { Q.gfx++; Q.onGfx?.(); } drawN = slowN = 0; }
+    }
     if (graphicsLost && !document.body.classList.contains('popOn')) return;
     if (screen !== 'battle') {
       if (!document.body.classList.contains('popMenuOn')) Q.renderMenu(now / 1000, dt);
