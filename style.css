@@ -1231,7 +1231,7 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
 /* 觸控（參考圖排法）：左邊兩片半透明左右鍵；右下大顆 DRIVE（油門），上面兩顆 N₂O 加速，左上道具、左下倒車 */
 .kartSteer, .kartPad, body.kartOn .stick, body.kartOn .pad { display: none; }
 body.kartOn #touch { --kart-ring: 168px; --kart-hit-pad: 16px; --kpw: 80px; --kph: 112px;
-  --kg: 96px; --kn: 56px; --ki: 56px; --kk: 48px; --knx1: -40px; --knx2: 32px; --kny: -104px; --kix: -112px; --kiy: -48px; --kky: 32px; }
+  --kg: 96px; --kr: 24px; --kn: 56px; --ki: 56px; --kk: 48px; --knx1: -40px; --knx2: 32px; --kny: -104px; --kix: -112px; --kiy: -48px; --kky: 32px; }
 /* 方向鍵的感應範圍沒變：整塊 --kart-ring 方框＋四周 --kart-hit-pad 都能按，按左半邊左轉、右半邊右轉 */
 body.kartOn .kartSteer {
   position: absolute; display: grid; place-items: center; padding: var(--kart-hit-pad);
@@ -1247,13 +1247,22 @@ body.kartOn .kartSteer {
 .kartSteer[data-turn="l"] span:first-child .ar, .kartSteer[data-turn="r"] span:last-child .ar { stroke: #fff; }
 .kartKnob { display: none; }
 body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
-  right: calc(max(24px, env(safe-area-inset-right)) + var(--kg) / 2); bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--kg) / 2); }
+  right: calc(max(24px, env(safe-area-inset-right)) + var(--kg) / 2 + var(--kr)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--kg) / 2 + var(--kr)); }
 .kartPad button { position: absolute; left: 0; top: 0; width: var(--kn); height: var(--kn); min-height: 0; padding: 0; translate: -50% -50%; border-radius: 50%;
   display: grid; place-items: center; color: #fff; border: 2px solid #ffffff6b; box-shadow: 0 2px 8px #0004;
   background: radial-gradient(circle at 50% 35%, rgba(48,62,90,.42), rgba(10,18,36,.52)); touch-action: none; pointer-events: auto; transition: transform .08s; }
 .kartPad button.on { transform: scale(.92); background: radial-gradient(circle at 50% 35%, #ffffff66, #ffffff29); }
+/* DRIVE 外圈（寬 --kr）：手指從 DRIVE 滑到左／右外圈＝往那邊甩尾；甩尾中那半圈亮藍色，甩夠久（放開會加速）變橘色，跟車後火花同色 */
+.kDrive { position: absolute; left: 0; top: 0; width: calc(var(--kg) + var(--kr) * 2); height: calc(var(--kg) + var(--kr) * 2); translate: -50% -50%; border-radius: 50%;
+  border: 2px solid #ffffff40; background: rgba(10,18,36,.24); pointer-events: auto; touch-action: none; --dc: #40c4ffa6; }
+.kDrive.hot { --dc: #ff6d00b3; }
+.kDrive[data-drift="l"] { background: conic-gradient(transparent 0 50%, var(--dc) 50% 100%), rgba(10,18,36,.24); }
+.kDrive[data-drift="r"] { background: conic-gradient(var(--dc) 0 50%, transparent 50% 100%), rgba(10,18,36,.24); }
+.kDrive .kDr { position: absolute; top: 50%; width: 12px; height: 16px; translate: 0 -50%; fill: none; stroke: #ffffffb3; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.kDrive .kDr.l { left: calc((var(--kr) - 12px) / 2); } .kDrive .kDr.r { right: calc((var(--kr) - 12px) / 2); }
+.kDrive[data-drift="l"] .kDr.l, .kDrive[data-drift="r"] .kDr.r { stroke: #fff; }
 /* DRIVE：最大顆；外圈帶一點自己角色的代表色 */
-.kartPad .kGas { width: var(--kg); height: var(--kg); border-width: 4px; border-color: color-mix(in srgb, var(--me-cc, #fff) 35%, #ffffff9e);
+.kartPad .kGas { left: 50%; top: 50%; width: var(--kg); height: var(--kg); border-width: 4px; border-color: color-mix(in srgb, var(--me-cc, #fff) 35%, #ffffff9e);
   box-shadow: inset 0 0 0 6px rgba(10,18,36,.28), inset 0 0 0 8px #ffffff29, 0 0 16px color-mix(in srgb, var(--me-cc, #fff) 40%, transparent); }
 .kartPad .kGas svg { position: absolute; inset: 0; margin: auto; width: 61.8%; height: 61.8%; fill: none; stroke: #ffffff4d; stroke-width: 4; stroke-linecap: round; pointer-events: none; }
 .kartPad .kGas b { position: relative; font-size: 1.25rem; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 2px 0 #0b1424; pointer-events: none; }
@@ -1271,13 +1280,13 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
 @media (prefers-reduced-motion: reduce) { .kartPad .kIt.has { animation: none; } }
 .kartPad .kRev { left: var(--kix); top: var(--kky); width: var(--kk); height: var(--kk); }
 @media (max-width: 704px), (max-height: 392px) {
-  body.kartOn #touch { --kart-ring: 144px; --kpw: 64px; --kph: 96px; --kg: 80px; --kn: 48px; --ki: 48px; --kk: 40px; --knx1: -32px; --knx2: 24px; --kny: -88px; --kix: -96px; --kiy: -40px; --kky: 24px; }
-  body.kartOn .kartPad { right: calc(max(16px, env(safe-area-inset-right)) + var(--kg) / 2); }
+  body.kartOn #touch { --kart-ring: 144px; --kpw: 64px; --kph: 96px; --kg: 80px; --kr: 16px; --kn: 48px; --ki: 48px; --kk: 40px; --knx1: -32px; --knx2: 24px; --kny: -88px; --kix: -96px; --kiy: -40px; --kky: 24px; }
+  body.kartOn .kartPad { right: calc(max(16px, env(safe-area-inset-right)) + var(--kg) / 2 + var(--kr)); }
   .kartPad .kGas b { font-size: 1rem; }
 }
 @media (max-width: 384px) {
-  body.kartOn #touch { --kart-ring: 120px; --kart-hit-pad: 8px; --kpw: 56px; --kph: 80px; --kg: 64px; --kn: 40px; --ki: 40px; --kk: 40px; --knx1: -32px; --knx2: 16px; --kny: -72px; --kix: -80px; --kiy: -32px; --kky: 24px; }
-  body.kartOn .kartPad { right: calc(max(8px, env(safe-area-inset-right)) + var(--kg) / 2); }
+  body.kartOn #touch { --kart-ring: 120px; --kart-hit-pad: 8px; --kpw: 56px; --kph: 80px; --kg: 64px; --kr: 16px; --kn: 40px; --ki: 40px; --kk: 40px; --knx1: -32px; --knx2: 16px; --kny: -72px; --kix: -80px; --kiy: -32px; --kky: 24px; }
+  body.kartOn .kartPad { right: calc(max(8px, env(safe-area-inset-right)) + var(--kg) / 2 + var(--kr)); }
   .kartPad .kGas b { font-size: .8rem; }
 }
 @media (max-height: 480px) {

@@ -1184,7 +1184,7 @@
       })), el('p', 'kTime', ''), el('div', 'kMe', map, el('span', 'kLap', '')),
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
-      el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
+      el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
         : 'W／S 前進、倒車　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -1217,6 +1217,7 @@
       const itemName = I ? `使用道具，${I.n}` : '道具';
       if (item.getAttribute('aria-label') !== itemName) item.setAttribute('aria-label', itemName);
       pad.querySelectorAll('.kN2o').forEach((b, i) => b.classList.toggle('none', !(F.nb > i)));   // 兩顆 N₂O：存了幾格亮幾顆
+      pad.querySelector('.kDrive').classList.toggle('hot', !!F.dr && F.dc >= KC.driftCharge);   // 甩夠久（放開會加速）：外圈變橘
     }
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;
     g.clearRect(0, 0, 320, 320); g.lineJoin = 'round';

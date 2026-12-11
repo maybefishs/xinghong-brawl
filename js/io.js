@@ -22,12 +22,16 @@ window.Q = window.Q || {};
 
   // 觸控：左側方向控制 + 右側多點按鍵（pointer events 支援多點觸控）
   let stick = 0, stickPointer = null, steer = 0, steerPointer = null, touchRoot = null; const btn = new Map();
+  let gas = 0, drift = 0, gasPointer = null;   // DRIVE：按住＝油門；滑到外圈左右＝往那邊甩尾
   let popPress = 0, dpad = 0, dpadAssist = 0, dpadPointer = null;
   function clearTouch(keepPopPress = false) {
     const release = (el, id) => { if (id !== null && el.hasPointerCapture(id)) el.releasePointerCapture(id); };
     if (touchRoot) {
       release(touchRoot.querySelector('.stick'), stickPointer);
       release(touchRoot.querySelector('.kartSteer'), steerPointer);
+      release(touchRoot.querySelector('.kDrive'), gasPointer);
+      touchRoot.querySelector('.kDrive').removeAttribute('data-drift');
+      touchRoot.querySelector('.kGas').classList.remove('on');
       release(touchRoot.querySelector('.popDpad'), dpadPointer);
       touchRoot.querySelectorAll('.popDpad .on').forEach((el) => el.classList.remove('on'));
       touchRoot.querySelector('.popKnob').style.transform = '';
@@ -36,7 +40,7 @@ window.Q = window.Q || {};
       touchRoot.querySelector('.kartKnob').style.transform = '';
       touchRoot.querySelector('.kartSteer').removeAttribute('data-turn');
     }
-    stick = steer = dpad = dpadAssist = 0; stickPointer = steerPointer = dpadPointer = null; btn.clear();
+    stick = steer = dpad = dpadAssist = gas = drift = 0; stickPointer = steerPointer = dpadPointer = gasPointer = null; btn.clear();
     if (!keepPopPress) popPress = 0;
   }
   Q.resetTouch = () => clearTouch();
@@ -47,7 +51,7 @@ window.Q = window.Q || {};
   document.addEventListener('visibilitychange', () => { if (document.hidden) Q.resetTouch(); });
   // 手機 WebView 若遺失上一輪觸控的結束事件，新的第一指可以重接操控。
   addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || dpadPointer !== null || btn.size)) clearTouch(true);
+    if (e.pointerType === 'touch' && e.isPrimary && (stickPointer !== null || steerPointer !== null || dpadPointer !== null || gasPointer !== null || btn.size)) clearTouch(true);
   }, true);
   for (const type of ['touchend', 'touchcancel']) {
     addEventListener(type, (e) => { if (!e.touches.length) clearTouch(type === 'touchend'); }, { capture: true, passive: true });
@@ -143,6 +147,27 @@ window.Q = window.Q || {};
       hitArea.removeAttribute('data-turn');
     };
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hitArea.addEventListener(type, stopTurning);
+    // DRIVE 外圈：手指在 DRIVE 上＝油門；滑出 DRIVE 到外圈左右兩側（水平 ±60° 內）＝往那邊甩尾。直接按在外圈上也算
+    const drive = root.querySelector('.kDrive'), gasBtn = drive.querySelector('.kGas');
+    let gx = 0, gy = 0, inner = 0;
+    const slide = (e) => {
+      const dx = e.clientX - gx, dy = e.clientY - gy, r = Math.hypot(dx, dy);
+      drift = r >= inner * (drift ? .85 : 1) && Math.abs(dx) >= r * .5 ? (dx < 0 ? K.L : K.R) : 0;   // 已在甩：回到 DRIVE 邊緣內一點才放開，避免手抖斷掉
+      drive.dataset.drift = drift === K.L ? 'l' : drift === K.R ? 'r' : '';
+    };
+    drive.addEventListener('pointerdown', (e) => {
+      if (gasPointer !== null || e.button !== 0) return;
+      e.preventDefault();
+      const b = drive.getBoundingClientRect();
+      gx = b.left + b.width / 2; gy = b.top + b.height / 2; inner = gasBtn.offsetWidth / 2;
+      gasPointer = e.pointerId; gas = K.U; gasBtn.classList.add('on'); capture(drive, e.pointerId); slide(e);
+    });
+    drive.addEventListener('pointermove', (e) => { if (e.pointerId === gasPointer) slide(e); });
+    const gasUp = (e) => {
+      if (e.pointerId !== gasPointer) return;
+      gasPointer = null; gas = drift = 0; gasBtn.classList.remove('on'); drive.removeAttribute('data-drift');
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) drive.addEventListener(type, gasUp);
     root.querySelectorAll('[data-k]').forEach((el) => {
       const bit = K[el.dataset.k];
       if (el.closest('.pop-controls')) el.addEventListener('click', (e) => { if (!e.detail) popPress |= bit; });
@@ -163,7 +188,8 @@ window.Q = window.Q || {};
     let bits = 0;
     for (const bit of btn.keys()) bits|=bit;
     if (!document.body.classList.contains('kartOn')) return bits | stick | dpad | dpadAssist;
-    bits |= steer;
+    bits |= steer | gas;
+    if (drift) bits = (bits & ~(K.L | K.R)) | drift | K.J;   // 外圈甩尾：方向以外圈為準（左手同時按反方向也不會抵銷成直走）
     if (bits&K.D) return bits&~(K.U|K.J);
     return bits&K.J ? bits|K.U : bits;
   };

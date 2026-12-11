@@ -1040,6 +1040,13 @@ console.log('qi ok');
   assert(s.over && A.fin && A.place===1 && A.v===0 && Math.hypot(A.x-door.x,A.z-door.z)<2,'last lap stops at the red gate and settles');
   const puzzle=Q.newChapter([{slot:0,c:0}],1,Q.carryOut(s));
   assert.equal(puzzle.puz.ids[0],'door');
+  // DRIVE 外圈甩尾送出「油門＋甩尾＋方向」：跟鍵盤空白鍵＋方向一樣會甩，甩夠久放開會加速
+  [s,A,B]=mk(); s.fighters=[A];
+  const dq=Q.trackPt(20); Object.assign(A,{x:dq.x,z:dq.z,y:dq.y,gy:dq.y,h:dq.h,ti:dq.i,prog:20,v:20});
+  go(s,Math.ceil(KC.driftCharge*60)+6,()=>({0:K.U|K.L|K.J}));
+  assert(A.dr===1 && A.dc>=KC.driftCharge,'ring drift (gas+drift+left) drifts left');
+  go(s,1,()=>({0:K.U}));
+  assert(A.boost>0 && A.dr===0,'leaving the ring after a full drift boosts');
   console.log('kart controls ok'); }
 
 // 必殺鎖定：被 A 的必殺打中後，B 的攻擊打不到他（必殺獨佔，看得清誰打中誰）；A 還打得到；鎖定時間到就恢復
