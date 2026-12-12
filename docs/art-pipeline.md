@@ -112,3 +112,7 @@ CI（`.github/workflows/test.yml` 的 `art`）每次推送都跑 selftest 和 au
 3. 後製：`python tools/artkit/chibi.py <收件夾> art/town/chars1.png xin niu geng jing ami xian wen qi kai xiaomi`（可寫 `id:走路檔:跑步檔` 指定候選）。連通區塊切 12 隻 → 全部用正面走路身高中位數縮到 28px → 腳底貼齊、以上半身置中 → 右＝左鏡像、idle1＝上半身下沉 1px、hit＝偏紅提亮 → 每列 48 色。`check_row` 檢查腳底、空格、碰邊、四方向身高差。
 4. 道具圖示、採集點、怪物：同一個 Flow 專案各產一張表（提示詞在 artkit 記錄：5×4 道具、2×4 採集物、3×4 怪物面向左），`python tools/artkit/sheets.py <收件夾>` 產生 `art/world/items.png`（32 格）、`nodes.png`（64 格、底部貼齊、同一縮放）、`mobs.png`（48×40、每列 4 格移動＋受擊，右向由遊戲鏡像；一隻怪一個色盤）。
 5. `python tools/artkit audit` 會檢查 chars1 每列與三張圖集（CI 也跑）。新增道具：圖補在 items.png 下一格，`js/world/items.js` 加一行 `ic`。
+
+### 上線前壓縮（1213e 起）
+
+產完圖（sheets.py、tiles2.py、Flow 素材入庫）後跑 `python tools/artkit/pngpal.py`：≤256 色的 PNG 無損轉調色盤 PNG（逐像素比對，不一樣就停），約小 50–70%。`audit` 讀圖時會轉 RGBA，不受影響。

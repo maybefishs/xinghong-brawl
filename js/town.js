@@ -9,9 +9,9 @@ window.Q = window.Q || {};
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const load = (f) => { const i = new Image(); i.src = 'art/town/' + f; return i; };
-  const A = { chars: load('chars1.png'), tiles: load('tiles.png'), face: load('xiaomi.png') };
+  const A = { chars: load('chars1.png'), tiles: load('tiles.png') };
   const ART = {};   // 建築、小物件（Colab 像素圖；還沒載到就畫色塊頂著）
-  for (const k of new Set([...M.buildings.map((b) => b.img), ...M.props.map((p) => p.k)])) ART[k] = load(k + '.png');
+  const scenery = k => ART[k] || (ART[k] = load(k + '.png'));
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
   // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
   const WR = Q.WR, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
@@ -64,17 +64,26 @@ window.Q = window.Q || {};
   const dirtyAt = (x, y) => { const c = GR.get(WR.chunkOf(x, y).join(',')); if (c) c.dirty = true; };
 
   // ===== 世界資料：看得到的 chunk 跟伺服器要；收到就把那一塊整個換成伺服器的版本 =====
-  const asked = new Set();
+  const chunks = Q.regions.requests();
+  let viewKey = '', visible = [], nextCheck = 0;
+  function resetChunks() { chunks.clear(); viewKey = ''; nextCheck = 0; }
   function wantChunks(x0, y0, x1, y1) {
     if (!ws || ws.readyState !== 1 || !online) return;
-    const need = [];
-    for (let cy = Math.floor(y0 / CH) - 1; cy <= Math.floor(y1 / CH) + 1; cy++) for (let cx = Math.floor(x0 / CH) - 1; cx <= Math.floor(x1 / CH) + 1; cx++) {
-      if (cx * CH >= WB.x1 || cy * CH >= WB.y1 || (cx + 1) * CH <= WB.x0 || (cy + 1) * CH <= WB.y0 || asked.has(cx + ',' + cy)) continue;
-      asked.add(cx + ',' + cy); need.push([cx, cy]);
-    }
-    if (need.length) ws.send(JSON.stringify({ t: 'ch', c: need.slice(0, 16) }));
+    const l = Math.floor(x0 / CH), r = Math.floor(x1 / CH), u = Math.floor(y0 / CH), d = Math.floor(y1 / CH);
+    const key = [l,r,u,d].join(','), now = performance.now();
+    if (key !== viewKey) {
+      viewKey = key; visible = [];
+      for (let cy = u - 1; cy <= d + 1; cy++) for (let cx = l - 1; cx <= r + 1; cx++) {
+        if (cx * CH < WB.x1 && cy * CH < WB.y1 && (cx + 1) * CH > WB.x0 && (cy + 1) * CH > WB.y0) visible.push([cx, cy]);
+      }
+      const distance = ([x,y]) => Math.abs(2*x-l-r) + Math.abs(2*y-u-d);
+      visible.sort((a,b) => distance(a) - distance(b));
+    } else if (now < nextCheck) return;
+    nextCheck = now + 1000;
+    chunks.send(visible, now, c => ws.send(JSON.stringify({t: 'ch', c})));
   }
   function gotChunk(m) {
+    chunks.received(m.cx, m.cy);
     const inC = (x, y) => WR.chunkOf(x, y).join(',') === m.cx + ',' + m.cy;
     for (const o of [...W.objs.values()]) if (inC(o.x, o.y)) W.apply({ e: 'o-', id: o.id });
     for (const k of [...W.tiles.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.tiles.delete(k); }
@@ -117,7 +126,15 @@ window.Q = window.Q || {};
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && Q.build) { e.preventDefault(); Q.build.undo(); }
   }
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
-  addEventListener('blur', () => keys.clear());
+  function resetInput() {
+    keys.clear();
+    joy.id = null; joy.x = joy.y = me.vx = me.vy = 0;
+    $('#townJoy i').style.translate = '';
+  }
+  addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', () => {
+    if (run && document.hidden) { resetInput(); Q.map?.saveFog(); }
+  });
 
   function bindJoy(pad) {
     const knob = pad.querySelector('i');
@@ -128,6 +145,7 @@ window.Q = window.Q || {};
       joy.x = dx * k / max; joy.y = dy * k / max; knob.style.translate = `${dx * k}px ${dy * k}px`;
     };
     const end = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.translate = ''; };
+    pad.addEventListener('lostpointercapture', end);
     pad.addEventListener('pointermove', move); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
   }
 
@@ -141,13 +159,13 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; others.clear(); asked.clear(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
   }
   function retry() { if (!run) return; setNet(false, '連線中斷，重新連線…'); wsTimer = setTimeout(connect, Math.min(16000, 1000 * 2 ** wsTry++)); }
   function setNet(on, msg) { online = on; $('#townNet').textContent = msg || (on ? `線上 ${others.size + 1} 人` : '離線'); $('#townNet').classList.toggle('on', on); }
   function recv(m) {
     if (m.t === 'init') {
-      wsTry = 0; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
+      wsTry = 0; sent = ''; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
       me.rx = me.x; me.ry = me.y; others.clear();
       for (const p of m.others) { others.set(p.id, { ...p, rx: p.x, ry: p.y }); NICK.set(p.id, p.n); }
       wallet(m.wal);
@@ -242,7 +260,7 @@ window.Q = window.Q || {};
     box.hidden = false;
     $('#townTalkName').textContent = talk.name;
     $('#townTalkText').textContent = talk.lines[talk.i];
-    $('#townTalkFace').hidden = !talk.face;
+    { const fc = $('#townTalkFace'); if (talk.face && !fc.getAttribute('src')) fc.src = 'art/town/xiaomi.png'; fc.hidden = !talk.face; }   // 首頁不先下載小米頭像
     const last = talk.i === talk.lines.length - 1, ch = $('#townTalkChoices');
     ch.replaceChildren(...(last && talk.choices ? talk.choices.map(([n, f]) => { const b = el('button', 'chip', n); b.type = 'button'; b.onclick = (e) => { e.stopPropagation(); talk = null; renderTalk(); f(); }; return b; }) : []));
     $('#townTalkMore').textContent = last ? (talk.choices ? '' : '關閉 ▸') : '下一句 ▸';
@@ -339,13 +357,13 @@ window.Q = window.Q || {};
     // 由上往下畫（腳的位置越下面越晚畫，才會擋住後面的東西）
     const list = [];
     for (const o of vis) if (WR.layerOf(DEFS[o.d]) === 'main') list.push([o.y + (DEFS[o.d].h || 1) - 0.01, () => drawObj(o)]);
-    for (const b of M.buildings) list.push([b.y + b.h, () => {
-      const im = ART[b.img], bx = (b.x + b.w / 2) * TS, by = (b.y + b.h) * TS;
+    for (const b of M.buildings) if (b.x + b.w >= vx0 - 2 && b.x <= vx1 + 2 && b.y + b.h >= vy0 - 2 && b.y <= vy1 + 6) list.push([b.y + b.h, () => {
+      const im = scenery(b.img), bx = (b.x + b.w / 2) * TS, by = (b.y + b.h) * TS;
       if (ok(im)) ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
       else { ctx.fillStyle = b.state === 'site' ? '#b58b5a' : '#d9cbb0'; ctx.fillRect(b.x * TS, (b.y - 1) * TS, b.w * TS, (b.h + 1) * TS); }
     }]);
-    for (const p of M.props) list.push([p.y + 1, () => {
-      const im = ART[p.k]; if (!ok(im)) return;
+    for (const p of M.props) if (p.x >= vx0 - 4 && p.x <= vx1 + 2 && p.y >= vy0 - 2 && p.y <= vy1 + 4) list.push([p.y + 1, () => {
+      const im = scenery(p.k); if (!ok(im)) return;
       ctx.drawImage(im, Math.round((p.x + (p.w || 1) / 2) * TS - im.width / 2), (p.y + 1) * TS - im.height);
     }]);
     list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
@@ -439,12 +457,18 @@ window.Q = window.Q || {};
     if (dy) { const ny = clampY(me.y + dy); if (stuck || !hit(me.x, ny)) me.y = ny; else { me.vy = 0; if (mostlyY) nudge('x', dy); } }
   }
 
-  // ===== 每一張 =====
+  // ===== 每一張：模擬（tick）和畫面（draw）分開 =====
+  // 背景分頁沒有 rAF：每秒用 setInterval 推一次模擬（不畫、不移動、怪物停住），切回來從現在接著跑，不會一次補一大段
   function step(now) {
     if (!run) return;
     if ($('#town').hidden) return close();
     requestAnimationFrame(step);
-    const dt = Math.max(0, Math.min(0.1, (now - (last || now)) / 1000)); last = Math.max(last, now); t += dt;
+    tick(now);
+    draw();
+  }
+  function tick(now, bg) {
+    const dt = Math.max(0, Math.min(bg ? 1 : 0.1, (now - (last || now)) / 1000)); last = Math.max(last, now); t += dt;
+    if (bg) { keys.clear(); if (Q.play) Q.play.step(dt, t, true); if (Q.map) Q.map.saveFog(); return; }
     waterF = ((t * 2) | 0) % 2;
     move(dt);
     me.rx = me.x; me.ry = me.y;
@@ -464,11 +488,12 @@ window.Q = window.Q || {};
     const tip = near ? (near.npc ? '和小米說話' : near.o ? (near.o.n || near.d.name) : near.b.n + (near.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E')
       : (Q.play && Q.play.tip()) || '';
     if (tip !== tipNow) { tipNow = tip; $('#townTip').textContent = tip; $('#townTip').hidden = !tip; $('#townAct').classList.toggle('ready', !!tip); }
-    draw();
   }
+  setInterval(() => { if (run && document.hidden) tick(performance.now(), true); }, 1000);
 
   let bound = false;
   function open() {
+    if (run) return;
     cv = $('#townCv'); ctx = cv.getContext('2d');
     if (!bound) {
       bound = true;
@@ -493,15 +518,17 @@ window.Q = window.Q || {};
     requestAnimationFrame(step);
   }
   function close() {
-    run = false; keys.clear(); talk = null; renderTalk(); clearTimeout(wsTimer);
+    run = false; resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
-    online = false; others.clear();
+    online = false; others.clear(); resetChunks();
+    for (const p of pend.values()) p.no(new Error('offline'));
+    pend.clear();
   }
   // 建造模式（js/world/build.js）用的介面
-  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step,
+  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick,
     world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

@@ -18,3 +18,7 @@ __pycache__/
 !tools/ASSETS.md
 !test/town.test.js
 !tools/town-art.ipynb
+!tools/split-town-css.js
+!tools/artkit/
+tools/artkit/*
+!tools/artkit/pngpal.py

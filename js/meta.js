@@ -34,18 +34,48 @@ window.Q = window.Q || {};
   // 星鴻物語：劇情通關才開；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
   let townLoading = null;
   const VER = (/[?&]v=(\w+)/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [])[1] || '';
-  const loadJs = (f) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/' + f + '?v=' + VER; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = no; document.body.append(s); });
+  // 每個資源只裝入一次。某一支失敗時保留其他已經執行的模組，避免重複綁定 UI。
+  const resources = new Map();
+  function loadOnce(path, ready) {
+    if (resources.has(path)) return resources.get(path);
+    const url = path + '?v=' + VER;
+    const task = path.endsWith('.json') ? fetch(url).then(r => {
+      if (!r.ok) throw new Error(path);
+      return r.json();
+    }).then(data => { Q.WORLD_ASSETS = data; }) : new Promise((ok, no) => {
+      const css = path.endsWith('.css'), el = document.createElement(css ? 'link' : 'script');
+      el.crossOrigin = 'anonymous';
+      if (css) { el.rel = 'stylesheet'; el.href = url; }
+      else { el.async = false; el.src = url; }
+      el.onerror = () => { el.remove(); no(new Error(path)); };
+      el.onload = () => !ready || Q[ready] ? ok() : el.onerror();
+      (css ? document.head : document.body).append(el);
+    });
+    resources.set(path, task.catch(err => { resources.delete(path); throw err; }));
+    return resources.get(path);
+  }
+  async function loadTown() {
+    await Promise.all([
+      loadOnce('css/town.css'), loadOnce('art/world/assets.json'),
+      loadOnce('js/town-map.js', 'TOWN_MAP'), loadOnce('js/world/items.js', 'ITEMS'),
+      loadOnce('js/world/regions.js', 'regions'),
+    ]);
+    // 上一層全部就緒才執行相依程式，斷線不會留下半個 Q.town。
+    await loadOnce('js/world/rules.js', 'WR');
+    await loadOnce('js/town.js', 'town');
+    await Promise.all([loadOnce('js/world/build.js', 'build'), loadOnce('js/world/play.js', 'play'), loadOnce('js/world/map.js', 'map')]);
+  }
   const worldLock = () => { const w = $('#btnWorld'), open = Q.kaiOpen(); w.classList.toggle('soon', !open); w.setAttribute('aria-disabled', String(!open)); $('#btnWorld small').textContent = open ? '小鎮開放中' : '劇情通關後解鎖'; };
   worldLock(); new MutationObserver(() => { if (!$('#title').hidden) worldLock(); }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
   $('#btnWorld').onclick = () => {
     if (!Q.kaiOpen()) { const b = $('#btnWorld small'); b.textContent = '先把劇情模式打通吧！'; setTimeout(worldLock, 2400); return; }
-    if (Q.town) return Q.town.open();
+    if (townLoading) return;
     $('#btnWorld small').textContent = '載入中…';
-    // 順序：小鎮地圖 → 沙盒共用規則 → 素材登錄表 → 小鎮 → 建造模式
-    townLoading = townLoading || loadJs('town-map.js').then(() => loadJs('world/items.js')).then(() => loadJs('world/rules.js'))
-      .then(() => fetch('art/world/assets.json?v=' + VER).then((r) => { if (!r.ok) throw new Error('assets'); return r.json(); })).then((a) => { Q.WORLD_ASSETS = a; })
-      .then(() => loadJs('town.js')).then(() => loadJs('world/build.js')).then(() => loadJs('world/play.js')).then(() => loadJs('world/map.js'));
-    townLoading.then(() => { worldLock(); Q.town.open(); }, () => { townLoading = null; $('#btnWorld small').textContent = '載入失敗，再點一次'; });
+    townLoading = loadTown().then(() => {
+      worldLock();
+      if (!$('#title').hidden && Q.kaiOpen()) Q.town.open();
+    }, () => { $('#btnWorld small').textContent = '載入失敗，再點一次'; })
+      .finally(() => { townLoading = null; });
   };
 
   // ===== 玩家資料 =====

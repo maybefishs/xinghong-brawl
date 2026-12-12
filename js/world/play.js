@@ -6,7 +6,8 @@ window.Q = window.Q || {};
 (function (Q) {
   const IT = Q.ITEMS, ITEMS = IT.ITEMS, WR = Q.WR, Wd = Q.town.world, W = Wd.W, me = Wd.me, TS = Wd.TS;
   const $ = (s) => document.querySelector(s);
-  const ICONS = Wd.img('art/world/items.png'), NODE_IM = Wd.img('art/world/nodes.png');
+  const ICONS = Wd.img('art/world/items.png');
+  let NODE_IM, MOB_IM;
   const ic = (k) => ITEMS[k].ic;
   const ERR = (e) => WR.ERR[e && e.code] || WR.ERR[e && e.message] || '沒有成功，再試一次';
 
@@ -101,8 +102,9 @@ window.Q = window.Q || {};
 
   // ===== 怪物（客戶端模擬，只算玩家附近 ACT 格內的；打倒由伺服器確認、發掉落，其他人那邊也會消失）=====
   // 生點：rules.js mobAt（決定性）；狀態：閒晃 → 看到玩家追（山豬會蓄力衝撞）→ 離生點太遠或玩家進安全區就回家、回滿血
-  const MOB_IM = Wd.img('art/world/mobs.png'), RULE = WR.RULE, ACT = 16, DROP = 22;
+  const RULE = WR.RULE, ACT = 16, DROP = 22;
   const mobs = new Map();
+  const FAR = 11;
   let scanT = 0, swingT = 0, swingFx = 0, hurtCd = 0, kb = null, regenT = 0;
   const free = (x, y) => !W.solid(Math.floor(x), Math.floor(y)) && !WR.safeAt(Math.floor(x), Math.floor(y));   // 怪物不進安全區
   function scanMobs() {
@@ -239,10 +241,14 @@ window.Q = window.Q || {};
   }
 
   // ===== 每一張 =====
-  function step(dt) {
+  // bg＝背景分頁（town.js 每秒推一次、不畫）：怪物停住不動、不會趁你不在打你；回血、採集進度照算
+  function step(dt, t, bg) {
     if (chan) { chan.t += dt; if (chan.t >= chan.dur) { const c = chan; chan = null; finish(c); } }
     if ((scanT -= dt) <= 0) { scanT = 0.5; scanMobs(); }   // 怪物：只算附近的（距離啟用），每 0.5 秒重新掃生點
-    for (const m of mobs.values()) stepMob(m, dt);
+    for (const m of mobs.values()) {   // 畫面外（約 11 格外）閒晃的怪物每 0.25 秒才算一次；在追人的照常每張算
+      if (bg) break;
+      if (m.st === 'idle' && !m.dead && Math.max(Math.abs(m.x - me.x), Math.abs(m.y - me.y)) > FAR) { m.acc = (m.acc || 0) + dt; if (m.acc < 0.25) continue; stepMob(m, m.acc); m.acc = 0; } else stepMob(m, dt);
+    }
     if (swingT > 0) swingT -= dt;
     if (swingFx > 0) swingFx -= dt;
     if (hurtCd > 0) hurtCd -= dt;
@@ -258,14 +264,16 @@ window.Q = window.Q || {};
   }
   // 採集點：可視範圍每一格查 W.node（決定性＋記憶），跟角色一起排前後；採過的畫「剩下的」（樹樁、空莓叢）或不畫
   function draw(list, vx0, vy0, vx1, vy1) {
-    if (!Wd.ok(NODE_IM)) return;
     for (let y = vy0 - 1; y <= vy1 + 1; y++) for (let x = vx0 - 1; x <= vx1 + 1; x++) {
       const n = W.node(x, y); if (!n) continue;
       const gone = n[0] === '-', N = IT.NODES[gone ? n.slice(1) : n], sp = gone ? N.left : N.sp;
       if (sp === undefined) continue;
+      NODE_IM ||= Wd.img('art/world/nodes.png');
+      if (!Wd.ok(NODE_IM)) continue;
       const shake = chan && chan.x === x && chan.y === y ? Math.sin(chan.t * 40) * 1.5 : 0;
       list.push([y + 0.9, () => ctx().drawImage(NODE_IM, sp * 64, 0, 64, 64, Math.round((x + 0.5) * TS - 32 + shake), (y + 1) * TS - 64 + 2, 64, 64)]);
     }
+    if (mobs.size) MOB_IM ||= Wd.img('art/world/mobs.png');
     if (Wd.ok(MOB_IM)) for (const m of mobs.values()) if (m.x > vx0 - 2 && m.x < vx1 + 2 && m.y > vy0 - 2 && m.y < vy1 + 3) list.push([m.y, () => drawMob(ctx(), m)]);
   }
   // 怪物：mobs.png 每列一種（4 格移動＋受擊），圖朝左，朝右時翻；倒下淡出；受傷時頭上有血條

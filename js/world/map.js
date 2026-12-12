@@ -5,26 +5,36 @@ window.Q = window.Q || {};
 (function (Q) {
   const WR = Q.WR, T = WR.T, Wd = Q.town.world, me = Wd.me, B = WR.WORLD, CH = WR.CH;
   const $ = (s) => document.querySelector(s);
-  const GW = (B.x1 - B.x0) / CH, GH = (B.y1 - B.y0) / CH;   // 世界幾塊 chunk 寬、高
+  const grid = Q.regions.grid(B, CH);
   const OW = B.x1 - B.x0, OH = B.y1 - B.y0;
-
-  // ===== 迷霧：走過的 chunk（玩家附近 3×3 塊）記在 localStorage（位元組 base64，約 90 bytes）=====
-  const FOG_KEY = 'qsj.fog.changhua';
-  const fog = new Uint8Array(Math.ceil(GW * GH / 8));
-  try { const s = atob(Q.store.get(FOG_KEY) || ''); for (let i = 0; i < Math.min(s.length, fog.length); i++) fog[i] = s.charCodeAt(i); } catch (e) { /* 壞掉就重新探索 */ }
-  const fi = (cx, cy) => (cy - B.y0 / CH) * GW + (cx - B.x0 / CH);
-  const seen = (cx, cy) => cx >= B.x0 / CH && cy >= B.y0 / CH && cx < B.x1 / CH && cy < B.y1 / CH && (fog[fi(cx, cy) >> 3] >> (fi(cx, cy) & 7) & 1) === 1;
+  const OLD_FOG = 'qsj.fog.changhua', FOG_KEY = OLD_FOG + '.v2';
   let fogDirty = false, fogSaveT = 0;
+  function loadFog() {
+    for (const key of [FOG_KEY, OLD_FOG]) {
+      const s = Q.store.get(key);
+      if (!s) continue;
+      try {
+        const bytes = Uint8Array.from(atob(s), c => c.charCodeAt(0));
+        if (key === FOG_KEY && bytes.length !== Math.ceil(grid.count / 8)) continue;
+        fogDirty = key === OLD_FOG;
+        return grid.fog(bytes, fogDirty);
+      } catch { /* 壞掉的紀錄可退回上一版 */ }
+    }
+    return grid.fog();
+  }
+  const fog = loadFog(), seen = fog.has;
   function reveal() {
     const [pcx, pcy] = WR.chunkOf(Math.floor(me.x), Math.floor(me.y));
-    for (let cy = pcy - 1; cy <= pcy + 1; cy++) for (let cx = pcx - 1; cx <= pcx + 1; cx++) {
-      if (cx < B.x0 / CH || cy < B.y0 / CH || cx >= B.x1 / CH || cy >= B.y1 / CH || seen(cx, cy)) continue;
-      const i = fi(cx, cy); fog[i >> 3] |= 1 << (i & 7); fogDirty = true;
-    }
+    for (let y = pcy - 1; y <= pcy + 1; y++) for (let x = pcx - 1; x <= pcx + 1; x++)
+      if (fog.add(x, y)) fogDirty = true;
   }
-  function saveFog() { if (!fogDirty) return; fogDirty = false; Q.store.set(FOG_KEY, btoa(String.fromCharCode(...fog))); }
-  // 小鎮與周圍一開始就看得到
-  for (let y = -16; y < 64; y += CH) for (let x = -16; x < 80; x += CH) { const [cx, cy] = WR.chunkOf(x, y), i = fi(cx, cy); fog[i >> 3] |= 1 << (i & 7); }
+  function saveFog() {
+    if (!fogDirty) return;
+    Q.store.set(FOG_KEY, btoa(String.fromCharCode(...fog.bytes)));
+    fogDirty = false;
+  }
+  for (let y = -16; y < 64; y += CH) for (let x = -16; x < 80; x += CH)
+    if (fog.add(...WR.chunkOf(x, y))) fogDirty = true;
 
   // ===== 地圖底圖（1 格 1 像素）=====
   const COL = {
@@ -34,10 +44,11 @@ window.Q = window.Q || {};
   };
   const ov = document.createElement('canvas'); ov.width = OW; ov.height = OH;
   const og = ov.getContext('2d');
-  const done = new Uint8Array(GW * GH);
-  let left = GW * GH;
+  const done = new Uint8Array(grid.count);
+  let left = grid.count;
   function paintChunk(cx, cy) {
-    const i = fi(cx, cy); if (done[i]) return; done[i] = 1; left--;
+    const i = grid.index(cx, cy);
+    if (i < 0 || done[i]) return;
     const im = og.createImageData(CH, CH), d = im.data, M = Q.TOWN_MAP;
     for (let j = 0; j < CH; j++) for (let k = 0; k < CH; k++) {
       const x = cx * CH + k, y = cy * CH + j, c = COL[WR.baseTile(x, y)] || [0, 0, 0], p = (j * CH + k) * 4;
@@ -46,13 +57,14 @@ window.Q = window.Q || {};
       d[p] = (bld ? 196 : c[0]) * L; d[p + 1] = (bld ? 92 : c[1]) * L; d[p + 2] = (bld ? 72 : c[2]) * L; d[p + 3] = 255;
     }
     og.putImageData(im, cx * CH - B.x0, cy * CH - B.y0);
+    done[i] = 1; left--;
   }
-  function paintNear(n) {   // 先畫玩家附近，再往外
-    const [pcx, pcy] = WR.chunkOf(Math.floor(me.x), Math.floor(me.y));
-    for (let r = 0; r < Math.max(GW, GH) && n > 0; r++) for (let cy = pcy - r; cy <= pcy + r && n > 0; cy++) for (let cx = pcx - r; cx <= pcx + r && n > 0; cx++) {
-      if (Math.max(Math.abs(cx - pcx), Math.abs(cy - pcy)) !== r || cx < B.x0 / CH || cy < B.y0 / CH || cx >= B.x1 / CH || cy >= B.y1 / CH) continue;
-      if (!done[fi(cx, cy)]) { paintChunk(cx, cy); n--; }
-    }
+  // 先補齊小地圖視野。只在打開全圖時處理遠處，不把遊戲時間當成完成進度。
+  function paintArea(x0, y0, x1, y1) {
+    if (!left) return;
+    for (let y = Math.max(grid.y0, Math.floor(y0 / CH)); y < Math.min(grid.y1, Math.ceil(y1 / CH)); y++)
+      for (let x = Math.max(grid.x0, Math.floor(x0 / CH)); x < Math.min(grid.x1, Math.ceil(x1 / CH)); x++)
+        paintChunk(x, y);
   }
 
   // ===== 小地圖：右上、80×80 格（觸控／窄螢幕 64×64）、每 0.2 秒重畫；點一下開世界地圖 =====
@@ -69,6 +81,7 @@ window.Q = window.Q || {};
     if (mc.width !== n * s) { mc.width = mc.height = n * s; }
     mg.imageSmoothingEnabled = false; mg.fillStyle = '#1c1e34'; mg.fillRect(0, 0, mc.width, mc.height);
     const x0 = Math.round(me.x - n / 2), y0 = Math.round(me.y - n / 2);
+    paintArea(x0, y0, x0 + n, y0 + n);
     mg.drawImage(ov, x0 - B.x0, y0 - B.y0, n, n, 0, 0, n * s, n * s);
     fogOver(mg, x0, y0, x0 + n, y0 + n, s, x0, y0, 0.92);
     const dot = (x, y, c, r) => { mg.fillStyle = c; mg.fillRect(Math.round((x - x0) * s - r), Math.round((y - y0) * s - r), r * 2, r * 2); };
@@ -134,7 +147,7 @@ window.Q = window.Q || {};
     g.fillStyle = '#20304a'; g.fillRect(0, 0, W, H);
     const fs = Math.round(14 * dpr), text = (s, x, y, c, size = fs) => { g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, size / 4); g.strokeStyle = '#23222e'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
     if (tab === 'changhua') {
-      if (left) paintNear(left);   // 打開地圖：把還沒算的都算完
+      paintArea(B.x0, B.y0, B.x1, B.y1);
       const k = Math.min(W / OW, H / OH), ox = (W - OW * k) / 2, oy = (H - OH * k) / 2, X = (x) => ox + (x - B.x0) * k, Y = (y) => oy + (y - B.y0) * k;
       g.drawImage(ov, ox, oy, OW * k, OH * k);
       fogOver(g, B.x0, B.y0, B.x1, B.y1, k, B.x0 - ox / k, B.y0 - oy / k, 0.86);
@@ -160,10 +173,9 @@ window.Q = window.Q || {};
   }
   addEventListener('resize', () => { if (tab) { cancelAnimationFrame(raf); drawMap(); } });
 
-  // ===== town.js 每一張呼叫：迷霧、底圖（每張最多算 2 塊）、小地圖 0.2 秒一次、迷霧 3 秒存一次 =====
+  // ===== town.js 每一張呼叫：迷霧、小地圖 0.2 秒一次、迷霧 3 秒存一次 =====
   function step(dt) {
     reveal();
-    if (left) paintNear(2);
     if ((miniT -= dt) <= 0) { miniT = 0.2; drawMini(); }
     if ((fogSaveT -= dt) <= 0) { fogSaveT = 3; saveFog(); }
   }

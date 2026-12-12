@@ -31,7 +31,7 @@
     { k: 'arcade', n: '電玩遊樂場', img: 'arcade', x: 27, y: 12, w: 4, h: 4, act: 'games', state: 'open' },
     { k: 'hall', n: '榮譽殿堂', img: 'hall', x: 33, y: 12, w: 4, h: 4, act: 'hall', state: 'open' },
     { k: 'studio', n: '小米工作室', img: 'studio', x: 6, y: 13, w: 3, h: 3, act: 'xiaomi', state: 'open' },
-    { k: 'shop', n: '建材商店', img: 'shop', x: 13, y: 6, w: 4, h: 4, act: 'shop', state: 'soon' },
+    { k: 'shop', n: '建材商店', img: 'shop', x: 13, y: 6, w: 4, h: 4, act: 'shop', state: 'open' },
     { k: 'temple', n: '土地公廟', img: 'temple', x: 27, y: 6, w: 4, h: 4, act: 'temple', state: 'open' },
     { k: 'museum', n: '星鴻紀念館', img: 'museum', x: 33, y: 6, w: 4, h: 4, act: 'museum', state: 'open' },
     { k: 'site1', n: '建設預留區', img: 'site', x: 5, y: 6, w: 4, h: 3, act: 'site', state: 'site' },

@@ -178,3 +178,54 @@ test('彰化地圖：北大肚溪、南濁水溪、西海、東八卦山都是�
   assert.ok(WR.lotInside(-7, -5) && !WR.lotInside(-9, 0) && !WR.lotInside(14, 0), '只有建地區能認領');
   for (let y = WR.OLD.y0 + 1; y < WR.OLD.y1 - 1; y += 3) for (let x = WR.OLD.x0 + 1; x < WR.OLD.x1 - 1; x += 3) assert.ok(!WR.locked(x, y) && WR.baseTile(x, y) !== T.sea, `建地區 ${x},${y} 不能是海或未開放`);
 });
+test('彰化跨半塊邊界有整數索引，舊探索紀錄以原座標保留', () => {
+  require('../js/world/regions.js');
+  const G = Q.regions.grid(WR.WORLD, WR.CH), ids = new Set();
+  const [west, north] = WR.chunkOf(WR.WORLD.x0, WR.WORLD.y0);
+  const [east, south] = WR.chunkOf(WR.WORLD.x1 - 1, WR.WORLD.y1 - 1);
+  for (let y = north; y <= south; y++) for (let x = west; x <= east; x++) {
+    const i = G.index(x, y);
+    assert.ok(Number.isInteger(i) && i >= 0 && i < G.count);
+    assert.ok(!ids.has(i)); ids.add(i);
+  }
+  assert.equal(ids.size, G.count);
+  assert.equal(G.index(east + 1, north), -1);
+  assert.equal(G.index(west, south + 1), -1);
+  const old = new Uint8Array(84);
+  old[233 >> 3] |= 1 << (233 & 7); // 1213d 的 (1,1) 舊資料
+  const fog = G.fog(old, true);
+  assert.equal(fog.has(1, 1), true);
+  assert.equal(fog.has(1, 0), false);
+  fog.add(west, north); fog.add(east, south);
+  const again = G.fog(fog.bytes);
+  assert.ok(again.has(west, north) && again.has(east, south) && again.has(1, 1));
+  assert.ok(!again.has(east, north));
+});
+
+test('畫面超過 16 塊時分包、僅補漏、重連重抓', () => {
+  require('../js/world/regions.js');
+  const q = Q.regions.requests(), cells = Array.from({length: 20}, (_,i) => [i % 5, (i / 5 | 0) - 1]);
+  const sent = [], flush = t => q.send(cells, t, batch => sent.push(batch));
+  flush(0); assert.deepEqual(sent.map(a => a.length), [16, 4]);
+  for (const c of sent.flat().slice(1)) q.received(...c);
+  flush(200); assert.equal(sent.length, 2);
+  flush(5000); assert.deepEqual(sent[2], [cells[0]]);
+  q.received(...cells[0]); flush(12000); assert.equal(sent.length, 3);
+  q.clear(); flush(13000); assert.deepEqual(sent.slice(3).flat(), cells);
+});
+
+test('原始世界徒步從廣場可到芳苑，建材商店已開放', () => {
+  const W = WR.store(WR.registry(ASSETS)), dest = WR.PLACES.find(p => p.id === 'fangyuan');
+  const queue = [M.spawn], seen = new Set([M.spawn.join(',')]);
+  for (let i = 0; i < queue.length; i++) {
+    const [x,y] = queue[i];
+    if (x === dest.x && y === dest.y) break;
+    for (const [a,b] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+      const id = a + ',' + b;
+      if (seen.has(id) || !WR.inWorld(a,b) || W.solid(a,b)) continue;
+      seen.add(id); queue.push([a,b]);
+    }
+  }
+  assert.ok(seen.has([dest.x,dest.y].join(',')));
+  assert.equal(M.buildings.find(b => b.act === 'shop').state, 'open');
+});

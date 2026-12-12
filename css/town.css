@@ -1,0 +1,130 @@
+/* 星鴻物語（小鎮、建造、道具列、地圖）的樣式：進星鴻物語才由 js/meta.js 載入。由 tools/split-town-css.js 從 style.css 拆出，之後直接改這裡 */
+/* 多人房間：裝備稱號 */
+
+/* ===== 星鴻物語（像素小鎮）===== */
+#town { position: fixed; inset: 0; padding: 0; background: #2b5b28; overflow: hidden; touch-action: none; user-select: none; }
+#townCv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.townTop { position: absolute; left: 16px; top: 16px; display: flex; gap: 16px; align-items: center; padding: 8px 16px 8px 8px; background: rgba(28, 26, 40, .82); border: 2px solid #23222e; border-radius: 8px; color: #fff; font-size: 16px; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.townTop b { font-size: 20px; letter-spacing: .08em; }
+.townTop .back { position: static; margin: 0; }
+#townNet { font-size: 12px; color: #ffb3a8; }
+#townNet.on { color: #9fe6a0; }
+.townTip { position: absolute; left: 50%; bottom: 40px; max-width: calc(100% - 352px); overflow: hidden; text-overflow: ellipsis; translate: -50% 0; margin: 0; padding: 8px 16px; background: #fff8e0; color: #23222e; border: 2px solid #23222e; border-radius: 8px; font-weight: 900; font-size: 16px; pointer-events: none; white-space: nowrap; }
+.townJoy { position: absolute; left: 32px; bottom: 32px; width: 128px; height: 128px; border-radius: 50%; background: rgba(255,255,255,.16); border: 2px solid rgba(255,255,255,.5); touch-action: none; }
+.townJoy i { position: absolute; left: 40px; top: 40px; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.85); border: 2px solid #23222e; pointer-events: none; }
+.townBtns { position: absolute; right: 32px; bottom: 32px; display: flex; gap: 16px; align-items: flex-end; }
+.townBtns button { width: 64px; height: 64px; padding: 0; white-space: nowrap; border-radius: 50%; border: 2px solid #23222e; background: #fff; color: #23222e; font-weight: 900; font-size: 16px; box-shadow: 0 4px 0 #23222e; }
+.townBtns #townAct { width: 80px; height: 80px; background: #c9c9c9; font-size: 20px; }
+.townBtns #townAct.ready { background: #ffc93c; }
+.townBtns button:active { translate: 0 4px; box-shadow: none; }
+@media (pointer: fine) { .townJoy { display: none; } .townTip { max-width: calc(100% - 256px); } .townBtns button { width: 56px; height: 56px; font-size: 12px; } .townBtns #townAct { width: 64px; height: 64px; font-size: 16px; }}
+.townSay { position: absolute; left: 50%; bottom: 128px; translate: -50% 0; display: flex; gap: 8px; width: min(480px, calc(100% - 32px)); }
+.townSay input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; font-size: 16px; }
+.townSay button { height: 48px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; }
+.townTalk { position: absolute; left: 50%; bottom: 32px; translate: -50% 0; width: min(640px, calc(100% - 32px)); display: flex; gap: 16px; padding: 16px; background: #fff8e0; color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(0,0,0,.3); cursor: pointer; z-index: 2; }
+.townTalk img { width: 128px; height: 128px; image-rendering: pixelated; flex: none; background: #bfe6ff; border: 2px solid #23222e; border-radius: 8px; }
+.townTalk div { flex: 1; min-width: 0; }
+.townTalk b { font-size: 20px; }
+.townTalk p { margin: 8px 0; font-size: 16px; line-height: 1.5; }
+.townTalk small { display: block; text-align: right; font-size: 12px; color: #7a6a50; }
+.townTalk .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.townTalk .chip { min-height: 40px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; font-size: 16px; }
+.townIntro { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 16px; background: #000; color: #fff; z-index: 3; }
+.townIntro canvas { width: min(80vw, 129vh); aspect-ratio: 1.75; image-rendering: pixelated; }
+.townIntro p { margin: 0; font-size: 20px; letter-spacing: .3em; }
+.townIntro button { position: absolute; right: 32px; top: 32px; height: 40px; padding: 0 16px; border: 2px solid #fff; border-radius: 8px; background: transparent; color: #fff; font-size: 16px; }
+/* 星鴻物語建造模式：桌機／橫向靠右側欄（寬 320），直向手機改成下方面板（高 40vh）；8pt 格線、字級 12/16/20 */
+.townBtns #townBuildBtn.on { background: #9fe6a0; }
+.townBuild { position: absolute; right: 16px; top: 96px; bottom: 16px; width: min(320px, 40vw); display: flex; flex-direction: column; gap: 8px; padding: 16px; background: rgba(255, 248, 224, .96); color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(0,0,0,.3); z-index: 2; overflow: hidden; touch-action: auto; user-select: auto; }
+.townBuild header { display: flex; align-items: center; gap: 8px; }
+.townBuild header b { font-size: 20px; }
+.townBuild header span { flex: 1; font-size: 12px; font-weight: 700; color: #6a5a40; }
+.townBuild header button { width: 32px; height: 32px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; }
+.townBuild .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.townBuild .chip { min-height: 32px; padding: 0 8px; border: 2px solid #23222e; border-radius: 8px; background: #fff; color: #23222e; font-weight: 900; font-size: 12px; }
+.townBuild .chip.on { background: #ffc93c; }
+.tbBody { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tbItems { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 88px; gap: 8px; }
+.tbItem { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: 1fr 1fr; column-gap: 8px; align-items: center; padding: 8px; text-align: left; border: 2px solid #23222e; border-radius: 8px; background: #fff; color: #23222e; }
+.tbItem.on { background: #ffe9a8; box-shadow: inset 0 0 0 2px #ffc93c; }
+.tbItem img { grid-row: span 2; width: 40px; height: 48px; object-fit: contain; image-rendering: pixelated; }
+.tbItem b { align-self: end; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbItem small { align-self: start; font-size: 12px; color: #6a5a40; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbHint, .tbLot p { margin: 0; font-size: 16px; line-height: 1.5; }
+.tbLot { display: flex; flex-direction: column; gap: 8px; }
+.tbLot b, .tbEdit b { font-size: 16px; }
+.tbLot input, .tbLot select, .tbEdit input:not([type]), .tbEdit select, .tbEdit textarea { width: 100%; min-height: 40px; padding: 0 8px; border: 2px solid #23222e; border-radius: 8px; font-size: 16px; background: #fff; }
+.tbEdit textarea { min-height: 80px; padding: 8px; resize: none; }
+.tbEdit { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 2px dashed #23222e; }
+.tbEdit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
+.tbEdit input[type=checkbox] { width: 24px; height: 24px; }
+.tbMsg { margin: 0; min-height: 24px; font-size: 12px; font-weight: 700; color: #2f6b34; }
+.tbMsg.bad { color: #b3261e; }
+body.townBuilding .townBtns { right: calc(min(320px, 40vw) + 48px); }
+body.townBuilding .townTip, body.townBuilding #chatBtn { display: none; }
+@media (max-height: 480px) { .townBuild { top: 16px; padding: 8px 16px; } .townBuild header b { font-size: 16px; }}
+@media (orientation: portrait) {
+  .townBuild { left: 16px; right: 16px; top: auto; width: auto; height: 40vh; }
+  body.townBuilding .townBtns { right: 16px; bottom: calc(40vh + 32px); }
+  body.townBuilding .townJoy { bottom: calc(40vh + 32px); }}
+/* 星鴻物語道具列（1–8）：桌機左下（沒有搖桿的位置）、每格 48；觸控（橫向）右上、聊天鈕左邊、每格 40；圖示 32 原尺寸像素 */
+.townBar { position: absolute; left: 16px; bottom: 16px; display: flex; background: rgba(28, 26, 40, .82); border: 2px solid #23222e; border-radius: 8px; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.tbSlot { position: relative; width: 48px; height: 48px; padding: 0; border: 0; border-right: 2px solid rgba(255,255,255,.12); background: transparent; color: #fff; }
+.tbSlot:last-child { border-right: 0; }
+.tbSlot.on { background: rgba(255, 201, 60, .35); box-shadow: inset 0 0 0 2px #ffc93c; }
+.tIc { display: inline-block; flex: none; width: 32px; height: 32px; background: url(../art/world/items.png) no-repeat; image-rendering: pixelated; }
+.tbSlot i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.tbSlot small { position: absolute; left: 4px; top: 0; font-size: 12px; line-height: 16px; color: rgba(255,255,255,.6); }
+.tbSlot b { position: absolute; right: 4px; bottom: 0; font-size: 12px; line-height: 16px; text-shadow: 0 0 2px #23222e, 0 0 2px #23222e; }
+.townToast { position: absolute; left: 50%; top: 96px; translate: -50% 0; margin: 0; padding: 8px 16px; background: rgba(28, 26, 40, .82); color: #fff; border-radius: 8px; font-size: 16px; font-weight: 900; pointer-events: none; white-space: nowrap; }
+.townBtns #townRunBtn.on { background: #9fe6a0; }
+@media (pointer: fine) { .townTip { bottom: 80px; }}
+body.townBuilding .townBar { display: none; }
+/* 血量（道具列最左）與背包鈕（最右） */
+.tbHp { display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 64px; padding: 0 8px; border-right: 2px solid rgba(255,255,255,.12); color: #fff; }
+.tbHp b { font-size: 12px; line-height: 12px; color: #ff9b9b; }
+.tbHp em { display: block; height: 8px; background: #23222e; border-radius: 4px; overflow: hidden; }
+.tbHp em i { display: block; height: 100%; background: #ff6b6b; transition: width .2s; }
+.tbHp span { font-size: 12px; line-height: 12px; }
+.tbHp.low em i { background: #ffc93c; animation: tbLow .8s steps(2) infinite; }
+.tbBag { width: 64px; font-weight: 900; font-size: 12px; background: rgba(255, 201, 60, .2); }
+/* 背包／合成／商店面板：黃金矩形 480×296，畫面中央偏上 */
+.townBag { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(480px, calc(100% - 32px)); height: min(296px, calc(100% - 32px)); display: flex; flex-direction: column; background: #fff8e0; color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(35, 34, 46, .5); z-index: 6; }
+.townBag header { display: flex; gap: 8px; padding: 8px; border-bottom: 2px solid #23222e; }
+.townBag header button { min-height: 32px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; font-size: 16px; }
+.townBag header button.on { background: #ffc93c; }
+.townBag header [data-close] { margin-left: auto; width: 32px; padding: 0; }
+.townBag > div { flex: 1; overflow-y: auto; padding: 8px 16px; }
+.tbCoins { margin: 0 0 8px; font-weight: 900; font-size: 16px; }
+.tbEmpty { margin: 16px 0; font-size: 16px; line-height: 1.5; }
+.tbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tbGrid button { position: relative; width: 100%; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #fff; }
+.tbGrid button.on { background: #ffe9a8; }
+.tbGrid b { position: absolute; right: 4px; top: 0; font-size: 12px; }
+.tbGrid small { font-size: 12px; line-height: 16px; }
+.tbList { margin: 0; padding: 0; list-style: none; }
+.tbList li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(35, 34, 46, .15); }
+.tbList li > div { flex: 1; min-width: 0; }
+.tbList b { font-size: 16px; }
+.tbList p { margin: 0; font-size: 12px; line-height: 16px; color: #5a4e3a; }
+.tbList .short { color: #c0392b; }
+.tbList button { min-width: 64px; min-height: 40px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; font-size: 16px; }
+.tbList button:disabled { background: #ddd; color: #888; }
+/* 小地圖：右上（聊天鈕下面）160×160；觸控／窄螢幕 128。下方顯示目前區域 */
+.townMini { position: absolute; right: 16px; top: 80px; width: 160px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #1c1e34; box-shadow: 0 4px 0 rgba(35, 34, 46, .5); cursor: pointer; z-index: 3; }
+.townMini canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px 6px 0 0; }
+.townMini p { margin: 0; padding: 0 8px; font-size: 12px; line-height: 24px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.townMini p.z-wild { color: #ff9b9b; } .townMini p.z-safe, .townMini p.z-town { color: #9fe6a0; } .townMini p.z-build { color: #ffc93c; }
+body.townBuilding .townMini { display: none; }
+/* 世界地圖：幾乎全畫面（右邊留 80 給聊天鈕），上方分頁、下方圖例 */
+.townMap { position: absolute; inset: 16px 80px 16px 16px; display: flex; flex-direction: column; background: #fff8e0; border: 4px solid #23222e; border-radius: 8px; z-index: 7; overflow: hidden; }
+.townMap header { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 2px solid #23222e; }
+.townMap header button { min-height: 32px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; font-size: 16px; }
+.townMap header button.on { background: #ffc93c; }
+.townMap header span { flex: 1; min-width: 0; font-size: 12px; color: #5a4e3a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.townMap header [data-close] { width: 32px; padding: 0; }
+.townMap canvas { flex: 1; min-height: 0; width: 100%; }
+.tmLegend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px; list-style: none; border-top: 2px solid #23222e; font-size: 12px; font-weight: 900; }
+.tmLegend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; border: 1px solid #23222e; }
+@media (pointer: coarse), (max-width: 899px) { .townBar { left: auto; right: 80px; bottom: auto; top: 16px; } .tbSlot { width: 40px; height: 40px; } .tbHp { width: 48px; padding: 0 4px; } .tbBag { width: 40px; } .townToast { top: 72px; } .tbNum:nth-child(n+8) { display: none; } .townMini { width: 128px; }}
+@media (max-width: 759px) { .tbNum:nth-child(n+6) { display: none; }}

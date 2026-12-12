@@ -13,6 +13,11 @@ jobs:
       - run: node --test test/pop.test.js
       - run: node --test test/achv.test.js
       - run: node --test test/town.test.js
+      - name: 檢查星鴻物語分包
+        run: |
+          test -s css/town.css
+          test -s art/world/assets.json
+          for f in js/town{,-map}.js js/world/{build,items,map,play,regions,rules}.js js/meta.js; do node --check "$f"; done
   art:   # 素材工作流：自我測試＋所有已登錄素材重新驗證（尺寸、透明、貼底、色數、動畫格）
     runs-on: ubuntu-latest
     env: { ARTKIT_HOME: /tmp/artkit }
@@ -34,7 +39,7 @@ jobs:
         run: test "$(grep -o 'xinghong-brawl@[0-9a-z]*/' index.html | cut -d@ -f2 | tr -d /)" = "$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | cut -c4-)"
       - name: 改了 js 或 css 就要換 ?v=
         run: |
-          if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|style\.css)'; then
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|css/|style\.css)'; then
             git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "js/css 有改但 index.html 的 ?v= 沒換"; exit 1; }
           fi
   cdn-tag:   # 網頁從 jsDelivr 抓「@版號」這個 tag 的檔案：推上 main 就自動打 tag（已經有就跳過）
