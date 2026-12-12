@@ -1,0 +1,47 @@
+{
+  "doc": "星鴻物語像素美術規範（唯一來源）。生成、後製、驗證、登錄都讀這份；改規範只改這裡。說明見 docs/art-pipeline.md",
+  "tile": 32,
+  "alpha_cut": 128,
+  "style": "top-down three-quarter view 16-bit pixel art game asset, crisp large pixels, warm muted palette, soft top-left lighting, dark brown outline, cozy small Taiwanese town",
+  "negative": "text, letters, watermark, signature, logo, blurry, photo, 3d render, gradient background, ground shadow plate, multiple objects, cropped, frame border",
+  "bg_key": [255, 0, 255],
+  "kinds": {
+    "object": {
+      "doc": "家具、設施、道具：占地 w×h 格，圖底部置中貼齊占地下緣，可往上高出（最高 2 格）、左右各可凸出半格（樹冠、屋簷）",
+      "prompt": "{desc}, one single object only, isolated, centered, plain solid magenta #FF00FF background, no floor",
+      "colors": 40, "max_over": 64, "max_side": 16, "src": "1:1"
+    },
+    "building": {
+      "doc": "整棟建築範本：占地 w×h 格，可高出占地最多 3 格、左右各可凸出半格",
+      "prompt": "{desc}, one small building only, isolated, centered, plain solid magenta #FF00FF background, no ground",
+      "colors": 40, "max_over": 96, "max_side": 16, "src": "1:1"
+    },
+    "floor": {
+      "doc": "地板／地形：剛好 32×32、四邊可無縫拼接、不透明",
+      "prompt": "seamless tileable texture, {desc}, flat orthographic top view, fills the whole frame",
+      "colors": 14, "src": "1:1"
+    },
+    "wall": {
+      "doc": "牆塊：32×48（上 16 列牆頂、下 32 列牆面），不透明",
+      "prompt": "seamless tileable wall material texture, {desc}, flat front view, fills the whole frame",
+      "colors": 20, "src": "1:1"
+    },
+    "character": {
+      "doc": "角色走路圖：一列 12 格（下、左、右、上 各 3 格），每格 64×64；腳底最後一列在第 60 列（bbox 下緣 61）；身高約 58px（既有角色 53–60）；四方向同一人、同色盤",
+      "prompt": "character walking sprite sheet, {desc}, 4 directions (down, left, right, up) x 3 frames, same character in every frame, consistent proportions, plain solid magenta #FF00FF background",
+      "cell": 64, "dirs": 4, "frames": 3, "foot": 61, "body_h": 58, "colors": 0, "src": "4:1"
+    }
+  },
+  "locked": {
+    "doc": "已確認合格的素材：工作流一律不覆寫（要重做請在 job 寫 \"redo\": true 並說明原因）",
+    "globs": ["art/town/*.png", "art/world/build1/*.png", "art/select/*", "art/meta/*", "art/achv/*", "art/cards/*"]
+  },
+  "refs": {
+    "doc": "角色與畫風參考圖（給支援參考圖的生成器用），沿用既有合格素材",
+    "style_floor": ["art/world/build1/floor_wood.png", "art/world/build1/floor_stone.png", "art/world/build1/carpet_red.png"],
+    "style_wall": ["art/world/build1/wall_brick.png", "art/world/build1/wall_cream.png"],
+    "style_object": ["art/world/build1/table.png", "art/world/build1/chest.png", "art/town/lamp.png"],
+    "style_building": ["art/town/house.png", "art/town/shop.png"],
+    "style_character": ["art/town/chars.png"]
+  }
+}

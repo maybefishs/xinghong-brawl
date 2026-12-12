@@ -1,0 +1,17 @@
+{
+  "doc": "生成器設定。價格抄自 Gemini 官方定價頁（2026-12-12 查，標準版、每張）；改價或換模型只改這裡。免費額度：圖像模型無",
+  "gemini": {
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta/interactions",
+    "api_revision": "2026-05-20",
+    "model": "gemini-nano-banana-3",
+    "size": "1K",
+    "retries": 4,
+    "usd_per_image": {
+      "gemini-3.1-flash-lite-image": { "1K": 0.0336 },
+      "gemini-nano-banana-3": { "1K": 0.0336, "2K": 0.0504, "4K": 0.113 },
+      "gemini-nano-banana-2.1": { "1K": 0.0336, "2K": 0.0504, "4K": 0.113 },
+      "gemini-3.1-flash-image": { "1K": 0.067, "2K": 0.101 },
+      "gemini-3-pro-image": { "1K": 0.134, "2K": 0.134, "4K": 0.24 }
+    }
+  }
+}

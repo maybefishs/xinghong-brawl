@@ -1,0 +1,16 @@
+{
+  "pack": "furn2",
+  "name": "家具第二包",
+  "provider": "colab",
+  "by": "artkit（生成器見 ledger）",
+  "items": [
+    { "id": "sofa", "kind": "object", "w": 2, "h": 1, "n": 2, "desc": "a small two-seat fabric sofa, olive green cushions, wooden legs",
+      "reg": { "name": "沙發", "cat": "furn", "solid": false, "cost": { "coins": 24 }, "fn": [{ "type": "seat" }] } },
+    { "id": "wardrobe", "kind": "object", "w": 1, "h": 1, "n": 2, "desc": "a tall wooden wardrobe with two doors and brass handles",
+      "reg": { "name": "衣櫃", "cat": "furn", "cost": { "coins": 18, "wood": 1 }, "fn": [{ "type": "storage" }] } },
+    { "id": "flowerbox", "kind": "object", "w": 1, "h": 1, "n": 2, "desc": "a wooden planter box with red and yellow flowers",
+      "reg": { "name": "花箱", "cat": "nature", "pub": true, "cost": { "coins": 8 }, "fn": [{ "type": "decor" }] } },
+    { "id": "rug_blue", "kind": "floor", "n": 2, "desc": "blue woven rug pattern with cream border motifs",
+      "reg": { "name": "藍地毯", "cat": "floor", "cost": { "coins": 4 }, "fn": [{ "type": "decor" }] } }
+  ]
+}

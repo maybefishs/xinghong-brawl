@@ -13,6 +13,16 @@ jobs:
       - run: node --test test/pop.test.js
       - run: node --test test/achv.test.js
       - run: node --test test/town.test.js
+  art:   # 素材工作流：自我測試＋所有已登錄素材重新驗證（尺寸、透明、貼底、色數、動畫格）
+    runs-on: ubuntu-latest
+    env: { ARTKIT_HOME: /tmp/artkit }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pillow numpy scipy
+      - run: python tools/artkit/selftest.py
+      - run: python tools/artkit audit
   version:
     runs-on: ubuntu-latest
     steps:

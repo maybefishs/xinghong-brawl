@@ -14,7 +14,8 @@
 | `js/world/build.js` | 建造模式介面：放置／移動／翻轉／拆除／設定／鋪地／土地／復原，預覽紅綠框。 |
 | `relay-worker/town.js` | Durable Object `Town`：WebSocket、世界資料 SQLite、所有建造動作的伺服器驗證、扣款、紀錄、復原。 |
 | `relay-worker/worker.js` | `Players`：玩家檔案、金幣、建材（**錢的唯一來源**）。`/internal/pay` 只有 Town 能呼叫。 |
-| `tools/pack_build1.py` | 素材包後製＋登錄（Colab 原始總表 → 遊戲圖 → assets.json）。 |
+| `tools/artkit/` | **素材工作流**（可換生成器：Gemini／Colab／Flow 手動）→ 後製 → 驗證 → 登錄。見 `docs/art-pipeline.md`。 |
+| `tools/pack_build1.py` | build1 包當時的後製腳本（歷史紀錄；新素材用 artkit）。 |
 | `tools/town-art.ipynb` | 所有小鎮／沙盒素材的 Colab 生成程式（可重跑）。 |
 | `test/town.test.js` | 地圖、規則、登錄表檢查（CI 會跑）。 |
 | `relay-worker/test-town.mjs` | 伺服器實測：土地、權限、扣款、復原、永久保存、併發、亂送資料（本機 wrangler dev）。 |
@@ -66,9 +67,9 @@ Players DO 多了 `ledger (player, at, why, delta)`：每一筆建造扣款／�
 
 ## 3. 新增素材（不用改程式）
 
-1. 在 Colab（`tools/town-art.ipynb`，T4）照既有 prompt 規範出圖：pixel-art-xl LoRA、Eastward 風格、白底單件＋rembg（物件）或 `circ(True)` 無縫材質（地板／牆）。
-2. 本機後製：裁透明邊 → 縮到規格框 → 透明度二值化 → 減色（無抖色）→ PNG 無損。可照 `tools/pack_build1.py` 寫一支新包的後製腳本。
-3. 在 `art/world/assets.json` 加一個 pack（或在既有 pack 加 item）：
+1. 走 `tools/artkit`（**流程、規格、生成器、驗證全部見 `docs/art-pipeline.md`**）：寫需求單 → gen → post → check → register。AI 圖不經驗證不准登錄。
+2. register 會把圖放到 `art/world/<包>/` 並寫進 assets.json；也可以手動編，欄位如下。
+3. `art/world/assets.json` 的一個 item：
 
 ```json
 { "id": "lantern", "name": "燈籠", "cat": "fac", "img": "art/world/build2/lantern.png",

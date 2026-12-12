@@ -1,3 +1,4 @@
+# 歷史紀錄：build1 包當時的後製腳本（素材已鎖定，不要重跑覆寫）。新素材一律用 tools/artkit（docs/art-pipeline.md）
 # 星鴻物語素材包 build1 後製：Colab 原始總表 → 遊戲用像素圖 ＋ 登錄到 art/world/assets.json
 # 用法：python tools/pack_build1.py <原始材質總表.png> <原始物件總表.png> <picks.json>
 #   原始總表由 tools/town-art.ipynb 最後一格 產生（材質 128 格 8 欄、物件 RGBA 256 格 8 欄；每種 2 個候選）
