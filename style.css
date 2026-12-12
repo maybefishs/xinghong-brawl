@@ -1517,4 +1517,39 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 .townIntro canvas { width: min(80vw, 129vh); aspect-ratio: 1.75; image-rendering: pixelated; }
 .townIntro p { margin: 0; font-size: 20px; letter-spacing: .3em; }
 .townIntro button { position: absolute; right: 32px; top: 32px; height: 40px; padding: 0 16px; border: 2px solid #fff; border-radius: 8px; background: transparent; color: #fff; font-size: 16px; }
+/* 星鴻物語建造模式：桌機／橫向靠右側欄（寬 320），直向手機改成下方面板（高 40vh）；8pt 格線、字級 12/16/20 */
+.townBtns #townBuildBtn.on { background: #9fe6a0; }
+.townBuild { position: absolute; right: 16px; top: 96px; bottom: 16px; width: min(320px, 40vw); display: flex; flex-direction: column; gap: 8px; padding: 16px; background: rgba(255, 248, 224, .96); color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(0,0,0,.3); z-index: 2; overflow: hidden; touch-action: auto; user-select: auto; }
+.townBuild header { display: flex; align-items: center; gap: 8px; }
+.townBuild header b { font-size: 20px; }
+.townBuild header span { flex: 1; font-size: 12px; font-weight: 700; color: #6a5a40; }
+.townBuild header button { width: 32px; height: 32px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; }
+.townBuild .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.townBuild .chip { min-height: 32px; padding: 0 8px; border: 2px solid #23222e; border-radius: 8px; background: #fff; color: #23222e; font-weight: 900; font-size: 12px; }
+.townBuild .chip.on { background: #ffc93c; }
+.tbBody { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tbItems { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 88px; gap: 8px; }
+.tbItem { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: 1fr 1fr; column-gap: 8px; align-items: center; padding: 8px; text-align: left; border: 2px solid #23222e; border-radius: 8px; background: #fff; color: #23222e; }
+.tbItem.on { background: #ffe9a8; box-shadow: inset 0 0 0 2px #ffc93c; }
+.tbItem img { grid-row: span 2; width: 40px; height: 48px; object-fit: contain; image-rendering: pixelated; }
+.tbItem b { align-self: end; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbItem small { align-self: start; font-size: 12px; color: #6a5a40; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbHint, .tbLot p { margin: 0; font-size: 16px; line-height: 1.5; }
+.tbLot { display: flex; flex-direction: column; gap: 8px; }
+.tbLot b, .tbEdit b { font-size: 16px; }
+.tbLot input, .tbLot select, .tbEdit input:not([type]), .tbEdit select, .tbEdit textarea { width: 100%; min-height: 40px; padding: 0 8px; border: 2px solid #23222e; border-radius: 8px; font-size: 16px; background: #fff; }
+.tbEdit textarea { min-height: 80px; padding: 8px; resize: none; }
+.tbEdit { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 2px dashed #23222e; }
+.tbEdit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
+.tbEdit input[type=checkbox] { width: 24px; height: 24px; }
+.tbMsg { margin: 0; min-height: 24px; font-size: 12px; font-weight: 700; color: #2f6b34; }
+.tbMsg.bad { color: #b3261e; }
+body.townBuilding .townBtns { right: calc(min(320px, 40vw) + 48px); }
+body.townBuilding .townTip, body.townBuilding #chatBtn { display: none; }   /* 建造時聊天鈕會蓋住面板的關閉鈕 */
+@media (max-height: 480px) { .townBuild { top: 16px; padding: 8px 16px; } .townBuild header b { font-size: 16px; } }   /* 橫向手機：面板拉到頂，素材區多一點 */
+@media (orientation: portrait) {
+  .townBuild { left: 16px; right: 16px; top: auto; width: auto; height: 40vh; }
+  body.townBuilding .townBtns { right: 16px; bottom: calc(40vh + 32px); }
+  body.townBuilding .townJoy { bottom: calc(40vh + 32px); }
+}
 .entry#btnWorld:not(.soon) { --cover: url(art/meta/world.webp); }

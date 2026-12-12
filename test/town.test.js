@@ -4,12 +4,14 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const root = path.join(__dirname, '..');
 global.window = global;
 require(path.join(root, 'js/town-map.js'));
-const M = global.Q.TOWN_MAP;
+require(path.join(root, 'js/world/rules.js'));
+const M = global.Q.TOWN_MAP, WR = global.Q.WR;
+const ASSETS = JSON.parse(fs.readFileSync(path.join(root, 'art/world/assets.json'), 'utf8'));
 
 test('前端地圖大小、出生點與後端 TOWN 一致', () => {
-  const src = fs.readFileSync(path.join(root, 'relay-worker/worker.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'relay-worker/town.js'), 'utf8');
   const m = /const TOWN = \{ w: (\d+), h: (\d+), spawn: \[(\d+), (\d+)\], speed: ([\d.]+) \}/.exec(src);
-  assert.ok(m, '找不到 worker.js 的 TOWN');
+  assert.ok(m, '找不到 relay-worker/town.js 的 TOWN');
   assert.deepEqual([+m[1], +m[2], +m[3], +m[4]], [M.w, M.h, ...M.spawn]);
   const town = fs.readFileSync(path.join(root, 'js/town.js'), 'utf8');
   assert.equal(+/SPEED = ([\d.]+)/.exec(town)[1], +m[5], '客戶端走路速度要和伺服器防瞬移的速度一致');
@@ -31,11 +33,80 @@ test('出生點能走、每棟建築的門口都走得到', () => {
   for (const b of M.buildings) assert.ok(seen[b.door[1] * M.w + b.door[0]], `${b.n}（${b.k}）的門口走不到`);
 });
 
-test('地圖外框全擋住（走不出去）', () => {
-  for (let x = 0; x < M.w; x++) { assert.equal(M.solid[x], 1); assert.equal(M.solid[(M.h - 1) * M.w + x], 1); }
-  for (let y = 0; y < M.h; y++) { assert.equal(M.solid[y * M.w], 1); assert.equal(M.solid[y * M.w + M.w - 1], 1); }
+test('小鎮外框只開四個出口（北南各 x=22..25、東西各 y=16..19）', () => {
+  const gate = (x, y) => ((y === 0 || y === M.h - 1) && x >= 22 && x <= 25) || ((x === 0 || x === M.w - 1) && y >= 16 && y <= 19);
+  for (let x = 0; x < M.w; x++) for (const y of [0, M.h - 1]) assert.equal(M.solid[y * M.w + x], gate(x, y) ? 0 : 1, `(${x},${y})`);
+  for (let y = 0; y < M.h; y++) for (const x of [0, M.w - 1]) assert.equal(M.solid[y * M.w + x], gate(x, y) ? 0 : 1, `(${x},${y})`);
 });
 
+test('沙盒世界：出生點走得出小鎮、走不出世界邊界', () => {
+  const S = WR.store(WR.registry(ASSETS)), B = WR.WORLD, k = (x, y) => x + ',' + y;
+  const seen = new Set([k(...M.spawn)]), q = [M.spawn]; let outside = 0;
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (!WR.inTown(x, y)) outside++;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (seen.has(k(nx, ny)) || S.solid(nx, ny)) continue;
+      assert.ok(nx > B.x0 && ny > B.y0 && nx < B.x1 - 1 && ny < B.y1 - 1, '走到世界邊界外了');
+      seen.add(k(nx, ny)); q.push([nx, ny]);
+    }
+  }
+  assert.ok(outside > 2000, '小鎮外的荒地要有一大片走得到（' + outside + '）');
+  assert.equal(WR.baseTile(B.x0, 0), M.T.hedge);
+});
+
+test('素材登錄表：欄位正確、圖檔存在、尺寸合理', () => {
+  const defs = WR.registry(ASSETS);
+  assert.ok(Object.keys(defs).length >= 8);
+  for (const d of Object.values(defs)) {
+    const f = path.join(root, d.img); assert.ok(fs.existsSync(f), '缺圖 ' + d.img);
+    const b = fs.readFileSync(f), w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+    assert.ok(w <= (d.w || 1) * 32 + 48 && h <= ((d.h || 1) + 5) * 32, `${d.id} 圖太大 ${w}x${h}`);
+    if (d.layer === 'floor') assert.deepEqual([w, h], [(d.w || 1) * 32, (d.h || 1) * 32], d.id + ' 地板要剛好貼滿占地');
+    assert.ok(ASSETS.cats[d.cat], d.id + ' 分類不存在');
+  }
+  assert.throws(() => WR.registry({ packs: [{ id: 'x', items: [{ id: 'bad id', name: 'x', img: 'art/x.png' }] }] }));
+  assert.throws(() => WR.registry({ packs: [{ id: 'x', items: [{ id: 'aa', name: 'x', img: 'art/x.png', fn: [{ type: 'nope' }] }] }] }));
+});
+
+test('建造規則：公共土地、私有地、權限、出生點、地形', () => {
+  const defs = WR.registry(ASSETS), S = WR.store(defs);
+  const pub = Object.values(defs).find((d) => d.pub && !d.w), priv = Object.values(defs).find((d) => !d.pub && !d.w && WR.layerOf(d) === 'main');
+  assert.equal(WR.canPlace(S, pub, 20, 24, 'AAAAAAAA'), '', '廣場上可以放公共設施');
+  assert.equal(WR.canPlace(S, priv, 20, 24, 'AAAAAAAA'), 'public_only');
+  assert.equal(WR.canPlace(S, pub, 24, 28, 'AAAAAAAA'), 'spawn');
+  assert.equal(WR.canPlace(S, pub, 23, 17, 'AAAAAAAA'), 'road');
+  assert.equal(WR.canPlace(S, pub, 14, 13, 'AAAAAAAA'), 'occupied', '不能疊在小鎮建築上');
+  let lx = -2, ly = 0;   // 找一塊地形全空的荒地
+  const clear = (a, b) => { for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (WR.SOLID_T.has(WR.baseTile(a * 8 + i, b * 8 + j))) return false; return true; };
+  while (!clear(lx, ly)) lx--;
+  const x = lx * 8 + 2, y = ly * 8 + 2;
+  assert.equal(WR.canPlace(S, priv, x, y, 'AAAAAAAA'), 'no_right', '荒地要先認領');
+  S.apply({ e: 'l', lx, ly, l: { ow: 'AAAAAAAA', co: ['CCCCCCCC'], n: '', use: '', at: 0 } });
+  assert.equal(WR.canPlace(S, priv, x, y, 'AAAAAAAA'), '');
+  assert.equal(WR.canPlace(S, priv, x, y, 'CCCCCCCC'), '', '被授權的人可以蓋');
+  assert.equal(WR.canPlace(S, priv, x, y, 'BBBBBBBB'), 'no_right');
+  S.apply({ e: 'o+', o: { id: 1, d: priv.id, x, y, r: 0, ow: 'CCCCCCCC', n: '', dt: {}, pd: {}, at: 0 } });
+  assert.equal(WR.canPlace(S, priv, x, y, 'AAAAAAAA'), 'occupied');
+  assert.ok(WR.canEdit(S, 'AAAAAAAA', S.objs.get(1)), '地主可以動自己地上的東西');
+  assert.ok(!WR.canEdit(S, 'BBBBBBBB', S.objs.get(1)));
+  assert.equal(S.solid(x, y), WR.solidDef(priv));
+  assert.equal(WR.canPaint(S, 'AAAAAAAA', x + 1, y, 'water'), '');
+  S.apply({ e: 't', x: x + 1, y, t: M.T.water });
+  assert.ok(S.solid(x + 1, y), '鋪成水就不能走');
+  assert.equal(WR.canPlace(S, priv, x + 1, y, 'AAAAAAAA'), 'terrain');
+  S.apply({ e: 'o-', id: 1 });
+  assert.equal(WR.canPlace(S, priv, x, y, 'AAAAAAAA'), '');
+  assert.equal(WR.canPaint(S, 'AAAAAAAA', 20, 24, 'grass'), 'public_terrain');
+});
+
+test('功能設定只留素材宣告過的欄位', () => {
+  const d = { fn: [{ type: 'sign' }, { type: 'light', on: false }, { type: 'portal', to: 'kart' }] };
+  assert.deepEqual(WR.cleanData(d, { text: '  歡迎<b>光臨\u0007 ', on: 'yes', to: 'evil', hack: 1 }), { text: '歡迎b光臨', on: false, to: 'kart' });
+  assert.deepEqual(WR.cleanData({ fn: [{ type: 'seat' }] }, { text: 'x' }), {});
+  assert.equal(WR.cleanData({ fn: [{ type: 'sign' }] }, { text: 'x'.repeat(99) }).text.length, 40);
+});
 test('角色與圖塊圖檔尺寸', () => {
   const png = (f) => { const b = fs.readFileSync(path.join(root, 'art/town', f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   assert.deepEqual(png('chars.png'), [64 * 12, 64 * 10], '9 位角色＋小米，每列 4 方向 × 3 格，每格 64×64');

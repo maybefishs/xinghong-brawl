@@ -1,0 +1,241 @@
+// ===== 星鴻物語：永久小鎮＋沙盒世界（Durable Object：Town，單一實例，SQLite）=====
+// 連線：/town WebSocket（可休眠），第一則 {t:'auth', tok} 驗證身分（問 Players）。
+// 位置：{t:'mv'}（防瞬移）、說話 {t:'say'}。世界：{t:'ch', c:[[cx,cy]…]} 要 chunk 內容 → {t:'chunk', cx, cy, tl:地形覆寫, o:物件, l:土地}
+// 建造：{t:'op', q:流水號, op, …} → 成功 {t:'ok', q}＋全體廣播 {t:'w', ev:[世界事件]}；失敗 {t:'err', q, e:原因代碼}
+//   op：place {d,x,y,r} / move {id,x,y} / rot {id} / del {id} / set {id,n?,dt?} / paint {k,c:[[x,y]…]} / claim {lx,ly} / unclaim {lx,ly}
+//       lot {lx,ly,n?,use?,add?,rm?} / undo {}
+// 規則（能不能放、權限、費用）全部在 js/world/rules.js（前後端同一份）；扣款退款走 Players 的 /internal/pay（同一個交易裡檢查餘額）。
+// 每個成功的動作寫進 log（誰、什麼時候、事件、反向動作）：5 分鐘內可以復原；之後做管理員復原／快照（第 4 批）也從這裡來。
+import '../js/town-map.js';
+import '../js/world/rules.js';
+import ASSETS from '../art/world/assets.json';
+
+const WR = globalThis.Q.WR, RULE = WR.RULE;
+const DEFS = WR.registry(ASSETS);   // 素材登錄表（欄位錯誤會在部署前的測試就擋下）
+// 中心小鎮大小、出生點要和 js/town-map.js 一致（test/town.test.js 會比對）；speed：每秒幾格（客戶端跑步上限）
+export const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 4 };
+const TOWN_MSG = 1024, PID = /^[2-9A-HJ-NP-Z]{8}$/;
+const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+const XY = (x) => int(x, -4096, 4096);
+class WErr { constructor(code) { this.code = code; } }
+const fail = (c) => { throw new WErr(c); };
+
+export class Town {
+  constructor(state, env) {
+    this.ctx = state; this.env = env; this.sql = state.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS pos (id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL, d INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS objs (id INTEGER PRIMARY KEY, d TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, r INTEGER NOT NULL, ow TEXT NOT NULL, n TEXT NOT NULL, dt TEXT NOT NULL, pd TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS objs_ow ON objs(ow);
+      CREATE TABLE IF NOT EXISTS tiles (x INTEGER NOT NULL, y INTEGER NOT NULL, t INTEGER NOT NULL, ow TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(x, y));
+      CREATE TABLE IF NOT EXISTS lots (lx INTEGER NOT NULL, ly INTEGER NOT NULL, ow TEXT NOT NULL, co TEXT NOT NULL, n TEXT NOT NULL, use TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(lx, ly));
+      CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, op TEXT NOT NULL, ev TEXT NOT NULL, inv TEXT, undone INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS log_who ON log(who, id);`);
+    this.load();
+    this.chain = Promise.resolve(); this.rate = new Map();
+  }
+  rows(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
+  // 世界狀態整份讀進記憶體（休眠醒來會重跑；幾萬個物件以內都很快）
+  load() {
+    const W = this.W = WR.store(DEFS);
+    for (const o of this.rows('SELECT * FROM objs')) W.apply({ e: 'o+', o: { ...o, dt: JSON.parse(o.dt), pd: JSON.parse(o.pd) } });
+    for (const t of this.rows('SELECT x, y, t FROM tiles')) W.apply({ e: 't', ...t });
+    for (const l of this.rows('SELECT * FROM lots')) W.apply({ e: 'l', lx: l.lx, ly: l.ly, l: { ow: l.ow, co: JSON.parse(l.co), n: l.n, use: l.use, at: l.at } });
+    this.next = (this.rows('SELECT MAX(id) m FROM objs')[0].m || 0) + 1;
+  }
+
+  async fetch() {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server); server.serializeAttachment({});
+    setTimeout(() => { try { if (!(server.deserializeAttachment() || {}).id) server.close(4003, 'auth timeout'); } catch (e) { /* 已關 */ } }, 10000);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  peers() { return this.ctx.getWebSockets().map((w) => [w, w.deserializeAttachment() || {}]).filter(([, a]) => a.id); }
+  cast(o, skip) { const s = JSON.stringify(o); for (const [w] of this.peers()) if (w !== skip) try { w.send(s); } catch (e) { /* 關閉中 */ } }
+  pub(a) { return { id: a.id, n: a.n, av: a.av, tt: a.tt, x: a.x, y: a.y, d: a.d, m: a.m || 0 }; }
+  save(a) { this.sql.exec('INSERT OR REPLACE INTO pos(id, x, y, d, at) VALUES(?,?,?,?,?)', a.id, a.x, a.y, a.d, Date.now()); a.saved = Date.now(); }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > TOWN_MSG) return ws.close(1009, 'too big');
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || typeof m !== 'object') return;
+    const a = ws.deserializeAttachment() || {}, now = Date.now();
+    if (!a.id) {
+      if (m.t !== 'auth' || typeof m.tok !== 'string' || a.pending) return;
+      ws.serializeAttachment({ pending: 1 });
+      const r = await this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main')).fetch('https://players/api/me', { headers: { Authorization: 'Bearer ' + m.tok.slice(0, 40) } });
+      if (r.status !== 200) return ws.close(4001, 'unauthorized');
+      const p = (await r.json()).profile, row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
+      for (const [w, o] of this.peers()) if (o.id === p.id) { w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
+      const me = { id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
+      ws.serializeAttachment(me);
+      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD,
+        wal: { coins: p.coins, mats: p.mats }, mine: this.mine(p.id) }));
+      return this.cast({ t: 'join', p: this.pub(me) }, ws);
+    }
+    if (m.t === 'mv') {
+      if (now - (a.at || 0) < 40) return;   // 最多每秒 25 次
+      if (![m.x, m.y].every(Number.isFinite) || !int(m.d, 0, 3)) return;
+      const B = WR.WORLD;
+      let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));
+      const lim = TOWN.speed * 1.6 * Math.min(2, (now - (a.at || now)) / 1000) + 0.5;   // 防瞬移：距離超過上限就拉回去
+      if (Math.hypot(x - a.x, y - a.y) > lim) { ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y })); x = a.x; y = a.y; }
+      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d, m: m.m ? 1 : 0, at: now });
+      if (now - (a.saved || 0) > 5000) this.save(a);
+      ws.serializeAttachment(a);
+      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m }, ws);
+    }
+    if (m.t === 'say' && typeof m.s === 'string' && now - (a.said || 0) > 1000) {
+      const s = m.s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+      if (!s) return;
+      a.said = now; ws.serializeAttachment(a);
+      return this.cast({ t: 'say', id: a.id, s });
+    }
+    if (m.t === 'ch' && Array.isArray(m.c)) {
+      for (const c of m.c.slice(0, 16)) if (Array.isArray(c) && XY(c[0]) && XY(c[1])) ws.send(JSON.stringify({ t: 'chunk', ...this.W.chunk(c[0], c[1]) }));
+      return;
+    }
+    if (m.t === 'op' && typeof m.op === 'string') {
+      const r = this.rate.get(a.id) || [0, now];   // 每秒最多 RULE.opsPerSec 個動作
+      if (now - r[1] > 1000) { r[0] = 0; r[1] = now; }
+      if (++r[0] > RULE.opsPerSec) return ws.send(JSON.stringify({ t: 'err', q: m.q, e: 'busy' }));
+      this.rate.set(a.id, r);
+      return (this.chain = this.chain.then(() => this.exec(ws, a.id, m)).catch((e) => console.error(e)));   // 回傳：動作做完前不讓物件休眠   // 一次只處理一個動作：驗證到寫入之間不會被別人插隊
+    }
+  }
+  mine(id) { return { objs: this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', id)[0].c, lots: [...this.W.lots.entries()].filter(([, l]) => l.ow === id).map(([k]) => k.split(',').map(Number)) }; }
+
+  // ===== 建造動作：先算出「事件＋費用＋反向動作」（plan），扣款成功才寫入 =====
+  plan(who, m, U) {   // U：復原中（反向動作只檢查格子空不空，不再檢查權限）
+    const W = this.W, now = Date.now();
+    const obj = () => { const o = W.objs.get(m.id); if (!o) fail('no_obj'); if (!U && !WR.canEdit(W, who, o)) fail('no_edit'); return o; };
+    const free = (d, x, y, id) => { for (const [cx, cy] of WR.cells(d, x, y)) { const o = W.occ(cx, cy, WR.layerOf(d)); if (o && o.id !== id) fail('occupied'); } };
+    const lotArgs = () => { if (!XY(m.lx) || !XY(m.ly)) fail('bad'); return [m.lx, m.ly]; };
+    switch (m.op) {
+      case 'place': {
+        const d = DEFS[m.d]; if (!d || d.off) fail('no_def');
+        if (!XY(m.x) || !XY(m.y)) fail('bad');
+        const e = WR.canPlace(W, d, m.x, m.y, who); if (e) fail(e);
+        if (this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', who)[0].c >= RULE.maxObjs) fail('limit');
+        const cost = WR.costOf(d), o = { id: this.next, d: d.id, x: m.x, y: m.y, r: m.r ? 1 : 0, ow: who, n: '', dt: WR.cleanData(d, m.dt), pd: cost, at: now };
+        return { ev: [{ e: 'o+', o }], pay: [[who, WR.neg(cost)]], inv: { op: 'del', id: o.id } };
+      }
+      case 'del': {
+        const o = obj(), back = U || now - o.at < RULE.undoMs ? o.pd : WR.scale(o.pd, RULE.refundRate);   // 退給放的人
+        return { ev: [{ e: 'o-', id: o.id }], pay: [[o.ow, back]], inv: { op: '$readd', o: { ...o }, back } };
+      }
+      case '$readd': { if (!U) fail('bad'); free(DEFS[m.o.d], m.o.x, m.o.y); return { ev: [{ e: 'o+', o: m.o }], pay: [[m.o.ow, WR.neg(m.back)]] }; }
+      case 'move': {
+        const o = obj(); if (!XY(m.x) || !XY(m.y)) fail('bad'); if (m.x === o.x && m.y === o.y) fail('same');
+        if (U) free(DEFS[o.d], m.x, m.y, o.id); else { const e = WR.canPlace(W, DEFS[o.d], m.x, m.y, who, o.id); if (e) fail(e); }
+        return { ev: [{ e: 'o~', id: o.id, x: m.x, y: m.y }], inv: { op: 'move', id: o.id, x: o.x, y: o.y } };
+      }
+      case 'rot': { const o = obj(); return { ev: [{ e: 'o~', id: o.id, r: o.r ? 0 : 1 }], inv: { op: 'rot', id: o.id } }; }
+      case 'set': {
+        const o = obj(), d = DEFS[o.d];
+        const n = m.n === undefined ? o.n : WR.clean(m.n, 12), dt = m.dt === undefined ? o.dt : WR.cleanData(d, { ...o.dt, ...(m.dt && typeof m.dt === 'object' ? m.dt : {}) });
+        if (n === o.n && JSON.stringify(dt) === JSON.stringify(o.dt)) fail('same');
+        return { ev: [{ e: 'o~', id: o.id, n, dt }], inv: { op: 'set', id: o.id, n: o.n, dt: o.dt } };
+      }
+      case 'paint': {
+        if (!Array.isArray(m.c) || !m.c.length || m.c.length > RULE.paintMax) fail('bad');
+        const ev = [], inv = [], seen = new Set(); let cost = {};
+        for (const p of m.c) {
+          if (!Array.isArray(p) || !XY(p[0]) || !XY(p[1])) fail('bad');
+          const [x, y] = p, key = x + ',' + y; if (seen.has(key)) continue; seen.add(key);
+          const e = WR.canPaint(W, who, x, y, m.k); if (e) fail(e);
+          const t = m.k === 'base' ? null : WR.PAINT[m.k].t, before = W.tiles.has(key) ? W.tiles.get(key) : null;
+          if (t === before || (before === null && t === WR.baseTile(x, y))) continue;
+          ev.push({ e: 't', x, y, t }); inv.push([x, y, before]);
+          if (t !== null) cost = WR.add(cost, WR.PAINT[m.k].cost);
+        }
+        if (!ev.length) fail('same');
+        return { ev, pay: [[who, WR.neg(cost)]], inv: { op: '$tiles', c: inv, back: cost } };
+      }
+      case '$tiles': if (!U) fail('bad'); return { ev: m.c.map(([x, y, t]) => ({ e: 't', x, y, t })), pay: [[who, m.back]] };
+      case 'claim': {
+        const [lx, ly] = lotArgs();
+        if (WR.isPublicLot(lx, ly)) fail('lot_public'); if (!WR.lotInside(lx, ly)) fail('lot_out'); if (W.lot(lx, ly)) fail('lot_taken');
+        if ([...W.lots.values()].filter((l) => l.ow === who).length >= RULE.maxLots) fail('lot_limit');
+        return { ev: [{ e: 'l', lx, ly, l: { ow: who, co: [], n: '', use: '', at: now } }], pay: [[who, WR.neg(RULE.claimCost)]], inv: { op: 'unclaim', lx, ly } };
+      }
+      case 'unclaim': {
+        const [lx, ly] = lotArgs(), L = W.lot(lx, ly); if (!L) fail('no_obj'); if (L.ow !== who) fail('not_owner');
+        for (let j = 0; j < WR.LOT; j++) for (let i = 0; i < WR.LOT; i++) for (const ly2 of WR.LAYERS) if (W.occ(lx * WR.LOT + i, ly * WR.LOT + j, ly2)) fail('lot_busy');
+        const back = U || now - L.at < RULE.undoMs ? RULE.claimCost : WR.scale(RULE.claimCost, RULE.refundRate);
+        return { ev: [{ e: 'l', lx, ly, l: null }], pay: [[who, back]], inv: { op: '$lot', lx, ly, l: L, back } };
+      }
+      case '$lot': { if (!U) fail('bad'); if (W.lot(m.lx, m.ly)) fail('lot_taken'); return { ev: [{ e: 'l', lx: m.lx, ly: m.ly, l: m.l }], pay: [[who, WR.neg(m.back)]] }; }
+      case 'lot': {
+        const [lx, ly] = lotArgs(), L = W.lot(lx, ly); if (!L) fail('no_obj'); if (L.ow !== who) fail('not_owner');
+        const l = { ...L, co: [...L.co] };
+        if (m.n !== undefined) l.n = WR.clean(m.n, 12);
+        if (m.use !== undefined) { if (!WR.USES.includes(m.use)) fail('bad'); l.use = m.use; }
+        if (m.add !== undefined) { if (typeof m.add !== 'string' || !PID.test(m.add) || m.add === who) fail('no_player'); if (!l.co.includes(m.add)) { if (l.co.length >= RULE.maxCo) fail('co_limit'); l.co.push(m.add); } }
+        if (m.rm !== undefined) l.co = l.co.filter((x) => x !== m.rm);
+        if (JSON.stringify(l) === JSON.stringify(L)) fail('same');
+        return { ev: [{ e: 'l', lx, ly, l }], inv: { op: '$lotset', lx, ly, l: L } };
+      }
+      case '$lotset': { if (!U) fail('bad'); const L = W.lot(m.lx, m.ly); if (!L || L.ow !== who) fail('not_owner'); return { ev: [{ e: 'l', lx: m.lx, ly: m.ly, l: m.l }] }; }
+    }
+    fail('bad');
+  }
+  async exec(ws, who, m) {
+    const reply = (o) => { try { ws.send(JSON.stringify({ q: m.q, ...o })); } catch (e) { /* 已關 */ } };
+    try {
+      let row = null, P;
+      if (m.op === 'undo') {
+        row = this.rows('SELECT * FROM log WHERE who=? AND undone=0 AND inv IS NOT NULL AND at>? ORDER BY id DESC LIMIT 1', who, Date.now() - RULE.undoMs)[0];
+        if (!row) fail('nothing');
+        P = this.plan(who, JSON.parse(row.inv), true);
+      } else { if (m.op[0] === '$') fail('bad'); P = this.plan(who, m, false); }
+      const pay = (P.pay || []).filter(([, d]) => Object.keys(d).length), now = Date.now();
+      const wal = pay.length ? await this.pay(pay, m.op) : {};
+      try {
+        this.ctx.storage.transactionSync(() => {
+          for (const ev of P.ev) { this.W.apply(ev); this.persist(ev, who, now); }
+          if (row) this.sql.exec('UPDATE log SET undone=1 WHERE id=?', row.id);
+          this.sql.exec('INSERT INTO log(at, who, op, ev, inv, undone) VALUES(?,?,?,?,?,?)', now, who, m.op, JSON.stringify(P.ev), row ? null : JSON.stringify(P.inv || null), row ? 1 : 0);
+        });
+        if (P.ev[0].e === 'o+' && P.ev[0].o.id === this.next) this.next++;
+      } catch (e) {   // 寫入失敗：記憶體重讀、錢退回去
+        this.load(); if (pay.length) await this.pay(pay.map(([p, d]) => [p, WR.neg(d)]), 'rollback');
+        throw e;
+      }
+      reply({ t: 'ok', op: m.op, ...(row && { undid: row.op }), ...(wal[who] && { wal: wal[who] }), ...(P.ev[0].o && { id: P.ev[0].o.id }) });
+      for (const [w, a] of this.peers()) if (a.id !== who && wal[a.id]) try { w.send(JSON.stringify({ t: 'wal', wal: wal[a.id] })); } catch (e) { /* 關閉中 */ }
+      this.cast({ t: 'w', ev: P.ev, by: who });
+    } catch (e) {
+      if (!(e instanceof WErr)) console.error(e);
+      reply({ t: 'err', op: m.op, e: e instanceof WErr ? e.code : 'server' });
+    }
+  }
+  persist(ev, who, now) {
+    if (ev.e === 'o+' || ev.e === 'o~') {
+      const o = this.W.objs.get(ev.e === 'o+' ? ev.o.id : ev.id);
+      this.sql.exec('INSERT OR REPLACE INTO objs(id, d, x, y, r, ow, n, dt, pd, at) VALUES(?,?,?,?,?,?,?,?,?,?)', o.id, o.d, o.x, o.y, o.r, o.ow, o.n, JSON.stringify(o.dt), JSON.stringify(o.pd), o.at);
+    } else if (ev.e === 'o-') this.sql.exec('DELETE FROM objs WHERE id=?', ev.id);
+    else if (ev.e === 't') { if (ev.t === null) this.sql.exec('DELETE FROM tiles WHERE x=? AND y=?', ev.x, ev.y); else this.sql.exec('INSERT OR REPLACE INTO tiles(x, y, t, ow, at) VALUES(?,?,?,?,?)', ev.x, ev.y, ev.t, who, now); }
+    else if (ev.e === 'l') {
+      if (!ev.l) this.sql.exec('DELETE FROM lots WHERE lx=? AND ly=?', ev.lx, ev.ly);
+      else this.sql.exec('INSERT OR REPLACE INTO lots(lx, ly, ow, co, n, use, at) VALUES(?,?,?,?,?,?,?)', ev.lx, ev.ly, ev.l.ow, JSON.stringify(ev.l.co), ev.l.n, ev.l.use, ev.l.at);
+    }
+  }
+  // 扣款／退款：Players 在同一個交易裡檢查每個人的餘額，不夠就整批不動
+  async pay(list, why) {
+    const r = await this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main')).fetch('https://players/internal/pay', { method: 'POST', body: JSON.stringify({ pay: list, why }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409) fail('funds');
+    if (r.status !== 200) fail(j.error === 'no_player' ? 'no_player' : 'server');
+    return j.w;
+  }
+
+  bye(ws) {
+    const a = ws.deserializeAttachment() || {};
+    if (!a.id) return;
+    this.save(a); ws.serializeAttachment({});
+    this.cast({ t: 'bye', id: a.id }, ws);
+  }
+  webSocketClose(ws) { this.bye(ws); }
+  webSocketError(ws) { this.bye(ws); }
+}

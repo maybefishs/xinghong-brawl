@@ -1,7 +1,7 @@
 // town-map.js — 星鴻物語小鎮地圖（第一批）。一格 32×32 像素；座標單位都是「格」。
 // 大小與出生點要和 relay-worker/worker.js 的 TOWN 一致（test/town.test.js 比對）。
-window.Q = window.Q || {};
-(function (Q) {
+(function (G) {
+  const Q = G.Q = G.Q || {};   // 瀏覽器是 window；relay-worker 也 import 這份（globalThis），前後端同一張地圖
   const W = 48, H = 36;
   // 圖塊編號＝art/town/tiles.png 的順序（tools/town_sprites.py）
   const T = { grass: 0, grass2: 1, flower: 2, road: 3, lineH: 4, lineV: 5, walk: 6, plaza: 7, water: 8, dirt: 10, hedge: 11 };
@@ -19,6 +19,9 @@ window.Q = window.Q || {};
   fill(36, 22, 43, 27, T.water);                                          // 東南小池塘
   fill(5, 6, 9, 9, T.dirt); fill(39, 6, 43, 9, T.dirt);                   // 建設預留區
   fill(0, 0, W - 1, 0, T.hedge); fill(0, H - 1, W - 1, H - 1, T.hedge); fill(0, 0, 0, H - 1, T.hedge); fill(W - 1, 0, W - 1, H - 1, T.hedge);
+  // 第三階段：四個出口打開，接到外面的沙盒世界（js/world/rules.js 的泥土小路）
+  fill(22, 0, 25, 0, T.walk); fill(23, 0, 24, 0, T.dirt); fill(22, H - 1, 25, H - 1, T.walk); fill(23, H - 1, 24, H - 1, T.dirt);
+  fill(0, 16, 0, 19, T.walk); fill(0, 17, 0, 18, T.dirt); fill(W - 1, 16, W - 1, 19, T.walk); fill(W - 1, 17, W - 1, 18, T.dirt);
 
   // 建築：x,y＝占地左上角格、w,h＝占地格數（擋路）；門在占地正下方中間那格。img＝art/town/<img>.png（底部置中貼齊占地下緣）
   // act：互動做什麼（town.js 處理）；state：open 已開放、site 工地、soon 下一批開放
@@ -51,4 +54,4 @@ window.Q = window.Q || {};
   for (const b of B) b.door = [b.x + Math.floor(b.w / 2), b.y + b.h];   // 門口那格（不擋路）
 
   Q.TOWN_MAP = { w: W, h: H, spawn: [24, 28], tiles: g, solid, buildings: B, props: P, T };
-})(window.Q);
+})(typeof window !== 'undefined' ? window : globalThis);

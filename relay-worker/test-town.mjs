@@ -70,6 +70,75 @@ t('還沒驗證就移動：不理', async () => {
   await assert.rejects(c.wait('mv', 500)); c.ws.close();
 });
 
+// ===== 第三階段沙盒：土地、放置、權限、扣款、復原、永久保存、併發 =====
+const me = async (tok) => (await (await fetch(BASE + '/api/me', { headers: { Origin: ORIGIN, Authorization: 'Bearer ' + tok } })).json()).profile;
+const earn = async (tok) => {   // 打一場（第一場有新手獎勵）賺金幣
+  const r = await fetch(BASE + '/api/result', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mid: 'm' + Math.random().toString(36).slice(2, 10), mode: 'brawl', kind: 'cpu', win: true, place: 1, n: 2, c: 0, kos: 1, dur: 60 }) });
+  return (await r.json()).profile.coins;
+};
+let qn = 0;
+const op = async (c, o) => { await sleep(130); const q = ++qn; c.send({ t: 'op', q, ...o }); return new Promise((ok, no) => {   // 間隔 130ms：伺服器每人每秒最多 8 個動作
+  const tm = setTimeout(() => no(new Error('timeout op ' + o.op)), 4000);
+  const h = (e) => { const m = JSON.parse(e.data); if (m.q === q) { clearTimeout(tm); c.ws.removeEventListener('message', h); const i = c.q.indexOf(c.q.find((x) => x.q === q)); if (i >= 0) c.q.splice(i, 1); ok(m); } };
+  c.ws.addEventListener('message', h); }); };
+// 找一塊地形全空（沒有水、樹叢）的荒地；本機重跑時隨機換一塊，避免撞到上次測試認領的地
+await import('../js/town-map.js'); await import('../js/world/rules.js');
+const WR = globalThis.Q.WR, CAND = [];
+for (let ly = -5; ly <= 10; ly++) for (let lx = -7; lx <= 13; lx++) {
+  if (WR.isPublicLot(lx, ly) || !WR.lotInside(lx, ly)) continue;
+  let clear = true; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (WR.SOLID_T.has(WR.baseTile(lx * 8 + i, ly * 8 + j))) clear = false;
+  if (clear) CAND.push([lx, ly]);
+}
+const [LX, LY] = CAND[(Math.random() * CAND.length) | 0], X = LX * 8 + 2, Y = LY * 8 + 2;
+t('沙盒：認領、放置、權限、扣款、復原、永久保存', async () => {
+  const ta = await reg('地主甲', 1), tb = await reg('路人乙', 2);
+  assert.equal(await earn(ta), 75, '第一場 10＋勝利 15＋新手 50');
+  const a = open(ta); await a.ready; const ia = await a.wait('init'); assert.equal(ia.wal.coins, 75);
+  const b = open(tb); await b.ready; const ib = await b.wait('init');
+  let r = await op(b, { op: 'place', d: 'tree', x: X, y: Y }); assert.equal(r.e, 'no_right', '荒地沒認領不能放');
+  r = await op(a, { op: 'claim', lx: LX, ly: LY }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.equal(r.wal.coins, 25);
+  r = await op(b, { op: 'claim', lx: LX, ly: LY }); assert.equal(r.e, 'lot_taken');
+  r = await op(a, { op: 'place', d: 'tpl_house', x: X, y: Y }); assert.equal(r.e, 'funds', '錢不夠');
+  r = await op(a, { op: 'place', d: 'tree', x: X, y: Y }); assert.equal(r.t, 'ok'); assert.equal(r.wal.coins, 15); const tree = r.id;
+  const ev = await b.wait('w'); assert.ok(ev.ev.some((e) => e.e === 'l'), 'B 收到認領'); const ev2 = await b.wait('w'); assert.equal(ev2.ev[0].o.id, tree);
+  r = await op(b, { op: 'del', id: tree }); assert.equal(r.e, 'no_edit', '別人的東西不能拆');
+  r = await op(b, { op: 'place', d: 'tree', x: X + 1, y: Y }); assert.equal(r.e, 'no_right');
+  r = await op(a, { op: 'lot', lx: LX, ly: LY, add: ib.you, n: '甲的家', use: '住家' }); assert.equal(r.t, 'ok');
+  r = await op(b, { op: 'place', d: 'tree', x: X + 1, y: Y }); assert.equal(r.e, 'funds', '被授權了，但乙沒錢');
+  r = await op(a, { op: 'place', d: 'tree', x: X, y: Y }); assert.equal(r.e, 'occupied');
+  r = await op(a, { op: 'paint', k: 'water', c: [[X + 3, Y], [X + 3, Y], [X + 4, Y]] }); assert.equal(r.t, 'ok'); assert.equal(r.wal.coins, 11, '鋪 2 格水、重複的格子不重算');
+  r = await op(a, { op: 'paint', k: 'water', c: [[20, 24]] }); assert.equal(r.e, 'public_terrain');
+  r = await op(a, { op: 'undo' }); assert.equal(r.undid, 'paint'); assert.equal(r.wal.coins, 15);
+  r = await op(a, { op: 'undo' }); assert.equal(r.undid, 'lot', JSON.stringify(r));
+  r = await op(b, { op: 'place', d: 'tree', x: X + 1, y: Y }); assert.equal(r.e, 'no_right', '復原授權後乙又不能蓋');
+  r = await op(a, { op: 'unclaim', lx: LX, ly: LY }); assert.equal(r.e, 'lot_busy', '地上還有樹');
+  r = await op(a, { op: 'set', id: tree, n: '甲的樹' }); assert.equal(r.t, 'ok');
+  // 永久保存：斷線重連、要 chunk，東西還在
+  a.ws.close(); await sleep(200);
+  const a2 = open(ta); await a2.ready; await a2.wait('init');
+  a2.send({ t: 'ch', c: [[Math.floor(X / 16), Math.floor(Y / 16)]] });
+  const ch = await a2.wait('chunk'); const o = ch.o.find((x) => x.id === tree);
+  assert.ok(o && o.n === '甲的樹' && o.ow === ia.you, '重連後物件、名字都在');
+  assert.ok(ch.l.some(([lx, ly, l]) => lx === LX && ly === LY && l.ow === ia.you && l.n === ''), '土地還在（名稱已被復原）');
+  // 公共土地：大家都能放公共設施，但只有放的人能動
+  r = await op(a2, { op: 'place', d: 'bench', x: 20, y: 30 }); assert.equal(r.t, 'ok', JSON.stringify(r)); const bench = r.id;
+  r = await op(b, { op: 'del', id: bench }); assert.equal(r.e, 'no_edit');
+  r = await op(a2, { op: 'del', id: bench }); assert.equal(r.t, 'ok'); assert.equal(r.wal.coins, 15 - 15 + 15, '5 分鐘內拆掉全額退');
+  // 併發：同一格同時送兩次，只成功一次、只扣一次錢
+  const [p1, p2] = await Promise.all([op(a2, { op: 'place', d: 'tree', x: X + 2, y: Y + 2 }), op(a2, { op: 'place', d: 'tree', x: X + 2, y: Y + 2 })]);
+  assert.deepEqual([p1.t, p2.e].sort(), ['occupied', 'ok'].sort());
+  assert.equal((await me(ta)).coins, 5, '伺服器餘額：15 − 10');
+  a2.ws.close(); b.ws.close();
+});
+t('沙盒：亂送資料不會壞', async () => {
+  const tk = await reg('亂送', 3), c = open(tk); await c.ready; await c.wait('init');
+  for (const o of [{ op: 'place', d: 'nope', x: 0, y: 0 }, { op: 'place', d: 'tree', x: 1.5, y: 0 }, { op: '$readd', o: { id: 1 } }, { op: 'paint', k: 'lava', c: [[0, 0]] },
+    { op: 'paint', k: 'grass', c: Array.from({ length: 40 }, (_, i) => [i, 0]) }, { op: 'claim', lx: 2, ly: 2 }, { op: 'claim', lx: 99, ly: 0 }, { op: 'undo' }, { op: 'lot', lx: 0, ly: 0 }, { op: 'del', id: 'x' }])
+    assert.equal((await op(c, o)).t, 'err', JSON.stringify(o));
+  c.ws.close();
+});
+
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.message); }

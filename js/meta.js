@@ -41,7 +41,10 @@ window.Q = window.Q || {};
     if (!Q.kaiOpen()) { const b = $('#btnWorld small'); b.textContent = '先把劇情模式打通吧！'; setTimeout(worldLock, 2400); return; }
     if (Q.town) return Q.town.open();
     $('#btnWorld small').textContent = '載入中…';
-    townLoading = townLoading || loadJs('town-map.js').then(() => loadJs('town.js'));
+    // 順序：小鎮地圖 → 沙盒共用規則 → 素材登錄表 → 小鎮 → 建造模式
+    townLoading = townLoading || loadJs('town-map.js').then(() => loadJs('world/rules.js'))
+      .then(() => fetch('art/world/assets.json?v=' + VER).then((r) => { if (!r.ok) throw new Error('assets'); return r.json(); })).then((a) => { Q.WORLD_ASSETS = a; })
+      .then(() => loadJs('town.js')).then(() => loadJs('world/build.js'));
     townLoading.then(() => { worldLock(); Q.town.open(); }, () => { townLoading = null; $('#btnWorld small').textContent = '載入失敗，再點一次'; });
   };
 

@@ -1,0 +1,478 @@
+{
+  "ver": 1,
+  "doc": "星鴻物語素材登錄表（前後端同一份）。欄位說明與新增方法見 docs/sandbox.md。圖片底部置中貼齊占地下緣。",
+  "cats": {
+    "floor": "地板",
+    "wall": "牆面門窗",
+    "furn": "家具",
+    "fac": "設施",
+    "nature": "自然",
+    "tpl": "整棟建築"
+  },
+  "packs": [
+    {
+      "id": "town1",
+      "name": "小鎮第一批（整棟範本）",
+      "ver": 1,
+      "by": "Colab SDXL pixel-art-xl（tools/town-art.ipynb）",
+      "items": [
+        {
+          "id": "tpl_house",
+          "name": "小屋",
+          "cat": "tpl",
+          "img": "art/town/house.png",
+          "w": 3,
+          "h": 2,
+          "cost": {
+            "coins": 120,
+            "wood": 1
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "tpl_shop",
+          "name": "店面",
+          "cat": "tpl",
+          "img": "art/town/shop.png",
+          "w": 4,
+          "h": 4,
+          "cost": {
+            "coins": 240,
+            "brick": 1
+          },
+          "fn": [
+            {
+              "type": "shop",
+              "title": "我的小店"
+            }
+          ]
+        },
+        {
+          "id": "tpl_temple",
+          "name": "小廟",
+          "cat": "tpl",
+          "img": "art/town/temple.png",
+          "w": 4,
+          "h": 4,
+          "cost": {
+            "coins": 240,
+            "stone": 1
+          },
+          "fn": [
+            {
+              "type": "fortune"
+            }
+          ]
+        },
+        {
+          "id": "stall",
+          "name": "攤位",
+          "cat": "fac",
+          "img": "art/town/stall.png",
+          "cost": {
+            "coins": 30
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "shop",
+              "title": "小攤"
+            }
+          ]
+        },
+        {
+          "id": "bench",
+          "name": "長椅",
+          "cat": "fac",
+          "img": "art/town/bench.png",
+          "cost": {
+            "coins": 15
+          },
+          "pub": true,
+          "solid": false,
+          "fn": [
+            {
+              "type": "seat"
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "name": "路燈",
+          "cat": "fac",
+          "img": "art/town/lamp.png",
+          "cost": {
+            "coins": 20
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "light",
+              "on": true
+            }
+          ]
+        },
+        {
+          "id": "fountain",
+          "name": "噴水池",
+          "cat": "fac",
+          "img": "art/town/fountain.png",
+          "w": 2,
+          "cost": {
+            "coins": 80,
+            "stone": 1
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "tree",
+          "name": "樹",
+          "cat": "nature",
+          "img": "art/town/tree.png",
+          "cost": {
+            "coins": 10
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build1",
+      "name": "模組建築與家具 第一包",
+      "ver": 1,
+      "by": "Colab SDXL pixel-art-xl＋rembg（tools/town-art.ipynb 最後一格 → tools/pack_build1.py）",
+      "items": [
+        {
+          "id": "floor_wood",
+          "name": "木地板",
+          "cat": "floor",
+          "img": "art/world/build1/floor_wood.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 2
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "floor_tile",
+          "name": "磁磚地板",
+          "cat": "floor",
+          "img": "art/world/build1/floor_tile.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 2
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "floor_stone",
+          "name": "石板地",
+          "cat": "floor",
+          "img": "art/world/build1/floor_stone.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 2
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "carpet_red",
+          "name": "紅地毯",
+          "cat": "floor",
+          "img": "art/world/build1/carpet_red.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 4
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "bridge",
+          "name": "木橋",
+          "cat": "floor",
+          "img": "art/world/build1/bridge.png",
+          "layer": "floor",
+          "bridge": true,
+          "on": [
+            "water"
+          ],
+          "pub": true,
+          "cost": {
+            "coins": 6
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_brick",
+          "name": "紅磚牆",
+          "cat": "wall",
+          "img": "art/world/build1/wall_brick.png",
+          "cost": {
+            "coins": 3
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_cream",
+          "name": "米色牆",
+          "cat": "wall",
+          "img": "art/world/build1/wall_cream.png",
+          "cost": {
+            "coins": 3
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_wood",
+          "name": "木板牆",
+          "cat": "wall",
+          "img": "art/world/build1/wall_wood.png",
+          "cost": {
+            "coins": 3
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_brick_win",
+          "name": "紅磚窗",
+          "cat": "wall",
+          "img": "art/world/build1/wall_brick_win.png",
+          "cost": {
+            "coins": 5
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_cream_win",
+          "name": "米色窗",
+          "cat": "wall",
+          "img": "art/world/build1/wall_cream_win.png",
+          "cost": {
+            "coins": 5
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "wall_wood_win",
+          "name": "木板窗",
+          "cat": "wall",
+          "img": "art/world/build1/wall_wood_win.png",
+          "cost": {
+            "coins": 5
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "door",
+          "name": "木門",
+          "cat": "wall",
+          "img": "art/world/build1/door.png",
+          "solid": false,
+          "cost": {
+            "coins": 6
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "table",
+          "name": "木桌",
+          "cat": "furn",
+          "img": "art/world/build1/table.png",
+          "cost": {
+            "coins": 8
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "chair",
+          "name": "椅子",
+          "cat": "furn",
+          "img": "art/world/build1/chair.png",
+          "solid": false,
+          "cost": {
+            "coins": 6
+          },
+          "fn": [
+            {
+              "type": "seat"
+            }
+          ]
+        },
+        {
+          "id": "bed",
+          "name": "床",
+          "cat": "furn",
+          "img": "art/world/build1/bed.png",
+          "h": 2,
+          "cost": {
+            "coins": 20
+          },
+          "fn": [
+            {
+              "type": "bed"
+            }
+          ]
+        },
+        {
+          "id": "chest",
+          "name": "收納箱",
+          "cat": "furn",
+          "img": "art/world/build1/chest.png",
+          "cost": {
+            "coins": 12,
+            "wood": 1
+          },
+          "fn": [
+            {
+              "type": "storage"
+            }
+          ]
+        },
+        {
+          "id": "shelf",
+          "name": "書櫃",
+          "cat": "furn",
+          "img": "art/world/build1/shelf.png",
+          "cost": {
+            "coins": 14
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "plant",
+          "name": "盆栽",
+          "cat": "furn",
+          "img": "art/world/build1/plant.png",
+          "cost": {
+            "coins": 5
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ]
+        },
+        {
+          "id": "counter",
+          "name": "櫃檯",
+          "cat": "fac",
+          "img": "art/world/build1/counter.png",
+          "w": 2,
+          "cost": {
+            "coins": 30
+          },
+          "fn": [
+            {
+              "type": "shop",
+              "title": "我的小店"
+            }
+          ]
+        },
+        {
+          "id": "sign",
+          "name": "告示牌",
+          "cat": "fac",
+          "img": "art/world/build1/sign.png",
+          "cost": {
+            "coins": 6
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "sign",
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "arcade",
+          "name": "遊戲機台",
+          "cat": "fac",
+          "img": "art/world/build1/arcade.png",
+          "cost": {
+            "coins": 60,
+            "brick": 1
+          },
+          "pub": true,
+          "fn": [
+            {
+              "type": "portal",
+              "to": "brawl"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -11,29 +11,73 @@ window.Q = window.Q || {};
   const ART = {};   // 建築、小物件（Colab 像素圖；還沒載到就畫色塊頂著）
   for (const k of new Set([...M.buildings.map((b) => b.img), ...M.props.map((p) => p.k)])) ART[k] = load(k + '.png');
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
+  // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
+  const WR = Q.WR, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
+  const IMGS = {}, img = (p) => IMGS[p] || (IMGS[p] = (() => { const i = new Image(); i.src = p; return i; })());
+  const NICK = new Map();   // 玩家 id → 暱稱（地主、放東西的人顯示用）
+  const nick = (id) => id === me.id ? '你' : NICK.get(id) || '玩家' + String(id).slice(0, 3);
 
-  let cv, ctx, ground, gctx, waterF = -1, S = 2, run = false, last = 0, t = 0;
+  let cv, ctx, waterF = 0, S = 2, run = false, last = 0, t = 0, cam = { ox: 0, oy: 0 };
   const me = { x: M.spawn[0] + 0.5, y: M.spawn[1] + 0.5, d: 0, m: 0, c: 0, rx: 0, ry: 0, say: '', sayT: 0, id: '' };
   const others = new Map();   // id → { n, av, tt, x, y, d, m, rx, ry, say, sayT }
   const npc = { x: 8.5, y: 17.5, d: 0, m: 0, tx: 8.5, ty: 17.5, wait: 2 };   // 小米（第一批：在小鎮裡散步，第三批改由後端排程驅動）
   const keys = new Set(), joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
   let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null;
 
-  // ===== 地面：整張地圖先畫好一次，水面每 0.5 秒換格 =====
-  function drawGround(frame) {
-    if (!ok(A.tiles)) return false;
-    if (!ground) { ground = document.createElement('canvas'); ground.width = M.w * TS; ground.height = M.h * TS; gctx = ground.getContext('2d'); }
-    for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
-      let k = M.tiles[y * M.w + x];
-      if (waterF >= 0 && k !== M.T.water) continue;   // 之後只重畫水
-      if (k === M.T.water) k += frame;
-      gctx.drawImage(A.tiles, k * TS, 0, TS, TS, x * TS, y * TS, TS, TS);
+  // ===== 地面：一個 chunk（16×16 格）一張畫布，看得到的才畫；地形改了只重畫那一塊，水面每 0.5 秒換格 =====
+  const GR = new Map();   // "cx,cy" → { cv, g, f:畫的時候的水面格, water:有沒有水, dirty }
+  function groundChunk(cx, cy) {
+    const key = cx + ',' + cy;
+    let c = GR.get(key);
+    if (!c) { const e = document.createElement('canvas'); e.width = e.height = CH * TS; c = { cv: e, g: e.getContext('2d'), f: -1, water: true, dirty: true }; GR.set(key, c); }
+    if (ok(A.tiles) && (c.dirty || (c.water && c.f !== waterF))) {
+      let water = false;
+      for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
+        let k = W.tile(cx * CH + i, cy * CH + j);
+        if (k === WR.T.water) { k += waterF; water = true; } else if (!c.dirty) continue;   // 只換水面
+        c.g.drawImage(A.tiles, k * TS, 0, TS, TS, i * TS, j * TS, TS, TS);
+      }
+      Object.assign(c, { f: waterF, water, dirty: false });
     }
-    waterF = frame; return true;
+    return c;
   }
+  const dirtyAt = (x, y) => { const c = GR.get(WR.chunkOf(x, y).join(',')); if (c) c.dirty = true; };
 
-  // ===== 碰撞：腳下一個小框，四個角都不能踩到擋路的格子 =====
-  const solidAt = (x, y) => x < 0 || y < 0 || x >= M.w || y >= M.h || M.solid[(y | 0) * M.w + (x | 0)] === 1;
+  // ===== 世界資料：看得到的 chunk 跟伺服器要；收到就把那一塊整個換成伺服器的版本 =====
+  const asked = new Set();
+  function wantChunks(x0, y0, x1, y1) {
+    if (!ws || ws.readyState !== 1 || !online) return;
+    const need = [];
+    for (let cy = Math.floor(y0 / CH) - 1; cy <= Math.floor(y1 / CH) + 1; cy++) for (let cx = Math.floor(x0 / CH) - 1; cx <= Math.floor(x1 / CH) + 1; cx++) {
+      if (cx * CH >= WB.x1 || cy * CH >= WB.y1 || (cx + 1) * CH <= WB.x0 || (cy + 1) * CH <= WB.y0 || asked.has(cx + ',' + cy)) continue;
+      asked.add(cx + ',' + cy); need.push([cx, cy]);
+    }
+    if (need.length) ws.send(JSON.stringify({ t: 'ch', c: need.slice(0, 16) }));
+  }
+  function gotChunk(m) {
+    const inC = (x, y) => WR.chunkOf(x, y).join(',') === m.cx + ',' + m.cy;
+    for (const o of [...W.objs.values()]) if (inC(o.x, o.y)) W.apply({ e: 'o-', id: o.id });
+    for (const k of [...W.tiles.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.tiles.delete(k); }
+    for (const [x, y, v] of m.tl) W.apply({ e: 't', x, y, t: v });
+    for (const o of m.o) W.apply({ e: 'o+', o });
+    for (const [lx, ly, l] of m.l) W.apply({ e: 'l', lx, ly, l });
+    const c = GR.get(m.cx + ',' + m.cy); if (c) c.dirty = true;
+  }
+  function worldEvents(evs) {
+    for (const ev of evs) { W.apply(ev); if (ev.e === 't') dirtyAt(ev.x, ev.y); }
+    if (Q.build) Q.build.changed();
+  }
+  // 建造動作：送出 → 等伺服器回 ok／err（同一個流水號）
+  let opN = 0; const pend = new Map();
+  function op(o) {
+    if (!ws || ws.readyState !== 1 || !online) return Promise.reject(new Error('offline'));
+    const q = ++opN; ws.send(JSON.stringify({ t: 'op', q, ...o }));
+    return new Promise((ok2, no) => { pend.set(q, { ok: ok2, no }); setTimeout(() => { if (pend.delete(q)) no(new Error('server')); }, 8000); });
+  }
+  const wallet = (w) => { if (w && Q.prof.wallet) Q.prof.wallet(w); if (Q.build) Q.build.changed(); };
+
+  // ===== 碰撞：腳下一個小框，四個角都不能踩到擋路的格子（地形、建築、玩家蓋的牆和家具）=====
+  const solidAt = (x, y) => W.solid(x, y);
   const hit = (x, y) => solidAt(x - R, y - R * 0.6) || solidAt(x + R, y - R * 0.6) || solidAt(x - R, y + R * 0.3) || solidAt(x + R, y + R * 0.3);
 
   // ===== 輸入 =====
@@ -45,6 +89,8 @@ window.Q = window.Q || {};
     if (e.type !== 'keydown') return;
     if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); act(); }
     if (e.code === 'KeyT') { e.preventDefault(); openSay(); }
+    if (e.code === 'KeyB' && Q.build) { e.preventDefault(); Q.build.toggle(); }
+    if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && Q.build) { e.preventDefault(); Q.build.undo(); }
   }
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   addEventListener('blur', () => keys.clear());
@@ -71,19 +117,27 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; others.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; others.clear(); asked.clear(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
   }
   function retry() { if (!run) return; setNet(false, '連線中斷，重新連線…'); wsTimer = setTimeout(connect, Math.min(16000, 1000 * 2 ** wsTry++)); }
   function setNet(on, msg) { online = on; $('#townNet').textContent = msg || (on ? `線上 ${others.size + 1} 人` : '離線'); $('#townNet').classList.toggle('on', on); }
   function recv(m) {
     if (m.t === 'init') {
       wsTry = 0; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
-      if (hit(me.x, me.y)) [me.x, me.y] = [M.spawn[0] + 0.5, M.spawn[1] + 0.5];
       me.rx = me.x; me.ry = me.y; others.clear();
-      for (const p of m.others) others.set(p.id, { ...p, rx: p.x, ry: p.y });
+      for (const p of m.others) { others.set(p.id, { ...p, rx: p.x, ry: p.y }); NICK.set(p.id, p.n); }
+      wallet(m.wal);
       return setNet(true);
     }
-    if (m.t === 'join') { others.set(m.p.id, { ...m.p, rx: m.p.x, ry: m.p.y }); return setNet(true); }
+    if (m.t === 'join') { others.set(m.p.id, { ...m.p, rx: m.p.x, ry: m.p.y }); NICK.set(m.p.id, m.p.n); return setNet(true); }
+    if (m.t === 'chunk') { gotChunk(m); if (Q.build) Q.build.changed(); return; }
+    if (m.t === 'w') return worldEvents(m.ev);
+    if (m.t === 'wal') return wallet(m.wal);
+    if (m.t === 'ok' || m.t === 'err') {
+      if (m.wal) wallet(m.wal);
+      const p = pend.get(m.q); if (!p) return; pend.delete(m.q);
+      return m.t === 'ok' ? p.ok(m) : p.no(Object.assign(new Error(m.e), { code: m.e }));
+    }
     if (m.t === 'bye') { others.delete(m.id); return setNet(true); }
     if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m }); return; }
     if (m.t === 'fix') { me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
@@ -99,36 +153,59 @@ window.Q = window.Q || {};
   // ===== 互動 =====
   const XIAOMI_LINES = [
     '我是小米，星鴻物語的管理員！大家打遊戲賺到的金幣和建材，都可以拿來一起蓋小鎮。',
-    '現在小鎮剛開放，很多地方還是工地。下一批會開放投票、捐建材和個人住宅！',
-    '電玩遊樂場可以回到星鴻快打、玩命關頭和爆爆樂；榮譽殿堂看排行榜，紀念館看圖鑑。',
+    '小鎮外面的荒地可以認領！點「建造」→「土地」認領一塊，就能鋪地、砌牆、擺家具，蓋自己的房子。',
+    '小鎮裡是公共土地：大家可以擺長椅、路燈、樹這些公共設施，但別人的東西只有他自己能動。',
+    '電玩遊樂場可以回到星鴻快打、玩命關頭和爆爆樂；榮譽殿堂看排行，紀念館看圖鑑。',
   ];
   const FORTUNES = ['上上籤：今天的補刀全部命中，下午茶有人請。', '上籤：甩尾過彎特別順，記得多存幾瓶 N₂O。', '中籤：水球放太多會困到自己，留條退路。',
     '中籤：會議很長，但便當很好吃。', '上籤：必殺時機剛剛好，連沛董都誇你。', '下籤（不要緊）：今天適合練習，不適合打排位。', '上上籤：揪團成功，四人到齊。', '中籤：香蕉皮要丟在彎道後面才有效。'];
+  // 玩家放的物件：有功能元件（不是純裝飾）的才能互動；站在占地旁邊 1 格內
+  const ACTIVE = new Set(['seat', 'bed', 'light', 'sign', 'notice', 'portal', 'fortune', 'storage', 'shop']);
+  const fnOf = (d) => (d.fn || []).find((f) => ACTIVE.has(f.type));
   function targets() {
     const list = M.buildings.map((b) => ({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b }));
     list.push({ x: npc.x, y: npc.y, npc: 1 });
+    for (const o of W.objs.values()) {
+      const d = DEFS[o.d]; if (!d || !fnOf(d) || Math.abs(o.x - me.x) > 6 || Math.abs(o.y - me.y) > 6) continue;
+      const w = d.w || 1, h = d.h || 1;   // 離占地最近的一點
+      list.push({ x: Math.max(o.x, Math.min(o.x + w, me.x)), y: Math.max(o.y, Math.min(o.y + h + 0.4, me.y)), o, d });
+    }
     return list;
   }
   function findNear() {
     let best = null, bd = 1.3;
-    for (const o of targets()) { const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; best = o; } }
+    for (const o of targets()) { const d = Math.hypot(o.x - me.x, o.y - me.y) - (o.o ? 0.3 : 0); if (d < bd) { bd = d; best = o; } }
     return best;
+  }
+  const PORTAL = { brawl: ['星鴻快打', () => leaveTo('brawl')], kart: ['玩命關頭', () => leaveTo('kart')], pop: ['星鴻爆爆樂', () => leaveTo('pop')], codex: ['星鴻圖鑑', () => openMeta('#btnCodex')], lb: ['排行', () => openMeta('#btnLb')] };
+  function useObj(o, d) {
+    const f = fnOf(d), name = o.n || d.name, mine = WR.canEdit(W, me.id, o), by = `（${nick(o.ow)}放的）`;
+    const edit = mine && Q.build ? [['設定', () => Q.build.edit(o)], ['關閉', () => {}]] : null;
+    if (f.type === 'seat') { Object.assign(me, { x: o.x + (d.w || 1) / 2, y: o.y + 0.7, d: 0, sit: 1 }); return say(name, ['你坐下來休息了一下。']); }
+    if (f.type === 'bed') return say(name, ['（呼……小睡一下，精神飽滿！）']);
+    if (f.type === 'light') return mine ? op({ op: 'set', id: o.id, dt: { on: !o.dt.on } }).catch(() => {}) : say(name, [`這盞燈${o.dt.on ? '亮著' : '關著'}。${by}`]);
+    if (f.type === 'sign' || f.type === 'notice') return say(name, [o.dt.text || '（上面還沒寫字）', by], false, edit);
+    if (f.type === 'portal') { const p = PORTAL[o.dt.to] || PORTAL.brawl; return say(name, [`要去「${p[0]}」嗎？`], false, [['出發', p[1]], ['不要', () => {}]]); }
+    if (f.type === 'fortune') return say(name, ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
+    if (f.type === 'shop') return say(o.dt.title || name, ['擺攤交易第二批開放：到時可以自訂商品與價格。', by], false, edit);
+    if (f.type === 'storage') return say(name, ['倉庫第二批開放：到時可以把東西存在這裡。', by]);
   }
   function act() {
     if (talk) return nextTalk();
     const n = near; if (!n) return;
+    if (n.o) return useObj(n.o, n.d);
     if (n.npc) return say('小米', XIAOMI_LINES, true);
     const b = n.b, wallet = Q.prof.get(), mats = wallet.mats || {};
     if (b.act === 'games') return say(b.n, ['想玩哪一個？玩完回首頁點「星鴻物語」就能回到小鎮。'], false, [
       ['星鴻快打', () => leaveTo('brawl')], ['玩命關頭', () => leaveTo('kart')], ['星鴻爆爆樂', () => leaveTo('pop')]]);
-    if (b.act === 'hall') return say(b.n, ['這裡展示大家的排行榜和成就。'], false, [['看排行榜', () => openMeta('#btnLb')], ['看成就紀錄', () => openMeta('#btnAchv')]]);
+    if (b.act === 'hall') return say(b.n, ['這裡展示大家的排行和成就。'], false, [['看排行', () => openMeta('#btnLb')], ['看成就紀錄', () => openMeta('#btnAchv')]]);
     if (b.act === 'museum') return say(b.n, ['紀念館收藏角色、劇情插畫和大家的回憶。'], false, [['打開星鴻圖鑑', () => openMeta('#btnCodex')]]);
     if (b.act === 'temple') return say('土地公廟', ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
     if (b.act === 'xiaomi') return say('小米', XIAOMI_LINES, true);
-    if (b.act === 'hq') return say(b.n, ['公告：星鴻物語第一批開放！', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。下一批開放共同建設後就能捐出來。`]);
+    if (b.act === 'hq') return say(b.n, ['公告：星鴻物語第一批開放！', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。點「建造」可以用金幣和建材蓋東西。`]);
     if (b.act === 'shop') return say(b.n, ['建材商店整理中，下一批開放家具、裝飾兌換。']);
-    if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！']);
-    if (b.act === 'home') return say(b.n, ['個人住宅下一批開放，到時每位玩家都能領一間、自己擺家具。']);
+    if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！小鎮外面的荒地現在就能認領來蓋。']);
+    if (b.act === 'home') return say(b.n, ['想要自己的家？走出小鎮，點「建造」→「土地」認領一塊地，就能從地板、牆壁開始蓋。']);
   }
   function leaveTo(mode) { close(); Q.show('title'); const b = document.querySelector(`#title [data-mode=${mode}]`); if (b) b.click(); }
   function openMeta(btn) { close(); Q.backTo = 'town'; const b = $(btn); if (b) b.click(); }
@@ -195,18 +272,41 @@ window.Q = window.Q || {};
     if (!ok(A.chars)) return;
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT, FW, FH);
+    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 6 : 0), FW, FH);
+  }
+  // 物件：圖片底部置中貼齊占地下緣（地板層：貼滿占地）；r=1 左右翻轉；圖還沒載到先畫半透明色塊
+  function drawObj(o, alpha) {
+    const d = DEFS[o.d], im = img(d.img), w = (d.w || 1) * TS, h = (d.h || 1) * TS, x = o.x * TS, y = o.y * TS;
+    if (alpha) ctx.globalAlpha = alpha;
+    if (!ok(im)) { ctx.fillStyle = 'rgba(217,203,176,.7)'; ctx.fillRect(x, y, w, h); }
+    else if (WR.layerOf(d) === 'floor') ctx.drawImage(im, x, y, w, h);
+    else {
+      const dx = Math.round(x + w / 2 - im.width / 2), dy = y + h - im.height;
+      if (o.r) { ctx.save(); ctx.translate(x + w / 2, 0); ctx.scale(-1, 1); ctx.drawImage(im, Math.round(-im.width / 2), dy); ctx.restore(); }
+      else ctx.drawImage(im, dx, dy);
+    }
+    ctx.globalAlpha = 1;
   }
   function draw() {
-    const W = cv.width, H = cv.height, mw = M.w * TS * S, mh = M.h * TS * S;
-    const cx = mw < W ? (mw - W) / 2 : Math.min(mw - W, Math.max(0, me.rx * TS * S - W / 2));
-    const cy = mh < H ? (mh - H) / 2 : Math.min(mh - H, Math.max(0, (me.ry - 0.75) * TS * S - H / 2));
-    const ox = Math.round(cx), oy = Math.round(cy);
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#2b5b28'; ctx.fillRect(0, 0, W, H);
+    const Wd = cv.width, H = cv.height, Z = TS * S;
+    const [bx, by] = Q.build ? Q.build.shift().map((v) => v * Wd / (cv.clientWidth || Wd)) : [0, 0];   // 建造面板打開：中心讓開
+    const ox = Math.round(Math.min(WB.x1 * Z - Wd, Math.max(WB.x0 * Z, me.rx * Z - Wd / 2 + bx)));
+    const oy = Math.round(Math.min(WB.y1 * Z - H, Math.max(WB.y0 * Z, (me.ry - 0.75) * Z - H / 2 + by)));
+    cam = { ox, oy, S };
+    const vx0 = Math.floor(ox / Z), vy0 = Math.floor(oy / Z), vx1 = Math.ceil((ox + Wd) / Z), vy1 = Math.ceil((oy + H) / Z);
+    wantChunks(vx0, vy0, vx1, vy1);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#2b5b28'; ctx.fillRect(0, 0, Wd, H);
     ctx.setTransform(S, 0, 0, S, -ox, -oy); ctx.imageSmoothingEnabled = false;
-    if (ground) ctx.drawImage(ground, 0, 0);
+    for (let cy = Math.floor(vy0 / CH); cy <= Math.floor(vy1 / CH); cy++) for (let cx = Math.floor(vx0 / CH); cx <= Math.floor(vx1 / CH); cx++)
+      if (cx * CH < WB.x1 && cy * CH < WB.y1 && (cx + 1) * CH > WB.x0 && (cy + 1) * CH > WB.y0) ctx.drawImage(groundChunk(cx, cy).cv, cx * CH * TS, cy * CH * TS);
+    // 玩家放的物件：地板層（地板、橋）直接鋪；主層（牆、家具、建築）跟角色一起排前後
+    const vis = [];
+    for (const o of W.objs.values()) if (o.x >= vx0 - 8 && o.x <= vx1 + 1 && o.y >= vy0 - 1 && o.y <= vy1 + 8 && DEFS[o.d]) vis.push(o);
+    for (const o of vis) if (WR.layerOf(DEFS[o.d]) === 'floor') drawObj(o);
+    if (Q.build) Q.build.under(ctx, TS);
     // 由上往下畫（腳的位置越下面越晚畫，才會擋住後面的東西）
     const list = [];
+    for (const o of vis) if (WR.layerOf(DEFS[o.d]) === 'main') list.push([o.y + (DEFS[o.d].h || 1) - 0.01, () => drawObj(o)]);
     for (const b of M.buildings) list.push([b.y + b.h, () => {
       const im = ART[b.img], bx = (b.x + b.w / 2) * TS, by = (b.y + b.h) * TS;
       if (ok(im)) ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
@@ -220,20 +320,32 @@ window.Q = window.Q || {};
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
     list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
-    // 日夜：照裝置時間蓋一層顏色（黃昏偏橘、晚上偏藍）
+    if (Q.build) Q.build.over(ctx, TS);
+    // 日夜：照裝置時間蓋一層顏色（黃昏偏橘、晚上偏藍）；晚上路燈和玩家的燈會亮
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const hr = new Date().getHours() + new Date().getMinutes() / 60;
-    const tint = hr >= 19 || hr < 5 ? 'rgba(20,24,72,.38)' : hr >= 17 ? 'rgba(255,128,48,.16)' : hr < 7 ? 'rgba(120,120,200,.18)' : '';
-    if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
+    const hr = Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60;
+    const night = hr >= 18.5 || hr < 5.5;
+    const tint = night ? 'rgba(20,24,72,.38)' : hr >= 17 ? 'rgba(255,128,48,.16)' : hr < 7 ? 'rgba(120,120,200,.18)' : '';
+    if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, Wd, H); }
+    const sx = (x) => x * Z - ox, sy = (y) => y * Z - oy;
+    if (night) {
+      ctx.globalCompositeOperation = 'lighter';
+      const glow = (x, y, r) => { const g = ctx.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), r * Z); g.addColorStop(0, 'rgba(255,200,110,.42)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(sx(x) - r * Z, sy(y) - r * Z, r * 2 * Z, r * 2 * Z); };
+      for (const p of M.props) if (p.k === 'lamp') glow(p.x + 0.5, p.y - 1.2, 2.4);
+      for (const o of vis) { const d = DEFS[o.d], f = (d.fn || []).find((k) => k.type === 'light'); if (f && o.dt.on) glow(o.x + (d.w || 1) / 2, o.y + (d.h || 1) - (ok(img(d.img)) ? img(d.img).height / TS * 0.8 : 1), d.glow || 2.4); }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     // 名牌、建築名稱、對話泡泡：用螢幕座標畫字，字才清楚（夜色之後畫，字不會被蓋暗）
-    const fs = Math.round(16 * W / (cv.clientWidth || W)), sx = (x) => x * TS * S - ox, sy = (y) => y * TS * S - oy;
+    const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
     for (const b of M.buildings) {
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
-      if (x > -200 && x < W + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.state === 'site' ? '#ffc93c' : '#ffffff', Math.round(fs * 0.9));
+      if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.state === 'site' ? '#ffc93c' : '#ffffff', Math.round(fs * 0.9));
     }
+    for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
+    for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {
       const x = sx(o.rx), y = sy(o.ry) - FOOT * S - 4;
       label(name, x, y, o === me ? '#ffc93c' : '#ffffff');
@@ -257,17 +369,17 @@ window.Q = window.Q || {};
     if ($('#town').hidden) return close();
     requestAnimationFrame(step);
     const dt = Math.max(0, Math.min(0.1, (now - (last || now)) / 1000)); last = Math.max(last, now); t += dt;
-    if (waterF < 0) drawGround(0); else if (((t * 2) | 0) % 2 !== waterF) drawGround(((t * 2) | 0) % 2);
+    waterF = ((t * 2) | 0) % 2;
     // 自己移動
     let vx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, vy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
     const l = Math.hypot(vx, vy);
     if (talk || l < 0.25) me.m = 0;
     else {
       if (l > 1) { vx /= l; vy /= l; }
-      me.d = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : (vy < 0 ? 3 : 0); me.m = 1;
-      const nx = me.x + vx * SPEED * dt, ny = me.y + vy * SPEED * dt;
-      if (!hit(nx, me.y)) me.x = nx;
-      if (!hit(me.x, ny)) me.y = ny;
+      me.d = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : (vy < 0 ? 3 : 0); me.m = 1; me.sit = 0;
+      const nx = me.x + vx * SPEED * dt, ny = me.y + vy * SPEED * dt, stuck = hit(me.x, me.y);   // 被蓋住（別人剛放了牆）→ 先讓你走出來
+      if (stuck || !hit(nx, me.y)) me.x = Math.min(WB.x1 - 1.5, Math.max(WB.x0 + 1.5, nx));
+      if (stuck || !hit(me.x, ny)) me.y = Math.min(WB.y1 - 1.5, Math.max(WB.y0 + 1.5, ny));
     }
     me.rx = me.x; me.ry = me.y;
     for (const o of others.values()) { const k = Math.min(1, dt * 10); o.rx += (o.x - o.rx) * k; o.ry += (o.y - o.ry) * k; }
@@ -279,9 +391,9 @@ window.Q = window.Q || {};
     }
     sendMove();
     const n = findNear();
-    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc)) {
+    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) {
       near = n;
-      $('#townTip').textContent = n ? (n.npc ? '和小米說話' : n.b.n + (n.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E') : '';
+      $('#townTip').textContent = n ? (n.npc ? '和小米說話' : n.o ? (n.o.n || n.d.name) : n.b.n + (n.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E') : '';
       $('#townTip').hidden = !n; $('#townAct').classList.toggle('ready', !!n);
     }
     draw();
@@ -311,9 +423,12 @@ window.Q = window.Q || {};
   }
   function close() {
     run = false; keys.clear(); talk = null; renderTalk(); clearTimeout(wsTimer);
+    if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
     online = false; others.clear();
   }
-  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step };   // _step：測試用，背景分頁沒有 rAF 時手動推進
+  // 建造模式（js/world/build.js）用的介面
+  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step,
+    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS } };   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);
