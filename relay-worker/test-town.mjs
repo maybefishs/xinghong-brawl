@@ -44,8 +44,8 @@ t('兩人互看、移動、說話、離線保存', async () => {
   assert.ok(ib.others.some((p) => p.id === ia.you && p.n === '小鎮甲'), 'B 看得到 A');
   const j = await a.wait('join'); assert.equal(j.p.id, ib.you); assert.equal(j.p.av, 5);
   await sleep(300);
-  b.send({ t: 'mv', x: 24.5, y: 27.9, d: 3, m: 1 });
-  const mv = await a.wait('mv'); assert.deepEqual([mv.id, mv.x, mv.y, mv.d, mv.m], [ib.you, 24.5, 27.9, 3, 1]);
+  b.send({ t: 'mv', x: 24.5, y: 27.9, d: 3, m: 2 });   // m：0 站、1 走、2 跑（跑步狀態要同步給別人）
+  const mv = await a.wait('mv'); assert.deepEqual([mv.id, mv.x, mv.y, mv.d, mv.m], [ib.you, 24.5, 27.9, 3, 2]);
   await sleep(300);
   b.send({ t: 'mv', x: 40, y: 5, d: 0 });   // 瞬移 → 拉回
   const fix = await b.wait('fix'); assert.deepEqual([fix.x, fix.y], [24.5, 27.9]);

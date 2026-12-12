@@ -14,7 +14,7 @@ test('前端地圖大小、出生點與後端 TOWN 一致', () => {
   assert.ok(m, '找不到 relay-worker/town.js 的 TOWN');
   assert.deepEqual([+m[1], +m[2], +m[3], +m[4]], [M.w, M.h, ...M.spawn]);
   const town = fs.readFileSync(path.join(root, 'js/town.js'), 'utf8');
-  assert.equal(+/SPEED = ([\d.]+)/.exec(town)[1], +m[5], '客戶端走路速度要和伺服器防瞬移的速度一致');
+  assert.equal(+/RUN = ([\d.]+)/.exec(town)[1], +m[5], '客戶端跑步速度要和伺服器防瞬移的速度一致');
 });
 
 test('出生點能走、每棟建築的門口都走得到', () => {
@@ -109,7 +109,7 @@ test('功能設定只留素材宣告過的欄位', () => {
 });
 test('角色與圖塊圖檔尺寸', () => {
   const png = (f) => { const b = fs.readFileSync(path.join(root, 'art/town', f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-  assert.deepEqual(png('chars.png'), [64 * 12, 64 * 10], '9 位角色＋小米，每列 4 方向 × 3 格，每格 64×64');
+  assert.deepEqual(png('chars1.png'), [32 * 44, 32 * 10], '9 位角色＋小米，每列 4 方向 × 11 格（idle×2、走×4、跑×4、受擊），每格 32×32');
   const [w, h] = png('tiles.png');
   assert.equal(h, 32); assert.ok(w / 32 > Math.max(...Object.values(M.T)) + 1, '圖塊數要涵蓋所有編號（水有 2 格動畫）');
 });

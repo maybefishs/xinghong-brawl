@@ -2,12 +2,14 @@
 // 只在玩家點進星鴻物語時才載入（meta.js 動態插入），不影響原本三種遊戲。畫面用 Canvas 2D、最近鄰放大，像素不糊。
 window.Q = window.Q || {};
 (function (Q) {
-  const M = Q.TOWN_MAP, TS = 32, FW = 64, FH = 64, FOOT = 61, SPEED = 4, R = 0.3;   // 角色格 64×64，腳底在第 61 列（新版美術規範）   // SPEED：每秒幾格（伺服器 TOWN.speed 一致）
-  const XIAOMI = 9;   // chars.png 第 10 列：小米
+  // 角色一格大小：32×32、腳底在第 31 列；每方向 11 格 idle0 idle1 walk0-3 run0-3 hit（Flow 重畫，tools/artkit/chibi.py 產生）
+  const M = Q.TOWN_MAP, TS = 32, FW = 32, FH = 32, FOOT = 31, NF = 11, R = 0.3;
+  const WALK = 4, RUN = 6.5;   // 每秒幾格；RUN＝伺服器 TOWN.speed（防瞬移上限，test/town.test.js 比對）
+  const XIAOMI = 9;   // chars1.png 第 10 列：小米
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const load = (f) => { const i = new Image(); i.src = 'art/town/' + f; return i; };
-  const A = { chars: load('chars.png'), tiles: load('tiles.png'), face: load('xiaomi.png') };
+  const A = { chars: load('chars1.png'), tiles: load('tiles.png'), face: load('xiaomi.png') };
   const ART = {};   // 建築、小物件（Colab 像素圖；還沒載到就畫色塊頂著）
   for (const k of new Set([...M.buildings.map((b) => b.img), ...M.props.map((p) => p.k)])) ART[k] = load(k + '.png');
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
@@ -18,10 +20,12 @@ window.Q = window.Q || {};
   const nick = (id) => id === me.id ? '你' : NICK.get(id) || '玩家' + String(id).slice(0, 3);
 
   let cv, ctx, waterF = 0, S = 2, run = false, last = 0, t = 0, cam = { ox: 0, oy: 0 };
-  const me = { x: M.spawn[0] + 0.5, y: M.spawn[1] + 0.5, d: 0, m: 0, c: 0, rx: 0, ry: 0, say: '', sayT: 0, id: '' };
+  // m：0 站著、1 走、2 跑；vx/vy：目前速度（格/秒，有加速度）；hurt：受擊閃到什麼時候
+  const me = { x: M.spawn[0] + 0.5, y: M.spawn[1] + 0.5, d: 0, m: 0, vx: 0, vy: 0, c: 0, rx: 0, ry: 0, say: '', sayT: 0, id: '', hurt: 0 };
   const others = new Map();   // id → { n, av, tt, x, y, d, m, rx, ry, say, sayT }
-  const npc = { x: 8.5, y: 17.5, d: 0, m: 0, tx: 8.5, ty: 17.5, wait: 2 };   // 小米（第一批：在小鎮裡散步，第三批改由後端排程驅動）
+  const npc = { x: 8.5, y: 17.5, d: 0, m: 0, tx: 8.5, ty: 17.5, wait: 2, ph: 0.4 };   // 小米（第一批：在小鎮裡散步，第三批改由後端排程驅動）
   const keys = new Set(), joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
+  let runTog = Q.store.get('qsj.townRun') === '1';   // 手機「跑」鈕：切換常跑（桌機按住 Shift）
   let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null;
 
   // ===== 地面：一個 chunk（16×16 格）一張畫布，看得到的才畫；地形改了只重畫那一塊，水面每 0.5 秒換格 =====
@@ -74,20 +78,21 @@ window.Q = window.Q || {};
     const q = ++opN; ws.send(JSON.stringify({ t: 'op', q, ...o }));
     return new Promise((ok2, no) => { pend.set(q, { ok: ok2, no }); setTimeout(() => { if (pend.delete(q)) no(new Error('server')); }, 8000); });
   }
-  const wallet = (w) => { if (w && Q.prof.wallet) Q.prof.wallet(w); if (Q.build) Q.build.changed(); };
+  const wallet = (w) => { if (w && Q.prof.wallet) Q.prof.wallet(w); if (Q.build) Q.build.changed(); if (Q.play) Q.play.changed(); };
 
   // ===== 碰撞：腳下一個小框，四個角都不能踩到擋路的格子（地形、建築、玩家蓋的牆和家具）=====
   const solidAt = (x, y) => W.solid(x, y);
   const hit = (x, y) => solidAt(x - R, y - R * 0.6) || solidAt(x + R, y - R * 0.6) || solidAt(x - R, y + R * 0.3) || solidAt(x + R, y + R * 0.3);
 
   // ===== 輸入 =====
-  const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'dn', KeyS: 'dn' };
+  const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'dn', KeyS: 'dn', ShiftLeft: 'run', ShiftRight: 'run' };
   function onKey(e) {
     if (!run || e.target.closest?.('input, textarea')) return;
     const k = KEY[e.code];
     if (k) { e.preventDefault(); if (e.type === 'keydown') keys.add(k); else keys.delete(k); return; }
     if (e.type !== 'keydown') return;
-    if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); act(); }
+    if (Q.play && Q.play.key(e)) return;   // 道具列 1–8、背包、使用（js/world/play.js）
+    if (['KeyE', 'Enter'].includes(e.code) || (e.code === 'Space' && !Q.play)) { e.preventDefault(); act(); }
     if (e.code === 'KeyT') { e.preventDefault(); openSay(); }
     if (e.code === 'KeyB' && Q.build) { e.preventDefault(); Q.build.toggle(); }
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && Q.build) { e.preventDefault(); Q.build.undo(); }
@@ -264,15 +269,23 @@ window.Q = window.Q || {};
   function fit() {
     const dpr = Math.min(devicePixelRatio || 1, 2) * (Q.GFX?.[Q.gfx] ?? 1);
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
-    S = Math.max(1, Math.round(cv.height / (11 * TS)));   // 整數倍放大：畫面高約 11 格
+    S = Math.max(1, Math.round(cv.height / (13 * TS)));   // 整數倍放大：畫面高約 13 格（角色一格高，視野比以前大）
     ctx.imageSmoothingEnabled = false;
   }
-  function frameOf(o) { const f = o.m ? [1, 0, 2, 0][((t * 8) | 0) % 4] : 0; return o.d * 3 + f; }
+  // 站著：兩格呼吸（每人錯開）；走：4 格 8fps；跑：4 格 12fps；受擊：閃一下
+  function frameOf(o) {
+    const b = o.d * NF;
+    if (o.hurt > t) return b + 10;
+    if (o.m === 2) return b + 6 + ((t * 12) | 0) % 4;
+    if (o.m) return b + 2 + ((t * 8) | 0) % 4;
+    return b + (((t + (o.ph || 0)) * 1.6) | 0) % 2;
+  }
   function drawChar(o, c) {
     if (!ok(A.chars)) return;
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
-    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 6 : 0), FW, FH);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 3 : 0), FW, FH);
+    if (Q.play) Q.play.held(ctx, o, x, y);   // 手上拿的工具／武器
   }
   // 物件：圖片底部置中貼齊占地下緣（地板層：貼滿占地）；r=1 左右翻轉；圖還沒載到先畫半透明色塊
   function drawObj(o, alpha) {
@@ -319,7 +332,9 @@ window.Q = window.Q || {};
     list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
+    if (Q.play) Q.play.draw(list, vx0, vy0, vx1, vy1);   // 採集點、怪物、掉落物（js/world/play.js）
     list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+    if (Q.play) Q.play.fx(ctx);
     if (Q.build) Q.build.over(ctx, TS);
     // 日夜：照裝置時間蓋一層顏色（黃昏偏橘、晚上偏藍）；晚上路燈和玩家的燈會亮
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -363,6 +378,47 @@ window.Q = window.Q || {};
     const P = Q.prof.get(); tag(me, P.nick || '我', (Q.achvById[P.title] || {}).title);
   }
 
+  // ===== 移動手感：起步／煞車有一點加速度（不會瞬間到全速也不會滑）、反向轉身更快、斜走一樣快、
+  //       撞牆沿牆滑、差一點點對齊通道時自動往空的那邊推（不會卡在轉角）=====
+  const clampX = (v) => Math.min(WB.x1 - 1.5, Math.max(WB.x0 + 1.5, v)), clampY = (v) => Math.min(WB.y1 - 1.5, Math.max(WB.y0 + 1.5, v));
+  function facing(ix, iy) {   // 斜走時保持原本朝向，不會左右／上下一直跳
+    const ax = Math.abs(ix), ay = Math.abs(iy), hd = ix < 0 ? 1 : 2, vd = iy < 0 ? 3 : 0;
+    if (ax > ay * 1.25) return hd;
+    if (ay > ax * 1.25) return vd;
+    return me.d === hd || me.d === vd ? me.d : ax > ay ? hd : vd;
+  }
+  function nudge(axis, along) {   // 正面撞到東西：側邊 0.15～0.45 格內有空位就往那邊推
+    const s0 = Math.abs(along);
+    for (const o of [0.15, 0.3, 0.45]) for (const s of [1, -1]) {
+      const p = s * Math.min(o, s0);
+      if (axis === 'y' ? !hit(me.x + along, me.y + s * o) && !hit(me.x, me.y + p) : !hit(me.x + s * o, me.y + along) && !hit(me.x + p, me.y)) {
+        if (axis === 'y') me.y += p; else me.x += p;
+        return;
+      }
+    }
+  }
+  function move(dt) {
+    let ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, iy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
+    const l = Math.hypot(ix, iy), lock = talk || (Q.play && Q.play.busy());
+    const running = keys.has('run') || runTog;
+    let tx = 0, ty = 0;
+    if (!lock && l >= 0.25) {
+      const k = Math.min(1, l) / l; ix *= k; iy *= k;   // 搖桿推一半＝走慢一點
+      me.d = facing(ix, iy); me.sit = 0;
+      const sp = running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
+    }
+    const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0, a = Math.min(1, (brake ? 22 : turn ? 28 : 15) * dt);
+    me.vx += (tx - me.vx) * a; me.vy += (ty - me.vy) * a;
+    if (brake && Math.hypot(me.vx, me.vy) < 0.2) me.vx = me.vy = 0;
+    const spd = Math.hypot(me.vx, me.vy);
+    me.m = spd < 0.4 ? 0 : running && spd > WALK * 1.05 ? 2 : 1;
+    if (!spd) return;
+    const dx = me.vx * dt, dy = me.vy * dt, stuck = hit(me.x, me.y);   // 被蓋住（別人剛放了牆）→ 先讓你走出來
+    const mostlyX = Math.abs(ix) > Math.abs(iy) * 2, mostlyY = Math.abs(iy) > Math.abs(ix) * 2;
+    if (dx) { const nx = clampX(me.x + dx); if (stuck || !hit(nx, me.y)) me.x = nx; else { me.vx = 0; if (mostlyX) nudge('y', dx); } }
+    if (dy) { const ny = clampY(me.y + dy); if (stuck || !hit(me.x, ny)) me.y = ny; else { me.vy = 0; if (mostlyY) nudge('x', dy); } }
+  }
+
   // ===== 每一張 =====
   function step(now) {
     if (!run) return;
@@ -370,17 +426,7 @@ window.Q = window.Q || {};
     requestAnimationFrame(step);
     const dt = Math.max(0, Math.min(0.1, (now - (last || now)) / 1000)); last = Math.max(last, now); t += dt;
     waterF = ((t * 2) | 0) % 2;
-    // 自己移動
-    let vx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, vy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
-    const l = Math.hypot(vx, vy);
-    if (talk || l < 0.25) me.m = 0;
-    else {
-      if (l > 1) { vx /= l; vy /= l; }
-      me.d = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : (vy < 0 ? 3 : 0); me.m = 1; me.sit = 0;
-      const nx = me.x + vx * SPEED * dt, ny = me.y + vy * SPEED * dt, stuck = hit(me.x, me.y);   // 被蓋住（別人剛放了牆）→ 先讓你走出來
-      if (stuck || !hit(nx, me.y)) me.x = Math.min(WB.x1 - 1.5, Math.max(WB.x0 + 1.5, nx));
-      if (stuck || !hit(me.x, ny)) me.y = Math.min(WB.y1 - 1.5, Math.max(WB.y0 + 1.5, ny));
-    }
+    move(dt);
     me.rx = me.x; me.ry = me.y;
     for (const o of others.values()) { const k = Math.min(1, dt * 10); o.rx += (o.x - o.rx) * k; o.ry += (o.y - o.ry) * k; }
     // 小米散步（只在客戶端；第三批改後端）
@@ -389,6 +435,7 @@ window.Q = window.Q || {};
       if (d < 0.1) { npc.wait = 2 + Math.random() * 3; const a = Math.random() * Math.PI * 2; const tx = 8.5 + Math.cos(a) * 3, ty = 18.5 + Math.sin(a) * 1.2; if (!hit(tx, ty)) [npc.tx, npc.ty] = [tx, ty]; }
       else { const s = Math.min(d, 1.6 * dt); npc.x += dx / d * s; npc.y += dy / d * s; npc.m = 1; npc.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
     }
+    if (Q.play) Q.play.step(dt, t);
     sendMove();
     const n = findNear();
     if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) {
@@ -407,6 +454,8 @@ window.Q = window.Q || {};
       bindJoy($('#townJoy'));
       $('#townAct').onclick = act;
       $('#townSayBtn').onclick = openSay;
+      const rb = $('#townRunBtn'), showRun = () => { rb.classList.toggle('on', runTog); rb.setAttribute('aria-pressed', String(runTog)); };
+      rb.onclick = () => { runTog = !runTog; Q.store.set('qsj.townRun', runTog ? '1' : ''); showRun(); }; showRun();
       $('#townTalk').onclick = nextTalk;
       const f = $('#townSay');
       f.onsubmit = (e) => { e.preventDefault(); const i = f.querySelector('input'); sendSay(i.value); i.value = ''; f.hidden = true; i.blur(); };
@@ -417,6 +466,7 @@ window.Q = window.Q || {};
     document.body.classList.add('townOn');
     const P = Q.prof.get(); me.c = Q.CHARS[P.avatar] ? P.avatar : 0;
     fit(); run = true; last = 0; near = undefined;
+    if (Q.play) Q.play.open();
     setNet(false, '連線中…'); connect();
     if (!Q.store.get('qsj.townIntro')) intro(); else introDone = true;
     requestAnimationFrame(step);
@@ -430,5 +480,5 @@ window.Q = window.Q || {};
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step,
-    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS } };   // _step：測試用，背景分頁沒有 rAF 時手動推進
+    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act } };   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

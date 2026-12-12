@@ -102,3 +102,13 @@ CI（`.github/workflows/test.yml` 的 `art`）每次推送都跑 selftest 和 au
 3. `post` → `check`，打開渲染預覽圖挑候選（不合格的不能登錄）。
 4. `register <包> id=編號 …` → `node --test test/town.test.js`。
 5. 本機預覽實際放一次；換 `?v=` 版號後推上線（見 docs/sandbox.md 發版流程）。
+
+## 一格角色與圖集（Flow，1213 起）
+
+遊戲用的角色表改成 `art/town/chars1.png`：每格 32×32、腳底 bbox 下緣在第 31 列、身高約 28px；每列一個角色（順序同 `Q.CHARS`，第 10 列小米），每列 44 格＝4 方向（0 下、1 左、2 右、3 上）× 11 格（idle0、idle1、walk0–3、run0–3、hit）。舊的 `chars.png`（64×64）只留給 artkit 測試與 Flow 參考圖，遊戲不再讀。
+
+1. Flow（直接模式、Nano Banana 3、0 點數）：參考圖＝舊角色表的正面／左側／背面三格放大 6 倍；先產「走路表」（3 列×4 欄：正面、左側、背面各 4 格），再把走路表當第二張參考圖產「跑步表」。小米的提示詞用 little robot。每次 2 張候選。
+2. 收件：`flow_recv.js` 收進 `Colab美術/artkit/inbox/chars1/<id>_walk1.png`、`<id>_run1.png`…（原圖 `=s0`，2720×1530 透明底；網址要帶 `?authuser=1`，不然拿到 2KB 錯誤頁）。
+3. 後製：`python tools/artkit/chibi.py <收件夾> art/town/chars1.png xin niu geng jing ami xian wen qi kai xiaomi`（可寫 `id:走路檔:跑步檔` 指定候選）。連通區塊切 12 隻 → 全部用正面走路身高中位數縮到 28px → 腳底貼齊、以上半身置中 → 右＝左鏡像、idle1＝上半身下沉 1px、hit＝偏紅提亮 → 每列 48 色。`check_row` 檢查腳底、空格、碰邊、四方向身高差。
+4. 道具圖示、採集點、怪物：同一個 Flow 專案各產一張表（提示詞在 artkit 記錄：5×4 道具、2×4 採集物、3×4 怪物面向左），`python tools/artkit/sheets.py <收件夾>` 產生 `art/world/items.png`（32 格）、`nodes.png`（64 格、底部貼齊、同一縮放）、`mobs.png`（48×40、每列 4 格移動＋受擊，右向由遊戲鏡像；一隻怪一個色盤）。
+5. `python tools/artkit audit` 會檢查 chars1 每列與三張圖集（CI 也跑）。新增道具：圖補在 items.png 下一格，`js/world/items.js` 加一行 `ic`。

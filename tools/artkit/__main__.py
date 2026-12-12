@@ -153,6 +153,13 @@ def cmd_audit(j, a):
             show.append((it, im.convert('RGBA')))
     r = C.check(SPEC, {'kind': 'character'}, Image.open(ROOT / 'art/town/chars.png')); bad += any(l == 'fail' for l, _ in r)
     print('  town/chars.png ' + ('；'.join(f'{l}:{m}' for l, m in r) or 'OK'))
+    # 一格角色表（遊戲用）：每列 44 格、腳底對齊、四方向身高一致；道具／採集點／怪物圖集：每格有東西、沒被裁到
+    import chibi as K, sheets as SH  # noqa: E402（只有 audit 用到）
+    ch = Image.open(ROOT / 'art/town/chars1.png').convert('RGBA'); errs = []
+    if ch.size != (K.C * K.N * 4, K.C * 10): errs.append(f'尺寸 {ch.size}')
+    for r_ in range(ch.height // K.C): errs += [f'第{r_ + 1}列 {e}' for e in K.check_row(ch.crop((0, r_ * K.C, ch.width, (r_ + 1) * K.C)))]
+    for name, cw, chh in [('items', 32, 32), ('nodes', 64, 64), ('mobs', 48, 40)]: errs += [f'{name} {e}' for e in SH.check(Image.open(ROOT / f'art/world/{name}.png').convert('RGBA'), cw, chh)]
+    bad += bool(errs); print('  town/chars1.png＋world/items,nodes,mobs ' + ('fail:' + '；'.join(errs[:6]) if errs else 'OK'))
     HOME.mkdir(parents=True, exist_ok=True); C.render(show, HOME / 'audit-render.png')
     print(f"已登錄素材 {len(show)} 項＋角色表，不合格 {bad}；渲染預覽：{HOME / 'audit-render.png'}"); return bad
 

@@ -1553,3 +1553,16 @@ body.townBuilding .townTip, body.townBuilding #chatBtn { display: none; }   /* �
   body.townBuilding .townJoy { bottom: calc(40vh + 32px); }
 }
 .entry#btnWorld:not(.soon) { --cover: url(art/meta/world.webp); }
+/* 星鴻物語道具列（1–8）：桌機左下（沒有搖桿的位置）、每格 48；觸控（橫向）右上、聊天鈕左邊、每格 40；圖示 32 原尺寸像素 */
+.townBar { position: absolute; left: 16px; bottom: 16px; display: flex; background: rgba(28, 26, 40, .82); border: 2px solid #23222e; border-radius: 8px; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.tbSlot { position: relative; width: 48px; height: 48px; padding: 0; border: 0; border-right: 2px solid rgba(255,255,255,.12); background: transparent; color: #fff; }
+.tbSlot:last-child { border-right: 0; }
+.tbSlot.on { background: rgba(255, 201, 60, .35); box-shadow: inset 0 0 0 2px #ffc93c; }
+.tbSlot i { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; translate: -50% -50%; background: url(art/world/items.png) no-repeat; image-rendering: pixelated; }
+.tbSlot small { position: absolute; left: 4px; top: 0; font-size: 12px; line-height: 16px; color: rgba(255,255,255,.6); }
+.tbSlot b { position: absolute; right: 4px; bottom: 0; font-size: 12px; line-height: 16px; text-shadow: 0 0 2px #23222e, 0 0 2px #23222e; }
+.townToast { position: absolute; left: 50%; top: 96px; translate: -50% 0; margin: 0; padding: 8px 16px; background: rgba(28, 26, 40, .82); color: #fff; border-radius: 8px; font-size: 16px; font-weight: 900; pointer-events: none; white-space: nowrap; }
+.townBtns #townRunBtn.on { background: #9fe6a0; }
+@media (pointer: fine) { .townTip { bottom: 80px; } }
+@media (pointer: coarse) { .townBar { left: auto; right: 80px; bottom: auto; top: 16px; } .tbSlot { width: 40px; height: 40px; } .townToast { top: 72px; } }
+body.townBuilding .townBar { display: none; }

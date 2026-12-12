@@ -13,7 +13,7 @@ import ASSETS from '../art/world/assets.json';
 const WR = globalThis.Q.WR, RULE = WR.RULE;
 const DEFS = WR.registry(ASSETS);   // 素材登錄表（欄位錯誤會在部署前的測試就擋下）
 // 中心小鎮大小、出生點要和 js/town-map.js 一致（test/town.test.js 會比對）；speed：每秒幾格（客戶端跑步上限）
-export const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 4 };
+export const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 6.5 };
 const TOWN_MSG = 1024, PID = /^[2-9A-HJ-NP-Z]{8}$/;
 const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 const XY = (x) => int(x, -4096, 4096);
@@ -80,7 +80,7 @@ export class Town {
       let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));
       const lim = TOWN.speed * 1.6 * Math.min(2, (now - (a.at || now)) / 1000) + 0.5;   // 防瞬移：距離超過上限就拉回去
       if (Math.hypot(x - a.x, y - a.y) > lim) { ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y })); x = a.x; y = a.y; }
-      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d, m: m.m ? 1 : 0, at: now });
+      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d, m: m.m === 2 ? 2 : m.m ? 1 : 0, at: now });   // m：0 站、1 走、2 跑
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m }, ws);
