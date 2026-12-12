@@ -182,6 +182,7 @@ window.Q = window.Q || {};
 
   Q.prof = {
     get: () => P,
+    token: () => cred() || '',   // 星鴻物語連線驗證用（ID.KEY）
     badge: () => ({ n: (P.nick || Q.store.get('qsj.nick') || '').slice(0, 12), tt: ((Q.achvById[P.title] || {}).title || '').slice(0, 8) }),   // 多人房間名牌：暱稱＋裝備稱號
     online: () => !!cred() && !!API,
     onChange: (f) => { cbs.push(f); f(P); },

@@ -16,3 +16,5 @@ character-check.png
 __pycache__/
 .wrangler/
 !tools/ASSETS.md
+!test/town.test.js
+!tools/town-art.ipynb

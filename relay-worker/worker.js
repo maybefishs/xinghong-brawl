@@ -35,6 +35,11 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url), m = u.pathname.match(/^\/r\/(\d{4})$/), chat = u.pathname === '/chat';
     if (u.pathname.startsWith('/api/')) return api(req, env, u);
+    if (u.pathname === '/town') {   // 星鴻物語：永久小鎮（WebSocket），身分在第一則訊息驗證
+      if (req.headers.get('Upgrade') !== 'websocket') return new Response('xinghong town', { status: 426 });
+      if (!ALLOW.includes(req.headers.get('Origin') || '')) return new Response('forbidden', { status: 403 });
+      return env.TOWN.get(env.TOWN.idFromName(u.searchParams.get('dev') ? 'town-dev' : 'town')).fetch(req);
+    }
     if (!(m || chat) || req.headers.get('Upgrade') !== 'websocket') return new Response('xinghong relay', { status: m || chat ? 426 : 404 });
     // ponytail: Origin 只擋得住瀏覽器；被濫用最多吃光當日免費額度（遊戲會自動改回直連），不會產生費用
     if (!ALLOW.includes(req.headers.get('Origin') || '')) return new Response('forbidden', { status: 403 });
@@ -347,3 +352,67 @@ export class Players {
   }
 }
 const blankStats = () => ({ brawl: { games: 0, wins: 0, streak: 0, best: 0 }, kart: { games: 0, wins: 0, champ: 0 }, pop: { games: 0, wins: 0, kos: 0 }, story: { games: 0, wins: 0 }, chars: {} });
+
+// ===== 星鴻物語：永久小鎮 =====
+// 單一實例、SQLite 存每位玩家最後的位置；用可休眠的 WebSocket（沒人說話時不計算時間）。
+// 地圖大小要和 js/town-map.js 一致（test/town.test.js 會比對）。
+const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 4 };   // 格數；speed：每秒幾格（客戶端跑步上限）
+const TOWN_MSG = 512;
+export class Town {
+  constructor(state, env) {
+    this.ctx = state; this.env = env; this.sql = state.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pos (id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL, d INTEGER NOT NULL, at INTEGER NOT NULL)');
+  }
+  async fetch() {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server); server.serializeAttachment({});
+    setTimeout(() => { try { if (!(server.deserializeAttachment() || {}).id) server.close(4003, 'auth timeout'); } catch (e) { /* 已關 */ } }, 10000);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  peers() { return this.ctx.getWebSockets().map((w) => [w, w.deserializeAttachment() || {}]).filter(([, a]) => a.id); }
+  cast(o, skip) { const s = JSON.stringify(o); for (const [w] of this.peers()) if (w !== skip) try { w.send(s); } catch (e) { /* 關閉中 */ } }
+  pub(a) { return { id: a.id, n: a.n, av: a.av, tt: a.tt, x: a.x, y: a.y, d: a.d, m: a.m || 0 }; }
+  save(a) { this.sql.exec('INSERT OR REPLACE INTO pos(id, x, y, d, at) VALUES(?,?,?,?,?)', a.id, a.x, a.y, a.d, Date.now()); a.saved = Date.now(); }
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > TOWN_MSG) return ws.close(1009, 'too big');
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    const a = ws.deserializeAttachment() || {}, now = Date.now();
+    if (!a.id) {
+      if (m.t !== 'auth' || typeof m.tok !== 'string' || a.pending) return;
+      ws.serializeAttachment({ pending: 1 });
+      const r = await this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main')).fetch('https://players/api/me', { headers: { Authorization: 'Bearer ' + m.tok.slice(0, 40) } });
+      if (r.status !== 200) return ws.close(4001, 'unauthorized');
+      const p = (await r.json()).profile, row = this.sql.exec('SELECT x, y, d FROM pos WHERE id=?', p.id).toArray()[0];
+      for (const [w, o] of this.peers()) if (o.id === p.id) { w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
+      const me = { id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
+      ws.serializeAttachment(me);
+      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN }));
+      return this.cast({ t: 'join', p: this.pub(me) }, ws);
+    }
+    if (m.t === 'mv') {
+      if (now - (a.at || 0) < 40) return;   // 最多每秒 25 次
+      if (![m.x, m.y].every(Number.isFinite) || !int(m.d, 0, 3)) return;
+      let x = Math.min(TOWN.w - 1, Math.max(0, m.x)), y = Math.min(TOWN.h - 1, Math.max(0, m.y));
+      const lim = TOWN.speed * 1.6 * Math.min(2, (now - (a.at || now)) / 1000) + 0.5;   // 防瞬移：距離超過上限就拉回去
+      if (Math.hypot(x - a.x, y - a.y) > lim) { ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y })); x = a.x; y = a.y; }
+      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d, m: m.m ? 1 : 0, at: now });
+      if (now - (a.saved || 0) > 5000) this.save(a);
+      ws.serializeAttachment(a);
+      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m }, ws);
+    }
+    if (m.t === 'say' && typeof m.s === 'string' && now - (a.said || 0) > 1000) {
+      const s = m.s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+      if (!s) return;
+      a.said = now; ws.serializeAttachment(a);
+      return this.cast({ t: 'say', id: a.id, s });
+    }
+  }
+  bye(ws) {
+    const a = ws.deserializeAttachment() || {};
+    if (!a.id) return;
+    this.save(a); ws.serializeAttachment({});
+    this.cast({ t: 'bye', id: a.id }, ws);
+  }
+  webSocketClose(ws) { this.bye(ws); }
+  webSocketError(ws) { this.bye(ws); }
+}

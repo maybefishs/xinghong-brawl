@@ -12,6 +12,7 @@ jobs:
       - run: node test/sim.test.js
       - run: node --test test/pop.test.js
       - run: node --test test/achv.test.js
+      - run: node --test test/town.test.js
   version:
     runs-on: ubuntu-latest
     steps:

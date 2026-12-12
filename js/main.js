@@ -1395,6 +1395,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     if (now - last < 10) return;
+    if (screen === 'town') { last = now; return; }   // 星鴻物語有自己的 2D 迴圈，3D 世界整個停掉省電
     const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, elapsed);
     last = now;
     if (fpsEl && ++fpsN === 30) { fpsEl.textContent = `${Math.round(30000 / (now - fpsT))} fps · 畫質 ${Q.gfx}`; fpsT = now; fpsN = 0; }
@@ -1620,7 +1621,7 @@
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
   on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : hostStart()));
   on('#btnHostLobby', hostToLobby);
-  document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); show('title'); }; });
+  document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); if (Q.backTo === 'town' && Q.town && b.closest('#town') === null) { Q.backTo = null; return Q.town.open(); } Q.backTo = null; show('title'); }; });   // 從小鎮打開的圖鑑／排行榜，按返回回小鎮
   Q.initTouch($('#touch'));
 
   // 掃 QR / 分享連結進來：#1234 自動加入

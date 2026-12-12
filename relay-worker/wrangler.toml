@@ -17,3 +17,12 @@ class_name = "Players"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Players"]
+
+
+[[durable_objects.bindings]]
+name = "TOWN"
+class_name = "Town"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Town"]

@@ -31,7 +31,19 @@ window.Q = window.Q || {};
   $('#btnAchv').onclick = () => { renderAchv(); Q.show('achvScr'); };
   $('#btnLb').onclick = () => { renderLb(); Q.show('lbScr'); };
   $('#btnCodex').onclick = () => { renderCodex(); Q.show('codex'); };
-  $('#btnWorld').onclick = () => { const b = $('#btnWorld small'); b.textContent = '第二階段開放，敬請期待'; setTimeout(() => { b.textContent = '建設中'; }, 2400); };
+  // 星鴻物語：劇情通關才開；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
+  let townLoading = null;
+  const VER = (/[?&]v=(\w+)/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [])[1] || '';
+  const loadJs = (f) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/' + f + '?v=' + VER; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = no; document.body.append(s); });
+  const worldLock = () => { const w = $('#btnWorld'), open = Q.kaiOpen(); w.classList.toggle('soon', !open); w.setAttribute('aria-disabled', String(!open)); $('#btnWorld small').textContent = open ? '小鎮開放中' : '劇情通關後解鎖'; };
+  worldLock(); new MutationObserver(() => { if (!$('#title').hidden) worldLock(); }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
+  $('#btnWorld').onclick = () => {
+    if (!Q.kaiOpen()) { const b = $('#btnWorld small'); b.textContent = '先把劇情模式打通吧！'; setTimeout(worldLock, 2400); return; }
+    if (Q.town) return Q.town.open();
+    $('#btnWorld small').textContent = '載入中…';
+    townLoading = townLoading || loadJs('town-map.js').then(() => loadJs('town.js'));
+    townLoading.then(() => { worldLock(); Q.town.open(); }, () => { townLoading = null; $('#btnWorld small').textContent = '載入失敗，再點一次'; });
+  };
 
   // ===== 玩家資料 =====
   let showCode = false;
