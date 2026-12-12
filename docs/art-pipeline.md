@@ -62,7 +62,15 @@ python tools/artkit/selftest.py                      # 工作流自我測試（�
 |---|---|---|---|
 | `gemini` | Gemini 官方圖像 API（預設 `gemini-nano-banana-3`、1K），文字＋參考圖 | 每張約 US$0.034（1K）；**圖像模型沒有免費額度** | 已實作、離線測試過（重試、記帳、預算、回應解析）；**未用真金鑰打過** |
 | `colab` | Colab T4 + SDXL pixel-art-xl：工作單寫到 Google Drive，Colab 讀單、出圖、寫回 Drive | 免費（Colab 額度） | 已實作；工作單寫到 Drive 已驗證，Colab 那格尚未實跑 |
-| `flow`／`inbox` | Google Flow（網頁版，沒有查到公開 API）、手繪、其他工具：把圖放進 `inbox/<包>/<id>_*.png` 或 Drive 同一路徑 | 依來源 | 已驗證 |
+| `flow`／`inbox` | Google Flow（網頁版，沒有查到公開 API）、手繪、其他工具：把圖放進 `inbox/<包>/<id>_*.png` 或 Drive 同一路徑 | Flow：會員方案下 Nano Banana 3 生圖 0 點數 | 已驗證；furn2 整包用 Flow 實跑（下面） |
+
+**Google Flow 實際做法（furn2，2026-12-12）**
+- 帳號用 `https://flow.google.com/u/1/`（maybefishs）；底部選 Nano Banana 3、每次 2 張。「協助改進 Flow」維持關閉。
+- 參考圖：第一次上傳 `ref_table/chest/shelf`（8× 放大）進媒體庫，之後用輸入框的「＋」從媒體庫挑；同一包後面的素材改拿前面已生好的當風格參考，整包比較一致。每次送出後參考圖會被清掉，要重挑。
+- 提示詞：「只當像素風格參考、不要照抄物件」＋ spec 的風格句＋物件描述＋「transparent background, no floor, no ground shadow」。地板改寫成「seamless tileable … fills the entire frame edge to edge」。
+- 原圖：頁面上縮圖網址的 `=s512-rw` 換成 `=s0` 就是原始 2048² PNG、真透明背景（地板是 16:9 JPEG）。
+- 傳回本機不觸發下載：Flow 的 CSP 擋 `fetch` 到 127.0.0.1、內建瀏覽器擋彈出視窗與剪貼簿；可行的是先跑 `node tools/artkit/flow_recv.js <收件夾>`，再在 Flow 頁面用隱藏表單 `POST` 到它（程式開頭附了要在 Flow 頁面執行的那段）（整頁導覽不受 CSP `connect-src` 限制），欄位 `n:<id>_flow1.png`＝base64，收完自動導回 Flow。每批 3 張（約 20MB）。之後照常 `gen --provider flow`。
+- 地板後製會先用自相關找出花樣的重複週期、切一個單位再縮成 32×32（`post.period`/`tex32`）；整張直接縮會把花樣糊成一片。
 
 **Gemini 的安全閥**（不會自動花錢）：
 - 金鑰只讀環境變數 `GEMINI_API_KEY`，要使用者自己設；工具不代填、不存檔。

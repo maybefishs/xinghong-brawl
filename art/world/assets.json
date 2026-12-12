@@ -473,6 +473,75 @@
           ]
         }
       ]
+    },
+    {
+      "id": "furn2",
+      "name": "家具第二包",
+      "ver": 1,
+      "by": "artkit（生成器見 ledger）",
+      "items": [
+        {
+          "id": "sofa",
+          "name": "沙發",
+          "cat": "furn",
+          "solid": false,
+          "cost": {
+            "coins": 24
+          },
+          "fn": [
+            {
+              "type": "seat"
+            }
+          ],
+          "img": "art/world/furn2/sofa.png",
+          "w": 2
+        },
+        {
+          "id": "wardrobe",
+          "name": "衣櫃",
+          "cat": "furn",
+          "cost": {
+            "coins": 18,
+            "wood": 1
+          },
+          "fn": [
+            {
+              "type": "storage"
+            }
+          ],
+          "img": "art/world/furn2/wardrobe.png"
+        },
+        {
+          "id": "flowerbox",
+          "name": "花箱",
+          "cat": "nature",
+          "pub": true,
+          "cost": {
+            "coins": 8
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "img": "art/world/furn2/flowerbox.png"
+        },
+        {
+          "id": "rug_blue",
+          "name": "藍地毯",
+          "cat": "floor",
+          "cost": {
+            "coins": 4
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "img": "art/world/furn2/rug_blue.png",
+          "layer": "floor"
+        }
+      ]
     }
   ]
 }

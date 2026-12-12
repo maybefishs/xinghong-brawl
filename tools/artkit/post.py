@@ -89,7 +89,23 @@ def fit(im, box):
     return im.resize((w * 4, h * 4), Image.LANCZOS).resize((w, h), Image.BOX)   # 先放大再盒狀縮小：細線不會斷
 
 
+def period(a):
+    """一維訊號的重複週期（自相關第一個強峰）；找不到回 None"""
+    a = a - a.mean(); n = len(a)
+    f = np.fft.rfft(a, 2 * n); r = np.fft.irfft(f * np.conj(f))[:n]
+    if r[0] <= 0: return None
+    r = r / r[0]; lo = max(8, n // 64)
+    for i in range(lo, n // 2):
+        if r[i] > 0.5 and r[i] >= r[i - 1] and r[i] >= r[i + 1]: return i
+    return None
+
+
 def tex32(im, colors=14):
+    """地板：原始圖常是好幾個重複花樣，整張縮成 32 會糊掉 → 先切出一個重複單位（找不到就取中央正方形）再縮"""
+    g = np.asarray(im.convert('L'), dtype=float); h, w = g.shape
+    px, py = period(g.mean(0)), period(g.mean(1))
+    if px and py: im = im.crop((0, 0, px, py))
+    else: s = min(w, h); im = im.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2))
     return pixelize(im.convert('RGBA').resize((32, 32), Image.BOX), colors)
 
 

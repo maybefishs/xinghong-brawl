@@ -46,6 +46,13 @@ jit.paste(Image.new('RGBA', (64, 64)), (64, 0)); jit.alpha_composite(f1, (64, -4
 assert any('腳底' in m for m in fails(C.check(SPEC, {'kind': 'character'}, jit)))
 hole = Image.open(ROOT / 'art/world/build1/floor_wood.png').convert('RGBA'); hole.putpixel((5, 5), (0, 0, 0, 0))
 assert fails(C.check(SPEC, {'kind': 'floor'}, hole))
+# 地板原始圖是好幾個重複花樣的長方形 → 要切出單一重複再縮，花樣不能糊掉
+fw = Image.open(ROOT / 'art/world/build1/floor_wood.png').convert('RGB').resize((256, 256), Image.NEAREST)
+rep = Image.new('RGB', (256 * 5, 256 * 3))
+for i in range(5):
+    for j in range(3): rep.paste(fw, (i * 256, j * 256))
+d = np.abs(np.asarray(P.tex32(rep), dtype=int)[..., :3] - np.asarray(fw.resize((32, 32), Image.BOX), dtype=int)).mean()
+assert d < 2, d   # 舊做法（整張縮）約 4.5
 assert fails(C.check(SPEC, {'kind': 'object', 'w': 1, 'h': 1}, Image.open(ROOT / 'art/town/tpl_house.png' if (ROOT / 'art/town/tpl_house.png').exists() else ROOT / 'art/town/house.png')))   # 3 格寬房子塞 1 格
 
 # 4. 生成器：inbox 收圖、Gemini 沒金鑰／沒預算會停、429 會重試、花費有記錄、兩種回應格式都認得
