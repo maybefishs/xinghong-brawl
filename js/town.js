@@ -26,7 +26,7 @@ window.Q = window.Q || {};
   const npc = { x: 8.5, y: 17.5, d: 0, m: 0, tx: 8.5, ty: 17.5, wait: 2, ph: 0.4 };   // 小米（第一批：在小鎮裡散步，第三批改由後端排程驅動）
   const keys = new Set(), joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
   let runTog = Q.store.get('qsj.townRun') === '1';   // 手機「跑」鈕：切換常跑（桌機按住 Shift）
-  let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null;
+  let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null, tipNow = null;
 
   // ===== 地面：一個 chunk（16×16 格）一張畫布，看得到的才畫；地形改了只重畫那一塊，水面每 0.5 秒換格 =====
   const GR = new Map();   // "cx,cy" → { cv, g, f:畫的時候的水面格, water:有沒有水, dirty }
@@ -65,6 +65,8 @@ window.Q = window.Q || {};
     for (const [x, y, v] of m.tl) W.apply({ e: 't', x, y, t: v });
     for (const o of m.o) W.apply({ e: 'o+', o });
     for (const [lx, ly, l] of m.l) W.apply({ e: 'l', lx, ly, l });
+    for (const k of [...W.gone.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.gone.delete(k); }
+    for (const [x, y, ms] of m.g || []) W.apply({ e: 'n', x, y, ms });   // 被採過、還沒長回來的採集點
     const c = GR.get(m.cx + ',' + m.cy); if (c) c.dirty = true;
   }
   function worldEvents(evs) {
@@ -197,7 +199,7 @@ window.Q = window.Q || {};
   }
   function act() {
     if (talk) return nextTalk();
-    const n = near; if (!n) return;
+    const n = near; if (!n) return Q.play && Q.play.use();   // 附近沒有建築／人／物件：採集（js/world/play.js）
     if (n.o) return useObj(n.o, n.d);
     if (n.npc) return say('小米', XIAOMI_LINES, true);
     const b = n.b, wallet = Q.prof.get(), mats = wallet.mats || {};
@@ -208,7 +210,7 @@ window.Q = window.Q || {};
     if (b.act === 'temple') return say('土地公廟', ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
     if (b.act === 'xiaomi') return say('小米', XIAOMI_LINES, true);
     if (b.act === 'hq') return say(b.n, ['公告：星鴻物語第一批開放！', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。點「建造」可以用金幣和建材蓋東西。`]);
-    if (b.act === 'shop') return say(b.n, ['建材商店整理中，下一批開放家具、裝飾兌換。']);
+    if (b.act === 'shop') return Q.play ? Q.play.panel('shop') : say(b.n, ['建材商店整理中。']);
     if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！小鎮外面的荒地現在就能認領來蓋。']);
     if (b.act === 'home') return say(b.n, ['想要自己的家？走出小鎮，點「建造」→「土地」認領一塊地，就能從地板、牆壁開始蓋。']);
   }
@@ -438,11 +440,11 @@ window.Q = window.Q || {};
     if (Q.play) Q.play.step(dt, t);
     sendMove();
     const n = findNear();
-    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) {
-      near = n;
-      $('#townTip').textContent = n ? (n.npc ? '和小米說話' : n.o ? (n.o.n || n.d.name) : n.b.n + (n.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E') : '';
-      $('#townTip').hidden = !n; $('#townAct').classList.toggle('ready', !!n);
-    }
+    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) near = n;
+    // 提示：附近的建築／人／物件優先，沒有就看腳邊的採集點（只在文字變了才動 DOM）
+    const tip = near ? (near.npc ? '和小米說話' : near.o ? (near.o.n || near.d.name) : near.b.n + (near.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E')
+      : (Q.play && Q.play.tip()) || '';
+    if (tip !== tipNow) { tipNow = tip; $('#townTip').textContent = tip; $('#townTip').hidden = !tip; $('#townAct').classList.toggle('ready', !!tip); }
     draw();
   }
 
@@ -465,7 +467,7 @@ window.Q = window.Q || {};
     Q.show('town');
     document.body.classList.add('townOn');
     const P = Q.prof.get(); me.c = Q.CHARS[P.avatar] ? P.avatar : 0;
-    fit(); run = true; last = 0; near = undefined;
+    fit(); run = true; last = 0; near = undefined; tipNow = null;
     if (Q.play) Q.play.open();
     setNet(false, '連線中…'); connect();
     if (!Q.store.get('qsj.townIntro')) intro(); else introDone = true;

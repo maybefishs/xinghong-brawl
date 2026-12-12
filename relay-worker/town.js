@@ -7,10 +7,11 @@
 // 規則（能不能放、權限、費用）全部在 js/world/rules.js（前後端同一份）；扣款退款走 Players 的 /internal/pay（同一個交易裡檢查餘額）。
 // 每個成功的動作寫進 log（誰、什麼時候、事件、反向動作）：5 分鐘內可以復原；之後做管理員復原／快照（第 4 批）也從這裡來。
 import '../js/town-map.js';
+import '../js/world/items.js';
 import '../js/world/rules.js';
 import ASSETS from '../art/world/assets.json';
 
-const WR = globalThis.Q.WR, RULE = WR.RULE;
+const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS;
 const DEFS = WR.registry(ASSETS);   // 素材登錄表（欄位錯誤會在部署前的測試就擋下）
 // 中心小鎮大小、出生點要和 js/town-map.js 一致（test/town.test.js 會比對）；speed：每秒幾格（客戶端跑步上限）
 export const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 6.5 };
@@ -30,9 +31,10 @@ export class Town {
       CREATE TABLE IF NOT EXISTS tiles (x INTEGER NOT NULL, y INTEGER NOT NULL, t INTEGER NOT NULL, ow TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(x, y));
       CREATE TABLE IF NOT EXISTS lots (lx INTEGER NOT NULL, ly INTEGER NOT NULL, ow TEXT NOT NULL, co TEXT NOT NULL, n TEXT NOT NULL, use TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(lx, ly));
       CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, op TEXT NOT NULL, ev TEXT NOT NULL, inv TEXT, undone INTEGER NOT NULL DEFAULT 0);
-      CREATE INDEX IF NOT EXISTS log_who ON log(who, id);`);
+      CREATE INDEX IF NOT EXISTS log_who ON log(who, id);
+      CREATE TABLE IF NOT EXISTS gone (x INTEGER NOT NULL, y INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(x, y));`);   // 採過的採集點：at＝長回來的時間
     this.load();
-    this.chain = Promise.resolve(); this.rate = new Map();
+    this.chain = Promise.resolve(); this.rate = new Map(); this.busy = new Map();   // busy：玩家 → 上次採集的時間（防連點）
   }
   rows(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   // 世界狀態整份讀進記憶體（休眠醒來會重跑；幾萬個物件以內都很快）
@@ -42,6 +44,8 @@ export class Town {
     for (const t of this.rows('SELECT x, y, t FROM tiles')) W.apply({ e: 't', ...t });
     for (const l of this.rows('SELECT * FROM lots')) W.apply({ e: 'l', lx: l.lx, ly: l.ly, l: { ow: l.ow, co: JSON.parse(l.co), n: l.n, use: l.use, at: l.at } });
     this.next = (this.rows('SELECT MAX(id) m FROM objs')[0].m || 0) + 1;
+    const now = Date.now(); this.sql.exec('DELETE FROM gone WHERE at<=?', now);
+    for (const g of this.rows('SELECT x, y, at FROM gone')) W.apply({ e: 'n', x: g.x, y: g.y, ms: g.at - now });
   }
 
   async fetch() {
@@ -70,7 +74,7 @@ export class Town {
       const me = { id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD,
-        wal: { coins: p.coins, mats: p.mats }, mine: this.mine(p.id) }));
+        wal: { coins: p.coins, mats: p.mats, bag: p.bag || {} }, mine: this.mine(p.id) }));
       return this.cast({ t: 'join', p: this.pub(me) }, ws);
     }
     if (m.t === 'mv') {
@@ -100,13 +104,13 @@ export class Town {
       if (now - r[1] > 1000) { r[0] = 0; r[1] = now; }
       if (++r[0] > RULE.opsPerSec) return ws.send(JSON.stringify({ t: 'err', q: m.q, e: 'busy' }));
       this.rate.set(a.id, r);
-      return (this.chain = this.chain.then(() => this.exec(ws, a.id, m)).catch((e) => console.error(e)));   // 回傳：動作做完前不讓物件休眠   // 一次只處理一個動作：驗證到寫入之間不會被別人插隊
+      return (this.chain = this.chain.then(() => this.exec(ws, a, m)).catch((e) => console.error(e)));   // 回傳：動作做完前不讓物件休眠   // 一次只處理一個動作：驗證到寫入之間不會被別人插隊
     }
   }
   mine(id) { return { objs: this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', id)[0].c, lots: [...this.W.lots.entries()].filter(([, l]) => l.ow === id).map(([k]) => k.split(',').map(Number)) }; }
 
   // ===== 建造動作：先算出「事件＋費用＋反向動作」（plan），扣款成功才寫入 =====
-  plan(who, m, U) {   // U：復原中（反向動作只檢查格子空不空，不再檢查權限）
+  plan(who, m, U, pos) {   // U：復原中（反向動作只檢查格子空不空，不再檢查權限）；pos：玩家現在位置（採集、商店看距離）
     const W = this.W, now = Date.now();
     const obj = () => { const o = W.objs.get(m.id); if (!o) fail('no_obj'); if (!U && !WR.canEdit(W, who, o)) fail('no_edit'); return o; };
     const free = (d, x, y, id) => { for (const [cx, cy] of WR.cells(d, x, y)) { const o = W.occ(cx, cy, WR.layerOf(d)); if (o && o.id !== id) fail('occupied'); } };
@@ -117,7 +121,7 @@ export class Town {
         if (!XY(m.x) || !XY(m.y)) fail('bad');
         const e = WR.canPlace(W, d, m.x, m.y, who); if (e) fail(e);
         if (this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', who)[0].c >= RULE.maxObjs) fail('limit');
-        const cost = WR.costOf(d), o = { id: this.next, d: d.id, x: m.x, y: m.y, r: m.r ? 1 : 0, ow: who, n: '', dt: WR.cleanData(d, m.dt), pd: cost, at: now };
+        const cost = WR.costOf(d, m.alt), o = { id: this.next, d: d.id, x: m.x, y: m.y, r: m.r ? 1 : 0, ow: who, n: '', dt: WR.cleanData(d, m.dt), pd: cost, at: now };
         return { ev: [{ e: 'o+', o }], pay: [[who, WR.neg(cost)]], inv: { op: 'del', id: o.id } };
       }
       case 'del': {
@@ -177,10 +181,34 @@ export class Town {
         return { ev: [{ e: 'l', lx, ly, l }], inv: { op: '$lotset', lx, ly, l: L } };
       }
       case '$lotset': { if (!U) fail('bad'); const L = W.lot(m.lx, m.ly); if (!L || L.ow !== who) fail('not_owner'); return { ev: [{ e: 'l', lx: m.lx, ly: m.ly, l: m.l }] }; }
+      // ===== 玩法（不進復原紀錄 nolog）：採集、合成／商店、吃東西 =====
+      case 'gather': {   // 站在採集點旁邊；h＝手上拿的（對的工具：比較快、拿比較多，伺服器確認真的有那把）；採完開始重生計時
+        if (!XY(m.x) || !XY(m.y)) fail('bad');
+        const N = IT.NODES[W.node(m.x, m.y)]; if (!N) fail('no_node');
+        if (Math.hypot(pos.x - m.x - 0.5, pos.y - m.y - 0.5) > 2.2) fail('far');
+        const tool = !!N.tool && typeof m.h === 'string' && Object.hasOwn(IT.ITEMS, m.h) && IT.ITEMS[m.h].tool === N.tool;
+        if (N.need && !tool) fail('need_tool');
+        if (now - (this.busy.get(who) || 0) < N.t * (tool ? 0.45 : 1) * 700) fail('tired');   // 客戶端要讀條 t 秒，留 30% 網路誤差
+        this.busy.set(who, now);
+        const got = tool ? WR.add(N.give, N.more || {}) : N.give;
+        return { ev: [{ e: 'n', x: m.x, y: m.y, ms: N.re * 1000 }], pay: [[who, { ...got, ...(tool && { $need: { [m.h]: 1 } }) }]], got, why: 'gather', nolog: 1 };
+      }
+      case 'craft': {   // 配方（js/world/items.js）：材料換成品；at:'shop' 要站在建材商店門口（金幣買、賣掉換金幣）；工具只能有一把
+        const r = typeof m.r === 'string' && Object.hasOwn(IT.RECIPE, m.r) && IT.RECIPE[m.r]; if (!r) fail('no_recipe');
+        if (r.at === 'shop') { const b = globalThis.Q.TOWN_MAP.buildings.find((x) => x.act === 'shop'); if (Math.hypot(pos.x - b.door[0] - 0.5, pos.y - b.door[1] - 0.5) > 2.5) fail('shop_far'); }
+        const d = WR.add(WR.neg(r.in), r.out);
+        if (r.one) d.$max = Object.fromEntries(Object.keys(r.out).map((k) => [k, 0]));
+        return { ev: [], pay: [[who, d]], got: r.out, why: r.out.coins ? 'sell' : 'craft', nolog: 1 };
+      }
+      case 'eat': {   // 吃掉一個食物（回血在客戶端：血量不存伺服器）
+        const d = typeof m.k === 'string' && Object.hasOwn(IT.ITEMS, m.k) && IT.ITEMS[m.k]; if (!d || !d.heal) fail('not_food');
+        return { ev: [], pay: [[who, { [m.k]: -1 }]], heal: d.heal, why: 'eat', nolog: 1 };
+      }
     }
     fail('bad');
   }
-  async exec(ws, who, m) {
+  async exec(ws, a, m) {
+    const who = a.id, pos = ws.deserializeAttachment() || a;   // 最新位置（排隊期間可能又走了幾步）
     const reply = (o) => { try { ws.send(JSON.stringify({ q: m.q, ...o })); } catch (e) { /* 已關 */ } };
     try {
       let row = null, P;
@@ -188,23 +216,23 @@ export class Town {
         row = this.rows('SELECT * FROM log WHERE who=? AND undone=0 AND inv IS NOT NULL AND at>? ORDER BY id DESC LIMIT 1', who, Date.now() - RULE.undoMs)[0];
         if (!row) fail('nothing');
         P = this.plan(who, JSON.parse(row.inv), true);
-      } else { if (m.op[0] === '$') fail('bad'); P = this.plan(who, m, false); }
+      } else { if (m.op[0] === '$') fail('bad'); P = this.plan(who, m, false, pos); }
       const pay = (P.pay || []).filter(([, d]) => Object.keys(d).length), now = Date.now();
-      const wal = pay.length ? await this.pay(pay, m.op) : {};
+      const wal = pay.length ? await this.pay(pay, P.why || m.op) : {};
       try {
         this.ctx.storage.transactionSync(() => {
           for (const ev of P.ev) { this.W.apply(ev); this.persist(ev, who, now); }
           if (row) this.sql.exec('UPDATE log SET undone=1 WHERE id=?', row.id);
-          this.sql.exec('INSERT INTO log(at, who, op, ev, inv, undone) VALUES(?,?,?,?,?,?)', now, who, m.op, JSON.stringify(P.ev), row ? null : JSON.stringify(P.inv || null), row ? 1 : 0);
+          if (!P.nolog) this.sql.exec('INSERT INTO log(at, who, op, ev, inv, undone) VALUES(?,?,?,?,?,?)', now, who, m.op, JSON.stringify(P.ev), row ? null : JSON.stringify(P.inv || null), row ? 1 : 0);
         });
-        if (P.ev[0].e === 'o+' && P.ev[0].o.id === this.next) this.next++;
+        if (P.ev[0] && P.ev[0].e === 'o+' && P.ev[0].o.id === this.next) this.next++;
       } catch (e) {   // 寫入失敗：記憶體重讀、錢退回去
-        this.load(); if (pay.length) await this.pay(pay.map(([p, d]) => [p, WR.neg(d)]), 'rollback');
+        this.load(); if (pay.length) await this.pay(pay.map(([p, d]) => [p, WR.neg(Object.fromEntries(Object.entries(d).filter(([k]) => k[0] !== '$')))]), 'rollback');
         throw e;
       }
-      reply({ t: 'ok', op: m.op, ...(row && { undid: row.op }), ...(wal[who] && { wal: wal[who] }), ...(P.ev[0].o && { id: P.ev[0].o.id }) });
+      reply({ t: 'ok', op: m.op, ...(row && { undid: row.op }), ...(wal[who] && { wal: wal[who] }), ...(P.ev[0] && P.ev[0].o && { id: P.ev[0].o.id }), ...(P.got && { got: P.got }), ...(P.heal && { heal: P.heal }) });
       for (const [w, a] of this.peers()) if (a.id !== who && wal[a.id]) try { w.send(JSON.stringify({ t: 'wal', wal: wal[a.id] })); } catch (e) { /* 關閉中 */ }
-      this.cast({ t: 'w', ev: P.ev, by: who });
+      if (P.ev.length) this.cast({ t: 'w', ev: P.ev, by: who });
     } catch (e) {
       if (!(e instanceof WErr)) console.error(e);
       reply({ t: 'err', op: m.op, e: e instanceof WErr ? e.code : 'server' });
@@ -219,13 +247,14 @@ export class Town {
     else if (ev.e === 'l') {
       if (!ev.l) this.sql.exec('DELETE FROM lots WHERE lx=? AND ly=?', ev.lx, ev.ly);
       else this.sql.exec('INSERT OR REPLACE INTO lots(lx, ly, ow, co, n, use, at) VALUES(?,?,?,?,?,?,?)', ev.lx, ev.ly, ev.l.ow, JSON.stringify(ev.l.co), ev.l.n, ev.l.use, ev.l.at);
-    }
+    } else if (ev.e === 'n') this.sql.exec('INSERT OR REPLACE INTO gone(x, y, at) VALUES(?,?,?)', ev.x, ev.y, now + ev.ms);
   }
   // 扣款／退款：Players 在同一個交易裡檢查每個人的餘額，不夠就整批不動
   async pay(list, why) {
     const r = await this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main')).fetch('https://players/internal/pay', { method: 'POST', body: JSON.stringify({ pay: list, why }) });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 409) fail('funds');
+    if (r.status === 409) fail(j.error === 'have' ? 'have_one' : 'funds');
+    if (r.status === 429) fail('cap');
     if (r.status !== 200) fail(j.error === 'no_player' ? 'no_player' : 'server');
     return j.w;
   }

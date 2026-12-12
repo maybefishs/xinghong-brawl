@@ -17,7 +17,8 @@
     walk: { n: '人行道', t: T.walk, cost: { coins: 1 } }, road: { n: '柏油路', t: T.road, cost: { coins: 2 } }, plaza: { n: '石板廣場', t: T.plaza, cost: { coins: 2 } },
     water: { n: '水池', t: T.water, cost: { coins: 2 } }, hedge: { n: '樹叢', t: T.hedge, cost: { coins: 1 } },
   };
-  const COST_KEYS = ['coins', 'wood', 'stone', 'brick'];
+  const IT = Q.ITEMS;   // js/world/items.js（要先載入）：道具＝建造費用欄位（金幣、原料、加工材料、怪物掉落都能當費用）
+  const COST_KEYS = ['coins', ...Object.keys(IT.ITEMS)];
   const RULE = {
     claimCost: { coins: 50 }, maxLots: 4, maxCo: 4,   // 認領一塊地 50 金幣、每人最多 4 塊、每塊最多授權 4 人
     undoMs: 5 * 60e3,                                 // 5 分鐘內：復原、或自己拆掉都全額退回
@@ -60,7 +61,26 @@
     if (n > 0.62) return T.grass2;
     return h2(x, y, 7) < 0.035 ? T.flower : T.grass;
   }
-  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
+  // ===== 區域：安全區＝小鎮＋外圍 SAFE 格（怪物不會生、不會追進來；不長採集點），其他是野外 =====
+  const SAFE = 6;
+  const safeAt = (x, y) => x >= -SAFE && y >= -SAFE && x < M.w + SAFE && y < M.h + SAFE;
+  // ===== 採集點：決定性產生（前後端同算、不用存），只長在野外的草地上（不在路、水、樹叢、小路）=====
+  // 生態由低頻雜訊分三種：森林（樹、香菇）、草原（芒草、野莓）、岩地（大石頭、鐵礦）
+  function biome(x, y) { const v = vn(x + 4000, y - 3000, 26, 5); return v > 0.6 ? 'forest' : v < 0.38 ? 'rock' : 'meadow'; }
+  const NODE_RATE = {
+    forest: [['tree', 0.07], ['shroom', 0.012], ['grass', 0.008]],
+    meadow: [['grass', 0.028], ['berry', 0.012], ['tree', 0.008]],
+    rock: [['rock', 0.03], ['ore', 0.01], ['grass', 0.006]],
+  };
+  const NODE_MEMO = new Map();   // 決定性結果記起來（每張畫面都要查可視範圍每一格）
+  function nodeAt(x, y) { const k = x * 65536 + y; let v = NODE_MEMO.get(k); if (v === undefined) NODE_MEMO.set(k, v = nodeAt0(x, y)); return v; }
+  function nodeAt0(x, y) {
+    if (!inWorld(x, y) || edge(x, y) || safeAt(x, y) || trail(x, y)) return '';
+    const t = baseTile(x, y); if (t !== T.grass && t !== T.grass2 && t !== T.flower) return '';
+    let r = h2(x, y, 11);
+    for (const [k, p] of NODE_RATE[biome(x, y)]) { if (r < p) return k; r -= p; }
+    return '';
+  }  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
   const BASE = new Uint8Array(M.w * M.h);
   for (const b of M.buildings) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) BASE[y * M.w + x] = 1; BASE[b.door[1] * M.w + b.door[0]] = 1; }
   for (const p of M.props) for (let x = p.x; x < p.x + (p.w || 1); x++) BASE[p.y * M.w + x] = 1;
@@ -112,12 +132,14 @@
     if (view.occ(x, y, 'main') || view.occ(x, y, 'floor')) return 'occupied';
     return '';
   }
-  const costOf = (def) => { const c = {}; for (const k of COST_KEYS) if (def.cost && def.cost[k]) c[k] = def.cost[k]; return c; };
+  // 建造費用：cost＝金幣路線（玩其他模式賺得快），alt＝材料路線（採集、合成、怪物掉落；有 alt 的才能選）；付了什麼記在物件 pd，拆掉照 pd 退
+  const costOf = (def, alt) => { const s = alt && def.alt ? def.alt : def.cost, c = {}; for (const k of COST_KEYS) if (s && s[k]) c[k] = s[k]; return c; };
   const scale = (c, f) => { const o = {}; for (const k in c) { const v = Math.floor(c[k] * f); if (v) o[k] = v; } return o; };
   const neg = (c) => { const o = {}; for (const k in c) if (c[k]) o[k] = -c[k]; return o; };
   const add = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; for (const k in o) if (!o[k]) delete o[k]; return o; };
-  const costText = (c) => { const n = { coins: '金幣', wood: '木材', stone: '石材', brick: '磚塊' }, s = COST_KEYS.filter((k) => c && c[k]).map((k) => n[k] + ' ' + Math.abs(c[k])); return s.length ? s.join('、') : '免費'; };
-  const costShort = (c) => { const n = { coins: '金', wood: '木', stone: '石', brick: '磚' }, s = COST_KEYS.filter((k) => c && c[k]).map((k) => Math.abs(c[k]) + n[k]); return s.length ? s.join(' ') : '免費'; };
+  const nameOf = (k) => k === 'coins' ? '金幣' : IT.ITEMS[k].n;
+  const costText = (c) => { const s = COST_KEYS.filter((k) => c && c[k]).map((k) => nameOf(k) + ' ' + Math.abs(c[k])); return s.length ? s.join('、') : '免費'; };
+  const costShort = (c) => { const s = COST_KEYS.filter((k) => c && c[k]).map((k) => Math.abs(c[k]) + (k === 'coins' ? '金' : IT.ITEMS[k].n.slice(0, 1))); return s.length ? s.join(' ') : '免費'; };
   const clean = (s, n) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n) : '';
   // 物件的功能設定：只留下這個素材的功能元件宣告過的欄位，格式不對的丟掉
   function cleanData(def, dt) {
@@ -138,6 +160,8 @@
     lot_limit: '每人最多認領 ' + RULE.maxLots + ' 塊地', lot_busy: '地上還有東西，先清空再放棄', not_owner: '只有地主能做這件事',
     co_limit: '每塊地最多授權 ' + RULE.maxCo + ' 人', bad: '資料不正確', busy: '操作太快了，慢一點', nothing: '沒有可以復原的動作（只能復原 5 分鐘內的）',
     same: '沒有變化', offline: '還沒連上伺服器', server: '伺服器出錯了，稍後再試',
+    no_node: '這裡沒有東西可以採（可能被別人採走了）', far: '離太遠了，再靠近一點', need_tool: '要先做出需要的工具', tired: '慢一點，手會痠',
+    no_recipe: '沒有這個配方', shop_far: '要站在建材商店門口才能買賣', have_one: '你已經有這個工具了', cap: '今天賣東西換的金幣到上限了', not_food: '這個不能吃',
   };
 
   // 素材定義檢查（伺服器載入、測試、tools/pack_post.py 產生後都會跑）
@@ -148,7 +172,7 @@
     if (typeof d.img !== 'string' || !/^art\/[\w/-]+\.png$/.test(d.img)) bad.push('img');
     for (const k of ['w', 'h']) if (d[k] !== undefined && !(Number.isInteger(d[k]) && d[k] >= 1 && d[k] <= 8)) bad.push(k);
     if (d.layer !== undefined && !LAYERS.includes(d.layer)) bad.push('layer');
-    for (const k in d.cost || {}) if (!COST_KEYS.includes(k) || !(Number.isInteger(d.cost[k]) && d.cost[k] >= 0)) bad.push('cost.' + k);
+    for (const c of ['cost', 'alt']) for (const k in d[c] || {}) if (!COST_KEYS.includes(k) || !(Number.isInteger(d[c][k]) && d[c][k] >= 0)) bad.push(c + '.' + k);
     for (const f of d.fn || []) if (!f || !FN[f.type] || (f.v || 1) > FN[f.type].v) bad.push('fn.' + (f && f.type));
     for (const k of d.on || []) if (!PAINT[k]) bad.push('on.' + k);
     return bad;
@@ -170,10 +194,16 @@
   // 物件 o：{id, d:素材 id, x, y, r:0/1 左右翻轉, ow:放的人, n:自訂名稱, dt:功能設定, pd:付了多少, at}
   // 土地 l：{ow:地主, co:[授權的人], n:名稱, use:用途, at}
   function store(defs) {
-    const objs = new Map(), occ = new Map(), tiles = new Map(), lots = new Map(), k = (x, y) => x + ',' + y;
+    const objs = new Map(), occ = new Map(), tiles = new Map(), lots = new Map(), gone = new Map(), k = (x, y) => x + ',' + y;
     const index = (o, on) => { const d = defs[o.d]; if (!d) return; const L = layerOf(d); for (const [x, y] of cells(d, o.x, o.y)) if (on) occ.set(L + k(x, y), o); else if (occ.get(L + k(x, y)) === o) occ.delete(L + k(x, y)); };
     const S = {
-      defs, objs, tiles, lots,
+      defs, objs, tiles, lots, gone,
+      // 這格的採集點：'' 沒有、'tree' 可以採、'-tree' 採過還沒長回來（認領的地、改過地形的格子不長）
+      node(x, y) {
+        const n = nodeAt(x, y); if (!n) return '';
+        if (tiles.has(k(x, y)) || lots.has(lotKey(...lotOf(x, y)))) return '';
+        const g = gone.get(k(x, y)); return g && g > Date.now() ? '-' + n : n;
+      },
       tile: (x, y) => { const v = tiles.get(k(x, y)); return v === undefined ? baseTile(x, y) : v; },
       occ: (x, y, L) => occ.get(L + k(x, y)) || (inTown(x, y) && BASE[y * M.w + x] ? BASE_OBJ : null),
       lot: (lx, ly) => lots.get(lotKey(lx, ly)) || null,
@@ -182,6 +212,7 @@
         x = Math.floor(x); y = Math.floor(y);
         if (!inWorld(x, y) || edge(x, y)) return true;
         if (inTown(x, y) && M.solid[y * M.w + x] && !SOLID_T.has(M.tiles[y * M.w + x])) return true;   // 小鎮建築、小物件
+        const nd = S.node(x, y); if (nd && IT.NODES[nd] && IT.NODES[nd].solid) return true;   // 樹、石頭、莓叢（採完的樹樁不擋）
         const o = occ.get('main' + k(x, y));
         if (o && solidDef(defs[o.d])) return true;
         if (SOLID_T.has(S.tile(x, y))) { const f = occ.get('floor' + k(x, y)); return !(f && defs[f.d].bridge); }
@@ -193,20 +224,22 @@
         else if (ev.e === 'o-') { const o = objs.get(ev.id); if (o) { index(o, false); objs.delete(ev.id); } }
         else if (ev.e === 't') { if (ev.t === null) tiles.delete(k(ev.x, ev.y)); else tiles.set(k(ev.x, ev.y), ev.t); }
         else if (ev.e === 'l') { if (ev.l) lots.set(lotKey(ev.lx, ev.ly), ev.l); else lots.delete(lotKey(ev.lx, ev.ly)); }
+        else if (ev.e === 'n') { if (ev.ms > 0) gone.set(k(ev.x, ev.y), Date.now() + ev.ms); else gone.delete(k(ev.x, ev.y)); }   // 採集點被採（ms＝還要多久長回來）
       },
       // 一個 chunk 裡的內容（伺服器回傳給客戶端）
       chunk(cx, cy) {
         const x0 = cx * CH, y0 = cy * CH, inC = (x, y) => x >= x0 && y >= y0 && x < x0 + CH && y < y0 + CH;
-        const tl = [], o = [], l = [];
+        const tl = [], o = [], l = [], g = [], now = Date.now();
         for (const [key, v] of tiles) { const [x, y] = key.split(',').map(Number); if (inC(x, y)) tl.push([x, y, v]); }
         for (const v of objs.values()) if (inC(v.x, v.y)) o.push(v);
+        for (const [key, at] of gone) { const [x, y] = key.split(',').map(Number); if (inC(x, y) && at > now) g.push([x, y, at - now]); }
         for (let j = 0; j < CH / LOT; j++) for (let i = 0; i < CH / LOT; i++) { const lx = cx * 2 + i, ly = cy * 2 + j, v = S.lot(lx, ly); if (v) l.push([lx, ly, v]); }
-        return { cx, cy, tl, o, l };   // tl：地形覆寫（不能叫 t，訊息種類用 t）
+        return { cx, cy, tl, o, l, g };   // tl：地形覆寫（不能叫 t，訊息種類用 t）；g：採過的採集點 [x, y, 還要幾毫秒]
       },
     };
     return S;
   }
 
-  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, SAFE, safeAt, biome, nodeAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);

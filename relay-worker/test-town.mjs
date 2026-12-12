@@ -83,7 +83,7 @@ const op = async (c, o) => { await sleep(130); const q = ++qn; c.send({ t: 'op',
   const h = (e) => { const m = JSON.parse(e.data); if (m.q === q) { clearTimeout(tm); c.ws.removeEventListener('message', h); const i = c.q.indexOf(c.q.find((x) => x.q === q)); if (i >= 0) c.q.splice(i, 1); ok(m); } };
   c.ws.addEventListener('message', h); }); };
 // 找一塊地形全空（沒有水、樹叢）的荒地；本機重跑時隨機換一塊，避免撞到上次測試認領的地
-await import('../js/town-map.js'); await import('../js/world/rules.js');
+await import('../js/town-map.js'); await import('../js/world/items.js'); await import('../js/world/rules.js');
 const WR = globalThis.Q.WR, CAND = [];
 for (let ly = -5; ly <= 10; ly++) for (let lx = -7; lx <= 13; lx++) {
   if (WR.isPublicLot(lx, ly) || !WR.lotInside(lx, ly)) continue;
@@ -139,6 +139,49 @@ t('沙盒：亂送資料不會壞', async () => {
   c.ws.close();
 });
 
+// ===== 第二批：採集、合成、商店、吃東西（背包在 Players，位置／距離在 Town）=====
+const walk = async (c, from, to) => {   // 一步 1 格、每 110ms 一步（跑速上限內），伺服器只看距離不看牆
+  let [x, y] = from;
+  for (;;) { const dx = to[0] - x, dy = to[1] - y, d = Math.hypot(dx, dy); if (d < 0.01) break; const s = Math.min(1, d); x += dx / d * s; y += dy / d * s; await sleep(110); c.send({ t: 'mv', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: 0, m: 2 }); }
+  await sleep(150); return [x, y];
+};
+t('採集、合成、商店、吃東西', async () => {
+  const tk = await reg('採集者', 4); await earn(tk);   // 75 金幣
+  const c = open(tk); await c.ready; const init = await c.wait('init'); let at = [init.me.x, init.me.y];
+  const S = [24.5, 28.5], cand = [];   // 出生點附近、不用工具的採集點（莓叢、香菇）；隨機挑一個，重跑不會撞到還沒長回來的
+  for (let y = -40; y < 90; y++) for (let x = -60; x < 110; x++) { const n = WR.nodeAt(x, y); if (n === 'berry' || n === 'shroom') cand.push([Math.hypot(x - S[0], y - S[1]), x, y, n]); }
+  cand.sort((a, b) => a[0] - b[0]); const [, NX, NY, NK] = cand[(Math.random() * 8) | 0], give = Object.keys(globalThis.Q.ITEMS.NODES[NK].give)[0];
+  assert.ok(!WR.safeAt(NX, NY), '採集點不在安全區');
+  let r = await op(c, { op: 'gather', x: NX, y: NY }); assert.equal(r.e, 'far', '太遠不能採');
+  r = await op(c, { op: 'gather', x: 24, y: 28 }); assert.equal(r.e, 'no_node', '小鎮裡沒有採集點');
+  at = await walk(c, at, [NX + 0.5, NY + 1.5]);
+  r = await op(c, { op: 'gather', x: NX, y: NY }); assert.equal(r.t, 'ok', JSON.stringify(r));
+  assert.deepEqual(r.got, { [give]: 2 }); assert.equal(r.wal.bag[give], 2, '進背包');
+  r = await op(c, { op: 'gather', x: NX, y: NY }); assert.equal(r.e, 'no_node', '採過要等長回來');
+  c.send({ t: 'ch', c: [WR.chunkOf(NX, NY)] }); const ch = await c.wait('chunk');
+  const g = ch.g.find(([x, y]) => x === NX && y === NY); assert.ok(g && g[2] > 100e3, '區塊資料帶著「採過、還要多久長回來」（新進來的人也看得到）');
+  r = await op(c, { op: 'craft', r: 'rope' }); assert.equal(r.e, 'funds', '材料不夠');
+  r = await op(c, { op: 'craft', r: 'nope' }); assert.equal(r.e, 'no_recipe');
+  r = await op(c, { op: 'craft', r: 'buy_wood' }); assert.equal(r.e, 'shop_far', '要在商店門口才能買');
+  r = await op(c, { op: 'eat', k: give }); assert.equal(r.t, 'ok'); assert.equal(r.heal, 2); assert.equal(r.wal.bag[give], 1);
+  r = await op(c, { op: 'eat', k: 'wood' }); assert.equal(r.e, 'not_food');
+  const door = globalThis.Q.TOWN_MAP.buildings.find((b) => b.act === 'shop').door;
+  at = await walk(c, at, [door[0] + 0.5, door[1] + 1]);
+  for (const id of ['buy_wood', 'buy_wood', 'buy_stone', 'buy_stone', 'buy_rope']) { r = await op(c, { op: 'craft', r: id }); assert.equal(r.t, 'ok', id + JSON.stringify(r)); }
+  assert.equal(r.wal.coins, 75 - 6 * 4 - 8); assert.equal(r.wal.mats.wood, 2); assert.equal(r.wal.bag.rope, 1);
+  r = await op(c, { op: 'craft', r: 'axe' }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.equal(r.wal.bag.axe, 1); assert.equal(r.wal.mats.wood, 0); assert.ok(!r.wal.bag.rope, '用完的道具從背包消失');
+  r = await op(c, { op: 'craft', r: 'axe' }); assert.equal(r.e, 'have_one', '工具只能有一把');
+  r = await op(c, { op: 'craft', r: 'sell_goo' }); assert.equal(r.e, 'funds', '沒有黏液不能賣');
+  const p = await me(tk); assert.equal(p.bag.axe, 1); assert.equal(p.coins, 75 - 32, '/api/me 看到的一樣');
+  // 建造的材料路線：長椅 alt＝木板 2（不扣金幣）；拆掉照付的退（木板）
+  for (const id of ['buy_wood', 'buy_wood', 'plank']) { r = await op(c, { op: 'craft', r: id }); assert.equal(r.t, 'ok', id); }
+  assert.equal(r.wal.bag.plank, 2); const coins0 = r.wal.coins;
+  let placed = null;
+  for (let i = 0; i < 40 && !placed; i++) { const x = 8 + (i % 10) * 3, y = 20 + Math.floor(i / 10) * 2; r = await op(c, { op: 'place', d: 'bench', x, y, alt: 1 }); if (r.t === 'ok') placed = r; }
+  assert.ok(placed, '小鎮公共地放得下長椅'); assert.equal(placed.wal.coins, coins0, '材料路線不扣金幣'); assert.ok(!placed.wal.bag.plank, '扣掉木板 2');
+  r = await op(c, { op: 'del', id: placed.id }); assert.equal(r.t, 'ok'); assert.equal(r.wal.bag.plank, 2, '5 分鐘內拆掉全額退木板');
+  c.ws.close();
+});
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.message); }

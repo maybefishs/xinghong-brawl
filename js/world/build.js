@@ -11,6 +11,7 @@ window.Q = window.Q || {};
   const PORTAL_N = { brawl: '星鴻快打', kart: '玩命關頭', pop: '星鴻爆爆樂', codex: '星鴻圖鑑', lb: '排行' };
   const panel = $('#townBuild'), err = (e) => WR.ERR[e.code || e.message] || '失敗了：' + (e.code || e.message);
   let on = false, tool = 'place', cat = Object.keys(CATS)[0], pick = null, flip = 0, paintK = 'grass', hover = null, sel = null, lotAt = null;
+  let alt = Q.store.get('qsj.buildAlt') === '1';   // 付款路線：金幣（快）／材料（採集、合成、掉落），有材料價的素材才看得到差別
 
   function toggle(v = !on) {
     on = v; panel.hidden = !on; document.body.classList.toggle('townBuilding', on); $('#townBuildBtn').classList.toggle('on', on);
@@ -19,7 +20,8 @@ window.Q = window.Q || {};
   const msg = (s, bad) => { const m = $('#tbMsg'); m.textContent = s || ''; m.classList.toggle('bad', !!bad); };
   function wal() {
     const P = Q.prof.get(), m = P.mats || {};
-    $('#tbWal').textContent = `金幣 ${P.coins || 0}・木 ${m.wood || 0}・石 ${m.stone || 0}・磚 ${m.brick || 0}`;
+    const b = P.bag || {};
+    $('#tbWal').textContent = `金幣 ${P.coins || 0}・木 ${m.wood || 0}・石 ${m.stone || 0}・磚 ${m.brick || 0}・板 ${b.plank || 0}・繩 ${b.rope || 0}`;
   }
   const chip = (txt, act, f) => { const b = el('button', 'chip' + (act ? ' on' : ''), txt); b.type = 'button'; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
   function render() {
@@ -27,13 +29,14 @@ window.Q = window.Q || {};
     const box = $('#tbBody'); box.replaceChildren(); $('#tbEdit').hidden = true;
     if (tool === 'place') {
       box.append(el('div', 'chips tbCats', null));
-      box.firstChild.replaceChildren(...Object.entries(CATS).map(([k, n]) => chip(n, cat === k, () => { cat = k; render(); })), chip(flip ? '左右翻轉：開' : '左右翻轉：關', flip, () => { flip ^= 1; render(); }));
+      box.firstChild.replaceChildren(...Object.entries(CATS).map(([k, n]) => chip(n, cat === k, () => { cat = k; render(); })), chip(flip ? '左右翻轉：開' : '左右翻轉：關', flip, () => { flip ^= 1; render(); }),
+        chip(alt ? '付款：材料' : '付款：金幣', alt, () => { alt = !alt; Q.store.set('qsj.buildAlt', alt ? '1' : ''); render(); msg(alt ? '用材料蓋：有材料價的素材扣材料（採集、合成、怪物掉落）' : '用金幣蓋（玩其他模式賺的）'); }));
       const grid = el('div', 'tbItems');
       for (const d of Object.values(DEFS)) {
         if (d.off || (d.cat || 'furn') !== cat) continue;
         const b = el('button', 'tbItem' + (pick === d.id ? ' on' : '')); b.type = 'button';
         const i = el('img'); i.src = d.img; i.alt = '';
-        b.append(i, el('b', null, d.name), el('small', null, WR.costShort(WR.costOf(d)) + (d.pub ? '・公共' : '')));
+        b.append(i, el('b', null, d.name), el('small', null, WR.costShort(WR.costOf(d, alt)) + (d.pub ? '・公共' : '')));
         b.onclick = () => { pick = d.id; render(); msg(`點地面放「${d.name}」${d.pub ? '（小鎮公共土地也能放）' : '（要放在自己的地上）'}`); };
         grid.append(b);
       }
@@ -90,7 +93,7 @@ window.Q = window.Q || {};
     if (tool === 'place') {
       if (!pick) return msg('先在下面選一個素材', true);
       const d = DEFS[pick], [ax, ay] = anchor(d, x, y);
-      return run({ op: 'place', d: pick, x: ax, y: ay, r: flip }, `放好了「${d.name}」（${WR.costText(WR.costOf(d))}）`);
+      return run({ op: 'place', d: pick, x: ax, y: ay, r: flip, ...(alt && d.alt && { alt: 1 }) }, `放好了「${d.name}」（${WR.costText(WR.costOf(d, alt))}）`);
     }
     if (tool === 'move') {
       if (!sel) { const o = mineObj(x, y); if (o) { sel = o; msg(`選好「${o.n || DEFS[o.d].name}」，點新位置`); } return; }

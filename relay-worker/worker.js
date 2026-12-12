@@ -11,6 +11,8 @@
 //   送 {t:'hist', m:[{n,s,at}…]}（剛連上）、{t:'you', id}（自己在名單上的 id）、{t:'msg', n, s, at}
 //      {t:'stat', on:線上連線數, all:累計玩過人數, ppl:[{id, n, p}…]（在線名單，不含房號）}、{t:'inv', n:邀請人暱稱, r:房號}
 // 玩家檔案／成就／排行榜：HTTP JSON /api/*（見檔案後半 Players）
+import '../js/world/items.js';   // 星鴻物語道具表（背包欄位、扣款鍵；和前端同一份）
+const { ITEMS, COLS } = globalThis.Q.ITEMS;
 const ALLOW = ['https://maybefishs.github.io', 'http://localhost:8642', 'http://localhost:8650', 'http://localhost:8651'];   // 8650/8651 是本機測試伺服器
 // ===== 獎勵數字：全站唯一來源（客戶端用 GET /api/config 取得，不要在別處寫死）=====
 // play=每場基本金幣、win=勝利加碼、multiBonus=線上多人加碼、firstMode=每種模式第一場有效對局一次性獎勵、dailyCoinCap=每人每個 UTC 日對局金幣上限（成就獎勵不受限）
@@ -188,6 +190,7 @@ export class Players {
       CREATE INDEX IF NOT EXISTS reg_iph ON reg(iph, at);
       CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT NOT NULL, at INTEGER NOT NULL, why TEXT NOT NULL, delta TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS ledger_player ON ledger(player, at);`);
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN bag TEXT NOT NULL DEFAULT '{}'"); } catch (e) { /* 已經有這欄 */ }   // 星鴻物語背包（木石磚以外的道具）
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   one(q, ...a) { return this.all(q, ...a)[0]; }
@@ -220,7 +223,7 @@ export class Players {
   profile(id) {
     const r = this.one('SELECT * FROM players WHERE id=?', id), achv = {};
     for (const a of this.all('SELECT id, at FROM achv WHERE player=?', id)) achv[a.id] = a.at;
-    return { id, nick: r.nick, avatar: r.avatar, fav: r.fav, title: r.title, story: { ch: r.story_ch, clear: !!r.story_clear }, coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick },
+    return { id, nick: r.nick, avatar: r.avatar, fav: r.fav, title: r.title, story: { ch: r.story_ch, clear: !!r.story_clear }, coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick }, bag: JSON.parse(r.bag || '{}'),
       items: JSON.parse(r.items), achv, stats: { ...blankStats(), ...JSON.parse(r.stats) }, created: r.created, world: JSON.parse(r.world) };
   }
 
@@ -316,18 +319,37 @@ export class Players {
     if (ok) this.sql.exec('UPDATE results SET official=1 WHERE room=? AND mid=? AND mode=? AND kind=\'multi\' AND valid=1', o.room, o.mid, o.mode);
   }
 
-  // 星鴻物語建造的扣款／退款：pay=[[玩家 id, {coins, wood, stone, brick} 變動量]…]，同一個交易，有人不夠就整批不動（409 funds）
+  // 星鴻物語的扣款／發放（建造、採集、合成、商店）：pay=[[玩家 id, 變動量]…]，同一個交易，有人不夠就整批不動（409 funds）
+  //   變動量的 key：coins 或道具（js/world/items.js；wood/stone/brick 是欄位，其他道具存在 bag JSON）
+  //   $need {道具:數量}＝至少要有（不扣，例如拿著工具採集）；$max {道具:數量}＝最多只能有（工具只能有一把，409 have）
+  //   why='sell'（賣東西）拿到的金幣跟對局金幣共用每日上限（429 cap）
   pay(b) {
     if (!Array.isArray(b.pay) || !b.pay.length || b.pay.length > 4) throw new Err('bad');
     const out = {}, why = String(b.why || '').slice(0, 16), now = Date.now();
     this.ctx.storage.transactionSync(() => {
       for (const [id, d] of b.pay) {
-        const r = typeof id === 'string' && d && typeof d === 'object' && this.one('SELECT coins, wood, stone, brick FROM players WHERE id=?', id);
+        const r = typeof id === 'string' && d && typeof d === 'object' && !Array.isArray(d) && this.one('SELECT coins, wood, stone, brick, bag FROM players WHERE id=?', id);
         if (!r) throw new Err('no_player', 404);
-        for (const k of ['coins', 'wood', 'stone', 'brick']) { const x = d[k] || 0; if (!int(x, -1e6, 1e6)) throw new Err('bad'); r[k] += x; if (r[k] < 0) throw new Err('funds', 409); }
-        this.sql.exec('UPDATE players SET coins=?, wood=?, stone=?, brick=? WHERE id=?', r.coins, r.wood, r.stone, r.brick, id);
-        this.sql.exec('INSERT INTO ledger(player, at, why, delta) VALUES(?,?,?,?)', id, now, why, JSON.stringify(d));
-        out[id] = { coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick } };
+        const bag = JSON.parse(r.bag || '{}'), col = (k) => k === 'coins' || COLS.includes(k), get = (k) => (col(k) ? r[k] : bag[k]) || 0;
+        const lim = (o) => o && typeof o === 'object' ? Object.entries(o) : [];
+        for (const [k, n] of lim(d.$need)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) < n) throw new Err('funds', 409);
+        for (const [k, n] of lim(d.$max)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) > n) throw new Err('have', 409);
+        const delta = {};
+        for (const [k, x] of Object.entries(d)) {
+          if (k[0] === '$') continue;
+          if ((k !== 'coins' && !Object.hasOwn(ITEMS, k)) || !int(x, -1e6, 1e6)) throw new Err('bad');
+          const v = get(k) + x; if (v < 0) throw new Err('funds', 409);
+          if (col(k)) r[k] = v; else if (v) bag[k] = v; else delete bag[k];
+          if (x) delta[k] = x;
+        }
+        if (why === 'sell' && delta.coins > 0) {
+          const day = new Date(now).toISOString().slice(0, 10), used = (this.one('SELECT coins FROM daily WHERE player=? AND day=?', id, day) || { coins: 0 }).coins;
+          if (used + delta.coins > REWARDS.dailyCoinCap) throw new Err('cap', 429);
+          this.sql.exec('INSERT INTO daily(player, day, coins) VALUES(?,?,?) ON CONFLICT(player, day) DO UPDATE SET coins=coins+excluded.coins', id, day, delta.coins);
+        }
+        this.sql.exec('UPDATE players SET coins=?, wood=?, stone=?, brick=?, bag=? WHERE id=?', r.coins, r.wood, r.stone, r.brick, JSON.stringify(bag), id);
+        if (Object.keys(delta).length) this.sql.exec('INSERT INTO ledger(player, at, why, delta) VALUES(?,?,?,?)', id, now, why, JSON.stringify(delta));
+        out[id] = { coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick }, bag };
       }
     });
     return { w: out };

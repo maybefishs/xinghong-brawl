@@ -4,6 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const root = path.join(__dirname, '..');
 global.window = global;
 require(path.join(root, 'js/town-map.js'));
+require(path.join(root, 'js/world/items.js'));
 require(path.join(root, 'js/world/rules.js'));
 const M = global.Q.TOWN_MAP, WR = global.Q.WR;
 const ASSETS = JSON.parse(fs.readFileSync(path.join(root, 'art/world/assets.json'), 'utf8'));
@@ -117,4 +118,25 @@ test('角色與圖塊圖檔尺寸', () => {
 test('建築與小物件都有像素圖', () => {
   for (const k of new Set([...M.buildings.map((b) => b.img), ...M.props.map((p) => p.k), 'xiaomi']))
     assert.ok(fs.existsSync(path.join(root, 'art/town', k + '.png')), `缺 art/town/${k}.png`);
+});
+
+test('道具、配方、採集點、怪物定義一致（前後端共用 items.js）', () => {
+  const IT = global.Q.ITEMS, key = (k) => k === 'coins' || Object.hasOwn(IT.ITEMS, k);
+  const ics = Object.values(IT.ITEMS).map((d) => d.ic);
+  assert.equal(new Set(ics).size, ics.length, '道具圖示格不重複'); assert.ok(Math.max(...ics) < 20, '圖示在 items.png 5×4 格內');
+  for (const r of IT.RECIPES) for (const k of [...Object.keys(r.in), ...Object.keys(r.out)]) assert.ok(key(k), `配方 ${r.id} 的 ${k}`);
+  for (const r of IT.RECIPES) if (r.out.coins || r.in.coins) assert.equal(r.at, 'shop', `${r.id}：用金幣買賣只能在商店`);
+  for (const [id, N] of Object.entries(IT.NODES)) { for (const k in { ...N.give, ...N.more }) assert.ok(key(k), `採集點 ${id} 給 ${k}`); assert.ok(N.sp < 8 && (N.left === undefined || N.left < 8), `${id} 圖格`); if (N.need) assert.ok(Object.values(IT.ITEMS).some((d) => d.tool === N.need)); }
+  for (const [id, m] of Object.entries(IT.MOBS)) for (const k in m.drop) assert.ok(key(k), `怪物 ${id} 掉 ${k}`);
+  for (const it of ASSETS.packs.flatMap((p) => p.items)) assert.deepEqual(WR.checkDef(it), [], `${it.id} 的 cost／alt`);
+});
+test('採集點只長在野外、不在路上水裡、同一格前後端算出來一樣', () => {
+  let n = 0;
+  for (let y = WR.WORLD.y0; y < WR.WORLD.y1; y++) for (let x = WR.WORLD.x0; x < WR.WORLD.x1; x++) {
+    const k = WR.nodeAt(x, y); if (!k) continue; n++;
+    assert.ok(!WR.safeAt(x, y), `安全區裡不能有採集點 ${x},${y}`);
+    assert.ok(!WR.SOLID_T.has(WR.baseTile(x, y)), `${x},${y} 長在擋路的地形上`);
+    assert.equal(WR.nodeAt(x, y), k);
+  }
+  assert.ok(n > 500, `野外採集點太少：${n}`);
 });
