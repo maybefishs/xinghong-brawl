@@ -66,7 +66,7 @@ window.Q = window.Q || {};
   // 拿對工具（背包裡有就自動用）比較快、拿比較多；鐵礦一定要十字鎬
   const REACH = 1.4;
   const toolFor = (N) => N.tool ? Object.keys(ITEMS).find((k) => ITEMS[k].tool === N.tool && have(k) > 0) || '' : '';
-  let target = null, chan = null, pops = [];
+  let target = null, foe = null, chan = null, pops = [];
   function findTarget() {
     let best = null, bd = REACH;
     const fx = me.d === 1 ? -1 : me.d === 2 ? 1 : 0, fy = me.d === 3 ? -1 : me.d === 0 ? 1 : 0;
@@ -79,11 +79,13 @@ window.Q = window.Q || {};
   }
   function tip() {
     if (chan) return `採集中：${chan.N.n}…`;
+    if (foe) return `${foe.D.n}・${Q.isTouch ? '點「互動」攻擊' : '按 E／空白鍵攻擊'}${weapon() ? '' : '（做把木劍更好打）'}`;
     if (!target) return '';
     const N = target.N, tk = toolFor(N), need = N.need && !tk;
     return `${N.n}・${need ? '要先做' + ITEMS[N.need].n : (Q.isTouch ? '點「互動」採集' : '按 E 採集') + (N.tool && !tk ? `（有${ITEMS[Object.keys(ITEMS).find((k) => ITEMS[k].tool === N.tool)].n}更快）` : '')}`;
   }
   function use() {
+    if (foe) return attack(foe);
     if (chan || !target) return;
     const N = target.N, tk = toolFor(N);
     if (N.need && !tk) return toast(`要先做出${ITEMS[N.need].n}（打開背包→合成）`);
@@ -97,6 +99,90 @@ window.Q = window.Q || {};
       .catch((e) => toast(ERR(e)));
   }
 
+  // ===== 怪物（客戶端模擬，只算玩家附近 ACT 格內的；打倒由伺服器確認、發掉落，其他人那邊也會消失）=====
+  // 生點：rules.js mobAt（決定性）；狀態：閒晃 → 看到玩家追（山豬會蓄力衝撞）→ 離生點太遠或玩家進安全區就回家、回滿血
+  const MOB_IM = Wd.img('art/world/mobs.png'), RULE = WR.RULE, ACT = 16, DROP = 22;
+  const mobs = new Map();
+  let scanT = 0, swingT = 0, swingFx = 0, hurtCd = 0, kb = null, regenT = 0;
+  const free = (x, y) => !W.solid(Math.floor(x), Math.floor(y)) && !WR.safeAt(Math.floor(x), Math.floor(y));   // 怪物不進安全區
+  function scanMobs() {
+    const cx = Math.floor(me.x), cy = Math.floor(me.y);
+    for (let y = cy - ACT; y <= cy + ACT; y++) for (let x = cx - ACT; x <= cx + ACT; x++) {
+      const k = W.mob(x, y); if (!k || k[0] === '-') continue;
+      const id = x + ',' + y; if (mobs.has(id)) continue;
+      const D = IT.MOBS[k];
+      mobs.set(id, { id, sx: x, sy: y, k, D, x: x + 0.5, y: y + 0.5, hp: D.hp, st: 'idle', t: Math.random() * 2, d: 1, tx: 0, ty: 0, hurt: 0, cd: 0, an: Math.random() * 4, ph: '', pt: 0, dcd: 0, dx: 0, dy: 0 });
+    }
+    for (const [id, m] of mobs) if (!m.dead && (Math.hypot(m.x - me.x, m.y - me.y) > DROP || W.mob(m.sx, m.sy)[0] === '-')) mobs.delete(id);   // 走遠了、或被別人打倒
+  }
+  function stepMob(m, dt) {
+    if (m.hurt > 0) m.hurt -= dt;
+    if (m.cd > 0) m.cd -= dt;
+    if (m.dead) { m.dt = (m.dt || 0) + dt; if (m.dt > 0.5) mobs.delete(m.id); return; }
+    const D = m.D, pdx = me.x - m.x, pdy = me.y - m.y, pd = Math.hypot(pdx, pdy) || 0.01;
+    const hx = m.sx + 0.5, hy = m.sy + 0.5, home = Math.hypot(m.x - hx, m.y - hy), safe = WR.safeAt(Math.floor(me.x), Math.floor(me.y));
+    if (m.st !== 'back' && pd < D.see && !safe && home < RULE.mobLeash && hp > 0) m.st = 'chase';
+    else if (m.st === 'chase' && (pd > D.see * 1.6 || safe || home >= RULE.mobLeash || hp <= 0)) { m.st = 'back'; m.ph = ''; }
+    let vx = 0, vy = 0, sp = D.spd;
+    if (m.st === 'chase') {
+      if (pd > 0.5) { vx = pdx / pd; vy = pdy / pd; }   // 貼到就不再往裡擠（不會跟玩家疊在一起）
+      if (D.dash) {   // 山豬：靠近時停下來蓄力 0.45 秒（會抖），再朝那個方向衝 0.5 秒
+        m.dcd -= dt;
+        if (!m.ph && m.dcd <= 0 && pd < D.dash) { m.ph = 'wind'; m.pt = 0.45; m.dx = vx; m.dy = vy; }
+        if (m.ph) { m.pt -= dt; if (m.ph === 'wind') { sp = 0; if (m.pt <= 0) { m.ph = 'dash'; m.pt = 0.5; } } else { vx = m.dx; vy = m.dy; sp = D.spd * 3; if (m.pt <= 0) { m.ph = ''; m.dcd = 1.6; } } }
+      }
+    } else if (m.st === 'back') {
+      if (home < 0.3) { m.st = 'idle'; m.hp = D.hp; m.t = 1; } else { vx = (hx - m.x) / home; vy = (hy - m.y) / home; sp *= 1.3; }
+    } else {   // 閒晃：生點附近 2.5 格內走走停停
+      m.t -= dt;
+      if (m.t <= 0) { if (m.tx) { m.tx = 0; m.t = 1 + Math.random() * 2; } else { const a = Math.random() * Math.PI * 2; m.tx = hx + Math.cos(a) * 2.5; m.ty = hy + Math.sin(a) * 2.5; m.t = 3; } }
+      if (m.tx) { const ex = m.tx - m.x, ey = m.ty - m.y, e = Math.hypot(ex, ey); if (e < 0.2) m.tx = 0; else { vx = ex / e; vy = ey / e; sp *= 0.45; } }
+    }
+    if (m.hurt > 0.1) sp = 0;   // 被打到會頓一下
+    if (m.sideT > 0) { m.sideT -= dt; const px = -vy * m.side, py = vx * m.side; vx = px * 0.85 + vx * 0.15; vy = py * 0.85 + vy * 0.15; }   // 卡住：往旁邊繞一下
+    const ox = m.x, oy = m.y, nx = m.x + vx * sp * dt, ny = m.y + vy * sp * dt;
+    if (sp && free(nx, m.y)) m.x = nx; else if (m.ph === 'dash') m.pt = 0;   // 衝撞撞牆就停
+    if (sp && free(m.x, ny)) m.y = ny;
+    if (sp && m.st !== 'idle' && !(m.sideT > 0) && Math.abs(m.x - ox) + Math.abs(m.y - oy) < sp * dt * 0.2) { m.sideT = 0.6; m.side = Math.random() < 0.5 ? 1 : -1; }   // ponytail: 不做尋路，卡住就側移 0.6 秒；地形複雜再換 A*
+    if (sp && (vx || vy)) { m.an += dt * (m.ph === 'dash' ? 14 : 8); if (Math.abs(vx) > 0.2) m.d = vx < 0 ? 1 : 2; }
+    // 撞到玩家：扣血、把玩家往外推、短暫無敵
+    if (pd < 0.45 + D.w * 0.35 && m.cd <= 0 && hurtCd <= 0 && hp > 0 && !safe) {
+      m.cd = 1; hurtCd = 0.8; chan = null;
+      setHp(hp - D.atk); me.hurt = Wd.t() + 0.35;
+      kb = { x: pdx / pd * 3.2, y: pdy / pd * 3.2, t: 0.18 };
+      if (m.ph === 'dash') { m.ph = ''; m.dcd = 1.6; }
+      if (hp <= 0) knockout();
+    }
+  }
+  function knockout() {   // 倒下：不掉東西，回小鎮廣場、血回滿
+    toast('你倒下了……被送回星鴻辦公室（東西都還在）');
+    Wd.send({ t: 'home' }); setHp(IT.HP); kb = null;
+    for (const m of mobs.values()) if (m.st === 'chase') { m.st = 'back'; m.ph = ''; }
+  }
+  // 攻擊：背包裡最強的武器自動用（沒有就空手 1）；揮一下有冷卻
+  const weapon = () => Object.keys(ITEMS).filter((k) => ITEMS[k].atk && have(k) > 0).sort((a, b) => ITEMS[b].atk - ITEMS[a].atk)[0] || '';
+  function mobTarget() {
+    let best = null, bd = 1.6;
+    const fx = me.d === 1 ? -1 : me.d === 2 ? 1 : 0, fy = me.d === 3 ? -1 : me.d === 0 ? 1 : 0;
+    for (const m of mobs.values()) {
+      if (m.dead) continue;
+      const dx = m.x - me.x, dy = m.y - me.y, d = Math.hypot(dx, dy) - ((dx * fx + dy * fy) > 0 ? 0.4 : 0);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  function attack(m) {
+    if (swingT > 0) return;
+    swingT = RULE.swingMs / 1000; swingFx = 0.14;
+    const w = weapon(), dmg = w ? ITEMS[w].atk : IT.ATK_HAND, dx = m.x - me.x, dy = m.y - me.y, d = Math.hypot(dx, dy) || 1;
+    me.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+    m.hp -= dmg; m.hurt = 0.2; m.st = 'chase'; m.ph = '';
+    for (const s of [0.5, 0.25]) if (free(m.x + dx / d * s, m.y + dy / d * s)) { m.x += dx / d * s; m.y += dy / d * s; break; }   // 打退一點
+    pops.push({ x: m.x, y: m.y - 0.6, s: '-' + dmg, t: 0.6, c: '#ffffff' });
+    if (m.hp > 0) return;
+    m.dead = true;
+    Wd.op({ op: 'kill', x: m.sx, y: m.sy }).then((r) => pops.push({ x: m.x, y: m.y - 0.4, s: gotText(r.got || {}), t: 0 })).catch((e) => toast(ERR(e)));
+  }
   // ===== 背包／合成／商店面板 =====
   let panelTab = '';
   const bagEl = document.createElement('aside');
@@ -155,7 +241,19 @@ window.Q = window.Q || {};
   // ===== 每一張 =====
   function step(dt) {
     if (chan) { chan.t += dt; if (chan.t >= chan.dur) { const c = chan; chan = null; finish(c); } }
-    target = findTarget();
+    if ((scanT -= dt) <= 0) { scanT = 0.5; scanMobs(); }   // 怪物：只算附近的（距離啟用），每 0.5 秒重新掃生點
+    for (const m of mobs.values()) stepMob(m, dt);
+    if (swingT > 0) swingT -= dt;
+    if (swingFx > 0) swingFx -= dt;
+    if (hurtCd > 0) hurtCd -= dt;
+    if (kb) {   // 被撞：往外推一小段（撞牆就停）
+      const s = Math.min(dt, kb.t), nx = me.x + kb.x * s, ny = me.y + kb.y * s;   // 3.2 格/秒 × 0.18 秒 ≈ 推開 0.6 格
+      if (!Wd.hit(nx, me.y)) me.x = nx; if (!Wd.hit(me.x, ny)) me.y = ny;
+      if ((kb.t -= dt) <= 0) kb = null;
+    }
+    if (hp < IT.HP && WR.safeAt(Math.floor(me.x), Math.floor(me.y)) && (regenT += dt) >= 2) { regenT = 0; setHp(hp + 1); }   // 安全區慢慢回血
+    foe = mobTarget();
+    target = foe ? null : findTarget();
     pops = pops.filter((p) => (p.t += dt) < 1.4);
   }
   // 採集點：可視範圍每一格查 W.node（決定性＋記憶），跟角色一起排前後；採過的畫「剩下的」（樹樁、空莓叢）或不畫
@@ -168,9 +266,29 @@ window.Q = window.Q || {};
       const shake = chan && chan.x === x && chan.y === y ? Math.sin(chan.t * 40) * 1.5 : 0;
       list.push([y + 0.9, () => ctx().drawImage(NODE_IM, sp * 64, 0, 64, 64, Math.round((x + 0.5) * TS - 32 + shake), (y + 1) * TS - 64 + 2, 64, 64)]);
     }
+    if (Wd.ok(MOB_IM)) for (const m of mobs.values()) if (m.x > vx0 - 2 && m.x < vx1 + 2 && m.y > vy0 - 2 && m.y < vy1 + 3) list.push([m.y, () => drawMob(ctx(), m)]);
+  }
+  // 怪物：mobs.png 每列一種（4 格移動＋受擊），圖朝左，朝右時翻；倒下淡出；受傷時頭上有血條
+  function drawMob(c, m) {
+    const f = m.hurt > 0 || m.dead ? 4 : Math.floor(m.an) % 4, x = Math.round(m.x * TS), y = Math.round(m.y * TS);
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, 10 + m.D.w * 4, 4, 0, 0, Math.PI * 2); c.fill();
+    c.save(); c.translate(x + (m.ph === 'wind' ? Math.sin(m.pt * 80) * 1.5 : 0), y);
+    if (m.dead) { c.globalAlpha = Math.max(0, 1 - m.dt * 2); c.scale(1 + m.dt, 1 - m.dt); }
+    if (m.d === 2) c.scale(-1, 1);
+    c.drawImage(MOB_IM, f * 48, m.D.row * 40, 48, 40, -24, -38, 48, 40); c.restore();
+    if (m.hp < m.D.hp && !m.dead) { c.fillStyle = '#23222e'; c.fillRect(x - 13, y - 44, 26, 6); c.fillStyle = '#ff6b6b'; c.fillRect(x - 12, y - 43, Math.round(24 * m.hp / m.D.hp), 4); }
   }
   const ctx = () => Wd.canvas().getContext('2d');
   function fx(c) {
+    if (foe) {   // 目標怪物：腳下紅圈
+      c.save(); c.strokeStyle = 'rgba(255,107,107,.9)'; c.lineWidth = 2; c.setLineDash([4, 4]);
+      c.beginPath(); c.ellipse(foe.x * TS, foe.y * TS, 16, 7, 0, 0, Math.PI * 2); c.stroke(); c.restore();
+    }
+    if (swingFx > 0) {   // 揮擊：面向的方向畫一道弧
+      const a = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][me.d], k = 1 - swingFx / 0.14;
+      c.save(); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 3; c.beginPath();
+      c.arc(me.rx * TS, me.ry * TS - 12, 20, a - 1.1 + k * 0.6, a + 0.2 + k * 0.6); c.stroke(); c.restore();
+    }
     if (target && !chan) {   // 目標採集點：腳下一圈虛線
       c.save(); c.strokeStyle = 'rgba(255,233,168,.9)'; c.lineWidth = 2; c.setLineDash([4, 4]);
       c.beginPath(); c.ellipse((target.x + 0.5) * TS, (target.y + 0.85) * TS, 16, 8, 0, 0, Math.PI * 2); c.stroke(); c.restore();
@@ -181,7 +299,7 @@ window.Q = window.Q || {};
     }
     for (const p of pops) {   // 拿到的東西往上飄
       c.save(); c.globalAlpha = Math.min(1, 1.6 - p.t); c.font = '900 12px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#23222e';
-      const y = p.y * TS - 8 - p.t * 24; c.strokeText(p.s, p.x * TS, y); c.fillStyle = '#bff5c8'; c.fillText(p.s, p.x * TS, y); c.restore();
+      const y = p.y * TS - 8 - p.t * 24; c.strokeText(p.s, p.x * TS, y); c.fillStyle = p.c || '#bff5c8'; c.fillText(p.s, p.x * TS, y); c.restore();
     }
   }
 
@@ -195,6 +313,6 @@ window.Q = window.Q || {};
 
   Q.play = {
     key, step, draw, fx, held: held_, busy: () => !!chan, use, tip, panel,
-    changed: renderBar, open: () => { chan = null; panel(''); renderBar(); }, inv, have, hp: () => hp, setHp,
+    changed: renderBar, open: () => { chan = null; kb = null; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs,
   };
 })(window.Q);

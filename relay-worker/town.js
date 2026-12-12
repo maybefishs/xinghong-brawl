@@ -89,6 +89,11 @@ export class Town {
       ws.serializeAttachment(a);
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m }, ws);
     }
+    if (m.t === 'home' && now - (a.home || 0) > 3000) {   // 回小鎮（倒下、或自己想回去）：伺服器把位置設回出生點，用 fix 通知自己
+      Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, at: now, home: now }); this.save(a); ws.serializeAttachment(a);
+      ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y }));
+      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: 0, m: 0 }, ws);
+    }
     if (m.t === 'say' && typeof m.s === 'string' && now - (a.said || 0) > 1000) {
       const s = m.s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
       if (!s) return;
@@ -199,6 +204,15 @@ export class Town {
         const d = WR.add(WR.neg(r.in), r.out);
         if (r.one) d.$max = Object.fromEntries(Object.keys(r.out).map((k) => [k, 0]));
         return { ev: [], pay: [[who, d]], got: r.out, why: r.out.coins ? 'sell' : 'craft', nolog: 1 };
+      }
+      case 'kill': {   // 打倒怪物（戰鬥在客戶端模擬）：生點要真的有活著的怪、玩家在追擊範圍內、離上次打倒夠久（最強武器也要砍幾下）→ 掉落、開始重生
+        if (!XY(m.x) || !XY(m.y)) fail('bad');
+        const k = W.mob(m.x, m.y), D = IT.MOBS[k]; if (!D) fail('no_mob');
+        if (Math.hypot(pos.x - m.x - 0.5, pos.y - m.y - 0.5) > RULE.mobLeash + 3) fail('far');
+        const minMs = Math.ceil(D.hp / RULE.maxAtk) * RULE.swingMs * 0.7;
+        if (now - (this.busy.get(who + ':k') || 0) < minMs) fail('tired');
+        this.busy.set(who + ':k', now);
+        return { ev: [{ e: 'n', x: m.x, y: m.y, ms: D.re * 1000 }], pay: [[who, { ...D.drop }]], got: D.drop, why: 'kill', nolog: 1 };
       }
       case 'eat': {   // 吃掉一個食物（回血在客戶端：血量不存伺服器）
         const d = typeof m.k === 'string' && Object.hasOwn(IT.ITEMS, m.k) && IT.ITEMS[m.k]; if (!d || !d.heal) fail('not_food');

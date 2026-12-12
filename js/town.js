@@ -482,5 +482,6 @@ window.Q = window.Q || {};
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step,
-    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act } };   // _step：測試用，背景分頁沒有 rAF 時手動推進
+    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+      send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

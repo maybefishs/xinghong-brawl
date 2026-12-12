@@ -140,3 +140,16 @@ test('採集點只長在野外、不在路上水裡、同一格前後端算出�
   }
   assert.ok(n > 500, `野外採集點太少：${n}`);
 });
+
+test('怪物生點：不在安全區、不跟採集點同格、新手區只有黏黏', () => {
+  const M = global.Q.TOWN_MAP, c = {};
+  for (let y = WR.WORLD.y0; y < WR.WORLD.y1; y++) for (let x = WR.WORLD.x0; x < WR.WORLD.x1; x++) {
+    const k = WR.mobAt(x, y); if (!k) continue; c[k] = (c[k] || 0) + 1;
+    assert.ok(global.Q.ITEMS.MOBS[k], k);
+    assert.ok(!WR.safeAt(x, y), `安全區裡有怪 ${x},${y}`);
+    assert.equal(WR.nodeAt(x, y), '', `${x},${y} 跟採集點同格`);
+    const near = x >= -WR.SAFE - 14 && y >= -WR.SAFE - 14 && x < M.w + WR.SAFE + 14 && y < M.h + WR.SAFE + 14;
+    if (near) assert.equal(k, 'slime', `新手區 ${x},${y} 只能是黏黏`);
+  }
+  for (const k of Object.keys(global.Q.ITEMS.MOBS)) assert.ok(c[k] > 3, `${k} 太少：${c[k]}`);
+});

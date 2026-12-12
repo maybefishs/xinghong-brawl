@@ -24,6 +24,8 @@
     undoMs: 5 * 60e3,                                 // 5 分鐘內：復原、或自己拆掉都全額退回
     refundRate: 0.5,                                  // 超過 5 分鐘自己拆：退一半（無條件捨去）→ 拆了再蓋不會變多
     maxObjs: 800, paintMax: 32, opsPerSec: 8,
+    // 戰鬥（客戶端模擬，伺服器檢查）：揮一下的間隔、最強武器攻擊力（伺服器算「最快多久能打倒」）、怪物離生點多遠就回家
+    swingMs: 450, maxAtk: Math.max(IT.ATK_HAND, ...Object.values(IT.ITEMS).map((d) => d.atk || 0)), mobLeash: 9,
   };
   const USES = ['', '住家', '商店', '餐廳', '工作室', '展示館', '公園', '倉庫', '活動場地', '遊戲場'];
   // 功能元件：型別 → { v：介面版本、data：可設定欄位（s數字＝字串最多幾字、b＝是非、陣列＝選項）}
@@ -80,7 +82,21 @@
     let r = h2(x, y, 11);
     for (const [k, p] of NODE_RATE[biome(x, y)]) { if (r < p) return k; r -= p; }
     return '';
-  }  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
+  }  // ===== 怪物生點：決定性（前後端同算），野外、不在採集點／路上／水裡；離小鎮近的只有黏黏（新手區），遠一點才有山豬、石頭怪 =====
+  // 生點 id＝格座標；被打倒記在跟採集點同一張 gone 表（同一格不會同時是採集點和生點）
+  const MOB_RATE = 0.0045, NEAR = 14;
+  const MOB_MIX = { forest: [['slime', 0.55], ['boar', 0.45]], meadow: [['slime', 0.7], ['boar', 0.3]], rock: [['golem', 0.65], ['slime', 0.35]] };
+  const MOB_MEMO = new Map();
+  function mobAt(x, y) { const k = x * 65536 + y; let v = MOB_MEMO.get(k); if (v === undefined) MOB_MEMO.set(k, v = mobAt0(x, y)); return v; }
+  function mobAt0(x, y) {
+    if (!inWorld(x, y) || edge(x, y) || safeAt(x, y) || trail(x, y) || nodeAt(x, y) || h2(x, y, 29) >= MOB_RATE) return '';
+    const t = baseTile(x, y); if (SOLID_T.has(t) || t === T.road || t === T.walk) return '';
+    if (safeAt2(x, y, NEAR)) return 'slime';
+    let r = h2(x, y, 31);
+    for (const [k, p] of MOB_MIX[biome(x, y)]) { if (r < p) return k; r -= p; }
+    return 'slime';
+  }
+  const safeAt2 = (x, y, m) => x >= -SAFE - m && y >= -SAFE - m && x < M.w + SAFE + m && y < M.h + SAFE + m;   // 安全區再往外 m 格（新手區）  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
   const BASE = new Uint8Array(M.w * M.h);
   for (const b of M.buildings) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) BASE[y * M.w + x] = 1; BASE[b.door[1] * M.w + b.door[0]] = 1; }
   for (const p of M.props) for (let x = p.x; x < p.x + (p.w || 1); x++) BASE[p.y * M.w + x] = 1;
@@ -161,7 +177,7 @@
     co_limit: '每塊地最多授權 ' + RULE.maxCo + ' 人', bad: '資料不正確', busy: '操作太快了，慢一點', nothing: '沒有可以復原的動作（只能復原 5 分鐘內的）',
     same: '沒有變化', offline: '還沒連上伺服器', server: '伺服器出錯了，稍後再試',
     no_node: '這裡沒有東西可以採（可能被別人採走了）', far: '離太遠了，再靠近一點', need_tool: '要先做出需要的工具', tired: '慢一點，手會痠',
-    no_recipe: '沒有這個配方', shop_far: '要站在建材商店門口才能買賣', have_one: '你已經有這個工具了', cap: '今天賣東西換的金幣到上限了', not_food: '這個不能吃',
+    no_mob: '怪物已經被打倒了', no_recipe: '沒有這個配方', shop_far: '要站在建材商店門口才能買賣', have_one: '你已經有這個工具了', cap: '今天賣東西換的金幣到上限了', not_food: '這個不能吃',
   };
 
   // 素材定義檢查（伺服器載入、測試、tools/pack_post.py 產生後都會跑）
@@ -199,6 +215,11 @@
     const S = {
       defs, objs, tiles, lots, gone,
       // 這格的採集點：'' 沒有、'tree' 可以採、'-tree' 採過還沒長回來（認領的地、改過地形的格子不長）
+      mob(x, y) {   // 這格的怪物生點：'' 沒有、'slime' 活著、'-slime' 被打倒還沒重生（認領的地不生）
+        const n = mobAt(x, y); if (!n) return '';
+        if (lots.has(lotKey(...lotOf(x, y)))) return '';
+        const g = gone.get(k(x, y)); return g && g > Date.now() ? '-' + n : n;
+      },
       node(x, y) {
         const n = nodeAt(x, y); if (!n) return '';
         if (tiles.has(k(x, y)) || lots.has(lotKey(...lotOf(x, y)))) return '';
@@ -240,6 +261,6 @@
     return S;
   }
 
-  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, SAFE, safeAt, biome, nodeAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);

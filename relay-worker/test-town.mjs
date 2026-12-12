@@ -182,6 +182,25 @@ t('採集、合成、商店、吃東西', async () => {
   r = await op(c, { op: 'del', id: placed.id }); assert.equal(r.t, 'ok'); assert.equal(r.wal.bag.plank, 2, '5 分鐘內拆掉全額退木板');
   c.ws.close();
 });
+// ===== 第三批：怪物（戰鬥客戶端模擬，伺服器確認打倒、發掉落、重生計時）、回小鎮、賣掉落物 =====
+t('打怪掉落、回小鎮、賣掉', async () => {
+  const tk = await reg('打怪的', 6), c = open(tk); await c.ready; const init = await c.wait('init'); let at = [init.me.x, init.me.y];
+  const S = [24.5, 28.5], cand = [];
+  for (let y = WR.WORLD.y0; y < WR.WORLD.y1; y++) for (let x = WR.WORLD.x0; x < WR.WORLD.x1; x++) if (WR.mobAt(x, y) === 'slime') cand.push([Math.hypot(x - S[0], y - S[1]), x, y]);
+  cand.sort((a, b) => a[0] - b[0]); const [, MX, MY] = cand[(Math.random() * 4) | 0], [, FX, FY] = cand[cand.length - 1];
+  assert.ok(!WR.safeAt(MX, MY), '怪物不在安全區');
+  let r = await op(c, { op: 'kill', x: MX, y: MY }); assert.equal(r.e, 'far', '離太遠不算');
+  r = await op(c, { op: 'kill', x: 24, y: 28 }); assert.equal(r.e, 'no_mob', '小鎮裡沒有怪');
+  at = await walk(c, at, [MX + 0.5, MY + 1.5]);
+  r = await op(c, { op: 'kill', x: MX, y: MY }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.deepEqual(r.got, { goo: 1 }); assert.equal(r.wal.bag.goo, 1);
+  r = await op(c, { op: 'kill', x: MX, y: MY }); assert.equal(r.e, 'no_mob', '打倒了要等重生');
+  r = await op(c, { op: 'kill', x: FX, y: FY }); assert.equal(r.e, 'far');
+  c.send({ t: 'home' }); const fx = await c.wait('fix'); assert.deepEqual([fx.x, fx.y], S, '回到出生點'); at = [fx.x, fx.y];
+  const door = globalThis.Q.TOWN_MAP.buildings.find((b) => b.act === 'shop').door;
+  at = await walk(c, at, [door[0] + 0.5, door[1] + 1]);
+  r = await op(c, { op: 'craft', r: 'sell_goo' }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.equal(r.wal.coins, 2, '賣黏液 +2 金幣'); assert.ok(!r.wal.bag.goo);
+  c.ws.close();
+});
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.message); }
