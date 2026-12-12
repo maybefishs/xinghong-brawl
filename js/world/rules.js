@@ -6,10 +6,13 @@
   const Q = G.Q = G.Q || {};
   const M = Q.TOWN_MAP;
   const CH = 16, LOT = 8;   // chunk 16×16 格＝按需載入單位；土地 8×8 格＝認領單位
-  // 世界範圍（格，含外圈邊界樹籬）：中心小鎮在 (0,0)–(47,35)。要擴張世界只改這裡，既有資料座標不變。
-  const WORLD = { x0: -64, y0: -48, x1: 112, y1: 96 };
+  // 世界範圍（格）：彰化縣（第四批）。中心小鎮＝星鴻辦公室在 (0,0)–(47,35)；北到大肚溪、南到濁水溪、西到台灣海峽、東到八卦山稜線。
+  // OLD＝第一～三批的世界範圍：裡面的地形維持原本的雜訊（既有土地、物件不受影響），也是可以認領土地的「建地區」。
+  // 其他縣市＝之後各自一個世界（見 docs/sandbox.md「擴充到台灣其他地區」），這裡只負責彰化。
+  const WORLD = { x0: -240, y0: -104, x1: 224, y1: 264 };
+  const OLD = { x0: -64, y0: -48, x1: 112, y1: 96 };
   const T = M.T;   // 地形編號＝art/town/tiles.png 的格子順序
-  const SOLID_T = new Set([T.water, T.hedge]);
+  const SOLID_T = new Set([T.water, T.hedge, T.sea]);
   const ROAD_T = new Set([T.road, T.lineH, T.lineV]);
   // 可鋪設的地形：t＝地形編號、cost＝每格費用（只能鋪在自己的地上）
   const PAINT = {
@@ -49,12 +52,59 @@
   }
   const inTown = (x, y) => x >= 0 && y >= 0 && x < M.w && y < M.h;
   const inWorld = (x, y) => x >= WORLD.x0 && y >= WORLD.y0 && x < WORLD.x1 && y < WORLD.y1;
+  const inOld = (x, y) => x >= OLD.x0 && y >= OLD.y0 && x < OLD.x1 && y < OLD.y1;
   const edge = (x, y) => x <= WORLD.x0 || y <= WORLD.y0 || x >= WORLD.x1 - 1 || y >= WORLD.y1 - 1;
-  const trail = (x, y) => (x >= 23 && x <= 24 && (y < 0 || y >= M.h) && (y >= -18 && y < M.h + 18)) || (y >= 17 && y <= 18 && (x < 0 || x >= M.w) && (x >= -18 && x < M.w + 18));
-  function baseTile(x, y) {
+
+  // ===== 彰化地理（格座標，示意比例；1 格約 140 公尺，南北為了留出建地區有拉長）=====
+  const lerp = (pts, v) => { if (v <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) { const [a, A] = pts[i - 1], [b, B] = pts[i]; return A + (B - A) * (v - a) / (b - a); } return pts[pts.length - 1][1]; };
+  const COAST = [[-104, -64], [-80, -70], [-50, -86], [30, -94], [70, -112], [120, -150], [160, -176], [200, -198], [264, -218]];   // y → 海岸線 x（北邊伸港、鹿港，往南芳苑、大城越來越西）
+  const HILL = [[-104, 128], [0, 124], [100, 134], [200, 148], [264, 152]];   // y → 八卦山山腳 x
+  const coastX = (y) => lerp(COAST, y) + 4 * Math.sin(y / 9) + 3 * Math.sin(y / 23 + 2);
+  const northY = (x) => -80 + 5 * Math.sin(x / 37) + 3 * Math.sin(x / 13 + 1);    // 大肚溪中線（北界）
+  const southY = (x) => 238 + 7 * Math.sin(x / 41) + 3 * Math.sin(x / 11 + 2);    // 濁水溪中線（南界）
+  const hillX = (y) => lerp(HILL, y) + 6 * Math.sin(y / 29);
+  const ridgeX = (y) => hillX(y) + 52 + 4 * Math.sin(y / 17);                     // 八卦山稜線（東界，再過去是南投）
+  // 鄉鎮：地圖標籤、村落廣場（安全區）。道路是格線：縱貫線、員林線、溪湖線；東西向三條（彰化、溪湖員林、北斗田中）
+  const PLACES = [
+    { id: 'office', n: '星鴻辦公室', sub: '彰化市', x: 24, y: 18, town: 1 },
+    { id: 'lukang', n: '鹿港', x: -78, y: 17 }, { id: 'hemei', n: '和美', x: -40, y: -58 }, { id: 'xihu', n: '溪湖', x: -40, y: 110 },
+    { id: 'yuanlin', n: '員林', x: 54, y: 110 }, { id: 'fangyuan', n: '芳苑', x: -128, y: 110 }, { id: 'erlin', n: '二林', x: -96, y: 178 },
+    { id: 'beidou', n: '北斗', x: 24, y: 178 }, { id: 'tianzhong', n: '田中', x: 54, y: 178 }, { id: 'ershui', n: '二水', x: 96, y: 212 },
+    { id: 'wanggong', n: '王功', x: -170, y: 150 },
+  ];
+  const LABELS = [   // 只在地圖上顯示的地名（河、山、海、還沒開放的縣市）
+    { n: '大肚溪', x: -10, y: -82 }, { n: '濁水溪', x: 0, y: 238 }, { n: '八卦山', x: 160, y: 40 }, { n: '台灣海峽', x: -200, y: 30 },
+    { n: '台中（未開放）', x: 40, y: -96, lock: 1 }, { n: '雲林（未開放）', x: -20, y: 256, lock: 1 }, { n: '南投（未開放）', x: 206, y: 90, lock: 1 },
+  ];
+  const ROADS_V = [[23, 'n', 's'], [54, 17, 's'], [-40, 'n', 178]];   // [x, y0, y1]：寬 2 格（x、x+1）；'n'／'s'＝到河岸
+  const ROADS_H = [[17, 'c', 'r'], [110, 'c', 'r'], [178, 'c', 'r']];  // [y, x0, x1]：'c'＝海岸、'r'＝稜線
+  const end = (v, a) => v === 'n' ? northY(a) + 7 : v === 's' ? southY(a) - 10 : v === 'c' ? coastX(a) + 4 : v === 'r' ? ridgeX(a) - 3 : v;
+  const road = (x, y) => ROADS_V.some(([rx, a, b]) => (x === rx || x === rx + 1) && y >= end(a, x) && y <= end(b, x)) || ROADS_H.some(([ry, a, b]) => (y === ry || y === ry + 1) && x >= end(a, y) && x <= end(b, y));
+  const village = (x, y) => PLACES.find((p) => !p.town && Math.abs(x - p.x) <= 4 && Math.abs(y - p.y) <= 3);
+  const trail = (x, y) => !inTown(x, y) && road(x, y);   // 小鎮外的道路（不長採集點、不生怪）
+  // 未開放：北過大肚溪、南過濁水溪、東過八卦山稜線（看得到地形，但被霧蓋住、走不過去）
+  const locked0 = (x, y) => y < northY(x) - 6 || y > southY(x) + 10 || x > ridgeX(y);
+  function base0(x, y) {
     if (!inWorld(x, y) || edge(x, y)) return T.hedge;
     if (inTown(x, y)) return M.tiles[y * M.w + x];
-    if (trail(x, y)) return T.dirt;
+    const c = x - coastX(y);
+    if (c < 0) return T.sea;
+    const nd = Math.abs(y - northY(x)), sd = Math.abs(y - southY(x));
+    if (nd <= 3.5) return T.water;
+    if (sd <= 7) return vn(x, y, 6, 12) > 0.7 ? T.gravel : T.water;   // 濁水溪：寬、有沙洲
+    if (nd <= 6 || sd <= 10) return T.gravel;                         // 河岸礫石灘
+    if (c < 4) return T.sand;
+    if (!locked0(x, y) && road(x, y)) return T.dirt;
+    if (village(x, y)) return T.plaza;
+    if (!inOld(x, y)) {
+      if (x >= hillX(y)) {   // 八卦山：丘陵地、密林、岩地
+        const v = vn(x, y, 9, 1);
+        return v > 0.7 ? T.hedge : vn(x, y, 13, 14) < 0.28 ? T.rock : T.hill;
+      }
+      if (c < 34 && y > 96 && y < 226 && vn(x, y, 16, 9) > 0.48) return ((x + 1024) % 8 < 6 && (y + 1024) % 6 < 4) ? T.water : T.dirt;   // 芳苑、王功的魚塭
+      if (c > 14 && x < hillX(y) - 6 && vn(x, y, 22, 8) > 0.5) return ((x + 1024) % 10 === 0 || (y + 1024) % 8 === 0) ? T.grass : T.paddy;   // 平原水田（田埂）
+    }
+    // 平原（第一～三批的雜訊，建地區裡完全照舊）
     const dx = x < 0 ? -x : x >= M.w ? x - M.w + 1 : 0, dy = y < 0 ? -y : y >= M.h ? y - M.h + 1 : 0;
     if (Math.max(dx, dy) <= 3) return T.grass;   // 小鎮外圍留一圈空地，出口不會被堵
     const w = vn(x + 999, y, 14, 2), n = vn(x, y, 9, 1);
@@ -63,12 +113,35 @@
     if (n > 0.62) return T.grass2;
     return h2(x, y, 7) < 0.035 ? T.flower : T.grass;
   }
-  // ===== 區域：安全區＝小鎮＋外圍 SAFE 格（怪物不會生、不會追進來；不長採集點），其他是野外 =====
-  const SAFE = 6;
-  const safeAt = (x, y) => x >= -SAFE && y >= -SAFE && x < M.w + SAFE && y < M.h + SAFE;
-  // ===== 採集點：決定性產生（前後端同算、不用存），只長在野外的草地上（不在路、水、樹叢、小路）=====
-  // 生態由低頻雜訊分三種：森林（樹、香菇）、草原（芒草、野莓）、岩地（大石頭、鐵礦）
-  function biome(x, y) { const v = vn(x + 4000, y - 3000, 26, 5); return v > 0.6 ? 'forest' : v < 0.38 ? 'rock' : 'meadow'; }
+  // 地形記憶：一個 chunk 一個 Uint8Array（第 7 位元＝未開放），前後端都只算看過的區塊
+  const TCACHE = new Map();
+  function tcell(x, y) {
+    const key = (x >> 4) * 65536 + (y >> 4); let a = TCACHE.get(key);
+    if (!a) {
+      a = new Uint8Array(256);
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const tx = (x >> 4) * 16 + i, ty = (y >> 4) * 16 + j; a[j * 16 + i] = base0(tx, ty) | (locked0(tx, ty) || edge(tx, ty) || !inWorld(tx, ty) ? 128 : 0); }
+      TCACHE.set(key, a);
+    }
+    return a[(y & 15) * 16 + (x & 15)];
+  }
+  const baseTile = (x, y) => tcell(x, y) & 127;
+  const locked = (x, y) => tcell(x, y) >= 128;
+  // ===== 區域：安全區＝小鎮＋外圍 SAFE 格、各鄉鎮村落周圍（怪物不會生、不會追進來；不長採集點）；道路；建地區（OLD）；其他是野外 =====
+  const SAFE = 6, VSAFE = 9;
+  const safeAt = (x, y) => (x >= -SAFE && y >= -SAFE && x < M.w + SAFE && y < M.h + SAFE) || PLACES.some((p) => !p.town && Math.abs(x - p.x) <= VSAFE && Math.abs(y - p.y) <= VSAFE);
+  // 區域名稱（小地圖、提示用）
+  const zoneAt = (x, y) => locked(x, y) ? 'locked' : inTown(x, y) ? 'town' : safeAt(x, y) ? 'safe' : trail(x, y) ? 'road' : inOld(x, y) ? 'build' : 'wild';
+  const ZONES = { town: '星鴻辦公室', safe: '安全區', road: '道路', build: '建地區', wild: '野外', locked: '未開放' };
+  // ===== 採集點：決定性產生（前後端同算、不用存），只長在野外的草地／丘陵／河灘上（不在路、水、樹叢、田裡）=====
+  // 生態：八卦山＝森林／岩地、河灘＝岩地、海邊＝草原，其他照低頻雜訊分森林（樹、香菇）、草原（芒草、野莓）、岩地（大石頭、鐵礦）
+  function biome(x, y) {
+    const t = baseTile(x, y);
+    if (t === T.gravel) return 'rock';
+    if (t === T.hill || t === T.rock) return vn(x, y, 15, 15) < 0.4 ? 'rock' : 'forest';
+    if (x - coastX(y) < 20) return 'meadow';
+    const v = vn(x + 4000, y - 3000, 26, 5); return v > 0.6 ? 'forest' : v < 0.38 ? 'rock' : 'meadow';
+  }
+  const NODE_T = new Set([T.grass, T.grass2, T.flower, T.hill, T.rock, T.gravel]);
   const NODE_RATE = {
     forest: [['tree', 0.07], ['shroom', 0.012], ['grass', 0.008]],
     meadow: [['grass', 0.028], ['berry', 0.012], ['tree', 0.008]],
@@ -77,26 +150,28 @@
   const NODE_MEMO = new Map();   // 決定性結果記起來（每張畫面都要查可視範圍每一格）
   function nodeAt(x, y) { const k = x * 65536 + y; let v = NODE_MEMO.get(k); if (v === undefined) NODE_MEMO.set(k, v = nodeAt0(x, y)); return v; }
   function nodeAt0(x, y) {
-    if (!inWorld(x, y) || edge(x, y) || safeAt(x, y) || trail(x, y)) return '';
-    const t = baseTile(x, y); if (t !== T.grass && t !== T.grass2 && t !== T.flower) return '';
+    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y)) return '';
+    if (!NODE_T.has(baseTile(x, y))) return '';
     let r = h2(x, y, 11);
     for (const [k, p] of NODE_RATE[biome(x, y)]) { if (r < p) return k; r -= p; }
     return '';
-  }  // ===== 怪物生點：決定性（前後端同算），野外、不在採集點／路上／水裡；離小鎮近的只有黏黏（新手區），遠一點才有山豬、石頭怪 =====
+  }
+  // ===== 怪物生點：決定性（前後端同算），野外、不在採集點／路上／水裡；離小鎮近的只有黏黏（新手區），遠一點才有山豬、石頭怪 =====
   // 生點 id＝格座標；被打倒記在跟採集點同一張 gone 表（同一格不會同時是採集點和生點）
   const MOB_RATE = 0.0045, NEAR = 14;
   const MOB_MIX = { forest: [['slime', 0.55], ['boar', 0.45]], meadow: [['slime', 0.7], ['boar', 0.3]], rock: [['golem', 0.65], ['slime', 0.35]] };
   const MOB_MEMO = new Map();
   function mobAt(x, y) { const k = x * 65536 + y; let v = MOB_MEMO.get(k); if (v === undefined) MOB_MEMO.set(k, v = mobAt0(x, y)); return v; }
   function mobAt0(x, y) {
-    if (!inWorld(x, y) || edge(x, y) || safeAt(x, y) || trail(x, y) || nodeAt(x, y) || h2(x, y, 29) >= MOB_RATE) return '';
-    const t = baseTile(x, y); if (SOLID_T.has(t) || t === T.road || t === T.walk) return '';
+    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y) || nodeAt(x, y) || h2(x, y, 29) >= MOB_RATE) return '';
+    const t = baseTile(x, y); if (SOLID_T.has(t) || t === T.road || t === T.walk || t === T.paddy || t === T.plaza || t === T.dirt) return '';
     if (safeAt2(x, y, NEAR)) return 'slime';
     let r = h2(x, y, 31);
     for (const [k, p] of MOB_MIX[biome(x, y)]) { if (r < p) return k; r -= p; }
     return 'slime';
   }
-  const safeAt2 = (x, y, m) => x >= -SAFE - m && y >= -SAFE - m && x < M.w + SAFE + m && y < M.h + SAFE + m;   // 安全區再往外 m 格（新手區）  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
+  const safeAt2 = (x, y, m) => x >= -SAFE - m && y >= -SAFE - m && x < M.w + SAFE + m && y < M.h + SAFE + m;   // 安全區再往外 m 格（新手區）
+  // 中心小鎮裡建築、小物件、門口占的格（不能再放東西；地形擋路另算）
   const BASE = new Uint8Array(M.w * M.h);
   for (const b of M.buildings) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) BASE[y * M.w + x] = 1; BASE[b.door[1] * M.w + b.door[0]] = 1; }
   for (const p of M.props) for (let x = p.x; x < p.x + (p.w || 1); x++) BASE[p.y * M.w + x] = 1;
@@ -107,7 +182,7 @@
   const lotOf = (x, y) => [Math.floor(x / LOT), Math.floor(y / LOT)];
   const lotKey = (lx, ly) => lx + ',' + ly;
   const isPublicLot = (lx, ly) => lx >= 0 && ly >= 0 && lx * LOT < M.w && ly * LOT < M.h;   // 和中心小鎮重疊的地＝公共土地
-  const lotInside = (lx, ly) => lx * LOT > WORLD.x0 && ly * LOT > WORLD.y0 && (lx + 1) * LOT < WORLD.x1 && (ly + 1) * LOT < WORLD.y1;
+  const lotInside = (lx, ly) => lx * LOT > OLD.x0 && ly * LOT > OLD.y0 && (lx + 1) * LOT < OLD.x1 && (ly + 1) * LOT < OLD.y1;   // 只有建地區能認領
   // 這個人在這格的權限：'own'（自己的地、或被授權）、'public'（公共土地）、''（別人的地或無主荒地）
   function rightAt(view, who, x, y) {
     const [lx, ly] = lotOf(x, y);
@@ -231,7 +306,7 @@
       // 這格擋不擋路（地形、小鎮建築、主層物件；地板層的橋可以讓人走過水面）
       solid(x, y) {
         x = Math.floor(x); y = Math.floor(y);
-        if (!inWorld(x, y) || edge(x, y)) return true;
+        if (!inWorld(x, y) || locked(x, y)) return true;   // 世界外、未開放區域（含邊界）
         if (inTown(x, y) && M.solid[y * M.w + x] && !SOLID_T.has(M.tiles[y * M.w + x])) return true;   // 小鎮建築、小物件
         const nd = S.node(x, y); if (nd && IT.NODES[nd] && IT.NODES[nd].solid) return true;   // 樹、石頭、莓叢（採完的樹樁不擋）
         const o = occ.get('main' + k(x, y));
@@ -261,6 +336,6 @@
     return S;
   }
 
-  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);

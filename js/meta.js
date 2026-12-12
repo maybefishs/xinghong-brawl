@@ -44,7 +44,7 @@ window.Q = window.Q || {};
     // 順序：小鎮地圖 → 沙盒共用規則 → 素材登錄表 → 小鎮 → 建造模式
     townLoading = townLoading || loadJs('town-map.js').then(() => loadJs('world/items.js')).then(() => loadJs('world/rules.js'))
       .then(() => fetch('art/world/assets.json?v=' + VER).then((r) => { if (!r.ok) throw new Error('assets'); return r.json(); })).then((a) => { Q.WORLD_ASSETS = a; })
-      .then(() => loadJs('town.js')).then(() => loadJs('world/build.js')).then(() => loadJs('world/play.js'));
+      .then(() => loadJs('town.js')).then(() => loadJs('world/build.js')).then(() => loadJs('world/play.js')).then(() => loadJs('world/map.js'));
     townLoading.then(() => { worldLock(); Q.town.open(); }, () => { townLoading = null; $('#btnWorld small').textContent = '載入失敗，再點一次'; });
   };
 

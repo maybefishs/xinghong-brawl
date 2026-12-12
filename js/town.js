@@ -29,17 +29,33 @@ window.Q = window.Q || {};
   let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null, tipNow = null;
 
   // ===== 地面：一個 chunk（16×16 格）一張畫布，看得到的才畫；地形改了只重畫那一塊，水面每 0.5 秒換格 =====
-  const GR = new Map();   // "cx,cy" → { cv, g, f:畫的時候的水面格, water:有沒有水, dirty }
+  // 最多留 GR_MAX 塊（世界變大後不會一直吃記憶體）：超過就把離鏡頭最遠的那塊畫布拿來重用
+  // 未開放區域（大肚溪以北、濁水溪以南、八卦山稜線以東）：地形照畫，再蓋一層霧＋斜線，整塊都是的就在中間寫「未開放」
+  const GR = new Map(), GR_MAX = 48;   // "cx,cy" → { cv, g, f:畫的時候的水面格, water:有沒有水, dirty, cx, cy }
+  const ANIM = new Set([WR.T.water, WR.T.sea]);
   function groundChunk(cx, cy) {
     const key = cx + ',' + cy;
     let c = GR.get(key);
-    if (!c) { const e = document.createElement('canvas'); e.width = e.height = CH * TS; c = { cv: e, g: e.getContext('2d'), f: -1, water: true, dirty: true }; GR.set(key, c); }
+    if (!c) {
+      let e;
+      if (GR.size >= GR_MAX) {   // 重用最遠的畫布
+        let far = null, fd = -1; const mx = me.x / CH, my = me.y / CH;
+        for (const [k2, v] of GR) { const d = Math.abs(v.cx - mx) + Math.abs(v.cy - my); if (d > fd) { fd = d; far = k2; } }
+        e = GR.get(far).cv; GR.delete(far);
+      } else { e = document.createElement('canvas'); e.width = e.height = CH * TS; }
+      c = { cv: e, g: e.getContext('2d'), f: -1, water: true, dirty: true, cx, cy }; GR.set(key, c);
+    }
     if (ok(A.tiles) && (c.dirty || (c.water && c.f !== waterF))) {
-      let water = false;
+      let water = false, lk = 0;
       for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
-        let k = W.tile(cx * CH + i, cy * CH + j);
-        if (k === WR.T.water) { k += waterF; water = true; } else if (!c.dirty) continue;   // 只換水面
+        const x = cx * CH + i, y = cy * CH + j, L = WR.locked(x, y);
+        let k = W.tile(x, y);
+        if (ANIM.has(k)) { k += waterF; water = true; } else if (!c.dirty) continue;   // 只換水面
         c.g.drawImage(A.tiles, k * TS, 0, TS, TS, i * TS, j * TS, TS, TS);
+        if (L) { lk++; c.g.fillStyle = 'rgba(28,30,52,.62)'; c.g.fillRect(i * TS, j * TS, TS, TS); if ((x + y) % 4 === 0) { c.g.fillStyle = 'rgba(255,255,255,.08)'; c.g.fillRect(i * TS, j * TS + 15, TS, 2); } }
+      }
+      if (c.dirty && lk === CH * CH && (cx + cy) % 2 === 0) {
+        c.g.font = '900 24px system-ui, sans-serif'; c.g.textAlign = 'center'; c.g.fillStyle = 'rgba(255,255,255,.35)'; c.g.fillText('未開放', CH * TS / 2, CH * TS / 2 + 8);
       }
       Object.assign(c, { f: waterF, water, dirty: false });
     }
@@ -93,6 +109,7 @@ window.Q = window.Q || {};
     const k = KEY[e.code];
     if (k) { e.preventDefault(); if (e.type === 'keydown') keys.add(k); else keys.delete(k); return; }
     if (e.type !== 'keydown') return;
+    if (Q.map && Q.map.key(e)) return;     // M 世界地圖（js/world/map.js）
     if (Q.play && Q.play.key(e)) return;   // 道具列 1–8、背包、使用（js/world/play.js）
     if (['KeyE', 'Enter'].includes(e.code) || (e.code === 'Space' && !Q.play)) { e.preventDefault(); act(); }
     if (e.code === 'KeyT') { e.preventDefault(); openSay(); }
@@ -361,6 +378,7 @@ window.Q = window.Q || {};
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
       if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.state === 'site' ? '#ffc93c' : '#ffffff', Math.round(fs * 0.9));
     }
+    for (const p of WR.PLACES) if (!p.town) { const x = sx(p.x + 0.5), y = sy(p.y - 3.2); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.5)); }   // 鄉鎮名
     for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
     for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {
@@ -438,6 +456,7 @@ window.Q = window.Q || {};
       else { const s = Math.min(d, 1.6 * dt); npc.x += dx / d * s; npc.y += dy / d * s; npc.m = 1; npc.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
     }
     if (Q.play) Q.play.step(dt, t);
+    if (Q.map) Q.map.step(dt);
     sendMove();
     const n = findNear();
     if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) near = n;
@@ -475,6 +494,7 @@ window.Q = window.Q || {};
   }
   function close() {
     run = false; keys.clear(); talk = null; renderTalk(); clearTimeout(wsTimer);
+    if (Q.map) { Q.map.close(); Q.map.saveFog(); }
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }

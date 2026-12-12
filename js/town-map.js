@@ -4,7 +4,8 @@
   const Q = G.Q = G.Q || {};   // 瀏覽器是 window；relay-worker 也 import 這份（globalThis），前後端同一張地圖
   const W = 48, H = 36;
   // 圖塊編號＝art/town/tiles.png 的順序（tools/town_sprites.py）
-  const T = { grass: 0, grass2: 1, flower: 2, road: 3, lineH: 4, lineV: 5, walk: 6, plaza: 7, water: 8, dirt: 10, hedge: 11 };
+  const T = { grass: 0, grass2: 1, flower: 2, road: 3, lineH: 4, lineV: 5, walk: 6, plaza: 7, water: 8, dirt: 10, hedge: 11,
+    sand: 13, sea: 14, paddy: 16, hill: 17, rock: 18, gravel: 19 };   // 13 起：彰化地圖（tools/artkit/tiles2.py 從前面的格重新上色）；water、sea 下一格是水面動畫第二格
   const SOLID_TILE = new Set([T.water, T.hedge]);
   const g = new Uint8Array(W * H);
   const fill = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y * W + x] = t; };

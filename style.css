@@ -1597,6 +1597,21 @@ body.townBuilding .townBar { display: none; }
 .tbList .short { color: #c0392b; }
 .tbList button { min-width: 64px; min-height: 40px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; font-size: 16px; }
 .tbList button:disabled { background: #ddd; color: #888; }
-/* 觸控或窄視窗（< 900）：道具列移到上方（返回列與聊天鈕之間）、格子縮成 40、只顯示 1–6 格；< 760 只顯示 1–4 格（數字鍵照用，背包看全部）*/
-@media (pointer: coarse), (max-width: 899px) { .townBar { left: auto; right: 80px; bottom: auto; top: 16px; } .tbSlot { width: 40px; height: 40px; } .tbHp { width: 48px; padding: 0 4px; } .tbBag { width: 40px; } .townToast { top: 72px; } .tbNum:nth-child(n+8) { display: none; } }
+/* 小地圖：右上（聊天鈕下面）160×160；觸控／窄螢幕 128。下方顯示目前區域 */
+.townMini { position: absolute; right: 16px; top: 80px; width: 160px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #1c1e34; box-shadow: 0 4px 0 rgba(35, 34, 46, .5); cursor: pointer; z-index: 3; }
+.townMini canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px 6px 0 0; }
+.townMini p { margin: 0; padding: 0 8px; font-size: 12px; line-height: 24px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.townMini p.z-wild { color: #ff9b9b; } .townMini p.z-safe, .townMini p.z-town { color: #9fe6a0; } .townMini p.z-build { color: #ffc93c; }
+body.townBuilding .townMini { display: none; }
+/* 世界地圖：幾乎全畫面（右邊留 80 給聊天鈕），上方分頁、下方圖例 */
+.townMap { position: absolute; inset: 16px 80px 16px 16px; display: flex; flex-direction: column; background: #fff8e0; border: 4px solid #23222e; border-radius: 8px; z-index: 7; overflow: hidden; }
+.townMap header { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 2px solid #23222e; }
+.townMap header button { min-height: 32px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; font-size: 16px; }
+.townMap header button.on { background: #ffc93c; }
+.townMap header span { flex: 1; min-width: 0; font-size: 12px; color: #5a4e3a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.townMap header [data-close] { width: 32px; padding: 0; }
+.townMap canvas { flex: 1; min-height: 0; width: 100%; }
+.tmLegend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px; list-style: none; border-top: 2px solid #23222e; font-size: 12px; font-weight: 900; }
+.tmLegend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; border: 1px solid #23222e; }/* 觸控或窄視窗（< 900）：道具列移到上方（返回列與聊天鈕之間）、格子縮成 40、只顯示 1–6 格；< 760 只顯示 1–4 格（數字鍵照用，背包看全部）*/
+@media (pointer: coarse), (max-width: 899px) { .townBar { left: auto; right: 80px; bottom: auto; top: 16px; } .tbSlot { width: 40px; height: 40px; } .tbHp { width: 48px; padding: 0 4px; } .tbBag { width: 40px; } .townToast { top: 72px; } .tbNum:nth-child(n+8) { display: none; } .townMini { width: 128px; } }
 @media (max-width: 759px) { .tbNum:nth-child(n+6) { display: none; } }

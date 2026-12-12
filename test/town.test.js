@@ -112,7 +112,8 @@ test('角色與圖塊圖檔尺寸', () => {
   const png = (f) => { const b = fs.readFileSync(path.join(root, 'art/town', f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   assert.deepEqual(png('chars1.png'), [32 * 44, 32 * 10], '9 位角色＋小米，每列 4 方向 × 11 格（idle×2、走×4、跑×4、受擊），每格 32×32');
   const [w, h] = png('tiles.png');
-  assert.equal(h, 32); assert.ok(w / 32 > Math.max(...Object.values(M.T)) + 1, '圖塊數要涵蓋所有編號（水有 2 格動畫）');
+  assert.equal(h, 32); assert.ok(w / 32 >= Math.max(...Object.values(M.T)) + 1, '圖塊數要涵蓋所有編號');
+  for (const a of [M.T.water, M.T.sea]) assert.ok(!Object.values(M.T).includes(a + 1), '水、海的下一格是動畫第二格，不能拿去當別的地形');
 });
 
 test('建築與小物件都有像素圖', () => {
@@ -152,4 +153,28 @@ test('怪物生點：不在安全區、不跟採集點同格、新手區只有�
     if (near) assert.equal(k, 'slime', `新手區 ${x},${y} 只能是黏黏`);
   }
   for (const k of Object.keys(global.Q.ITEMS.MOBS)) assert.ok(c[k] > 3, `${k} 太少：${c[k]}`);
+});
+test('彰化地圖：北大肚溪、南濁水溪、西海、東八卦山都是未開放邊界，建地區地形不變', () => {
+  const T = M.T;
+  for (const x of [-60, 24, 100]) {   // 從辦公室往北走：先過河，再來就是未開放
+    let y = 18; while (!WR.locked(x, y)) y--;
+    assert.ok(y < -70 && y > -100, `北界在大肚溪附近 x=${x} y=${y}`);
+    assert.ok([T.water, T.gravel].includes(WR.baseTile(x, y + 5)) || [T.water, T.gravel].includes(WR.baseTile(x, y + 3)), `北界前面是大肚溪 ${x}`);
+    y = 18; while (!WR.locked(x, y)) y++;
+    assert.ok(y > 220 && y < 264, `南界在濁水溪附近 x=${x} y=${y}`);
+  }
+  for (const y of [-40, 18, 150]) {
+    let x = 24; while (WR.baseTile(x, y) !== T.sea) x--;
+    assert.ok(x < -60 && x > -230, `西邊是海 y=${y} x=${x}`);
+    x = 24; while (!WR.locked(x, y)) x++;
+    assert.ok(x > 150 && x < 224, `東界在八卦山稜線 y=${y} x=${x}`);
+    const h = WR.baseTile(x - 30, y + 4); assert.ok([T.hill, T.rock, T.hedge].includes(h), `稜線前是丘陵 y=${y}（${h}）`);
+  }
+  const S = WR.store(WR.registry(ASSETS));
+  assert.equal(S.solid(24, -95), true, '未開放走不過去'); assert.equal(S.solid(-200, 18), true, '海走不過去');
+  assert.equal(WR.zoneAt(24, 28), 'town'); assert.equal(WR.zoneAt(24, -95), 'locked');
+  for (const p of WR.PLACES) { assert.ok(!WR.locked(p.x, p.y) && WR.safeAt(p.x, p.y), p.n + ' 要是開放的安全區'); assert.ok(!S.solid(p.x, p.y), p.n + ' 站得上去'); }
+  // 建地區（舊世界範圍）：能認領的土地沒變、只有道路格會變成泥土路
+  assert.ok(WR.lotInside(-7, -5) && !WR.lotInside(-9, 0) && !WR.lotInside(14, 0), '只有建地區能認領');
+  for (let y = WR.OLD.y0 + 1; y < WR.OLD.y1 - 1; y += 3) for (let x = WR.OLD.x0 + 1; x < WR.OLD.x1 - 1; x += 3) assert.ok(!WR.locked(x, y) && WR.baseTile(x, y) !== T.sea, `建地區 ${x},${y} 不能是海或未開放`);
 });

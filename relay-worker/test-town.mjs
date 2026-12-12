@@ -148,7 +148,7 @@ const walk = async (c, from, to) => {   // 一步 1 格、每 110ms 一步（跑
 t('採集、合成、商店、吃東西', async () => {
   const tk = await reg('採集者', 4); await earn(tk);   // 75 金幣
   const c = open(tk); await c.ready; const init = await c.wait('init'); let at = [init.me.x, init.me.y];
-  const S = [24.5, 28.5], cand = [];   // 出生點附近、不用工具的採集點（莓叢、香菇）；隨機挑一個，重跑不會撞到還沒長回來的
+  const S = [24.5, 28.5], cand = [];   // 只挑建地區外的生點：別的測試認領的土地上不生怪   // 出生點附近、不用工具的採集點（莓叢、香菇）；隨機挑一個，重跑不會撞到還沒長回來的
   for (let y = -40; y < 90; y++) for (let x = -60; x < 110; x++) { const n = WR.nodeAt(x, y); if (n === 'berry' || n === 'shroom') cand.push([Math.hypot(x - S[0], y - S[1]), x, y, n]); }
   cand.sort((a, b) => a[0] - b[0]); const [, NX, NY, NK] = cand[(Math.random() * 8) | 0], give = Object.keys(globalThis.Q.ITEMS.NODES[NK].give)[0];
   assert.ok(!WR.safeAt(NX, NY), '採集點不在安全區');
@@ -185,8 +185,8 @@ t('採集、合成、商店、吃東西', async () => {
 // ===== 第三批：怪物（戰鬥客戶端模擬，伺服器確認打倒、發掉落、重生計時）、回小鎮、賣掉落物 =====
 t('打怪掉落、回小鎮、賣掉', async () => {
   const tk = await reg('打怪的', 6), c = open(tk); await c.ready; const init = await c.wait('init'); let at = [init.me.x, init.me.y];
-  const S = [24.5, 28.5], cand = [];
-  for (let y = WR.WORLD.y0; y < WR.WORLD.y1; y++) for (let x = WR.WORLD.x0; x < WR.WORLD.x1; x++) if (WR.mobAt(x, y) === 'slime') cand.push([Math.hypot(x - S[0], y - S[1]), x, y]);
+  const S = [24.5, 28.5], cand = [];   // 只挑建地區外的生點：別的測試認領的土地上不生怪
+  for (let y = WR.WORLD.y0; y < WR.WORLD.y1; y++) for (let x = WR.WORLD.x0; x < WR.WORLD.x1; x++) if (WR.mobAt(x, y) === 'slime' && !WR.lotInside(...WR.lotOf(x, y))) cand.push([Math.hypot(x - S[0], y - S[1]), x, y]);
   cand.sort((a, b) => a[0] - b[0]); const [, MX, MY] = cand[(Math.random() * 4) | 0], [, FX, FY] = cand[cand.length - 1];
   assert.ok(!WR.safeAt(MX, MY), '怪物不在安全區');
   let r = await op(c, { op: 'kill', x: MX, y: MY }); assert.equal(r.e, 'far', '離太遠不算');
