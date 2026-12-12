@@ -16,8 +16,9 @@ jobs:
       - name: 檢查星鴻物語分包
         run: |
           test -s css/town.css
+          test -s art/town/controls.svg
           test -s art/world/assets.json
-          for f in js/town{,-map}.js js/world/{build,items,map,play,regions,rules}.js js/meta.js; do node --check "$f"; done
+          for f in js/town{,-map}.js js/world/{build,items,map,play,regions,rules}.js js/meta.js js/main.js relay-worker/test-town.mjs; do node --check "$f"; done
   art:   # 素材工作流：自我測試＋所有已登錄素材重新驗證（尺寸、透明、貼底、色數、動畫格）
     runs-on: ubuntu-latest
     env: { ARTKIT_HOME: /tmp/artkit }

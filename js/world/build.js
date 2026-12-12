@@ -14,6 +14,7 @@ window.Q = window.Q || {};
   let alt = Q.store.get('qsj.buildAlt') === '1';   // 付款路線：金幣（快）／材料（採集、合成、掉落），有材料價的素材才看得到差別
 
   function toggle(v = !on) {
+    if (v) { Q.map?.close(); Q.play?.panel(''); T.resetInput(); }
     on = v; panel.hidden = !on; document.body.classList.toggle('townBuilding', on); $('#townBuildBtn').classList.toggle('on', on);
     hover = sel = null; if (on) render();
   }
@@ -25,12 +26,15 @@ window.Q = window.Q || {};
   }
   const chip = (txt, act, f) => { const b = el('button', 'chip' + (act ? ' on' : ''), txt); b.type = 'button'; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
   function render() {
+    const offset = panel.querySelector('.tbCats')?.scrollLeft || 0, toolOffset = $('#tbTools').scrollLeft;
     $('#tbTools').replaceChildren(...TOOLS.map(([k, n]) => chip(n, tool === k, () => { tool = k; sel = null; lotAt = null; render(); })), chip('復原', false, undo));
+    $('#tbTools').scrollLeft = toolOffset;
     const box = $('#tbBody'); box.replaceChildren(); $('#tbEdit').hidden = true;
     if (tool === 'place') {
       box.append(el('div', 'chips tbCats', null));
       box.firstChild.replaceChildren(...Object.entries(CATS).map(([k, n]) => chip(n, cat === k, () => { cat = k; render(); })), chip(flip ? '左右翻轉：開' : '左右翻轉：關', flip, () => { flip ^= 1; render(); }),
         chip(alt ? '付款：材料' : '付款：金幣', alt, () => { alt = !alt; Q.store.set('qsj.buildAlt', alt ? '1' : ''); render(); msg(alt ? '用材料蓋：有材料價的素材扣材料（採集、合成、怪物掉落）' : '用金幣蓋（玩其他模式賺的）'); }));
+      box.firstChild.scrollLeft = offset;
       const grid = el('div', 'tbItems');
       for (const d of Object.values(DEFS)) {
         if (d.off || (d.cat || 'furn') !== cat) continue;

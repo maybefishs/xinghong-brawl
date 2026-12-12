@@ -201,6 +201,92 @@ t('打怪掉落、回小鎮、賣掉', async () => {
   r = await op(c, { op: 'craft', r: 'sell_goo' }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.equal(r.wal.coins, 2, '賣黏液 +2 金幣'); assert.ok(!r.wal.bag.goo);
   c.ws.close();
 });
+// 僅供獨立的本機測試世界使用，實際送出移動、採集、合成、買賣與建造。約需一分鐘。
+if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集、做工具、賣鐵、認地、種樹、重連', async () => {
+  assert.ok(['127.0.0.1','localhost'].includes(new URL(BASE).hostname));
+  const tok = await reg('鎮上散步', 1), c = open(tok);
+  await c.ready;
+  const init = await c.wait('init');
+  assert.equal(init.wal.coins, 0);
+  const world = WR.store({}), used = new Set();
+  let x = Math.floor(init.me.x), y = Math.floor(init.me.y);
+  async function go(find) {
+    const q = [{x,y}], visited = new Set([[x,y].join(',')]);
+    for (const point of q) {
+      const target = find(point.x,point.y);
+      if (target) {
+        const route = [];
+        for (let p = point; p.prev; p = p.prev) route.push(p);
+        for (const p of route.reverse()) {
+          await sleep(165);
+          c.send({t:'mv',x:p.x+.5,y:p.y+.5,d:0,m:2});
+        }
+        x = point.x; y = point.y;
+        return target;
+      }
+      for (const [a,b] of [[point.x+1,point.y],[point.x-1,point.y],[point.x,point.y-1],[point.x,point.y+1]]) {
+        const id = a+','+b;
+        if (!visited.has(id) && !world.solid(a,b)) {
+          visited.add(id); q.push({x:a,y:b,prev:point});
+        }
+      }
+    }
+    assert.fail('走不到下一個目標');
+  }
+  const perform = async o => {
+    const reply = await op(c,o);
+    assert.equal(reply.t,'ok',JSON.stringify([o,reply.e]));
+    return reply;
+  };
+  async function gather(need, h) {
+    while (Object.values(need).some(n => n > 0)) {
+      const [a,b,k] = await go((u,v) => {
+        for (const [i,j] of [[u+1,v],[u-1,v],[u,v+1],[u,v-1]]) {
+          const type = WR.nodeAt(i,j);
+          if (need[type] > 0 && !used.has(i+','+j)) return [i,j,type];
+        }
+      });
+      used.add(a+','+b);
+      await sleep(globalThis.Q.ITEMS.NODES[k].t * (h ? 450 : 1000));
+      const reply = await op(c, {op:'gather',x:a,y:b,h});
+      if (reply.e === 'no_node') continue; // 前一輪尚未重生
+      assert.equal(reply.t,'ok',JSON.stringify([a,b,k,reply.e]));
+      need[k]--;
+    }
+  }
+  try {
+    await gather({tree:5,rock:2,grass:2});
+    await perform({op:'craft',r:'rope'});
+    await perform({op:'craft',r:'pick'});
+    await gather({ore:6},'pick');
+    for (let i=0;i<8;i++) await perform({op:'craft',r:'iron'});
+    c.send({t:'home'});
+    const fix = await c.wait('fix'); x=Math.floor(fix.x); y=Math.floor(fix.y);
+    const door = globalThis.Q.TOWN_MAP.buildings.find(b=>b.act==='shop').door;
+    await go((u,v)=>u===door[0] && v===door[1]);
+    for(let i=0;i<8;i++) await perform({op:'craft',r:'sell_iron'});
+    let lot;
+    for (const [lx,ly] of CAND) {
+      const result=await op(c,{op:'claim',lx,ly});
+      if(result.e==='lot_taken') continue;
+      assert.equal(result.t,'ok',JSON.stringify(result.e));
+      lot=[lx,ly]; break;
+    }
+    assert.ok(lot);
+    const px=lot[0]*WR.LOT+2, py=lot[1]*WR.LOT+2;
+    const tree=await perform({op:'place',d:'tree',x:px,y:py});
+    c.ws.close(); await sleep(300);
+    const again=open(tok); await again.ready;
+    try {
+      const after=await again.wait('init');
+      assert.equal(after.wal.coins,tree.wal.coins);
+      again.send({t:'ch',c:[WR.chunkOf(px,py)]});
+      const chunk=await again.wait('chunk');
+      assert.ok(chunk.o.some(o=>o.id===tree.id && o.ow===init.you));
+      assert.ok(chunk.l.some(([a,b,l])=>a===lot[0] && b===lot[1] && l.ow===init.you));
+    } finally { again.ws.close(); }
+  } finally { c.ws.close(); }
+});
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.message); }

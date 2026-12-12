@@ -67,28 +67,50 @@ window.Q = window.Q || {};
         paintChunk(x, y);
   }
 
-  // ===== 小地圖：右上、80×80 格（觸控／窄螢幕 64×64）、每 0.2 秒重畫；點一下開世界地圖 =====
+  // ===== 小地圖：右上、80×50 格（觸控／窄螢幕 64×40）、每 0.2 秒重畫；點一下開世界地圖 =====
   const box = document.createElement('div'); box.id = 'townMini'; box.className = 'townMini'; box.title = '地圖（M）';
   box.innerHTML = '<canvas></canvas><p></p>';
+  box.setAttribute('role','button'); box.tabIndex = 0; box.setAttribute('aria-label','開啟世界地圖');
+  box.addEventListener('keydown', e => {
+    if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openMap('changhua'); }
+  });
   $('#town').append(box);
   const mc = box.querySelector('canvas'), mg = mc.getContext('2d'), cap = box.querySelector('p');
   box.addEventListener('click', (e) => { e.stopPropagation(); openMap('changhua'); });
   box.addEventListener('pointerdown', (e) => e.stopPropagation());
   let miniT = 0, zoneNow = '';
+  // 只標方向與格距。使用共用地圖的地點 ID，縮放或重新開圖不另存一份座標。
+  let destination = WR.PLACES.find(p => p.id === Q.store.get('qsj.waypoint.changhua'));
+  const pins = [];
+  const guide = document.createElement('small');
+  guide.hidden = true;
+  box.append(guide);
+  function waypoint() {
+    guide.hidden = !destination;
+    if (!destination) return;
+    const dx = destination.x + 0.5 - me.x, dy = destination.y + 0.5 - me.y;
+    const distance = Math.round(Math.hypot(dx,dy));
+    const arrow = ['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(dy,dx) * 4 / Math.PI) + 8) % 8];
+    const name = destination.sub || destination.n;
+    const label = distance <= 3 ? '抵達' + name : arrow + ' ' + name + ' ' + distance + '格';
+    if (guide.textContent !== label) guide.textContent = label;
+  }
   function nearPlace() { let b = null, bd = 40; for (const p of WR.PLACES) { const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; b = p; } } return b; }
   function drawMini() {
-    const px = mc.clientWidth || 160, n = px >= 160 ? 80 : 64, s = 2;
-    if (mc.width !== n * s) { mc.width = mc.height = n * s; }
+    waypoint();
+    const n = box.offsetWidth >= 160 ? 80 : 64, s = 2;
+    const h = Math.round(n / 1.6);
+    if (mc.width !== n * s) { mc.width = n * s; mc.height = h * s; }
     mg.imageSmoothingEnabled = false; mg.fillStyle = '#1c1e34'; mg.fillRect(0, 0, mc.width, mc.height);
-    const x0 = Math.round(me.x - n / 2), y0 = Math.round(me.y - n / 2);
-    paintArea(x0, y0, x0 + n, y0 + n);
-    mg.drawImage(ov, x0 - B.x0, y0 - B.y0, n, n, 0, 0, n * s, n * s);
-    fogOver(mg, x0, y0, x0 + n, y0 + n, s, x0, y0, 0.92);
+    const x0 = Math.round(me.x - n / 2), y0 = Math.round(me.y - h / 2);
+    paintArea(x0, y0, x0 + n, y0 + h);
+    mg.drawImage(ov, x0 - B.x0, y0 - B.y0, n, h, 0, 0, n * s, h * s);
+    fogOver(mg, x0, y0, x0 + n, y0 + h, s, x0, y0, 0.92);
     const dot = (x, y, c, r) => { mg.fillStyle = c; mg.fillRect(Math.round((x - x0) * s - r), Math.round((y - y0) * s - r), r * 2, r * 2); };
     if (Q.play && Q.play.mobs) for (const m of Q.play.mobs.values()) if (!m.dead) dot(m.x, m.y, '#ff6b6b', 2);
     for (const o of Wd.others.values()) dot(o.x, o.y, '#ffffff', 2);
     mg.fillStyle = '#ffc93c'; mg.strokeStyle = '#23222e'; mg.lineWidth = 2;   // 自己：箭頭朝面向
-    const a = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][me.d] || 0, cx = n / 2 * s, cy = n / 2 * s;
+    const a = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][me.d] || 0, cx = n / 2 * s, cy = h / 2 * s;
     mg.beginPath(); mg.moveTo(cx + Math.cos(a) * 7, cy + Math.sin(a) * 7); mg.lineTo(cx + Math.cos(a + 2.4) * 6, cy + Math.sin(a + 2.4) * 6); mg.lineTo(cx + Math.cos(a - 2.4) * 6, cy + Math.sin(a - 2.4) * 6); mg.closePath(); mg.stroke(); mg.fill();
     const z = WR.zoneAt(Math.floor(me.x), Math.floor(me.y)), p = nearPlace(), txt = `${WR.ZONES[z]}${p && z !== 'town' ? '・' + p.n + '附近' : ''}`;
     if (txt !== zoneNow) { zoneNow = txt; cap.textContent = txt; cap.className = 'z-' + z; }
@@ -124,6 +146,21 @@ window.Q = window.Q || {};
     const b = e.target.closest('button');
     if (b && b.dataset.close !== undefined) return closeMap();
     if (b && b.dataset.tab) return openMap(b.dataset.tab);
+    if (e.target === wc && tab === 'changhua') {
+      const rect = wc.getBoundingClientRect(), k = wc.width / rect.width;
+      const x = (e.clientX - rect.left) * k, y = (e.clientY - rect.top) * k;
+      let nearest, best = 20 * k;
+      for (const pin of pins) {
+        const d = Math.min(Math.hypot(pin.x-x, pin.y-y), Math.hypot(Math.max(0, Math.abs(pin.a-x)-pin.w), pin.b-y));
+        if (d < best) { nearest = pin.p; best = d; }
+      }
+      if (nearest) {
+        destination = destination === nearest ? undefined : nearest;
+        Q.store.set('qsj.waypoint.changhua', destination?.id || '');
+        waypoint(); describe();
+      }
+      return;
+    }
     if (e.target === wc && tab === 'taiwan' && fit) {   // 點縣市
       const r = wc.getBoundingClientRect(), k = wc.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
       let best = null, bd = 40 * k; for (const g of REGIONS) { const [gx, gy] = fit(g.c); const d = Math.hypot(gx - x, gy - y); if (d < bd) { bd = d; best = g; } }
@@ -131,31 +168,57 @@ window.Q = window.Q || {};
     }
   });
   const LEGEND = [['安全區', '#9fe6a0'], ['建地區（可認領土地）', '#ffc93c'], ['道路', '#b08c62'], ['野外（採集、怪物）', '#5f9a3a'], ['未開放', '#3a3c58'], ['你', '#ffc93c']];
+  function describe() {
+    info.textContent = tab === 'taiwan' ? '目前開放彰化，點選進入' :
+      destination ? '已標記' + destination.n + '，再點一次取消。小地圖顯示直線格距。' : '點地名標記方向，回到小地圖看距離';
+  }
   function openMap(t) {
+    if (Q.build?.isOn()) Q.build.toggle(false);
+    Q.play?.panel('');
+    Wd.resetInput();
     tab = t; dlg.hidden = false;
     for (const b of dlg.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
     dlg.querySelector('.tmLegend').innerHTML = t === 'changhua' ? LEGEND.map(([n, c]) => `<li><i style="background:${c}"></i>${n}</li>`).join('') : '<li><i style="background:#ffc93c"></i>可遊玩</li><li><i style="background:#5a5c78"></i>未開放</li>';
-    info.textContent = t === 'changhua' ? '彰化縣：北到大肚溪、南到濁水溪、西臨台灣海峽、東到八卦山' : '台灣：目前開放彰化（點彰化進入）';
+    describe();
     cancelAnimationFrame(raf); drawMap();
   }
-  function closeMap() { dlg.hidden = true; tab = ''; cancelAnimationFrame(raf); }
+  function closeMap() { miniT = 0; dlg.hidden = true; tab = ''; cancelAnimationFrame(raf); }
   function drawMap() {
     if (!tab) return;
     const r = wc.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
     wc.width = Math.round(r.width * dpr); wc.height = Math.round(r.height * dpr);
     const W = wc.width, H = wc.height, g = wg; g.imageSmoothingEnabled = false;
     g.fillStyle = '#20304a'; g.fillRect(0, 0, W, H);
-    const fs = Math.round(14 * dpr), text = (s, x, y, c, size = fs) => { g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, size / 4); g.strokeStyle = '#23222e'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
+    const fs = Math.round((H / dpr < 320 ? 12 : 16) * dpr), text = (s, x, y, c, size = fs) => { g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, size / 4); g.strokeStyle = '#23222e'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
     if (tab === 'changhua') {
       paintArea(B.x0, B.y0, B.x1, B.y1);
       const k = Math.min(W / OW, H / OH), ox = (W - OW * k) / 2, oy = (H - OH * k) / 2, X = (x) => ox + (x - B.x0) * k, Y = (y) => oy + (y - B.y0) * k;
       g.drawImage(ov, ox, oy, OW * k, OH * k);
-      fogOver(g, B.x0, B.y0, B.x1, B.y1, k, B.x0 - ox / k, B.y0 - oy / k, 0.86);
+      fogOver(g, B.x0, B.y0, B.x1, B.y1, k, B.x0 - ox / k, B.y0 - oy / k, 0.68);
       const O = WR.OLD;   // 建地區
       g.setLineDash([6 * dpr, 4 * dpr]); g.strokeStyle = '#ffc93c'; g.lineWidth = 2 * dpr; g.strokeRect(X(O.x0), Y(O.y0), (O.x1 - O.x0) * k, (O.y1 - O.y0) * k); g.setLineDash([]);
       g.strokeStyle = '#9fe6a0'; for (const p of WR.PLACES) { const rr = (p.town ? 30 : WR.SAFE + 3) * k; g.beginPath(); g.arc(X(p.x), Y(p.y), rr, 0, Math.PI * 2); g.stroke(); }
-      for (const L of WR.LABELS) text(L.n, X(L.x), Y(L.y), L.lock ? '#9a9cb8' : '#cfe8ff', Math.round(fs * 0.9));
-      for (const p of WR.PLACES) text(p.n, X(p.x), Y(p.y) - 4 * dpr, p.town ? '#ffc93c' : '#ffffff', p.town ? Math.round(fs * 1.15) : fs);
+      // 地名保留原座標，窄螢幕才將文字往空白處挪，避免北斗與田中互蓋。
+      const used = [];
+      pins.length = 0;
+      function placeLabel(p, color, size) {
+        const x = X(p.x), y = Y(p.y), pad = 4 * dpr, w = p.n.length * size / 2 + pad;
+        for (const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0],[0,2],[0,-2],[-1,-1],[1,1]]) {
+          const a = Math.max(w, Math.min(W-w, x + dx * (w+pad)));
+          const b = Math.max(size+pad, Math.min(H-pad, y+size/2 + dy*(size+pad)));
+          if (used.some(r => Math.abs(a-r.a) < w+r.w && Math.abs(b-r.b) < Math.max(size,r.size)+pad)) continue;
+          if (p.id) pins.push({p,x,y,a,b:b-size/2,w});
+          if (p === destination) {
+            g.strokeStyle = '#ffce52'; g.lineWidth = 3*dpr;
+            g.beginPath(); g.arc(x,y,9*dpr,0,Math.PI*2); g.stroke();
+            g.fillStyle = '#ffce52'; g.beginPath(); g.arc(x,y,3*dpr,0,Math.PI*2); g.fill();
+          }
+          text(p.n, a, b, p === destination ? '#ffdb72' : color, size);
+          used.push({a,b,w,size}); return;
+        }
+      }
+      for (const p of WR.PLACES) placeLabel(p, p.town ? '#ffdb72' : '#fffaf1', p.town ? fs + 2*dpr : fs);
+      for (const L of WR.LABELS) placeLabel(L, L.lock ? '#aebcce' : '#c4e5ff', Math.round(fs * 0.9));
       for (const o of Wd.others.values()) { g.fillStyle = '#ffffff'; g.fillRect(X(o.x) - 2 * dpr, Y(o.y) - 2 * dpr, 4 * dpr, 4 * dpr); }
       const pulse = 4 + 2 * Math.sin(performance.now() / 200);
       g.fillStyle = '#ffc93c'; g.strokeStyle = '#23222e'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(me.x), Y(me.y), pulse * dpr, 0, Math.PI * 2); g.fill(); g.stroke();

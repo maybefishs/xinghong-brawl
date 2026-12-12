@@ -1,23 +1,8 @@
 /* 星鴻物語（小鎮、建造、道具列、地圖）的樣式：進星鴻物語才由 js/meta.js 載入。由 tools/split-town-css.js 從 style.css 拆出，之後直接改這裡 */
-/* 多人房間：裝備稱號 */
 
 /* ===== 星鴻物語（像素小鎮）===== */
 #town { position: fixed; inset: 0; padding: 0; background: #2b5b28; overflow: hidden; touch-action: none; user-select: none; }
 #townCv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-.townTop { position: absolute; left: 16px; top: 16px; display: flex; gap: 16px; align-items: center; padding: 8px 16px 8px 8px; background: rgba(28, 26, 40, .82); border: 2px solid #23222e; border-radius: 8px; color: #fff; font-size: 16px; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
-.townTop b { font-size: 20px; letter-spacing: .08em; }
-.townTop .back { position: static; margin: 0; }
-#townNet { font-size: 12px; color: #ffb3a8; }
-#townNet.on { color: #9fe6a0; }
-.townTip { position: absolute; left: 50%; bottom: 40px; max-width: calc(100% - 352px); overflow: hidden; text-overflow: ellipsis; translate: -50% 0; margin: 0; padding: 8px 16px; background: #fff8e0; color: #23222e; border: 2px solid #23222e; border-radius: 8px; font-weight: 900; font-size: 16px; pointer-events: none; white-space: nowrap; }
-.townJoy { position: absolute; left: 32px; bottom: 32px; width: 128px; height: 128px; border-radius: 50%; background: rgba(255,255,255,.16); border: 2px solid rgba(255,255,255,.5); touch-action: none; }
-.townJoy i { position: absolute; left: 40px; top: 40px; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.85); border: 2px solid #23222e; pointer-events: none; }
-.townBtns { position: absolute; right: 32px; bottom: 32px; display: flex; gap: 16px; align-items: flex-end; }
-.townBtns button { width: 64px; height: 64px; padding: 0; white-space: nowrap; border-radius: 50%; border: 2px solid #23222e; background: #fff; color: #23222e; font-weight: 900; font-size: 16px; box-shadow: 0 4px 0 #23222e; }
-.townBtns #townAct { width: 80px; height: 80px; background: #c9c9c9; font-size: 20px; }
-.townBtns #townAct.ready { background: #ffc93c; }
-.townBtns button:active { translate: 0 4px; box-shadow: none; }
-@media (pointer: fine) { .townJoy { display: none; } .townTip { max-width: calc(100% - 256px); } .townBtns button { width: 56px; height: 56px; font-size: 12px; } .townBtns #townAct { width: 64px; height: 64px; font-size: 16px; }}
 .townSay { position: absolute; left: 50%; bottom: 128px; translate: -50% 0; display: flex; gap: 8px; width: min(480px, calc(100% - 32px)); }
 .townSay input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; font-size: 16px; }
 .townSay button { height: 48px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; }
@@ -34,7 +19,6 @@
 .townIntro p { margin: 0; font-size: 20px; letter-spacing: .3em; }
 .townIntro button { position: absolute; right: 32px; top: 32px; height: 40px; padding: 0 16px; border: 2px solid #fff; border-radius: 8px; background: transparent; color: #fff; font-size: 16px; }
 /* 星鴻物語建造模式：桌機／橫向靠右側欄（寬 320），直向手機改成下方面板（高 40vh）；8pt 格線、字級 12/16/20 */
-.townBtns #townBuildBtn.on { background: #9fe6a0; }
 .townBuild { position: absolute; right: 16px; top: 96px; bottom: 16px; width: min(320px, 40vw); display: flex; flex-direction: column; gap: 8px; padding: 16px; background: rgba(255, 248, 224, .96); color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(0,0,0,.3); z-index: 2; overflow: hidden; touch-action: auto; user-select: auto; }
 .townBuild header { display: flex; align-items: center; gap: 8px; }
 .townBuild header b { font-size: 20px; }
@@ -60,34 +44,10 @@
 .tbEdit input[type=checkbox] { width: 24px; height: 24px; }
 .tbMsg { margin: 0; min-height: 24px; font-size: 12px; font-weight: 700; color: #2f6b34; }
 .tbMsg.bad { color: #b3261e; }
-body.townBuilding .townBtns { right: calc(min(320px, 40vw) + 48px); }
-body.townBuilding .townTip, body.townBuilding #chatBtn { display: none; }
-@media (max-height: 480px) { .townBuild { top: 16px; padding: 8px 16px; } .townBuild header b { font-size: 16px; }}
-@media (orientation: portrait) {
-  .townBuild { left: 16px; right: 16px; top: auto; width: auto; height: 40vh; }
-  body.townBuilding .townBtns { right: 16px; bottom: calc(40vh + 32px); }
-  body.townBuilding .townJoy { bottom: calc(40vh + 32px); }}
-/* 星鴻物語道具列（1–8）：桌機左下（沒有搖桿的位置）、每格 48；觸控（橫向）右上、聊天鈕左邊、每格 40；圖示 32 原尺寸像素 */
-.townBar { position: absolute; left: 16px; bottom: 16px; display: flex; background: rgba(28, 26, 40, .82); border: 2px solid #23222e; border-radius: 8px; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
-.tbSlot { position: relative; width: 48px; height: 48px; padding: 0; border: 0; border-right: 2px solid rgba(255,255,255,.12); background: transparent; color: #fff; }
-.tbSlot:last-child { border-right: 0; }
-.tbSlot.on { background: rgba(255, 201, 60, .35); box-shadow: inset 0 0 0 2px #ffc93c; }
 .tIc { display: inline-block; flex: none; width: 32px; height: 32px; background: url(../art/world/items.png) no-repeat; image-rendering: pixelated; }
 .tbSlot i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .tbSlot small { position: absolute; left: 4px; top: 0; font-size: 12px; line-height: 16px; color: rgba(255,255,255,.6); }
 .tbSlot b { position: absolute; right: 4px; bottom: 0; font-size: 12px; line-height: 16px; text-shadow: 0 0 2px #23222e, 0 0 2px #23222e; }
-.townToast { position: absolute; left: 50%; top: 96px; translate: -50% 0; margin: 0; padding: 8px 16px; background: rgba(28, 26, 40, .82); color: #fff; border-radius: 8px; font-size: 16px; font-weight: 900; pointer-events: none; white-space: nowrap; }
-.townBtns #townRunBtn.on { background: #9fe6a0; }
-@media (pointer: fine) { .townTip { bottom: 80px; }}
-body.townBuilding .townBar { display: none; }
-/* 血量（道具列最左）與背包鈕（最右） */
-.tbHp { display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 64px; padding: 0 8px; border-right: 2px solid rgba(255,255,255,.12); color: #fff; }
-.tbHp b { font-size: 12px; line-height: 12px; color: #ff9b9b; }
-.tbHp em { display: block; height: 8px; background: #23222e; border-radius: 4px; overflow: hidden; }
-.tbHp em i { display: block; height: 100%; background: #ff6b6b; transition: width .2s; }
-.tbHp span { font-size: 12px; line-height: 12px; }
-.tbHp.low em i { background: #ffc93c; animation: tbLow .8s steps(2) infinite; }
-.tbBag { width: 64px; font-weight: 900; font-size: 12px; background: rgba(255, 201, 60, .2); }
 /* 背包／合成／商店面板：黃金矩形 480×296，畫面中央偏上 */
 .townBag { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(480px, calc(100% - 32px)); height: min(296px, calc(100% - 32px)); display: flex; flex-direction: column; background: #fff8e0; color: #23222e; border: 4px solid #23222e; border-radius: 8px; box-shadow: 0 8px 0 rgba(35, 34, 46, .5); z-index: 6; }
 .townBag header { display: flex; gap: 8px; padding: 8px; border-bottom: 2px solid #23222e; }
@@ -110,13 +70,8 @@ body.townBuilding .townBar { display: none; }
 .tbList .short { color: #c0392b; }
 .tbList button { min-width: 64px; min-height: 40px; border: 2px solid #23222e; border-radius: 8px; background: #ffc93c; font-weight: 900; font-size: 16px; }
 .tbList button:disabled { background: #ddd; color: #888; }
-/* 小地圖：右上（聊天鈕下面）160×160；觸控／窄螢幕 128。下方顯示目前區域 */
-.townMini { position: absolute; right: 16px; top: 80px; width: 160px; padding: 0; border: 2px solid #23222e; border-radius: 8px; background: #1c1e34; box-shadow: 0 4px 0 rgba(35, 34, 46, .5); cursor: pointer; z-index: 3; }
-.townMini canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px 6px 0 0; }
-.townMini p { margin: 0; padding: 0 8px; font-size: 12px; line-height: 24px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .townMini p.z-wild { color: #ff9b9b; } .townMini p.z-safe, .townMini p.z-town { color: #9fe6a0; } .townMini p.z-build { color: #ffc93c; }
 body.townBuilding .townMini { display: none; }
-/* 世界地圖：幾乎全畫面（右邊留 80 給聊天鈕），上方分頁、下方圖例 */
 .townMap { position: absolute; inset: 16px 80px 16px 16px; display: flex; flex-direction: column; background: #fff8e0; border: 4px solid #23222e; border-radius: 8px; z-index: 7; overflow: hidden; }
 .townMap header { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 2px solid #23222e; }
 .townMap header button { min-height: 32px; padding: 0 16px; border: 2px solid #23222e; border-radius: 8px; background: #fff; font-weight: 900; font-size: 16px; }
@@ -126,5 +81,142 @@ body.townBuilding .townMini { display: none; }
 .townMap canvas { flex: 1; min-height: 0; width: 100%; }
 .tmLegend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px; list-style: none; border-top: 2px solid #23222e; font-size: 12px; font-weight: 900; }
 .tmLegend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; border: 1px solid #23222e; }
-@media (pointer: coarse), (max-width: 899px) { .townBar { left: auto; right: 80px; bottom: auto; top: 16px; } .tbSlot { width: 40px; height: 40px; } .tbHp { width: 48px; padding: 0 4px; } .tbBag { width: 40px; } .townToast { top: 72px; } .tbNum:nth-child(n+8) { display: none; } .townMini { width: 128px; }}
-@media (max-width: 759px) { .tbNum:nth-child(n+6) { display: none; }}
+/* 控制環和角色格維持等寬，地圖與面板依可視安全區縮放。 */
+#town {
+  --edge-x: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge-y: max(16px, env(safe-area-inset-bottom));
+  --edge-top: max(16px, env(safe-area-inset-top));
+  --ink: #172236; --deep: #24364b; --paper: #fff5d9; --gold: #ffcd54;
+  --rim: inset 0 0 0 2px #ffffff38, 0 4px 0 #111e30a8;
+  --slot: 48px; --stick: 128px;
+}
+#town button { touch-action: manipulation; font-family: inherit; -webkit-tap-highlight-color: transparent; }
+#town button:focus-visible, .townMini:focus-visible { outline: 4px solid #68e6df; outline-offset: 4px; }
+.townTop { position: absolute; left: var(--edge-x); top: var(--edge-top); display: flex; align-items: center; gap: 8px; }
+.townTop .back, .townIdentity, .townBar, .townMini, .townTip, .townToast {
+  background: var(--ink); border: 2px solid var(--ink); box-shadow: var(--rim); border-radius: 16px; color: var(--paper);
+}
+.townTop .back { position: static; min-height: 0; margin: 0; padding: 0 0 8px; width: 48px; height: 48px; font-size: 40px; line-height: 32px; background: var(--paper); color: var(--ink); }
+.townIdentity { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: linear-gradient(120deg, #2d4c62, #19283f); }
+#townAvatar { width: 48px; height: 48px; image-rendering: pixelated; background: #73b8b1 url(../art/town/chars1.png) no-repeat; background-size: 2112px 480px; border-radius: 12px; box-shadow: inset 0 -8px #439393; }
+#townName, #townCoins, #townNet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 24px; max-width: 104px; }
+.townStats { border-left: 2px solid #70808d; padding-left: 8px; }
+#townCoins { color: var(--gold); max-width: 80px; }
+#townCoins::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 4px; background: #ffcf52; border-radius: 50%; box-shadow: inset 2px 2px #fff4a1, 0 2px #c47b39; }
+#townNet { color: #ffb6a1; max-width: 80px; font-size: 12px; line-height: 16px; }
+#townNet.on { color: #8cecd5; }
+#townNet:not(.on) {
+  position: absolute; left: 0; top: calc(100% + 8px); max-width: min(320px, 52vw); width: max-content;
+  white-space: normal; background: var(--ink); color: #ffe1b0; padding: 4px 8px; border-radius: 8px; pointer-events: none;
+}
+.tbHp { width: 104px; position: relative; font-size: 12px; line-height: 16px; font-weight: 900; }
+.tbHp em { display: block; overflow: hidden; background: #14182b; height: 16px; border-radius: 8px; }
+.tbHp em i { display: block; height: 100%; background: linear-gradient(#ff9279 28%, #eb565f 30%); transition: width .2s; }
+.tbHp span { position: absolute; inset: 0; color: white; text-align: center; text-shadow: 0 1px 2px #50172f, 1px 0 2px #50172f; }
+.tbHp.low em i { background: #ff962e; }
+.townJoy { position: absolute; left: var(--edge-x); bottom: var(--edge-y); width: var(--stick); height: var(--stick); border-radius: 50%; outline: 4px solid #111e3066; border: 4px solid #f9edcd8c; background: radial-gradient(circle, #1a294266 44%, #1721368c 45%); touch-action: none; }
+.townJoy::before,.townJoy::after { content: ''; position: absolute; inset: 8px calc(50% - 4px); border-block: 8px solid #fff5d9ad; }
+.townJoy::after { transform: rotate(90deg); }
+.townJoy i { position: absolute; left: calc(50% - 24px); top: calc(50% - 24px); width: 48px; height: 48px; border-radius: 50%; background: #fff4d6; box-shadow: inset 0 -4px #eabd83,0 4px 0 #151e3880; border: 2px solid var(--ink); pointer-events: none; }
+@media (pointer: fine) { .townJoy { display: none; } }
+.townBtns { position: absolute; right: var(--edge-x); bottom: var(--edge-y); display: grid; grid-template-columns: 56px 80px; grid-template-rows: 56px 80px; gap: 8px; place-items: center; pointer-events: none; }
+.townBtns button { pointer-events: auto; display: grid; align-content: center; justify-items: center; padding: 0; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); box-shadow: inset 0 -4px #d3b783, 0 4px #152335a8; font-size: 12px; font-weight: 900; line-height: 16px; width: 56px; height: 56px; border-radius: 50%; }
+.townBtns button::before,.tbBag::before { content: ''; display: block; width: 32px; height: 32px; margin: 0 auto; background: url(../art/town/controls.svg) var(--ic, 0) 0 / 224px 32px no-repeat; }
+#townRunBtn { --ic: -32px; grid-area: 2 / 1; }
+#townBuildBtn { --ic: -64px; }
+#townSayBtn { --ic: -96px; }
+#townAct { --ic: -128px; width: 80px; height: 80px; background: var(--gold); font-size: 16px; line-height: 20px; box-shadow: inset 0 -8px #e79636, inset 0 4px #fff5b0, 0 4px #152335a8; }
+#townAct.ready { outline: 4px solid #fff0a6; }
+#townAct[data-action="採集"], #townAct[data-action="採集中"] { --ic: -160px; }
+#townAct[data-action="攻擊"] { --ic: -192px; background: #ff9460; }
+.townBtns button.on { background: #85ead4; box-shadow: inset 0 -4px #47adab, 0 4px #152335a8; }
+.townBtns button:active, .townBar button:active { translate: 0 4px; box-shadow: none; }
+.townBar { position: absolute; left: 50%; bottom: var(--edge-y); translate: -50% 0; display: grid; grid-template-columns: repeat(9, var(--slot)); padding: 4px; gap: 4px; }
+.tbSlot { position: relative; width: var(--slot); height: var(--slot); min-height: 0; padding: 0; background: #33485f; border-radius: 8px; border: 0; color: white; box-shadow: inset 0 -4px #203349; }
+.tbSlot.on { background: #87632f; box-shadow: inset 0 0 0 2px var(--gold); }
+.tbBag { background: var(--gold); box-shadow: inset 0 -4px #dc9342; }
+.tbSlot:has(.tIc) small { color: white; text-shadow: 0 0 4px black; z-index: 1; }
+.townTip, .townToast { position: absolute; left: 50%; translate: -50% 0; margin: 0; padding: 8px 16px; font-weight: 900; font-size: 16px; text-align: center; line-height: 20px; pointer-events: none; }
+.townTip { bottom: calc(var(--edge-y) + var(--slot) + 24px); width: max-content; max-width: calc(100% - 320px - 2 * var(--edge-x)); background: var(--paper); color: var(--ink); }
+.townToast { top: calc(var(--edge-top) + 72px); max-width: 60%; z-index: 10; color: #9bfce0; }
+.townMini { position: absolute; right: calc(var(--edge-x) + 64px); top: var(--edge-top); width: 160px; padding: 4px; cursor: pointer; z-index: 1; }
+.townMini canvas { display: block; width: 100%; aspect-ratio: 1.6; image-rendering: pixelated; border-radius: 12px 12px 4px 4px; }
+.townMini small { display: block; white-space: nowrap; font-size: 12px; line-height: 20px; font-weight: 900; text-align: center; color: var(--gold); }
+.townMini p { margin: 0; padding: 0 4px; font-size: 12px; line-height: 20px; font-weight: 900; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.townBuilding :is(.townBtns,.townTip,.townMini,.townBar), body.townBuilding #chatBtn { display: none; }
+.townSay { z-index: 5; }
+#town:has(:is(.townMap,.townBag,.townTalk,.townIntro):not([hidden])) :is(.townBtns,.townBar,.townJoy,.townTip,.townMini) { display: none; }
+.townTalk,.townBuild,.townBag,.townMap { border-color: var(--ink); border-radius: 16px; box-shadow: 0 8px 0 #14203280; }
+.townTalk { bottom: var(--edge-y); max-height: calc(100% - 2 * var(--edge-y)); overflow: auto; touch-action: pan-y; }
+.townBag { width: min(560px, 100% - 2 * var(--edge-x)); height: min(344px, 100% - 2 * var(--edge-y)); box-shadow: 0 0 0 100vmax #0c172677, 0 8px 0 #17223666; }
+.townBag header, .townMap header { background: #24364b; padding: 8px 16px; border-color: var(--ink); }
+.townMap header span { color: #fff5d9; }
+.townBag header button,.townMap header button { background: #415670; color: white; border: none; min-height: 40px; box-shadow: inset 0 -4px #25334a; }
+.townBag header button.on, .townMap header button.on { color: var(--ink); box-shadow: inset 0 -4px #d49135; }
+.townBag header [data-close],.townMap header [data-close],.townBuild header button { width: 40px; height: 40px; min-height: 40px; }
+.townBuild { top: var(--edge-top); right: var(--edge-x); bottom: var(--edge-y); padding: 8px; }
+.townBuild #tbTools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.townBuild #tbTools .chip { padding: 0; }
+.townBuild .tbBody > .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0; touch-action: pan-x; }
+.townBuild .chip { white-space: nowrap; flex-shrink: 0; }
+.tbBody,.townBag > div,.tbEdit { touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; }
+.tbEdit { max-height: 50%; overflow: auto; }
+@media (min-height: 480px) and (orientation: landscape) {
+  .townBuild .tbBody > .chips { flex-wrap: wrap; touch-action: pan-y; }
+}
+@media (max-height: 360px) {
+  .townBuild { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  .townBuild .tbBody { flex: none; overflow: visible; }
+}
+@media (max-width: 360px) {
+  #town { --slot: 28px; }
+}
+.tbList li { padding: 8px; margin-bottom: 8px; border: none; background: #fffcf0; border-radius: 8px; box-shadow: 0 2px #e0cfa6; }
+.tbList .short { color: #aa4130; }
+.tbList button { min-width: 56px; min-height: 40px; }
+.townMap canvas { cursor: pointer; }
+.townMap { inset: var(--edge-top) calc(var(--edge-x) + 64px) var(--edge-y) var(--edge-x); }
+@media (max-width: 920px), (max-height: 480px) {
+  #town { --slot: 40px; --stick: 112px; }
+  .townMini { width: 128px; }
+  .townTip { font-size: 12px; line-height: 16px; }
+  .townBag header, .townMap header { padding: 8px; }
+  .townTop .back { width: 40px; height: 48px; }
+  .townTalk img { width: 96px; height: 96px; }
+  .tmLegend { padding: 4px 8px; gap: 4px 8px; }
+}
+@media (max-width: 800px) {
+  #town { --slot: 32px; --stick: 96px; }
+  .townBtns { grid-template-columns: 48px 64px; grid-template-rows: 48px 64px; }
+  .townBtns button { width: 48px; height: 48px; }
+  .townBtns button::before { width: 24px; height: 24px; background-size: 168px 24px; background-position-x: calc(var(--ic) * .75); }
+  #townAct { width: 64px; height: 64px; }
+  #townAct[data-action="採集中"] { font-size: 12px; }
+  .townIdentity { padding-right: 8px; }
+  .tbHp { width: 80px; }
+  #townName { max-width: 80px; }
+  .townTip { max-width: calc(100% - 280px - 2 * var(--edge-x)); }
+  .townBuild { width: min(320px, 48vw); }
+}
+@media (max-width: 680px) {
+  #town { --edge-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right)); --edge-top: max(8px, env(safe-area-inset-top)); --edge-y: max(8px, env(safe-area-inset-bottom)); }
+  .townBar { grid-template-columns: repeat(5, var(--slot)); }
+  .tbBag { grid-column: 5; grid-row: 1 / 3; height: 100%; }
+  .townStats { display: contents; }
+  #townCoins, #townNet.on { display: none; }
+  .townMini:has(small:not([hidden])) p { display: none; }
+  .townTip { bottom: calc(var(--edge-y) + 88px); max-width: 48%; }
+  .townTop { gap: 4px; }
+  .townMini { width: 104px; }
+}
+@media (orientation: portrait) {
+  .townBuild { left: var(--edge-x); top: auto; width: auto; height: 40vh; }
+  body.townBuilding .townJoy { bottom: calc(40vh + 32px); }
+  .townBar { grid-template-columns: repeat(9,var(--slot)); }
+  .tbBag { grid-column: auto; grid-row: auto; }
+  .townJoy, .townBtns { bottom: calc(var(--edge-y) + 80px); }
+  .townTip { bottom: calc(var(--edge-y) + 224px); max-width: 80%; }
+  .townMini { top: calc(var(--edge-top) + 72px); right: var(--edge-x); }
+  .townMap { top: calc(var(--edge-top) + 64px); right: var(--edge-x); }
+  .townMap header span { visibility: hidden; }
+}

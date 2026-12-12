@@ -20,7 +20,14 @@ window.Q = window.Q || {};
   let hp = +(Q.store.get('qsj.hp') || IT.HP);
   if (!(hp > 0 && hp <= IT.HP)) hp = IT.HP;
   function setHp(v) { hp = Math.max(0, Math.min(IT.HP, v)); Q.store.set('qsj.hp', String(hp)); renderHp(); }
-  function renderHp() { const el = $('#townBar .tbHp'); if (!el) return; el.querySelector('i').style.width = (hp / IT.HP * 100) + '%'; el.querySelector('span').textContent = `${Math.ceil(hp)}/${IT.HP}`; el.classList.toggle('low', hp <= IT.HP / 4); }
+  function renderHp() {
+    const el = $('#town .tbHp');
+    el.setAttribute('aria-valuemax', IT.HP);
+    el.setAttribute('aria-valuenow', Math.ceil(hp));
+    el.querySelector('i').style.width = (hp / IT.HP * 100) + '%';
+    el.querySelector('span').textContent = Math.ceil(hp) + '/' + IT.HP;
+    el.classList.toggle('low', hp <= IT.HP / 4);
+  }
 
   // ===== 道具列：有的東西依類別排（武器→工具→食物→材料→掉落），最多 8 格；1–8 或點一下切換手上拿的；最後一格開背包 =====
   let held = Q.store.get('qsj.held') || '';
@@ -36,12 +43,17 @@ window.Q = window.Q || {};
   function renderBar() {
     const bar = $('#townBar'), list = slots(), v = inv();
     if (held && !v[held]) held = '';
-    const hpEl = document.createElement('div'); hpEl.className = 'tbHp'; hpEl.title = '血量'; hpEl.innerHTML = '<b>HP</b><em><i></i></em><span></span>';
-    const bag = document.createElement('button'); bag.type = 'button'; bag.className = 'tbSlot tbBag'; bag.textContent = '背包'; bag.title = '背包、合成（桌機按 I）';
+    const P = Q.prof.get();
+    $('#townName').textContent = P.nick || Q.CHARS[me.c]?.name || '星鴻物語';
+    $('#townCoins').textContent = P.coins ?? 0;
+    $('#townCoins').setAttribute('aria-label', '金幣 ' + (P.coins ?? 0));
+    $('#townAvatar').style.backgroundPositionY = (-me.c * 48) + 'px';
+    const bag = document.createElement('button'); bag.type = 'button'; bag.className = 'tbSlot tbBag'; bag.setAttribute('aria-label', '背包'); bag.title = '背包、合成（桌機按 I）';
     bag.onclick = (e) => { e.stopPropagation(); panel(panelTab && !$('#townBag').hidden ? '' : 'bag'); };
-    bar.replaceChildren(hpEl, ...Array.from({ length: 8 }, (_, i) => {
+    bar.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
       const k = list[i], b = document.createElement('button');
       b.type = 'button'; b.className = 'tbSlot tbNum' + (k && k === held ? ' on' : '');
+      b.setAttribute('aria-pressed', String(!!k && k === held));
       b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
       b.innerHTML = `<small>${i + 1}</small>` + (k ? iconHtml(k) + `<b>${v[k] > 1 ? v[k] : ''}</b>` : '');
       b.onclick = (e) => { e.stopPropagation(); if (k) hold(k); };
@@ -80,10 +92,10 @@ window.Q = window.Q || {};
   }
   function tip() {
     if (chan) return `採集中：${chan.N.n}…`;
-    if (foe) return `${foe.D.n}・${Q.isTouch ? '點「互動」攻擊' : '按 E／空白鍵攻擊'}${weapon() ? '' : '（做把木劍更好打）'}`;
+    if (foe) return `${foe.D.n}・${Q.isTouch ? '點「攻擊」' : '按 E／空白鍵攻擊'}${weapon() ? '' : '（做把木劍更好打）'}`;
     if (!target) return '';
     const N = target.N, tk = toolFor(N), need = N.need && !tk;
-    return `${N.n}・${need ? '要先做' + ITEMS[N.need].n : (Q.isTouch ? '點「互動」採集' : '按 E 採集') + (N.tool && !tk ? `（有${ITEMS[Object.keys(ITEMS).find((k) => ITEMS[k].tool === N.tool)].n}更快）` : '')}`;
+    return `${N.n}・${need ? '要先做' + ITEMS[N.need].n : (Q.isTouch ? '點「採集」' : '按 E 採集') + (N.tool && !tk ? `（有${ITEMS[Object.keys(ITEMS).find((k) => ITEMS[k].tool === N.tool)].n}更快）` : '')}`;
   }
   function use() {
     if (foe) return attack(foe);
@@ -186,16 +198,25 @@ window.Q = window.Q || {};
     Wd.op({ op: 'kill', x: m.sx, y: m.sy }).then((r) => pops.push({ x: m.x, y: m.y - 0.4, s: gotText(r.got || {}), t: 0 })).catch((e) => toast(ERR(e)));
   }
   // ===== 背包／合成／商店面板 =====
-  let panelTab = '';
+  let panelTab = '', shopSession = false;
   const bagEl = document.createElement('aside');
   bagEl.id = 'townBag'; bagEl.className = 'townBag'; bagEl.hidden = true; bagEl.setAttribute('role', 'dialog'); bagEl.setAttribute('aria-label', '背包');
   $('#town').append(bagEl);
   bagEl.addEventListener('click', (e) => e.stopPropagation());
   bagEl.addEventListener('pointerdown', (e) => e.stopPropagation());
   function panel(tab) {
+    if (tab) {
+      Q.map?.close();
+      if (Q.build?.isOn()) Q.build.toggle(false);
+      Wd.resetInput();
+    }
+    if (!tab || tab === 'shop') shopSession = tab === 'shop';
     panelTab = tab || '';
     bagEl.hidden = !panelTab;
-    if (panelTab) renderPanel();
+    if (panelTab) {
+      renderPanel();
+      bagEl.querySelector('div').scrollTop = 0;
+    }
   }
   const SHOP = () => IT.RECIPES.filter((r) => r.at === 'shop'), CRAFT = () => IT.RECIPES.filter((r) => r.at !== 'shop');
   const can = (r) => Object.entries(r.in).every(([k, n]) => have(k) >= n) && !(r.one && Object.keys(r.out).some((k) => have(k) > 0));
@@ -208,14 +229,16 @@ window.Q = window.Q || {};
       + `<button type="button" data-r="${r.id}" ${can(r) ? '' : 'disabled'}>${owned ? '已經有了' : sell ? '賣' : r.in.coins ? '買' : '做'}</button></li>`;
   }
   function renderPanel() {
-    const v = inv(), P = Q.prof.get(), tabs = [['bag', '背包'], ['craft', '合成'], ...(panelTab === 'shop' ? [['shop', '建材商店']] : [])];
+    const v = inv(), P = Q.prof.get(), tabs = [['bag', '背包'], ['craft', '合成'], ...(shopSession ? [['shop', '建材商店']] : [])];
     let body = '';
     if (panelTab === 'bag') {
       const ks = Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b));
       body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${k === held ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${ITEMS[k].n}</small></button></li>`).join('')}</ul>`
         : '<p class="tbEmpty">背包是空的。走出小鎮採集樹木、石頭、芒草，或玩其他模式賺金幣。</p>');
     } else body = `<ul class="tbList">${(panelTab === 'shop' ? SHOP() : CRAFT()).map(recipeRow).join('')}</ul>`;
+    const offset = bagEl.querySelector('div')?.scrollTop || 0;
     bagEl.innerHTML = `<header>${tabs.map(([k, n]) => `<button type="button" data-tab="${k}" class="${k === panelTab ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-close aria-label="關閉">✕</button></header><div>${body}</div>`;
+    bagEl.querySelector('div').scrollTop = offset;
   }
   bagEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -320,7 +343,9 @@ window.Q = window.Q || {};
   }
 
   Q.play = {
+    isOpen: () => !bagEl.hidden,
+    action: () => chan ? '採集中' : foe ? '攻擊' : target ? '採集' : '互動',
     key, step, draw, fx, held: held_, busy: () => !!chan, use, tip, panel,
-    changed: renderBar, open: () => { chan = null; kb = null; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs,
+    changed: renderBar, open: () => { chan = kb = target = foe = null; pops = []; scanT = swingT = swingFx = hurtCd = 0; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs,
   };
 })(window.Q);

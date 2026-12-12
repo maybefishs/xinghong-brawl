@@ -83,15 +83,19 @@ window.Q = window.Q || {};
     chunks.send(visible, now, c => ws.send(JSON.stringify({t: 'ch', c})));
   }
   function gotChunk(m) {
-    chunks.received(m.cx, m.cy);
     const inC = (x, y) => WR.chunkOf(x, y).join(',') === m.cx + ',' + m.cy;
     for (const o of [...W.objs.values()]) if (inC(o.x, o.y)) W.apply({ e: 'o-', id: o.id });
     for (const k of [...W.tiles.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.tiles.delete(k); }
     for (const [x, y, v] of m.tl) W.apply({ e: 't', x, y, t: v });
     for (const o of m.o) W.apply({ e: 'o+', o });
+    // 玩家離線時若有人釋出土地，新的完整區塊快照裡不會再包含該地。
+    const span = CH / WR.LOT;
+    for (let j = 0; j < span; j++) for (let i = 0; i < span; i++)
+      W.apply({ e: 'l', lx: m.cx * span + i, ly: m.cy * span + j, l: null });
     for (const [lx, ly, l] of m.l) W.apply({ e: 'l', lx, ly, l });
     for (const k of [...W.gone.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.gone.delete(k); }
     for (const [x, y, ms] of m.g || []) W.apply({ e: 'n', x, y, ms });   // 被採過、還沒長回來的採集點
+    chunks.received(m.cx, m.cy);
     const c = GR.get(m.cx + ',' + m.cy); if (c) c.dirty = true;
   }
   function worldEvents(evs) {
@@ -116,6 +120,17 @@ window.Q = window.Q || {};
   function onKey(e) {
     if (!run || e.target.closest?.('input, textarea')) return;
     const k = KEY[e.code];
+    if (e.type === 'keydown') {
+      if (e.repeat && !k) return;
+      if (!$('#townIntro').hidden) return;
+      if (talk) {
+        if (['KeyE','Enter','Space'].includes(e.code)) { e.preventDefault(); nextTalk(); }
+        return;
+      }
+      if (Q.map?.isOpen()) { Q.map.key(e); return; }
+      if (Q.play?.isOpen() && !['Escape','KeyI','Tab','KeyC'].includes(e.code)) return;
+      if (e.code === 'Escape' && Q.build?.isOn()) { Q.build.toggle(false); return; }
+    }
     if (k) { e.preventDefault(); if (e.type === 'keydown') keys.add(k); else keys.delete(k); return; }
     if (e.type !== 'keydown') return;
     if (Q.map && Q.map.key(e)) return;     // M 世界地圖（js/world/map.js）
@@ -131,7 +146,7 @@ window.Q = window.Q || {};
     joy.id = null; joy.x = joy.y = me.vx = me.vy = 0;
     $('#townJoy i').style.translate = '';
   }
-  addEventListener('blur', resetInput);
+  addEventListener('blur', () => { if (run) resetInput(); });
   document.addEventListener('visibilitychange', () => {
     if (run && document.hidden) { resetInput(); Q.map?.saveFog(); }
   });
@@ -230,9 +245,10 @@ window.Q = window.Q || {};
     if (f.type === 'portal') { const p = PORTAL[o.dt.to] || PORTAL.brawl; return say(name, [`要去「${p[0]}」嗎？`], false, [['出發', p[1]], ['不要', () => {}]]); }
     if (f.type === 'fortune') return say(name, ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
     if (f.type === 'shop') return say(o.dt.title || name, ['擺攤交易第二批開放：到時可以自訂商品與價格。', by], false, edit);
-    if (f.type === 'storage') return say(name, ['倉庫第二批開放：到時可以把東西存在這裡。', by]);
+    if (f.type === 'storage') return say(name, ['私人倉庫尚未開放。材料暫時保存在你的背包。', by]);
   }
   function act() {
+    if (Q.map?.isOpen() || Q.play?.isOpen() || Q.build?.isOn()) return;
     if (talk) return nextTalk();
     const n = near; if (!n) return Q.play && Q.play.use();   // 附近沒有建築／人／物件：採集（js/world/play.js）
     if (n.o) return useObj(n.o, n.d);
@@ -244,7 +260,7 @@ window.Q = window.Q || {};
     if (b.act === 'museum') return say(b.n, ['紀念館收藏角色、劇情插畫和大家的回憶。'], false, [['打開星鴻圖鑑', () => openMeta('#btnCodex')]]);
     if (b.act === 'temple') return say('土地公廟', ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
     if (b.act === 'xiaomi') return say('小米', XIAOMI_LINES, true);
-    if (b.act === 'hq') return say(b.n, ['公告：星鴻物語第一批開放！', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。點「建造」可以用金幣和建材蓋東西。`]);
+    if (b.act === 'hq') return say(b.n, ['歡迎來到星鴻辦公室！往北走是建材商店，沿著大道出鎮就能採集材料。', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。點「建造」可以用金幣和建材蓋東西。`]);
     if (b.act === 'shop') return Q.play ? Q.play.panel('shop') : say(b.n, ['建材商店整理中。']);
     if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！小鎮外面的荒地現在就能認領來蓋。']);
     if (b.act === 'home') return say(b.n, ['想要自己的家？走出小鎮，點「建造」→「土地」認領一塊地，就能從地板、牆壁開始蓋。']);
@@ -252,7 +268,7 @@ window.Q = window.Q || {};
   function leaveTo(mode) { close(); Q.show('title'); const b = document.querySelector(`#title [data-mode=${mode}]`); if (b) b.click(); }
   function openMeta(btn) { close(); Q.backTo = 'town'; const b = $(btn); if (b) b.click(); }
   function say(name, lines, face, choices) {
-    talk = { name, lines, i: 0, face, choices }; keys.clear(); renderTalk();
+    talk = { name, lines, i: 0, face, choices }; resetInput(); renderTalk();
   }
   function renderTalk() {
     const box = $('#townTalk');
@@ -289,7 +305,7 @@ window.Q = window.Q || {};
     box.hidden = false; src.src = 'art/meta/world.webp';
     let k = 0, done = false;
     const finish = () => { if (done) return; done = true; box.hidden = true; introDone = true; say('小米', ['哇！你們真的來了！', '我是小米，這座小鎮的管理員。劇情通關之後，這塊地就交給星鴻夥伴們了。',
-      '原本的 3D 世界是競技和冒險；這裡是大家一起生活、一起蓋房子的地方。', '現在很多地方還是工地，之後蓋什麼由大家決定。先四處逛逛吧！（方向鍵／搖桿移動，E 或「互動」對話）'], true); };
+      '原本的 3D 世界是競技和冒險；這裡是大家一起生活、一起蓋房子的地方。', '廣場往左上走就是星鴻辦公室。出鎮後採點木材和石頭，打開背包就能合成工具。'], true); };
     box.querySelector('button').onclick = (e) => { e.stopPropagation(); finish(); Q.store.set('qsj.townIntro', '1'); };
     const steps = [160, 96, 64, 40, 24, 16];
     const tick = () => {
@@ -392,6 +408,7 @@ window.Q = window.Q || {};
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
     for (const b of M.buildings) {
+      if (b.state === 'soon' && near?.b !== b) continue;
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
       if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.state === 'site' ? '#ffc93c' : '#ffffff', Math.round(fs * 0.9));
@@ -437,7 +454,7 @@ window.Q = window.Q || {};
   }
   function move(dt) {
     let ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, iy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
-    const l = Math.hypot(ix, iy), lock = talk || (Q.play && Q.play.busy());
+    const l = Math.hypot(ix, iy), lock = talk || !introDone || Q.map?.isOpen() || Q.play?.isOpen() || Q.play?.busy();
     const running = keys.has('run') || runTog;
     let tx = 0, ty = 0;
     if (!lock && l >= 0.25) {
@@ -462,7 +479,7 @@ window.Q = window.Q || {};
   function step(now) {
     if (!run) return;
     if ($('#town').hidden) return close();
-    requestAnimationFrame(step);
+    gameFrame = requestAnimationFrame(step);
     tick(now);
     draw();
   }
@@ -487,13 +504,20 @@ window.Q = window.Q || {};
     // 提示：附近的建築／人／物件優先，沒有就看腳邊的採集點（只在文字變了才動 DOM）
     const tip = near ? (near.npc ? '和小米說話' : near.o ? (near.o.n || near.d.name) : near.b.n + (near.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E')
       : (Q.play && Q.play.tip()) || '';
-    if (tip !== tipNow) { tipNow = tip; $('#townTip').textContent = tip; $('#townTip').hidden = !tip; $('#townAct').classList.toggle('ready', !!tip); }
+    if (tip !== tipNow) {
+      const button = $('#townAct');
+      button.textContent = button.dataset.action = near ? '互動' : Q.play.action();
+      tipNow = tip; $('#townTip').textContent = tip; $('#townTip').hidden = !tip; button.classList.toggle('ready', !!tip);
+    }
   }
   setInterval(() => { if (run && document.hidden) tick(performance.now(), true); }, 1000);
 
-  let bound = false;
+  let bound = false, gameFrame = 0;
   function open() {
-    if (run) return;
+    if (run) {
+      if (!$('#town').hidden) return;
+      close();
+    }
     cv = $('#townCv'); ctx = cv.getContext('2d');
     if (!bound) {
       bound = true;
@@ -506,7 +530,7 @@ window.Q = window.Q || {};
       const f = $('#townSay');
       f.onsubmit = (e) => { e.preventDefault(); const i = f.querySelector('input'); sendSay(i.value); i.value = ''; f.hidden = true; i.blur(); };
       f.querySelector('input').onblur = () => setTimeout(() => { f.hidden = true; }, 150);
-      addEventListener('resize', () => run && fit());
+      addEventListener('resize', () => { if (run) { resetInput(); fit(); } });
     }
     Q.show('town');
     document.body.classList.add('townOn');
@@ -515,11 +539,13 @@ window.Q = window.Q || {};
     if (Q.play) Q.play.open();
     setNet(false, '連線中…'); connect();
     if (!Q.store.get('qsj.townIntro')) intro(); else introDone = true;
-    requestAnimationFrame(step);
+    gameFrame = requestAnimationFrame(step);
   }
   function close() {
-    run = false; resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
+    run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
+    Q.play?.panel('');
+    $('#townSay').hidden = true;
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
@@ -529,6 +555,6 @@ window.Q = window.Q || {};
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick,
-    world: { W, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+    world: { W, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);
