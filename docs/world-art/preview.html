@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星鴻物語・大眾運輸四方向像素實景預覽（042）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #181c28; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .hud {
+    position: fixed; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; gap: 8px;
+  }
+  .badge {
+    pointer-events: auto; background: rgba(24, 28, 42, .88); border: 2px solid #4d5d7a; border-radius: 10px;
+    padding: 5px 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px;
+  }
+  .badge button {
+    background: #2e3b55; color: #ffeb99; border: 1px solid #6b7fa3; border-radius: 6px;
+    padding: 3px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .badge button.on { background: #f5a623; color: #1a1f2e; border-color: #fff2b2; }
+  .foot {
+    position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
+    background: rgba(24, 28, 42, .88); border: 2px solid #4d5d7a; border-radius: 999px;
+    padding: 4px 14px; font-size: 12px; font-weight: 700; color: #ffe89c; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="hud">
+  <div class="badge">
+    <span>星鴻物語 042 獨立實景預覽（<b id="scaleInfo">S=2</b>）</span>
+  </div>
+  <div class="badge">
+    <button id="btnGrid" type="button">錨點／外框</button>
+    <button id="btnNight" type="button">夜晚測試</button>
+  </div>
+</div>
+<div class="foot" id="status">載入真實 art/town 像素圖中…</div>
+<script>
+(function () {
+  const TS = 32;
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const scaleInfo = document.getElementById('scaleInfo');
+  const statusEl = document.getElementById('status');
+  let showGrid = false, nightMode = false;
+
+  document.getElementById('btnGrid').onclick = (e) => { showGrid = !showGrid; e.target.classList.toggle('on', showGrid); draw(); };
+  document.getElementById('btnNight').onclick = (e) => { nightMode = !nightMode; e.target.classList.toggle('on', nightMode); draw(); };
+
+  const FILES = {
+    tiles: '../../art/town/tiles.png',
+    chars: '../../art/town/chars1.png',
+    gas: '../../art/town/gas.png',
+    busFront: '../../art/town/bus-front.png',
+    busBack: '../../art/town/bus-back.png',
+    busSide: '../../art/town/bus-side.png',
+    trainFront: '../../art/town/train-front.png',
+    trainBack: '../../art/town/train-back.png',
+    trainSide: '../../art/town/train-side.png',
+  };
+  const IMG = {};
+  let loaded = 0, failed = 0;
+  const total = Object.keys(FILES).length;
+  for (const [k, src] of Object.entries(FILES)) {
+    const im = new Image();
+    im.onload = () => { loaded++; checkReady(); };
+    im.onerror = () => { failed++; checkReady(); };
+    im.src = src;
+    IMG[k] = im;
+  }
+  const ok = (k) => IMG[k] && IMG[k].complete && IMG[k].naturalWidth > 0;
+  function checkReady() {
+    if (loaded + failed < total) return;
+    window.__PREVIEW_READY = { loaded, failed, sizes: Object.fromEntries(Object.keys(FILES).map(k => [k, ok(k) ? [IMG[k].naturalWidth, IMG[k].naturalHeight] : null])) };
+    statusEl.textContent = failed ? `載入失敗 ${failed} 張` : '彰化客運四向（左道路）＋台鐵區間車四向（右鐵軌）｜比例與遊戲 1:1 一致';
+    draw();
+  }
+
+  function calcScale() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+    cv.width = W; cv.height = H;
+    // 與 js/town.js fit() 完全相同邏輯（手機橫向 844x390 → S=2，每格 64 CSS px）
+    const targetRows = Math.min(innerWidth, innerHeight) < 520 ? 6.5 : 8.5;
+    const S = Math.max(2, Math.round(H / (targetRows * TS)));
+    scaleInfo.textContent = `${innerWidth}×${innerHeight} · S=${S} · ${Math.round(TS * S / dpr)}px/格`;
+    return { W, H, S, dpr };
+  }
+
+  function label(txt, x, y, col, size) {
+    ctx.font = `900 ${size}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e';
+    ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y);
+  }
+
+  function drawRoadH(y, x0, x1) {
+    const py = (y + 0.5) * TS;
+    ctx.lineCap = 'butt';
+    for (const [w, c] of [[68,'#ccbc95'],[60,'#414b5a'],[52,'#fff0cb'],[48,'#596478'],[40,'#626e81']]) {
+      ctx.strokeStyle = c; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(x0 * TS, py); ctx.lineTo(x1 * TS, py); ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffdc6d'; ctx.lineWidth = 3; ctx.setLineDash([12, 12]);
+    ctx.beginPath(); ctx.moveTo(x0 * TS, py); ctx.lineTo(x1 * TS, py); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  function drawRoadV(x, y0, y1) {
+    const px = (x + 0.5) * TS;
+    ctx.lineCap = 'butt';
+    for (const [w, c] of [[68,'#ccbc95'],[60,'#414b5a'],[52,'#fff0cb'],[48,'#596478'],[40,'#626e81']]) {
+      ctx.strokeStyle = c; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(px, y0 * TS); ctx.lineTo(px, y1 * TS); ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffdc6d'; ctx.lineWidth = 3; ctx.setLineDash([12, 12]);
+    ctx.beginPath(); ctx.moveTo(px, y0 * TS); ctx.lineTo(px, y1 * TS); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  function drawRail(x0, y0, x1, y1) {
+    ctx.save(); ctx.lineCap = 'butt';
+    const path = new Path2D();
+    path.moveTo((x0 + 0.5) * TS, (y0 + 0.5) * TS);
+    path.lineTo((x1 + 0.5) * TS, (y1 + 0.5) * TS);
+    ctx.strokeStyle = 'rgba(130, 122, 108, 0.9)'; ctx.lineWidth = 22; ctx.stroke(path);
+    ctx.strokeStyle = '#5c4128'; ctx.lineWidth = 16; ctx.setLineDash([4, 6]); ctx.stroke(path);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#33404f'; ctx.lineWidth = 10; ctx.stroke(path);
+    ctx.strokeStyle = '#9aa8b8'; ctx.lineWidth = 8; ctx.stroke(path);
+    ctx.strokeStyle = '#5a5042'; ctx.lineWidth = 4; ctx.stroke(path);
+    ctx.restore();
+  }
+
+  function drawVehicle(kind, dir, gx, gy, color) {
+    const x = Math.round(gx * TS), y = Math.round(gy * TS);
+    const side = dir === 1 || dir === 2;
+    const key = kind === 'bus'
+      ? (side ? 'busSide' : dir === 3 ? 'busBack' : 'busFront')
+      : (side ? 'trainSide' : dir === 3 ? 'trainBack' : 'trainFront');
+    const im = IMG[key];
+    ctx.save(); ctx.translate(x, y);
+    // 貼地陰影
+    ctx.fillStyle = 'rgba(15,20,34,.38)';
+    if (kind === 'bus') ctx.fillRect(side ? -30 : -16, -4, side ? 60 : 32, 6);
+    else ctx.fillRect(side ? -52 : -17, -4, side ? 104 : 34, 6);
+    if (ok(key)) {
+      if (side && dir === 1) ctx.scale(-1, 1);
+      ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
+      if (kind === 'bus' && side) {
+        ctx.fillStyle = color; ctx.fillRect(Math.round(im.width / 2) - 14, -im.height + 6, 8, 4);
+      } else if (kind === 'bus' && dir === 0) {
+        ctx.fillStyle = color; ctx.fillRect(-7, -im.height + 14, 14, 3);
+      }
+      if (showGrid) {
+        if (side && dir === 1) ctx.scale(-1, 1);
+        ctx.strokeStyle = '#00ffaa'; ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(-im.width / 2) + 0.5, -im.height + 2.5, im.width - 1, im.height - 1);
+        ctx.strokeStyle = '#ff3b3b';
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    const { W, H, S } = calcScale();
+    const Z = TS * S;
+    const cols = Math.ceil(W / Z) + 2, rows = Math.ceil(H / Z) + 2;
+    const ox = Math.round((13.5 * Z - W) / 2), oy = Math.round((6.5 * Z - H) / 2);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#2b5b28'; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(S, 0, 0, S, -ox, -oy);
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. 草地背景（使用專案真實 tiles.png 第 0 格草地）
+    for (let j = -1; j < rows + 2; j++) for (let i = -1; i < cols + 2; i++) {
+      if (ok('tiles')) ctx.drawImage(IMG.tiles, 0, 0, TS, TS, i * TS, j * TS, TS, TS);
+    }
+    // 2. 左半：雙向省道（垂直＋水平交叉，檢視公車四方向）
+    drawRoadV(2.5, -1, 8);
+    drawRoadH(4.6, -1, 6.8);
+    // 3. 右半：雙向台鐵枕木軌道（垂直＋水平，檢視台鐵四方向）
+    drawRail(8.2, -1, 8.2, 8);
+    drawRail(10.0, -1, 10.0, 8);
+    drawRail(6.8, 4.9, 14.5, 4.9);
+
+    // 4. 場景參照物：角色 (1:1 比例尺) 與加油站建築一角
+    if (ok('chars')) {
+      const px = Math.round(5.6 * TS), py = Math.round(3.4 * TS);
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(IMG.chars, 0, 0, 32, 32, px - 16, py - 31, 32, 32);
+    }
+
+    // 5. 四方向公車（左：南正面、北背面、東側面）
+    drawVehicle('bus', 0, 2.2, 2.4, '#f5a623'); // 往南正面
+    drawVehicle('bus', 3, 3.8, 2.4, '#3bc47d'); // 往北背面
+    drawVehicle('bus', 2, 4.5, 4.8, '#eb5e55'); // 往東側面
+    drawVehicle('bus', 1, 1.5, 4.8, '#39a7e0'); // 往西鏡像
+
+    // 6. 四方向台鐵區間車（右：南正面、北背面、東側面）
+    drawVehicle('train', 0, 8.7, 2.7, '#2b6cb0'); // 往南正面
+    drawVehicle('train', 3, 10.5, 2.7, '#2b6cb0'); // 往北背面
+    drawVehicle('train', 2, 10.2, 5.1, '#2b6cb0'); // 往東側面
+
+    // 7. 夜晚濾鏡測試（確認輪廓與紅黃車燈對比度）
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (nightMode) {
+      ctx.fillStyle = 'rgba(20, 24, 72, .38)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 8. 標籤
+    const sx = (gx) => gx * Z - ox, sy = (gy) => gy * Z - oy;
+    const fs = Math.round(13 * W / (cv.clientWidth || W));
+    label('公車正面(南)', sx(2.2), sy(2.4) - 42 * S, '#ffe88c', fs);
+    label('公車背面(北)', sx(3.8), sy(2.4) - 42 * S, '#9ff5c4', fs);
+    label('公車側面(西)', sx(1.5), sy(4.8) - 34 * S, '#9be0ff', fs);
+    label('公車側面(東)', sx(4.5), sy(4.8) - 34 * S, '#ffb3ae', fs);
+    label('玩家 1:1', sx(5.6), sy(3.4) - 34 * S, '#ffc93c', fs);
+    label('區間車正面(南)', sx(8.7), sy(2.7) - 54 * S, '#9be0ff', fs);
+    label('區間車背面(北)', sx(10.5), sy(2.7) - 54 * S, '#ffabab', fs);
+    label('區間車側面(東)', sx(10.2), sy(5.1) - 30 * S, '#ffffff', fs);
+  }
+
+  window.__setMode = (g, n) => { showGrid = !!g; nightMode = !!n; draw(); };
+  addEventListener('resize', draw);
+})();
+</script>
+</body>
+</html>
