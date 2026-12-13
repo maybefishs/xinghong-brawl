@@ -1,5 +1,4 @@
 """Local worktree layout. Never infer a role from an AI's name."""
-import os
 import subprocess
 from pathlib import Path
 
@@ -16,7 +15,7 @@ TOOLS = ('codex', 'claude-code', 'antigravity')
 
 def folder(seat):
     base = COMMON.parent
-    return base if seat == 'integration' else base.with_name(base.name+'-'+seat)
+    return base if seat == 'integration' else base.with_name(base.name+'-'+seat).resolve()
 
 def branch(seat):
     return 'team/'+seat
