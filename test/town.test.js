@@ -467,3 +467,22 @@ test('手機時鐘快慢 1.4 秒時，班車沿校準後的單調時鐘前進', 
     assert.equal(JSON.stringify(tr.vehiclesAt()),JSON.stringify(global.Q.TRANSIT.vehiclesAt(origin + elapsed)));
   }
 });
+
+test('月台按路線方向持續換班，不漏停靠車，二水折返北上', () => {
+  const T = global.Q.TRANSIT;
+  const menu = (id, ms) => T.nextAtStop(id, ms, undefined, true);
+  assert.equal(menu('bus', 0).length, 5);
+  assert.equal(menu('tra_ershui', 0).length, 1);
+  assert.match(menu('tra_ershui', 0)[0].dirLabel, /^北上/);
+  const ids = new Set(T.ROUTES.flatMap(r => r.stops.map(s => s.id)));
+  const keys = rows => rows.map(a => [a.routeId, a.dirLabel]);
+  for (const id of ids) {
+    const order = keys(menu(id, 0));
+    for (let ms = 0; ms < 150000; ms += 1000) {
+      const rows = menu(id, ms);
+      assert.deepEqual(keys(rows), order);
+      const active = rows.filter(a => a.atPlatform).map(a => a.vid).sort();
+      assert.deepEqual(active, T.vehiclesAt(ms).filter(v => v.stop?.id === id).map(v => v.id).sort());
+    }
+  }
+});

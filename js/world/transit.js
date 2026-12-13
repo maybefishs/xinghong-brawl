@@ -245,35 +245,39 @@
     return sampleRoute(r, nowMs / 1000 + (slot * r.period) / r.count, slot);
   }
 
-  // 查詢指定站牌／車站的下一班車（若剛好停靠中 etaSec = 0）
-  function nextAtStop(stopId, nowMs = now(), kind) {
-    const list = [];
+  // 一般查詢按車次列出最近到站時間。月台按路線與發車方向固定位置，隨時換成下一班。
+  function nextAtStop(stopId, nowMs = now(), kind, byDirection = false) {
+    const best = new Map();
     const sec = nowMs / 1000;
     for (const r of ROUTES) {
       if (kind && r.kind !== kind) continue;
-      const stopSegs = r.segs.filter((s) => !s.move && s.stop && s.stop.id === stopId);
-      if (!stopSegs.length) continue;
+      const stops = r.segs.filter(s => s.stop && s.stop.id === stopId);
+      if (!stops.length) continue;
       for (let i = 0; i < r.count; i++) {
         const cyc = (((sec + (i * r.period) / r.count) % r.period) + r.period) % r.period;
-        let bestEta = Infinity, bestSeg = null;
-        for (const s of stopSegs) {
-          if (cyc >= s.t0 && cyc < s.t1) { bestEta = 0; bestSeg = s; break; }
-          const eta = s.t0 >= cyc ? s.t0 - cyc : r.period - cyc + s.t0;
-          if (eta < bestEta) { bestEta = eta; bestSeg = s; }
-        }
-        if (bestSeg) {
+        const vid = `${r.id}#${i}`;
+        for (const s of stops) {
+          // 二水等終點的進站方向與開車方向相反，以停靠後的路段為準。
+          const dir = r.segs[(r.segs.indexOf(s) + 1) % r.segs.length].dir;
+          const key = byDirection ? r.id + ':' + dir : vid;
+          const here = cyc >= s.t0 && cyc < s.t1;
+          const eta = here ? 0 : (s.t0 - cyc + r.period) % r.period;
+          if (best.has(key) && best.get(key).etaSec <= eta) continue;
           const dirLabel = r.kind === 'train'
-            ? (bestSeg.dir > 0 ? '南下（往員林／二水）' : '北上（往彰化）')
-            : (bestSeg.dir > 0 ? '去程' : '返程');
-          list.push({
-            vid: `${r.id}#${i}`, routeId: r.id, kind: r.kind, code: r.code, name: r.n,
-            dirLabel, etaSec: Math.ceil(bestEta), atPlatform: bestEta === 0,
-            dwellLeft: bestEta === 0 ? Math.ceil(bestSeg.t1 - cyc) : 0,
+            ? (dir > 0 ? '南下（往員林／二水）' : '北上（往彰化）')
+            : (dir > 0 ? '去程' : '返程');
+          best.set(key, {
+            vid, routeId: r.id, kind: r.kind, code: r.code, name: r.n,
+            dirLabel, etaSec: eta, atPlatform: here,
+            dwellLeft: here ? Math.ceil(s.t1 - cyc) : 0,
           });
         }
       }
     }
-    return list.sort((a, b) => a.etaSec - b.etaSec);
+    const list = Array.from(best.values());
+    if (!byDirection) list.sort((a, b) => a.etaSec - b.etaSec);
+    for (const a of list) a.etaSec = Math.ceil(a.etaSec);
+    return list;
   }
 
   // 伺服器驗證：玩家回報 ride === 'bus' | 'train' 時，必須真的靠近該車種任一班車（含網路延遲誤差）

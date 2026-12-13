@@ -397,10 +397,9 @@ window.Q = window.Q || {};
     return best;
   }
   function transitMenu(stopId, title, kind, extra) {
-    const arrivals = TR ? TR.nextAtStop(stopId, TR.now(), kind) : [];
-    // 固定每個按鈕對應的班次，倒數中不調換按鍵位置。按下仍須重新核對當下站點。
-    const trips = arrivals.slice(0, kind === 'bus' ? 3 : 2);
-    const choices = trips.map(a => ['', () => boardTransit(a.vid, stopId)]);
+    const trips = TR ? TR.nextAtStop(stopId, TR.now(), kind, true) : [];
+    // 每個按鈕固定一條線的一個方向。點擊時再檢查畫面上的那班車仍停靠本站。
+    const choices = trips.map((_, i) => ['', () => boardTransit(trips[i].vid, stopId)]);
     choices.push(extra, ['關閉', () => {}]);
     say(title, [trips.length ? '班車停靠本站時，點選班次上車。' : '目前查無班次。'], false, choices);
     let nextUpdate = 0;
@@ -408,12 +407,13 @@ window.Q = window.Q || {};
       const now = TR.now();
       if (now < nextUpdate) return;
       nextUpdate = now + 200;
-      const live = TR.nextAtStop(stopId, now, kind);
+      const live = TR.nextAtStop(stopId, now, kind, true);
       const buttons = $('#townTalkChoices').children;
-      trips.forEach(({ vid }, i) => {
-        const a = live.find(v => v.vid === vid);
+      trips.forEach(({ routeId, dirLabel }, i) => {
+        const a = live.find(v => v.routeId === routeId && v.dirLabel === dirLabel);
         if (!a) { buttons[i].disabled = true; buttons[i].textContent = '班次已變更'; return; }
-        const line = kind === 'bus' ? a.code : a.dirLabel.slice(0, 2) + '區間車';
+        trips[i] = a;
+        const line = kind === 'bus' ? a.code + ' ' + a.dirLabel : a.dirLabel.slice(0, 2) + '區間車';
         const state = a.atPlatform ? '上車 ' + a.dwellLeft + '秒' : '還有 ' + a.etaSec + '秒';
         buttons[i].textContent = line + '・' + state;
         buttons[i].disabled = !online || !a.atPlatform;
