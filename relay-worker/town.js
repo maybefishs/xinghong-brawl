@@ -26,7 +26,9 @@ const publicRide = k => TR.PUBLIC_RIDES.includes(k);
 
 // mv 沒有車次欄位。同站重疊時保留可能車次，分流後只縮小候選，不能中途換線。
 // 取樣涵蓋收包延遲和 HTTP Date 秒級校時誤差。座標只用來比對，不能單靠站牌放行。
-const sampleOffsets = [0, -200, 200, -400, 400, -600, 600, -800];
+// HTTP Date ±500ms，取樣往返 1200ms 的中點最多另差 600ms。
+// 往過去再留 300ms 收包時間。容許的是同車班的時間偏移，不放寬站點半徑。
+const sampleOffsets = [0, -200, 200, -400, 400, -600, 600, -800, 800, -1000, 1000, -1200, 1200, -1400];
 function matchTrip(a, kind, x, y, now) {
   const aboard = publicRide(a.ride);
   if (aboard && a.ride !== kind) return null;
@@ -38,7 +40,7 @@ function matchTrip(a, kind, x, y, now) {
     let matched = false;
     for (const dt of sampleOffsets) {
       const v = TR.vehicleById(id, now + dt);
-      if (!v || v.kind !== kind) continue;
+      if (!v || v.kind !== kind || !Number.isFinite(v.speed)) continue;
       if (!aboard && !TR.canBoard(v, a.x, a.y)) continue;
       if (aboard && !a.trip && Math.hypot(a.x - v.x, a.y - v.y) > 12) continue;
       const delta = Math.hypot(v.x - x, v.y - y);

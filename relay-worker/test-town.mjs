@@ -454,11 +454,16 @@ t('大眾運輸：公車上車、跟車、下車和舊版步行，旁觀與本�
     const bus = await atPlatform('bus','bus');
     rider.send(riding(bus));
     assert.deepEqual(position(await seen()),[10.5,17.5,'bus']);
-    await sleep(bus.dwellLeft*1000+180);
+    await sleep(bus.dwellLeft*1000+1600);
     const next = Q.TRANSIT.vehicleById(bus.id);
     assert.ok(next.moving);
-    rider.send(riding(next));
-    assert.deepEqual(position(await seen()),position(riding(next)));
+    for (const offset of [-1200, 1000, 0]) {
+      const sample = Q.TRANSIT.vehicleById(bus.id, Date.now() + offset);
+      assert.equal(sample.speed, Q.TRANSIT.SPEED.bus);
+      rider.send(riding(sample));
+      assert.deepEqual(position(await seen()),position(riding(sample)), '同班公車時差 '+offset+'ms');
+      if (offset) await sleep(110);
+    }
     rider.send(off(Q.TRANSIT.alightPoint(next))); // 緊接上一包，不可吞掉
     assert.deepEqual(position(await seen()),[10.5,17.5,'']);
     await sleep(110);
