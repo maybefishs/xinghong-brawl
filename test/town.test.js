@@ -451,3 +451,19 @@ test('各班次往返只能在實際停靠站搭乘，路邊招車僅限近身�
     assert.deepEqual(seen,new Set(route.stops.map(stop => stop.id)));
   }
 });
+
+test('手機時鐘快慢 1.4 秒時，班車沿校準後的單調時鐘前進', () => {
+  const vm = require('node:vm'), source = fs.readFileSync(path.join(root,'js/world/transit.js'),'utf8');
+  for (const skew of [-1400, 1400]) {
+    let elapsed = 0;
+    const origin = 1720000000500;
+    const sandbox = { Date: { now: () => origin + elapsed + skew }, performance: { now: () => elapsed } };
+    vm.runInNewContext(source,sandbox);
+    const tr = sandbox.Q.TRANSIT;
+    assert.equal(tr.now(),origin + skew);
+    tr.syncTime(origin,elapsed);
+    elapsed += 7100;
+    assert.equal(tr.now(),origin + elapsed);
+    assert.equal(JSON.stringify(tr.vehiclesAt()),JSON.stringify(global.Q.TRANSIT.vehiclesAt(origin + elapsed)));
+  }
+});

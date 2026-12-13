@@ -188,10 +188,9 @@ window.Q = window.Q || {};
       const end = performance.now(), date = Date.parse(response.headers.get('Date'));
       if (!run || id !== sample || !response.ok || !Number.isFinite(date) || end - start > 1200) return;
       const midpoint = (start + end) / 2;
-      // Date 只精確到秒，偏差不到一秒時保留裝置本身的精度。
-      const epoch = date + 500 + (end - midpoint);
-      const local = Date.now();
-      TR?.syncTime(Math.abs(local - epoch) > 1000 ? epoch : local, end);
+      // HTTP Date 只精確到秒。固定取該秒中點，避免小幅時差也超出班次驗證窗。
+      const age = Number(response.headers.get('Age') || 0);
+      if (age >= 0) TR?.syncTime(date + age * 1000 + 500, midpoint);
     } catch { /* 離線時沿用上次校時 */ }
   }
   function connect() {
@@ -333,7 +332,9 @@ window.Q = window.Q || {};
     if (!ws || ws.readyState !== 1 || !online || (!force && t - sentAt < WR.MOVE_INTERVAL)) return;
     const msg = JSON.stringify({ t: 'mv', x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, d: me.d, m: me.m, ride: me.ride || '' });
     if (!force && msg === sent) return;
-    ws.send(msg); sent = msg; sentAt = t;
+    // 剛走到站牌後立即上車，第一包可能落在伺服器 40ms 節流期內。
+    // 下一個正常移動週期再確認一次，停靠時也不會永遠漏掉上車。
+    ws.send(msg); sent = force && transitId ? '' : msg; sentAt = t;
   }
 
   // ===== 互動 =====
@@ -410,6 +411,7 @@ window.Q = window.Q || {};
       const buttons = $('#townTalkChoices').children;
       trips.forEach(({ vid }, i) => {
         const a = live.find(v => v.vid === vid);
+        if (!a) { buttons[i].disabled = true; buttons[i].textContent = '班次已變更'; return; }
         const line = kind === 'bus' ? a.code : a.dirLabel.slice(0, 2) + '區間車';
         const state = a.atPlatform ? '上車 ' + a.dwellLeft + '秒' : '還有 ' + a.etaSec + '秒';
         buttons[i].textContent = line + '・' + state;
@@ -892,7 +894,7 @@ window.Q = window.Q || {};
     ctx.globalAlpha = 1;
   }
   function draw() {
-    const Wd = cv.width, H = cv.height, Z = TS * S, nowMs = TR.now();
+    const Wd = cv.width, H = cv.height, Z = TS * S, nowMs = TR?.now() ?? Date.now();
     const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
     const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
     // ===== 室內畫面模式 =====
