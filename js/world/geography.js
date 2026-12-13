@@ -15,6 +15,14 @@
     { id: 'tra_yuanlin', n: '員林火車站', area: '員林市', x: 56, y: 108, w: 3, h: 1, icon: 'tra.svg', enter: 'tra_yuanlin', door: [56, 110], note: '員林市中心大站，可進站候車並搭乘南北向台鐵區間車。' },
     { id: 'tra_tianzhong', n: '田中火車站', area: '田中鎮', x: 56, y: 176, w: 3, h: 1, icon: 'tra.svg', enter: 'tra_tianzhong', door: [56, 178], note: '台鐵田中站，鄰近高鐵彰化站，可進站搭火車往返彰化與二水。' },
     { id: 'tra_ershui', n: '二水火車站', area: '二水鄉', x: 96, y: 210, w: 3, h: 1, icon: 'tra.svg', enter: 'tra_ershui', door: [96, 212], note: '縱貫線與集集線交會站，可進站搭乘北上區間車返回彰化。' },
+    // 省道加油站與彰化在地特色地標（全數位於 OLD 建地區外，具實際效果或可進入室內）
+    { id: 'gas_yuanlin', n: '員林台1加油站', area: '員林市', x: 50, y: 108, w: 3, h: 1, icon: 'gas.png', door: [51, 109], note: '台1線省道補給加油站！可免費加油保養載具、回滿體力並獲得滿油順行加速。' },
+    { id: 'gas_lukang', n: '鹿港台17加油站', area: '鹿港鎮', x: -82, y: 14, w: 3, h: 1, icon: 'gas.png', door: [-81, 15], note: '西濱台17線鹿港補給站！免費加油保養、回滿體力並獲得順行加速。' },
+    { id: 'gas_shengang', n: '伸港中彰加油站', area: '伸港鄉', x: -55, y: -66, w: 3, h: 1, icon: 'gas.png', door: [-54, -65], note: '中彰大橋南端伸港補給站！過橋前先免費加油保養並確認往台中方向路況。' },
+    { id: 'lighthouse', n: '王功漁港燈塔', area: '芳苑鄉', x: -172, y: 152, w: 2, h: 1, icon: 'lighthouse.png', door: [-171, 153], note: '芳苑王功黑白條紋燈塔！登塔遠眺台灣海峽可驅散西海岸大範圍迷霧並恢復體力。' },
+    { id: 'sugar_factory', n: '溪湖糖廠', area: '溪湖鎮', x: -38, y: 110, w: 3, h: 1, icon: 'sugar-factory.png', enter: 'sugar_factory', door: [-37, 111], note: '百年溪湖糖廠與五分車園區！可進入糖廠販賣部吃免費枝仔冰回血加速。' },
+    { id: 'flower_garden', n: '田尾公路花園', area: '田尾鄉', x: 35, y: 159, w: 3, h: 1, icon: 'flower-garden.png', door: [36, 160], note: '花卉之鄉田尾公路花園！賞花散步可回滿體力並獲得花香元氣加速。' },
+    { id: 'daodong', n: '和美道東書院', area: '和美鎮', x: -42, y: -60, w: 3, h: 1, icon: 'daodong.png', enter: 'daodong', door: [-41, -59], note: '彰化國定古蹟道東書院！可步入書院講堂靜心休憩回滿體力、查看彰化全縣風土。' },
   ].map(b => ({ ...b, act: 'landmark', state: 'open', img: b.icon || (b.id + '.svg'),
     door: b.door || [b.x + Math.floor(b.w / 2), b.y + b.h] }));
   const buildings = M.buildings.filter(b => !landmarks.some(l => l.k === b.k)).concat(landmarks);

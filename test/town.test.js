@@ -416,11 +416,15 @@ test('台鐵 8 站與彰化客運 5 線定時班車決定性運作且下車點�
 
 test('所有主要建築、住宅與火車站皆具備可進出室內空間與互動點', () => {
   const INT = global.Q.interior, TR = global.Q.TRANSIT;
-  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
+  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', 'sugar_factory', 'daodong', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
     const r = INT.roomFor(id);
     assert.equal(INT.solid(r, r.spawn[0], r.spawn[1]), false, id + ' 出生點不能卡牆');
     assert.ok(r.spots.length >= 1, id + ' 要有室內互動點');
     const [ex, ey, ew] = r.exit;
     assert.equal(INT.atExit(r, ex + ew / 2, ey), true, id + ' 門墊要可離開');
+  }
+  const lmIds = new Set(Q.geography.landmarks.map((b) => b.id));
+  for (const want of ['gas_yuanlin', 'gas_lukang', 'gas_shengang', 'lighthouse', 'sugar_factory', 'flower_garden', 'daodong']) {
+    assert.ok(lmIds.has(want), '缺少彰化地標：' + want);
   }
 });

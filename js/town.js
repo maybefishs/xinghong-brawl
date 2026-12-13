@@ -11,7 +11,7 @@ window.Q = window.Q || {};
   const load = (f) => { const i = new Image(); i.src = 'art/town/' + f; return i; };
   const A = { chars: load('chars1.png'), tiles: load('tiles.png') };
   const ART = {};   // 建築、小物件（Colab 像素圖；還沒載到就畫色塊頂著）
-  const scenery = k => ART[k] || (ART[k] = load(k.endsWith('.svg') ? k : k + '.png'));
+  const scenery = k => ART[k] || (ART[k] = load(/\.(svg|png)$/i.test(k) ? k : k + '.png'));
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
   // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
   const WR = Q.WR, TR = Q.TRANSIT, INT = Q.interior, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
@@ -429,7 +429,16 @@ window.Q = window.Q || {};
     if (f.type === 'portal') { const p = PORTAL[o.dt.to] || PORTAL.brawl; return say(name, [`要去「${p[0]}」嗎？`], false, [['出發', p[1]], ['不要', () => {}]]); }
     if (f.type === 'fortune') { applyBuff(true, 60); return say(name, ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]); }
     if (f.type === 'shop') return say(o.dt.title || name, ['擺攤交易第二批開放：到時可以自訂商品與價格。', by], false, edit);
-    if (f.type === 'storage') return say(name, ['私人倉庫尚未開放。材料暫時保存在你的背包。', by]);
+    if (f.type === 'storage') {
+      const inv = Q.play ? Q.play.inv() : {};
+      const owned = Object.entries(inv).filter(([, n]) => n > 0).map(([k, n]) => `${Q.ITEMS.ITEMS[k]?.n || k} ×${n}`);
+      return say(name, [owned.length ? `目前隨身與儲物清單：${owned.slice(0, 10).join('、')}${owned.length > 10 ? '…' : ''}` : '目前背包與儲物櫃都是空的，出鎮採集材料吧！', by], false, [
+        ['打開背包整理', () => Q.play?.panel('bag')],
+        ['打開合成台', () => Q.play?.panel('craft')],
+        ...(edit ? [edit[0]] : []),
+        ['關閉', () => {}],
+      ]);
+    }
   }
   function openQuickTalk() {
     say('互動・說話', ['要跟大家說點什麼嗎？'], false, [
@@ -489,6 +498,30 @@ window.Q = window.Q || {};
         ['打開彰化地圖', () => Q.map?.open('changhua')],
         ['說話', openSay],
         ['繼續前進', () => {}],
+      ]);
+    }
+    if (b.id === 'gas_yuanlin' || b.id === 'gas_lukang' || b.id === 'gas_shengang') {
+      return say(b.n, [b.note], false, [
+        ['免費加油保養（回血＋滿油加速 90 秒）', () => applyBuff(true, 90, `${b.n}保養完成！體力回滿、獲得 90 秒滿油順行加速！`)],
+        ['查看彰化地圖', () => Q.map?.open('changhua')],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.id === 'lighthouse') {
+      return say('王功漁港燈塔', [b.note], false, [
+        ['登塔遠眺（揭開西海岸迷霧）', () => { const c = Q.map?.revealArea(-165, 165, 5) || 0; toast(c ? `海天一色！已揭開 ${c} 塊西海岸王功與大城視野！` : '西海岸視野已經全部明朗！'); }],
+        ['吹海風休憩（回滿體力＋加速）', () => applyBuff(true, 75, '王功海風好涼爽！體力回滿＋加速 75 秒！')],
+        ['看 6900 鹿港王功公車', () => openBusMenu('wanggong', '王功公車站')],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.id === 'flower_garden') {
+      return say('田尾公路花園', [b.note], false, [
+        ['漫步賞花（回滿體力＋花香加速 60 秒）', () => applyBuff(true, 60, '田尾花海好香！體力回滿、獲得 60 秒花香元氣！')],
+        ['看 6912 員林高鐵線公車', () => openBusMenu('tianwei', '田尾公路花園公車站')],
+        ['說話', openSay],
+        ['離開', () => {}],
       ]);
     }
     if (b.act === 'landmark') return say(b.n, [b.note], false, [['說話', openSay], ['關閉', () => {}]]);
@@ -730,10 +763,16 @@ window.Q = window.Q || {};
   function drawBus(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#172236', cream = '#fff8dc';
+    const im = side ? scenery('bus-side.png') : null;
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(18,21,33,.36)';
-    ctx.fillRect(side ? -26 : -14, -4, side ? 52 : 28, 6);
-    if (side) {
+    ctx.fillRect(side ? -30 : -14, -4, side ? 60 : 28, 6);
+    if (side && ok(im)) {
+      if (v.d === 1) ctx.scale(-1, 1);
+      ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
+      // 路線辨識色標（車頂右側燈箱）
+      ctx.fillStyle = v.color; ctx.fillRect(Math.round(im.width / 2) - 14, -im.height + 6, 8, 4);
+    } else if (side) {
       if (v.d === 1) ctx.scale(-1, 1);
       ctx.fillStyle = dark; ctx.fillRect(-26, -28, 52, 22);
       ctx.fillStyle = cream; ctx.fillRect(-24, -26, 48, 8);
@@ -760,10 +799,14 @@ window.Q = window.Q || {};
   function drawTrain(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#162133';
+    const im = side ? scenery('train-side.png') : null;
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(15,20,34,.4)';
-    ctx.fillRect(side ? -44 : -15, -4, side ? 88 : 30, 6);
-    if (side) {
+    ctx.fillRect(side ? -52 : -15, -4, side ? 104 : 30, 6);
+    if (side && ok(im)) {
+      if (v.d === 1) ctx.scale(-1, 1);
+      ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
+    } else if (side) {
       if (v.d === 1) ctx.scale(-1, 1);
       ctx.fillStyle = dark; ctx.fillRect(-44, -30, 88, 24);
       ctx.fillStyle = '#dde7f0'; ctx.fillRect(-42, -28, 84, 20);

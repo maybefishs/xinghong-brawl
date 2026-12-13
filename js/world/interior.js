@@ -1,8 +1,41 @@
-// world/interior.js — 星鴻物語建築與住宅室內空間：火車站大廳與月台、高鐵大廳、個人住宅、星鴻總部、建材商店、土地公廟、遊樂場、鹿港老街等。
+// world/interior.js — 星鴻物語建築與住宅室內空間：使用既有高細節 16-bit 像素地板、帶窗牆面與家具素材（build1／furn2／town）。
 // 進入室內時，玩家在伺服器的世界座標維持在建築門口（不改資料庫、不另增封包、多人同步不中斷）；走出門墊即回到門口。
 window.Q = window.Q || {};
 (function (Q) {
   const TR = Q.TRANSIT;
+  const IMGS = {};
+  const img = (p) => IMGS[p] || (IMGS[p] = (() => { const i = new Image(); i.src = p; return i; })());
+  const ok = (i) => i && i.complete && i.naturalWidth > 0;
+
+  // 既有高細節像素圖路徑對照（均已通過 artkit 驗證）
+  const TEX = {
+    floor_wood: 'art/world/build1/floor_wood.png',
+    floor_tile: 'art/world/build1/floor_tile.png',
+    floor_stone: 'art/world/build1/floor_stone.png',
+    carpet_red: 'art/world/build1/carpet_red.png',
+    rug_blue: 'art/world/furn2/rug_blue.png',
+    wall_wood: 'art/world/build1/wall_wood.png',
+    wall_wood_win: 'art/world/build1/wall_wood_win.png',
+    wall_cream: 'art/world/build1/wall_cream.png',
+    wall_cream_win: 'art/world/build1/wall_cream_win.png',
+    wall_brick: 'art/world/build1/wall_brick.png',
+    wall_brick_win: 'art/world/build1/wall_brick_win.png',
+    bed: 'art/world/build1/bed.png',
+    table: 'art/world/build1/table.png',
+    chair: 'art/world/build1/chair.png',
+    counter: 'art/world/build1/counter.png',
+    shelf: 'art/world/build1/shelf.png',
+    chest: 'art/world/build1/chest.png',
+    plant: 'art/world/build1/plant.png',
+    arcade: 'art/world/build1/arcade.png',
+    sign: 'art/world/build1/sign.png',
+    sofa: 'art/world/furn2/sofa.png',
+    wardrobe: 'art/world/furn2/wardrobe.png',
+    flowerbox: 'art/world/furn2/flowerbox.png',
+    bench: 'art/town/bench.png',
+    stall: 'art/town/stall.png',
+    train_side: 'art/town/train-side.png',
+  };
 
   function makeTrainRoom(stationId, title) {
     return {
@@ -11,7 +44,8 @@ window.Q = window.Q || {};
       w: 14, h: 9,
       spawn: [7, 5.6],
       exit: [6, 8, 2, 1],
-      floor: '#dcd6c8', floor2: '#cfc8b8', wall: '#3e5266', trim: '#233242',
+      floorTex: 'floor_tile', floor: '#dcd6c8', floor2: '#cfc8b8',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#233242',
       platform: true,
       stationId,
       solids: [
@@ -19,17 +53,28 @@ window.Q = window.Q || {};
         [1, 3, 4, 2],       // 售票處櫃台
         [10, 4, 3, 1],      // 候車長椅
       ],
+      rugs: [{ tex: 'rug_blue', x: 5, y: 5, w: 4, h: 2 }],
+      props: [
+        { tex: 'counter', x: 1, y: 3, w: 2, h: 1 },
+        { tex: 'counter', x: 3, y: 3, w: 2, h: 1 },
+        { tex: 'sign', x: 5, y: 3, w: 1, h: 1 },
+        { tex: 'bench', x: 10, y: 4, w: 1, h: 1 },
+        { tex: 'bench', x: 11, y: 4, w: 1, h: 1 },
+        { tex: 'bench', x: 12, y: 4, w: 1, h: 1 },
+        { tex: 'plant', x: 1, y: 7, w: 1, h: 1 },
+        { tex: 'plant', x: 12, y: 7, w: 1, h: 1 },
+      ],
       decor: [
         { k: 'rail', x: 0, y: 0, w: 14, h: 2 },
         { k: 'yellowLine', x: 0, y: 2, w: 14, h: 0.2 },
-        { k: 'counter', x: 1, y: 3, w: 4, h: 2, label: '售票／時刻表' },
-        { k: 'bench', x: 10, y: 4, w: 3, h: 1, label: '候車椅' },
-        { k: 'gate', x: 6, y: 2, w: 2, h: 1, label: '乘車月台' },
+        { k: 'gate', x: 6, y: 2, w: 2, h: 0.9, label: '乘車月台' },
+        { k: 'tag', x: 1, y: 3, w: 4, h: 1, label: '售票／時刻表' },
+        { k: 'tag', x: 10, y: 4, w: 3, h: 1, label: '候車椅' },
       ],
       spots: [
-        { x: 7, y: 2.6, r: 1.6, n: '月台乘車處', act: 'train_board', stationId },
-        { x: 3, y: 5.4, r: 1.5, n: '售票口與時刻表', act: 'train_board_info', stationId },
-        { x: 11.5, y: 5.4, r: 1.4, n: '候車長椅', act: 'rest', msg: '在月台長椅稍微休息了一下，體力完全恢復！' },
+        { x: 7, y: 2.8, r: 1.7, n: '月台乘車處', act: 'train_board', stationId },
+        { x: 3, y: 5.2, r: 1.6, n: '售票口與時刻表', act: 'train_board_info', stationId },
+        { x: 11.5, y: 5.4, r: 1.5, n: '候車長椅', act: 'rest', msg: '在月台長椅稍微休息了一下，體力完全恢復！' },
       ],
     };
   }
@@ -37,41 +82,75 @@ window.Q = window.Q || {};
   const ROOMS = {
     hq: {
       id: 'hq', title: '星鴻總部辦公室', w: 14, h: 9, spawn: [7, 6.2], exit: [6, 8, 2, 1],
-      floor: '#e6e0d2', floor2: '#dbd4c4', wall: '#4d6073', trim: '#293747',
+      floorTex: 'floor_tile', floor: '#e6e0d2', floor2: '#dbd4c4',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#293747',
       solids: [[2, 2, 4, 2], [9, 2, 3, 2], [5, 5, 4, 1]],
+      rugs: [{ tex: 'rug_blue', x: 4, y: 4, w: 6, h: 3 }],
+      props: [
+        { tex: 'shelf', x: 1, y: 2, w: 1, h: 1 },
+        { tex: 'table', x: 2, y: 2, w: 2, h: 1 },
+        { tex: 'table', x: 4, y: 2, w: 2, h: 1 },
+        { tex: 'chair', x: 2, y: 3, w: 1, h: 1 },
+        { tex: 'chair', x: 4, y: 3, w: 1, h: 1 },
+        { tex: 'sign', x: 7, y: 2, w: 1, h: 1 },
+        { tex: 'counter', x: 9, y: 2, w: 3, h: 1 },
+        { tex: 'plant', x: 12, y: 2, w: 1, h: 1 },
+        { tex: 'sofa', x: 1, y: 6, w: 2, h: 1 },
+        { tex: 'table', x: 5, y: 5, w: 2, h: 1 },
+        { tex: 'table', x: 7, y: 5, w: 2, h: 1 },
+        { tex: 'flowerbox', x: 11, y: 7, w: 2, h: 1 },
+      ],
       decor: [
-        { k: 'board', x: 5, y: 0.4, w: 4, h: 1.2, label: '星鴻公告欄' },
-        { k: 'desk', x: 2, y: 2, w: 4, h: 2, label: '辦公區' },
-        { k: 'coffee', x: 9, y: 2, w: 3, h: 2, label: '茶水間咖啡吧' },
-        { k: 'table', x: 5, y: 5, w: 4, h: 1, label: '會議桌' },
+        { k: 'tag', x: 6, y: 1.5, w: 3, h: 1, label: '星鴻公告欄' },
+        { k: 'tag', x: 9, y: 2, w: 3, h: 1, label: '茶水間咖啡吧' },
+        { k: 'tag', x: 5, y: 5, w: 4, h: 1, label: '會議桌' },
       ],
       spots: [
-        { x: 7, y: 2.3, r: 1.5, n: '星鴻公告欄', act: 'hq_board' },
-        { x: 10.5, y: 4.5, r: 1.5, n: '茶水間咖啡機', act: 'buff', heal: true, speedSec: 60, msg: '喝了一杯星鴻手沖咖啡！體力回滿，移動變得更輕快（60 秒）！' },
-        { x: 7, y: 6.3, r: 1.4, n: '會議長桌', act: 'say_prompt', msg: '大家都在總部集合！要不要發一句話跟夥伴打招呼？' },
+        { x: 7, y: 2.6, r: 1.6, n: '星鴻公告欄', act: 'hq_board' },
+        { x: 10.5, y: 4.4, r: 1.6, n: '茶水間咖啡機', act: 'buff', heal: true, speedSec: 60, msg: '喝了一杯星鴻手沖咖啡！體力回滿，移動變得更輕快（60 秒）！' },
+        { x: 7, y: 6.3, r: 1.5, n: '會議長桌', act: 'say_prompt', msg: '大家都在總部集合！要不要發一句話跟夥伴打招呼？' },
       ],
     },
     shop: {
       id: 'shop', title: '建材商店', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
-      floor: '#d9bc8c', floor2: '#cea974', wall: '#6e4f35', trim: '#3b2819',
+      floorTex: 'floor_wood', floor: '#d9bc8c', floor2: '#cea974',
+      wallTex: 'wall_wood', winTex: 'wall_wood_win', trim: '#3b2819',
       solids: [[3, 2, 6, 2], [1, 5, 2, 2], [9, 5, 2, 2]],
+      rugs: [{ tex: 'carpet_red', x: 4, y: 5, w: 4, h: 2 }],
+      props: [
+        { tex: 'shelf', x: 1, y: 2, w: 1, h: 1 },
+        { tex: 'counter', x: 3, y: 2, w: 3, h: 1 },
+        { tex: 'counter', x: 6, y: 2, w: 3, h: 1 },
+        { tex: 'shelf', x: 10, y: 2, w: 1, h: 1 },
+        { tex: 'chest', x: 1, y: 5, w: 1, h: 1 },
+        { tex: 'table', x: 2, y: 5, w: 1, h: 1 },
+        { tex: 'shelf', x: 9, y: 5, w: 1, h: 1 },
+        { tex: 'plant', x: 10, y: 6, w: 1, h: 1 },
+      ],
       decor: [
-        { k: 'counter', x: 3, y: 2, w: 6, h: 2, label: '建材與載具櫃台' },
-        { k: 'shelf', x: 1, y: 5, w: 2, h: 2, label: '工具架' },
-        { k: 'shelf', x: 9, y: 5, w: 2, h: 2, label: '載具展示' },
+        { k: 'tag', x: 3, y: 2, w: 6, h: 1, label: '建材與載具櫃台' },
+        { k: 'tag', x: 1, y: 5, w: 2, h: 1, label: '合成工作台' },
+        { k: 'tag', x: 9, y: 5, w: 2, h: 1, label: '展示架' },
       ],
       spots: [
         { x: 6, y: 4.5, r: 1.8, n: '商店櫃台（買賣／載具）', act: 'open_shop' },
-        { x: 2.6, y: 6, r: 1.4, n: '工作台（合成）', act: 'open_craft' },
+        { x: 2.6, y: 6, r: 1.5, n: '工作台（合成）', act: 'open_craft' },
       ],
     },
     temple: {
       id: 'temple', title: '土地公廟正殿', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
-      floor: '#b85a47', floor2: '#a64d3b', wall: '#78261d', trim: '#47150f',
+      floorTex: 'floor_stone', floor: '#b85a47', floor2: '#a64d3b',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#47150f',
       solids: [[3, 2, 6, 2]],
+      rugs: [{ tex: 'carpet_red', x: 4, y: 4, w: 4, h: 3 }],
+      props: [
+        { tex: 'flowerbox', x: 1, y: 3, w: 2, h: 1 },
+        { tex: 'flowerbox', x: 9, y: 3, w: 2, h: 1 },
+        { tex: 'plant', x: 1, y: 7, w: 1, h: 1 },
+        { tex: 'plant', x: 10, y: 7, w: 1, h: 1 },
+      ],
       decor: [
         { k: 'altar', x: 3, y: 2, w: 6, h: 2, label: '福德正神神龕' },
-        { k: 'rug', x: 4, y: 4.5, w: 4, h: 2, label: '' },
       ],
       spots: [
         { x: 6, y: 4.5, r: 1.8, n: '香爐祈福求籤', act: 'temple_bless' },
@@ -79,27 +158,46 @@ window.Q = window.Q || {};
     },
     arcade: {
       id: 'arcade', title: '星鴻電玩遊樂場', w: 14, h: 9, spawn: [7, 6.0], exit: [6, 8, 2, 1],
-      floor: '#2b2848', floor2: '#23203d', wall: '#1a1730', trim: '#100e20',
+      floorTex: 'floor_tile', floor: '#2b2848', floor2: '#23203d',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#100e20',
+      tint: 'rgba(28, 22, 68, 0.42)',
       solids: [[2, 2, 2, 2], [6, 2, 2, 2], [10, 2, 2, 2]],
+      rugs: [{ tex: 'rug_blue', x: 2, y: 5, w: 10, h: 2 }],
+      props: [
+        { tex: 'arcade', x: 2, y: 2, w: 2, h: 2 },
+        { tex: 'arcade', x: 6, y: 2, w: 2, h: 2 },
+        { tex: 'arcade', x: 10, y: 2, w: 2, h: 2 },
+        { tex: 'sofa', x: 1, y: 7, w: 2, h: 1 },
+        { tex: 'sofa', x: 11, y: 7, w: 2, h: 1 },
+      ],
       decor: [
-        { k: 'cab', x: 2, y: 2, w: 2, h: 2, col: '#ff6b6b', label: '星鴻快打' },
-        { k: 'cab', x: 6, y: 2, w: 2, h: 2, col: '#ffc93c', label: '玩命關頭' },
-        { k: 'cab', x: 10, y: 2, w: 2, h: 2, col: '#4fd1c5', label: '星鴻爆爆樂' },
+        { k: 'tag', x: 2, y: 2, w: 2, h: 1, label: '星鴻快打' },
+        { k: 'tag', x: 6, y: 2, w: 2, h: 1, label: '玩命關頭' },
+        { k: 'tag', x: 10, y: 2, w: 2, h: 1, label: '星鴻爆爆樂' },
       ],
       spots: [
-        { x: 3, y: 4.5, r: 1.5, n: '星鴻快打機台', act: 'portal', to: 'brawl' },
-        { x: 7, y: 4.5, r: 1.5, n: '玩命關頭機台', act: 'portal', to: 'kart' },
-        { x: 11, y: 4.5, r: 1.5, n: '星鴻爆爆樂機台', act: 'portal', to: 'pop' },
+        { x: 3, y: 4.5, r: 1.6, n: '星鴻快打機台', act: 'portal', to: 'brawl' },
+        { x: 7, y: 4.5, r: 1.6, n: '玩命關頭機台', act: 'portal', to: 'kart' },
+        { x: 11, y: 4.5, r: 1.6, n: '星鴻爆爆樂機台', act: 'portal', to: 'pop' },
       ],
     },
     hall: {
       id: 'hall', title: '榮譽殿堂', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
-      floor: '#e5dcc5', floor2: '#d8ceb5', wall: '#5e503f', trim: '#2e261d',
+      floorTex: 'floor_stone', floor: '#e5dcc5', floor2: '#d8ceb5',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#2e261d',
       solids: [[2, 2, 3, 2], [7, 2, 3, 2]],
+      rugs: [{ tex: 'carpet_red', x: 4, y: 4, w: 4, h: 4 }],
+      props: [
+        { tex: 'shelf', x: 2, y: 2, w: 1, h: 1 },
+        { tex: 'counter', x: 3, y: 2, w: 2, h: 1 },
+        { tex: 'counter', x: 7, y: 2, w: 2, h: 1 },
+        { tex: 'shelf', x: 9, y: 2, w: 1, h: 1 },
+        { tex: 'plant', x: 1, y: 6, w: 1, h: 1 },
+        { tex: 'plant', x: 10, y: 6, w: 1, h: 1 },
+      ],
       decor: [
-        { k: 'trophy', x: 2, y: 2, w: 3, h: 2, label: '榮譽排行榜' },
-        { k: 'trophy', x: 7, y: 2, w: 3, h: 2, label: '成就展示牆' },
-        { k: 'rug', x: 4.5, y: 4.5, w: 3, h: 3, label: '' },
+        { k: 'tag', x: 2, y: 2, w: 3, h: 1, label: '榮譽排行榜' },
+        { k: 'tag', x: 7, y: 2, w: 3, h: 1, label: '成就展示牆' },
       ],
       spots: [
         { x: 3.5, y: 4.5, r: 1.6, n: '查看榮譽排行榜', act: 'meta', btn: '#btnLb' },
@@ -108,11 +206,21 @@ window.Q = window.Q || {};
     },
     museum: {
       id: 'museum', title: '星鴻紀念館', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
-      floor: '#d7e0e6', floor2: '#c8d3db', wall: '#3c4c5c', trim: '#1f2933',
+      floorTex: 'floor_tile', floor: '#d7e0e6', floor2: '#c8d3db',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#1f2933',
       solids: [[2, 2, 3, 2], [7, 2, 3, 2]],
+      rugs: [{ tex: 'rug_blue', x: 3, y: 5, w: 6, h: 2 }],
+      props: [
+        { tex: 'shelf', x: 2, y: 2, w: 1, h: 1 },
+        { tex: 'shelf', x: 4, y: 2, w: 1, h: 1 },
+        { tex: 'sign', x: 8, y: 2, w: 1, h: 1 },
+        { tex: 'sofa', x: 5, y: 5, w: 2, h: 1 },
+        { tex: 'plant', x: 1, y: 2, w: 1, h: 1 },
+        { tex: 'plant', x: 10, y: 2, w: 1, h: 1 },
+      ],
       decor: [
-        { k: 'frame', x: 2, y: 2, w: 3, h: 2, label: '星鴻圖鑑展櫃' },
-        { k: 'frame', x: 7, y: 2, w: 3, h: 2, label: '彰化回憶牆' },
+        { k: 'tag', x: 2, y: 2, w: 3, h: 1, label: '星鴻圖鑑展櫃' },
+        { k: 'tag', x: 7, y: 2, w: 3, h: 1, label: '彰化回憶牆' },
       ],
       spots: [
         { x: 3.5, y: 4.5, r: 1.6, n: '打開星鴻圖鑑', act: 'meta', btn: '#btnCodex' },
@@ -121,11 +229,21 @@ window.Q = window.Q || {};
     },
     studio: {
       id: 'studio', title: '小米工作室', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
-      floor: '#d8e8dc', floor2: '#c9dec9', wall: '#3f6356', trim: '#233b32',
+      floorTex: 'floor_wood', floor: '#d8e8dc', floor2: '#c9dec9',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#233b32',
       solids: [[2, 2, 4, 2], [8, 2, 2, 2]],
+      rugs: [{ tex: 'rug_blue', x: 4, y: 5, w: 4, h: 2 }],
+      props: [
+        { tex: 'table', x: 2, y: 2, w: 2, h: 1 },
+        { tex: 'table', x: 4, y: 2, w: 2, h: 1 },
+        { tex: 'chair', x: 3, y: 3, w: 1, h: 1 },
+        { tex: 'chest', x: 8, y: 2, w: 1, h: 1 },
+        { tex: 'shelf', x: 9, y: 2, w: 1, h: 1 },
+        { tex: 'plant', x: 1, y: 7, w: 1, h: 1 },
+      ],
       decor: [
-        { k: 'desk', x: 2, y: 2, w: 4, h: 2, label: '小鎮規劃圖桌' },
-        { k: 'shelf', x: 8, y: 2, w: 2, h: 2, label: '工具箱' },
+        { k: 'tag', x: 2, y: 2, w: 4, h: 1, label: '小鎮規劃圖桌' },
+        { k: 'tag', x: 8, y: 2, w: 2, h: 1, label: '小米工作台' },
       ],
       spots: [
         { x: 4, y: 4.5, r: 1.7, n: '小鎮規劃圖（打開彰化地圖）', act: 'open_map' },
@@ -134,13 +252,25 @@ window.Q = window.Q || {};
     },
     home: {
       id: 'home', title: '星鴻小屋', w: 12, h: 9, spawn: [6, 6.2], exit: [5, 8, 2, 1],
-      floor: '#d6ae7b', floor2: '#ca9e68', wall: '#7c5c3e', trim: '#47321f',
+      floorTex: 'floor_wood', floor: '#d6ae7b', floor2: '#ca9e68',
+      wallTex: 'wall_wood', winTex: 'wall_wood_win', trim: '#47321f',
       solids: [[1, 2, 3, 2], [8, 2, 3, 2], [4, 5, 3, 1]],
+      rugs: [{ tex: 'rug_blue', x: 4, y: 3, w: 4, h: 3 }],
+      props: [
+        { tex: 'bed', x: 1, y: 2, w: 2, h: 2 },
+        { tex: 'wardrobe', x: 3, y: 2, w: 1, h: 1 },
+        { tex: 'sofa', x: 5, y: 2, w: 2, h: 1 },
+        { tex: 'table', x: 8, y: 2, w: 2, h: 1 },
+        { tex: 'chest', x: 10, y: 2, w: 1, h: 1 },
+        { tex: 'table', x: 5, y: 5, w: 2, h: 1 },
+        { tex: 'chair', x: 4, y: 5, w: 1, h: 1 },
+        { tex: 'plant', x: 1, y: 7, w: 1, h: 1 },
+        { tex: 'flowerbox', x: 9, y: 7, w: 2, h: 1 },
+      ],
       decor: [
-        { k: 'bed', x: 1, y: 2, w: 3, h: 2, label: '床鋪' },
-        { k: 'desk', x: 8, y: 2, w: 3, h: 2, label: '合成工作台' },
-        { k: 'table', x: 4, y: 5, w: 3, h: 1, label: '餐桌茶點' },
-        { k: 'rug', x: 4.5, y: 2.5, w: 3, h: 2, label: '' },
+        { k: 'tag', x: 1, y: 2, w: 2, h: 1, label: '溫暖床鋪' },
+        { k: 'tag', x: 8, y: 2, w: 3, h: 1, label: '家用合成台' },
+        { k: 'tag', x: 4, y: 5, w: 3, h: 1, label: '餐桌茶點' },
       ],
       spots: [
         { x: 2.5, y: 4.4, r: 1.6, n: '睡一覺（回滿體力）', act: 'rest', msg: '在溫暖的小床小睡一下，體力全部補滿了！' },
@@ -150,12 +280,22 @@ window.Q = window.Q || {};
     },
     hsr: {
       id: 'hsr', title: '高鐵彰化站大廳', w: 14, h: 9, spawn: [7, 6.0], exit: [6, 8, 2, 1],
-      floor: '#eceef2', floor2: '#dfe4eb', wall: '#384b61', trim: '#1d2a3a',
+      floorTex: 'floor_tile', floor: '#eceef2', floor2: '#dfe4eb',
+      wallTex: 'wall_cream', winTex: 'wall_cream_win', trim: '#1d2a3a',
       solids: [[1, 2, 4, 2], [9, 2, 4, 2]],
+      rugs: [{ tex: 'rug_blue', x: 5, y: 4, w: 4, h: 3 }],
+      props: [
+        { tex: 'counter', x: 1, y: 2, w: 3, h: 1 },
+        { tex: 'plant', x: 4, y: 2, w: 1, h: 1 },
+        { tex: 'counter', x: 9, y: 2, w: 3, h: 1 },
+        { tex: 'sign', x: 12, y: 2, w: 1, h: 1 },
+        { tex: 'sofa', x: 1, y: 6, w: 2, h: 1 },
+        { tex: 'sofa', x: 11, y: 6, w: 2, h: 1 },
+      ],
       decor: [
-        { k: 'counter', x: 1, y: 2, w: 4, h: 2, label: '高鐵旅人茶水站' },
-        { k: 'gate', x: 5.5, y: 1.8, w: 3, h: 1.2, label: '高鐵檢票口' },
-        { k: 'counter', x: 9, y: 2, w: 4, h: 2, label: '快捷接駁服務台' },
+        { k: 'gate', x: 5.5, y: 1.8, w: 3, h: 1.0, label: '高鐵檢票口' },
+        { k: 'tag', x: 1, y: 2, w: 4, h: 1, label: '高鐵旅人茶水站' },
+        { k: 'tag', x: 9, y: 2, w: 4, h: 1, label: '快捷接駁服務台' },
       ],
       spots: [
         { x: 7, y: 3.3, r: 1.6, n: '高鐵檢票口', act: 'hsr_gate' },
@@ -165,17 +305,70 @@ window.Q = window.Q || {};
     },
     'lukang-street': {
       id: 'lukang-street', title: '鹿港老街商圈', w: 14, h: 9, spawn: [7, 6.0], exit: [6, 8, 2, 1],
-      floor: '#c48367', floor2: '#b67458', wall: '#783b2b', trim: '#421d14',
+      floorTex: 'floor_stone', floor: '#c48367', floor2: '#b67458',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#421d14',
       solids: [[1, 2, 4, 2], [9, 2, 4, 2]],
+      rugs: [{ tex: 'carpet_red', x: 5, y: 4, w: 4, h: 3 }],
+      props: [
+        { tex: 'stall', x: 2, y: 3, w: 2, h: 1 },
+        { tex: 'stall', x: 10, y: 3, w: 2, h: 1 },
+        { tex: 'flowerbox', x: 1, y: 6, w: 2, h: 1 },
+        { tex: 'flowerbox', x: 11, y: 6, w: 2, h: 1 },
+        { tex: 'bench', x: 6, y: 4, w: 2, h: 1 },
+      ],
       decor: [
-        { k: 'stall', x: 1, y: 2, w: 4, h: 2, label: '麵茶蚵仔煎老攤' },
-        { k: 'stall', x: 9, y: 2, w: 4, h: 2, label: '古早手作工坊' },
-        { k: 'rug', x: 5.5, y: 4, w: 3, h: 3, label: '' },
+        { k: 'tag', x: 1, y: 2, w: 4, h: 1, label: '麵茶蚵仔煎老攤' },
+        { k: 'tag', x: 9, y: 2, w: 4, h: 1, label: '古早手作工坊' },
       ],
       spots: [
         { x: 3, y: 4.5, r: 1.6, n: '品嚐鹿港麵茶小吃', act: 'buff', heal: true, speedSec: 75, msg: '熱呼呼的鹿港麵茶配蚵仔煎！體力回滿，獲得老街元氣（75 秒）！' },
         { x: 11, y: 4.5, r: 1.6, n: '老街手作工作台', act: 'open_craft' },
         { x: 7, y: 2.6, r: 1.6, n: '老街公車與景點導覽', act: 'bus_info', stopId: 'lukang-street' },
+      ],
+    },
+    sugar_factory: {
+      id: 'sugar_factory', title: '溪湖糖廠販賣部', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
+      floorTex: 'floor_wood', floor: '#d6ae7b', floor2: '#ca9e68',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#4b2319',
+      solids: [[2, 2, 3, 2], [7, 2, 3, 2]],
+      rugs: [{ tex: 'rug_blue', x: 4, y: 4, w: 4, h: 3 }],
+      props: [
+        { tex: 'counter', x: 2, y: 2, w: 3, h: 1 },
+        { tex: 'shelf', x: 7, y: 2, w: 1, h: 1 },
+        { tex: 'table', x: 8, y: 2, w: 2, h: 1 },
+        { tex: 'bench', x: 2, y: 6, w: 2, h: 1 },
+        { tex: 'flowerbox', x: 8, y: 6, w: 2, h: 1 },
+      ],
+      decor: [
+        { k: 'tag', x: 2, y: 2, w: 3, h: 1, label: '糖廠枝仔冰櫃台' },
+        { k: 'tag', x: 7, y: 2, w: 3, h: 1, label: '五分車紀念展' },
+      ],
+      spots: [
+        { x: 3.5, y: 4.4, r: 1.6, n: '品嚐溪湖糖廠枝仔冰', act: 'buff', heal: true, speedSec: 75, msg: '咬下一口古早味紅豆枝仔冰！體力全滿，獲得透心涼加速（75 秒）！' },
+        { x: 8.5, y: 4.4, r: 1.6, n: '看溪湖 6916 公車班表', act: 'bus_info', stopId: 'xihu' },
+      ],
+    },
+    daodong: {
+      id: 'daodong', title: '和美道東書院講堂', w: 12, h: 9, spawn: [6, 6.0], exit: [5, 8, 2, 1],
+      floorTex: 'floor_stone', floor: '#d6c8b2', floor2: '#c9b9a0',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#471d18',
+      solids: [[3, 2, 6, 2]],
+      rugs: [{ tex: 'carpet_red', x: 4, y: 4, w: 4, h: 3 }],
+      props: [
+        { tex: 'shelf', x: 1, y: 2, w: 1, h: 1 },
+        { tex: 'table', x: 3, y: 2, w: 2, h: 1 },
+        { tex: 'table', x: 5, y: 2, w: 2, h: 1 },
+        { tex: 'table', x: 7, y: 2, w: 2, h: 1 },
+        { tex: 'shelf', x: 10, y: 2, w: 1, h: 1 },
+        { tex: 'plant', x: 1, y: 7, w: 1, h: 1 },
+        { tex: 'plant', x: 10, y: 7, w: 1, h: 1 },
+      ],
+      decor: [
+        { k: 'tag', x: 3, y: 2, w: 6, h: 1, label: '道東書院文昌講堂' },
+      ],
+      spots: [
+        { x: 6, y: 4.4, r: 1.8, n: '靜心研讀（回血＋智慧祈福）', act: 'buff', heal: true, speedSec: 90, msg: '在百年書院靜心片刻！體力全滿，文思泉湧步伐輕快（90 秒）！' },
+        { x: 2, y: 4.4, r: 1.5, n: '查閱彰化全縣地圖', act: 'open_map' },
       ],
     },
   };
@@ -191,8 +384,7 @@ window.Q = window.Q || {};
   }
 
   function solid(room, x, y) {
-    if (x < 0.6 || y < 1.6 || x > room.w - 0.6 || y > room.h - 0.3) {
-      // 只有出口門墊可走到底緣觸發離開
+    if (x < 0.6 || y < 1.8 || x > room.w - 0.6 || y > room.h - 0.3) {
       const [ex, ey, ew, eh] = room.exit;
       if (x >= ex && x <= ex + ew && y >= ey - 0.2 && y <= ey + eh) return false;
       return true;
@@ -219,26 +411,40 @@ window.Q = window.Q || {};
 
   function draw(ctx, room, ts, nowMs) {
     const W = room.w * ts, H = room.h * ts;
-    // 外圍溫暖暗框
-    ctx.fillStyle = '#181c28';
+    ctx.fillStyle = '#141926';
     ctx.fillRect(-ts * 4, -ts * 4, W + ts * 8, H + ts * 8);
-    // 地板格紋
+
+    // 1. 高細節 16-bit 像素地板鋪磚
+    const fl = room.floorTex ? img(TEX[room.floorTex]) : null;
     for (let j = 0; j < room.h; j++) for (let i = 0; i < room.w; i++) {
-      ctx.fillStyle = (i + j) % 2 ? room.floor : room.floor2;
-      ctx.fillRect(i * ts, j * ts, ts, ts);
+      if (ok(fl)) ctx.drawImage(fl, i * ts, j * ts, ts, ts);
+      else { ctx.fillStyle = (i + j) % 2 ? room.floor : room.floor2; ctx.fillRect(i * ts, j * ts, ts, ts); }
     }
-    // 牆面與屋頂線
+    if (room.tint) { ctx.fillStyle = room.tint; ctx.fillRect(0, 0, W, H); }
+
+    // 2. 地毯層
+    for (const rg of room.rugs || []) {
+      const im = img(TEX[rg.tex]);
+      for (let j = 0; j < rg.h; j++) for (let i = 0; i < rg.w; i++) {
+        if (ok(im)) ctx.drawImage(im, (rg.x + i) * ts, (rg.y + j) * ts, ts, ts);
+      }
+    }
+
+    // 3. 高細節帶窗像素北牆（月台房型頂部是鐵軌，不畫北牆）
     if (!room.platform) {
-      ctx.fillStyle = room.wall;
-      ctx.fillRect(0, 0, W, ts * 1.7);
-      ctx.fillStyle = room.trim;
-      ctx.fillRect(0, 0, W, 6);
-      ctx.fillRect(0, ts * 1.7 - 4, W, 4);
+      const wl = room.wallTex ? img(TEX[room.wallTex]) : null;
+      const wn = room.winTex ? img(TEX[room.winTex]) : null;
+      for (let i = 0; i < room.w; i++) {
+        const useWin = i > 1 && i < room.w - 2 && i % 3 === 2;
+        const im = useWin && ok(wn) ? wn : wl;
+        if (ok(im)) ctx.drawImage(im, i * ts, 0, ts, ts * 1.75);
+        else { ctx.fillStyle = '#4d6073'; ctx.fillRect(i * ts, 0, ts, ts * 1.75); }
+      }
     }
     ctx.strokeStyle = room.trim; ctx.lineWidth = 6;
     ctx.strokeRect(0, 0, W, H);
 
-    // 室內擺設
+    // 4. 特殊室內結構（月台鐵軌＋實景進站火車、神龕、檢票口）
     for (const d of room.decor || []) {
       const x = d.x * ts, y = d.y * ts, w = d.w * ts, h = d.h * ts;
       if (d.k === 'rail') {
@@ -248,7 +454,6 @@ window.Q = window.Q || {};
         ctx.fillStyle = '#8fa0b2';
         ctx.fillRect(x, y + 16, w, 4);
         ctx.fillRect(x, y + h - 20, w, 4);
-        // 顯示進站／停靠中的真實台鐵區間車
         if (TR && room.stationId) {
           const next = TR.nextAtStop(room.stationId, nowMs, 'train')[0];
           if (next && next.etaSec <= 10) {
@@ -256,12 +461,23 @@ window.Q = window.Q || {};
             const dir = next.dirLabel.includes('南下') ? 1 : -1;
             const tx = (room.w / 2 - 4) * ts - dir * p * W;
             const tw = 8 * ts, th = h - 10;
-            ctx.fillStyle = '#1b263b'; ctx.fillRect(tx - 2, y + 3, tw + 4, th + 4);
-            ctx.fillStyle = '#d7e3ee'; ctx.fillRect(tx, y + 5, tw, th);
-            ctx.fillStyle = '#2b6cb0'; ctx.fillRect(tx, y + 5 + th * 0.55, tw, th * 0.28);
-            ctx.fillStyle = '#f5a623'; ctx.fillRect(tx, y + 5 + th * 0.45, tw, 4);
-            for (let wx = tx + 14; wx < tx + tw - 20; wx += 26) {
-              ctx.fillStyle = '#6ec3ff'; ctx.fillRect(wx, y + 12, 16, 12);
+            const trIm = img(TEX.train_side);
+            if (ok(trIm)) {
+              ctx.save();
+              ctx.translate(tx + tw / 2, y + h - 4);
+              if (dir < 0) ctx.scale(-1, 1);
+              const carW = Math.round(tw / 2) + 4, carH = Math.min(h - 6, Math.round(carW * trIm.height / trIm.width));
+              ctx.drawImage(trIm, -carW, -carH, carW, carH);
+              ctx.drawImage(trIm, 0, -carH, carW, carH);
+              ctx.restore();
+            } else {
+              ctx.fillStyle = '#1b263b'; ctx.fillRect(tx - 2, y + 3, tw + 4, th + 4);
+              ctx.fillStyle = '#d7e3ee'; ctx.fillRect(tx, y + 5, tw, th);
+              ctx.fillStyle = '#2b6cb0'; ctx.fillRect(tx, y + 5 + th * 0.55, tw, th * 0.28);
+              ctx.fillStyle = '#f5a623'; ctx.fillRect(tx, y + 5 + th * 0.45, tw, 4);
+              for (let wx = tx + 14; wx < tx + tw - 20; wx += 26) {
+                ctx.fillStyle = '#6ec3ff'; ctx.fillRect(wx, y + 12, 16, 12);
+              }
             }
             if (next.atPlatform) {
               ctx.fillStyle = '#ffeb85'; ctx.fillRect(tx + tw / 2 - 14, y + th - 4, 28, 8);
@@ -270,36 +486,26 @@ window.Q = window.Q || {};
         }
       } else if (d.k === 'yellowLine') {
         ctx.fillStyle = '#ffca38'; ctx.fillRect(x, y, w, 5);
-      } else if (d.k === 'rug') {
-        ctx.fillStyle = '#b94e48'; ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 3; ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
-      } else if (d.k === 'bed') {
-        ctx.fillStyle = '#6c4932'; ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#f5efe2'; ctx.fillRect(x + 4, y + 6, w - 8, h * 0.35);
-        ctx.fillStyle = '#d9534f'; ctx.fillRect(x + 4, y + h * 0.4, w - 8, h * 0.52);
       } else if (d.k === 'altar') {
         ctx.fillStyle = '#5c1812'; ctx.fillRect(x, y, w, h);
         ctx.fillStyle = '#f5b82e'; ctx.fillRect(x + 6, y + 6, w - 12, h - 14);
-        ctx.fillStyle = '#a3281d'; ctx.fillRect(x + w / 2 - 16, y + 10, 32, h - 22);
-      } else if (d.k === 'cab') {
-        ctx.fillStyle = '#181a2c'; ctx.fillRect(x + 2, y, w - 4, h);
-        ctx.fillStyle = d.col || '#ffc93c'; ctx.fillRect(x + 6, y + 4, w - 12, h * 0.48);
-        ctx.fillStyle = '#9cf5ff'; ctx.fillRect(x + 10, y + 8, w - 20, h * 0.34);
-      } else if (d.k === 'coffee') {
-        ctx.fillStyle = '#6c4f38'; ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#d4c3a3'; ctx.fillRect(x + 4, y + 4, w - 8, h - 10);
-        ctx.fillStyle = '#333b48'; ctx.fillRect(x + 12, y + 10, 24, 24);
-        ctx.fillStyle = '#ff8a5b'; ctx.fillRect(x + 18, y + 16, 12, 8);
+        ctx.fillStyle = '#a3281d'; ctx.fillRect(x + w / 2 - 18, y + 10, 36, h - 22);
+        ctx.fillStyle = '#ffe58f'; ctx.fillRect(x + w / 2 - 8, y + 16, 16, 18);
       } else if (d.k === 'gate') {
-        ctx.fillStyle = '#2f5d80'; ctx.fillRect(x, y + 4, w, h - 8);
+        ctx.fillStyle = '#234a6b'; ctx.fillRect(x, y + 4, w, h - 8);
         ctx.fillStyle = '#ffdb6e'; ctx.fillRect(x + 4, y + 8, w - 8, 5);
-      } else {
-        ctx.fillStyle = '#5e432d'; ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#b98d5c'; ctx.fillRect(x + 4, y + 4, w - 8, h - 10);
       }
     }
 
-    // 出口門墊
+    // 5. 高細節像素家具（底部置中對齊占地）
+    for (const p of room.props || []) {
+      const im = img(TEX[p.tex]);
+      const bx = (p.x + (p.w || 1) / 2) * ts, by = (p.y + (p.h || 1)) * ts;
+      if (ok(im)) ctx.drawImage(im, Math.round(bx - im.width / 2), Math.round(by - im.height));
+      else { ctx.fillStyle = '#8b6843'; ctx.fillRect(p.x * ts + 2, p.y * ts + 2, (p.w || 1) * ts - 4, (p.h || 1) * ts - 4); }
+    }
+
+    // 6. 出口門墊
     const [ex, ey, ew, eh] = room.exit;
     ctx.fillStyle = '#e8b954';
     ctx.fillRect(ex * ts + 4, ey * ts + 4, ew * ts - 8, eh * ts - 6);
