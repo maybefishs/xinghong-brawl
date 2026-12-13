@@ -3,7 +3,7 @@
 // 地圖底圖：1 格 1 像素的整張彰化（OV），按需一塊一塊算（先算玩家附近），不會一次卡住畫面。
 window.Q = window.Q || {};
 (function (Q) {
-  const geo = Q.geography, WR = Q.WR, T = WR.T, Wd = Q.town.world, me = Wd.me, B = WR.WORLD, CH = WR.CH;
+  const geo = Q.geography, WR = Q.WR, T = WR.T, TR = Q.TRANSIT, Wd = Q.town.world, me = Wd.me, B = WR.WORLD, CH = WR.CH;
   const $ = (s) => document.querySelector(s);
   const grid = Q.regions.grid(B, CH);
   const OW = B.x1 - B.x0, OH = B.y1 - B.y0;
@@ -27,6 +27,14 @@ window.Q = window.Q || {};
     const [pcx, pcy] = WR.chunkOf(Math.floor(me.x), Math.floor(me.y));
     for (let y = pcy - 1; y <= pcy + 1; y++) for (let x = pcx - 1; x <= pcx + 1; x++)
       if (fog.add(x, y)) fogDirty = true;
+  }
+  function revealArea(wx, wy, rad = 4) {
+    const [pcx, pcy] = WR.chunkOf(Math.floor(wx), Math.floor(wy));
+    let n = 0;
+    for (let y = pcy - rad; y <= pcy + rad; y++) for (let x = pcx - rad; x <= pcx + rad; x++)
+      if (Math.hypot(x - pcx, y - pcy) <= rad + 0.5 && fog.add(x, y)) { fogDirty = true; n++; }
+    if (n) saveFog();
+    return n;
   }
   function saveFog() {
     if (!fogDirty) return;
@@ -130,6 +138,7 @@ window.Q = window.Q || {};
       dot(p.x+.5,p.y+.5,p === destination ? '#ffca38' : '#a2f7ef',3);
     }
     if (Q.play && Q.play.mobs) for (const m of Q.play.mobs.values()) if (!m.dead) dot(m.x, m.y, '#ff6b6b', 2);
+    if (TR) for (const v of TR.vehiclesAt()) dot(v.x, v.y, v.kind === 'train' ? '#63b3ff' : v.color, 3);
     for (const o of Wd.others.values()) dot(o.x, o.y, '#ffffff', 2);
     mg.fillStyle = '#ffc93c'; mg.strokeStyle = '#23222e'; mg.lineWidth = 2;   // 自己：箭頭朝面向
     const a = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][me.d] || 0, cx = n / 2 * s, cy = h / 2 * s;
@@ -197,7 +206,7 @@ window.Q = window.Q || {};
       if (best) { if (best.open) openMap('changhua'); else info.textContent = `${best.n}：還沒開放（之後會一區一區開）`; }
     }
   });
-  const LEGEND = [['安全區', '#9fe6a0'], ['建地區（可認領土地）', '#ffc93c'], ['幹道', '#ffd781'], ['聯絡道', '#e6d2ab'], ['野外（採集、怪物）', '#5f9a3a'], ['未開放', '#3a3c58'], ['你', '#ffc93c']];
+  const LEGEND = [['安全區', '#9fe6a0'], ['建地區', '#ffc93c'], ['幹道', '#ffd781'], ['台鐵', '#7ec8ff'], ['公車／火車', '#f5a623'], ['跨河橋', '#ffffff'], ['未開放', '#3a3c58']];
   function describe() {
     info.textContent = tab === 'landmarks' ? '選擇地標，再點一次取消標記' : tab === 'taiwan' ? '目前開放彰化，點選進入' :
       destination ? '已標記' + destination.n + '，再點一次取消。小地圖顯示直線格距。' : '點地名標記方向，回到小地圖看距離';
@@ -228,18 +237,42 @@ window.Q = window.Q || {};
       g.drawImage(ov, ox, oy, OW * k, OH * k);
       fogOver(g, B.x0, B.y0, B.x1, B.y1, k, B.x0 - ox / k, B.y0 - oy / k, 0.68);
       g.drawImage(routeLayer, ox, oy, OW * k, OH * k);
+      // 台鐵路線（黑白虛線）與大肚溪跨河橋梁
+      if (TR) {
+        const strokeRail = (pts) => {
+          g.beginPath();
+          pts.forEach(([rx, ry], i) => { if (i) g.lineTo(X(rx), Y(ry)); else g.moveTo(X(rx), Y(ry)); });
+          g.strokeStyle = '#1b263b'; g.lineWidth = 3 * dpr; g.setLineDash([]); g.stroke();
+          g.strokeStyle = '#8ad3ff'; g.lineWidth = 1.6 * dpr; g.setLineDash([5 * dpr, 5 * dpr]); g.stroke();
+          g.setLineDash([]);
+        };
+        strokeRail(TR.RAIL_MAIN);
+        strokeRail(TR.RAIL_JIJI);
+      }
+      for (const b of WR.BRIDGES || []) {
+        const sp = WR.bridgeSpan(b);
+        g.strokeStyle = b.rail ? '#8ad3ff' : '#ffffff';
+        g.lineWidth = (b.rail ? 2.5 : 3.5) * dpr;
+        g.beginPath(); g.moveTo(X(b.x + 1), Y(sp.y0)); g.lineTo(X(b.x + 1), Y(sp.y1)); g.stroke();
+      }
       const O = WR.OLD;   // 建地區
       g.setLineDash([6 * dpr, 4 * dpr]); g.strokeStyle = '#ffc93c'; g.lineWidth = 2 * dpr; g.strokeRect(X(O.x0), Y(O.y0), (O.x1 - O.x0) * k, (O.y1 - O.y0) * k); g.setLineDash([]);
-      g.strokeStyle = '#9fe6a0'; for (const p of WR.PLACES) { const rr = (p.town ? 30 : WR.SAFE + 3) * k; g.beginPath(); g.arc(X(p.x), Y(p.y), rr, 0, Math.PI * 2); g.stroke(); }
-      // 地名保留原座標，窄螢幕才將文字往空白處挪，避免北斗與田中互蓋。
+      g.strokeStyle = '#9fe6a0'; for (const p of WR.PLACES) { const rr = (p.town ? 30 : p.compact ? 6 : WR.SAFE + 3) * k; g.beginPath(); g.arc(X(p.x), Y(p.y), rr, 0, Math.PI * 2); g.stroke(); }
+      // 動態公車與火車位置
+      if (TR) for (const v of TR.vehiclesAt()) {
+        g.fillStyle = '#172236'; g.fillRect(X(v.x) - 3.5 * dpr, Y(v.y) - 3.5 * dpr, 7 * dpr, 7 * dpr);
+        g.fillStyle = v.kind === 'train' ? '#63b3ff' : v.color; g.fillRect(X(v.x) - 2.5 * dpr, Y(v.y) - 2.5 * dpr, 5 * dpr, 5 * dpr);
+      }
+      // 地名保留原座標，窄螢幕才將文字往空白處挪，避免 26 鄉鎮互蓋。
       const used = [];
       pins.length = 0;
+      const smallFs = Math.round(fs * 0.78);
       function placeLabel(p, color, size) {
-        const x = X(p.x), y = Y(p.y), pad = 4 * dpr, w = p.n.length * size / 2 + pad;
-        for (const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0],[0,2],[0,-2],[-1,-1],[1,1]]) {
+        const x = X(p.x), y = Y(p.y), pad = 2 * dpr, w = p.n.length * size / 2 + pad;
+        for (const [dx,dy] of [[0,0],[0,-1],[0,1],[-1,0],[1,0],[0,2],[0,-2],[-1,-1],[1,1],[-1,1],[1,-1]]) {
           const a = Math.max(w, Math.min(W-w, x + dx * (w+pad)));
           const b = Math.max(size+pad, Math.min(H-pad, y+size/2 + dy*(size+pad)));
-          if (used.some(r => Math.abs(a-r.a) < w+r.w && Math.abs(b-r.b) < Math.max(size,r.size)+pad)) continue;
+          if (used.some(r => Math.abs(a-r.a) < w+r.w && Math.abs(b-r.b) < Math.max(size,r.size)*0.85+pad)) continue;
           if (p.id) pins.push({p,x,y,a,b:b-size/2,w});
           if (p === destination) {
             g.strokeStyle = '#ffce52'; g.lineWidth = 3*dpr;
@@ -249,6 +282,8 @@ window.Q = window.Q || {};
           text(p.n, a, b, p === destination ? '#ffdb72' : color, size);
           used.push({a,b,w,size}); return;
         }
+        // 極窄螢幕仍保留點擊點位
+        if (p.id) pins.push({p,x,y,a:x,b:y,w:8*dpr});
       }
       for (const p of geo.places) {
         if (p === destination) placeLabel(p, '#ffdb72', fs);
@@ -256,8 +291,8 @@ window.Q = window.Q || {};
           g.fillStyle = '#a2f7ef'; g.fillRect(X(p.x)-2*dpr, Y(p.y)-2*dpr, 4*dpr, 4*dpr);
         }
       }
-      for (const p of WR.PLACES) placeLabel(p, p.town ? '#ffdb72' : '#fffaf1', p.town ? fs + 2*dpr : fs);
-      for (const L of WR.LABELS) placeLabel(L, L.lock ? '#aebcce' : '#c4e5ff', Math.round(fs * 0.9));
+      for (const p of WR.PLACES) placeLabel(p, p.town ? '#ffdb72' : '#fffaf1', p.town ? fs + 2*dpr : p.compact ? smallFs : Math.round(fs * 0.9));
+      for (const L of WR.LABELS) placeLabel(L, L.lock ? '#aebcce' : '#c4e5ff', smallFs);
       for (const o of Wd.others.values()) { g.fillStyle = '#ffffff'; g.fillRect(X(o.x) - 2 * dpr, Y(o.y) - 2 * dpr, 4 * dpr, 4 * dpr); }
       const pulse = 4 + 2 * Math.sin(performance.now() / 200);
       g.fillStyle = '#ffc93c'; g.strokeStyle = '#23222e'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X(me.x), Y(me.y), pulse * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -287,5 +322,5 @@ window.Q = window.Q || {};
     if (e.code === 'Escape' && tab) { closeMap(); return true; }
     return false;
   }
-  Q.map = { invalidate, step, key, open: openMap, close: closeMap, seen, saveFog, isOpen: () => !!tab };
+  Q.map = { invalidate, step, key, open: openMap, close: closeMap, seen, revealArea, saveFog, isOpen: () => !!tab };
 })(window.Q);

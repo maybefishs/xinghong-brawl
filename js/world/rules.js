@@ -64,24 +64,81 @@
   const southY = (x) => 238 + 7 * Math.sin(x / 41) + 3 * Math.sin(x / 11 + 2);    // 濁水溪中線（南界）
   const hillX = (y) => lerp(HILL, y) + 6 * Math.sin(y / 29);
   const ridgeX = (y) => hillX(y) + 52 + 4 * Math.sin(y / 17);                     // 八卦山稜線（東界，再過去是南投）
-  // 鄉鎮：地圖標籤、村落廣場（安全區）。道路是格線：縱貫線、員林線、溪湖線；東西向三條（彰化、溪湖員林、北斗田中）
+  // 彰化全部 26 鄉鎮市（另保留王功漁港村落）：地圖標籤、村落廣場（安全區）。
   const PLACES = [
-    { id: 'office', n: '星鴻辦公室', sub: '彰化市', x: 24, y: 18, town: 1 },
-    { id: 'lukang', n: '鹿港', x: -78, y: 17 }, { id: 'hemei', n: '和美', x: -40, y: -58 }, { id: 'xihu', n: '溪湖', x: -40, y: 110 },
-    { id: 'yuanlin', n: '員林', x: 54, y: 110 }, { id: 'fangyuan', n: '芳苑', x: -128, y: 110 }, { id: 'erlin', n: '二林', x: -96, y: 178 },
-    { id: 'beidou', n: '北斗', x: 24, y: 178 }, { id: 'tianzhong', n: '田中', x: 54, y: 178 }, { id: 'ershui', n: '二水', x: 96, y: 212 },
+    { id: 'office', n: '星鴻辦公室', sub: '彰化市', x: 24, y: 18, town: 1, township: 1 },
+    { id: 'shengang', n: '伸港', x: -56, y: -64, township: 1, compact: 1 },
+    { id: 'hemei', n: '和美', x: -40, y: -58, township: 1 },
+    { id: 'xianxi', n: '線西', x: -73, y: -32, township: 1, compact: 1 },
+    { id: 'lukang', n: '鹿港', x: -78, y: 17, township: 1 },
+    { id: 'fuxing', n: '福興', x: -86, y: 40, township: 1, compact: 1 },
+    { id: 'xiushui', n: '秀水', x: -28, y: 48, township: 1, compact: 1 },
+    { id: 'huatan', n: '花壇', x: 33, y: 68, township: 1, compact: 1 },
+    { id: 'fenyuan', n: '芬園', x: 105, y: 62, township: 1, compact: 1 },
+    { id: 'puyan', n: '埔鹽', x: -44, y: 82, township: 1, compact: 1 },
+    { id: 'dacun', n: '大村', x: 53, y: 93, township: 1, compact: 1 },
+    { id: 'xihu', n: '溪湖', x: -40, y: 110, township: 1 },
+    { id: 'puxin', n: '埔心', x: 14, y: 110, township: 1, compact: 1 },
+    { id: 'yuanlin', n: '員林', x: 54, y: 110, township: 1 },
+    { id: 'fangyuan', n: '芳苑', x: -128, y: 110, township: 1 },
+    { id: 'yongjing', n: '永靖', x: 47, y: 134, township: 1, compact: 1 },
     { id: 'wanggong', n: '王功', x: -170, y: 150 },
+    { id: 'shetou', n: '社頭', x: 74, y: 154, township: 1, compact: 1 },
+    { id: 'tianwei', n: '田尾', x: 34, y: 158, township: 1, compact: 1 },
+    { id: 'erlin', n: '二林', x: -96, y: 178, township: 1 },
+    { id: 'pitou', n: '埤頭', x: -28, y: 178, township: 1, compact: 1 },
+    { id: 'beidou', n: '北斗', x: 24, y: 178, township: 1 },
+    { id: 'tianzhong', n: '田中', x: 54, y: 178, township: 1 },
+    { id: 'dacheng', n: '大城', x: -170, y: 198, township: 1, compact: 1 },
+    { id: 'zhutang', n: '竹塘', x: -64, y: 212, township: 1, compact: 1 },
+    { id: 'xizhou', n: '溪州', x: 8, y: 212, township: 1, compact: 1 },
+    { id: 'ershui', n: '二水', x: 96, y: 212, township: 1 },
   ];
+  // 彰化北界大肚溪（烏溪）往台中方向跨河橋梁：僅這些橋可跨越大肚溪河面，北端銜接台中（未開放）邊界。
+  const BRIDGES = [
+    { id: 'zhongzhang', n: '中彰大橋（台17／台61）', x: -56, w: 2, to: '台中龍井', note: '台17與台61西濱跨越大肚溪的主要橋梁，北端通往台中龍井。' },
+    { id: 'dadu_hemei', n: '大肚和美橋', x: -28, w: 2, to: '台中大肚', note: '串聯彰化和美與台中大肚的新跨河大橋，大幅縮短中彰往來距離。' },
+    { id: 'tra_dadu', n: '大肚溪鐵路橋', x: 29, w: 2, rail: 1, to: '台中追分／成功', note: '台鐵縱貫線跨越大肚溪的鐵路專用橋，北通台中追分與成功站。' },
+    { id: 'dadu_t1', n: '大肚溪橋（台1線）', x: 48, w: 2, to: '台中烏日／大肚', note: '台1線與國1王田段跨越烏溪的北上幹道，北端接往台中大肚與烏日。' },
+    { id: 'xiwei', n: '溪尾大橋（烏溪橋）', x: 114, w: 2, to: '台中烏日', note: '彰化芬園往台中烏日溪尾里與台74線方向的重要跨河橋梁。' },
+  ];
+  const bridgeSpan = (b) => {
+    const ny = northY(b.x);
+    return { y0: Math.ceil(ny - 5), y1: Math.ceil(ny + 6), mid: Math.round(ny) };
+  };
+  const bridgeAt = (x, y) => {
+    x = Math.floor(x); y = Math.floor(y);
+    for (const b of BRIDGES) {
+      if (x >= b.x && x < b.x + b.w) {
+        const sp = bridgeSpan(b);
+        if (y >= sp.y0 && y <= sp.y1) return b;
+      }
+    }
+    return null;
+  };
   const LABELS = [   // 只在地圖上顯示的地名（河、山、海、還沒開放的縣市）
     { n: '大肚溪', x: -10, y: -82 }, { n: '濁水溪', x: 0, y: 238 }, { n: '八卦山', x: 160, y: 40 }, { n: '台灣海峽', x: -200, y: 30 },
     { n: '台中（未開放）', x: 40, y: -96, lock: 1 }, { n: '雲林（未開放）', x: -20, y: 256, lock: 1 }, { n: '南投（未開放）', x: 206, y: 90, lock: 1 },
   ];
-  const ROADS_V = [[23, 'n', 's'], [54, 17, 's'], [-40, 'n', 178]];   // [x, y0, y1]：寬 2 格（x、x+1）；'n'／'s'＝到河岸
-  const ROADS_H = [[17, 'c', 'r'], [110, 'c', 'r'], [178, 'c', 'r']];  // [y, x0, x1]：'c'＝海岸、'r'＝稜線
-  const end = (v, a) => v === 'n' ? northY(a) + 7 : v === 's' ? southY(a) - 10 : v === 'c' ? coastX(a) + 4 : v === 'r' ? ridgeX(a) - 3 : v;
-  const road = (x, y) => ROADS_V.some(([rx, a, b]) => (x === rx || x === rx + 1) && y >= end(a, x) && y <= end(b, x)) || ROADS_H.some(([ry, a, b]) => (y === ry || y === ry + 1) && x >= end(a, y) && x <= end(b, y));
-  const village = (x, y) => PLACES.find((p) => !p.town && Math.abs(x - p.x) <= 4 && Math.abs(y - p.y) <= 3);
-  const trail = (x, y) => !inTown(x, y) && road(x, y);   // 小鎮外的道路（不長採集點、不生怪）
+  const ROADS_V = [
+    [23, 'n', 's'], [54, 17, 's'], [-40, 'n', 178],
+    [-56, 'n', -64], [-28, 'n', -58], [48, 'n', -62], [114, 'n', 62],
+    [74, 138, 160],
+  ];   // [x, y0, y1]：寬 2 格（x、x+1）；'n'／'s'＝到河岸
+  const ROADS_H = [
+    [17, 'c', 'r'], [110, 'c', 'r'], [178, 'c', 'r'],
+    [-58, -40, -27], [62, 105, 115],
+  ];  // [y, x0, x1]：'c'＝海岸、'r'＝稜線
+  const end = (v, a) => v === 'n' ? northY(a) + 6 : v === 's' ? southY(a) - 10 : v === 'c' ? coastX(a) + 4 : v === 'r' ? ridgeX(a) - 3 : v;
+  const diagRoad = (x, y) => {
+    // 社頭聯絡道斜段：(54,118)→(74,138) 與 (74,158)→(54,178)，讓員林—社頭—田中無障礙連通
+    if (x >= 54 && x <= 74 && y >= 118 && y <= 138 && Math.abs((y - 118) - (x - 54)) <= 1) return true;
+    if (x >= 54 && x <= 74 && y >= 158 && y <= 178 && Math.abs((y - 158) + (x - 74)) <= 1) return true;
+    return false;
+  };
+  const road = (x, y) => diagRoad(x, y) || ROADS_V.some(([rx, a, b]) => (x === rx || x === rx + 1) && y >= end(a, x) && y <= end(b, x)) || ROADS_H.some(([ry, a, b]) => (y === ry || y === ry + 1) && x >= end(a, y) && x <= end(b, y));
+  const village = (x, y) => PLACES.find((p) => !p.town && Math.abs(x - p.x) <= (p.compact ? 2 : 4) && Math.abs(y - p.y) <= (p.compact ? 2 : 3));
+  const trail = (x, y) => !inTown(x, y) && (road(x, y) || !!bridgeAt(x, y));   // 小鎮外的道路與橋面（不長採集點、不生怪）
   // 未開放：北過大肚溪、南過濁水溪、東過八卦山稜線（看得到地形，但被霧蓋住、走不過去）
   const locked0 = (x, y) => y < northY(x) - 6 || y > southY(x) + 10 || x > ridgeX(y);
   function base0(x, y) {
@@ -128,7 +185,7 @@
   const locked = (x, y) => tcell(x, y) >= 128;
   // ===== 區域：安全區＝小鎮＋外圍 SAFE 格、各鄉鎮村落周圍（怪物不會生、不會追進來；不長採集點）；道路；建地區（OLD）；其他是野外 =====
   const SAFE = 6, VSAFE = 9;
-  const safeAt = (x, y) => (x >= -SAFE && y >= -SAFE && x < M.w + SAFE && y < M.h + SAFE) || PLACES.some((p) => !p.town && Math.abs(x - p.x) <= VSAFE && Math.abs(y - p.y) <= VSAFE);
+  const safeAt = (x, y) => (x >= -SAFE && y >= -SAFE && x < M.w + SAFE && y < M.h + SAFE) || PLACES.some((p) => !p.town && Math.abs(x - p.x) <= (p.compact ? 6 : VSAFE) && Math.abs(y - p.y) <= (p.compact ? 6 : VSAFE));
   // 區域名稱（小地圖、提示用）
   const zoneAt = (x, y) => locked(x, y) ? 'locked' : inTown(x, y) ? 'town' : safeAt(x, y) ? 'safe' : trail(x, y) ? 'road' : inOld(x, y) ? 'build' : 'wild';
   const ZONES = { town: '星鴻辦公室', safe: '安全區', road: '道路', build: '建地區', wild: '野外', locked: '未開放' };
@@ -307,6 +364,8 @@
       solid(x, y) {
         x = Math.floor(x); y = Math.floor(y);
         if (!inWorld(x, y) || locked(x, y)) return true;   // 世界外、未開放區域（含邊界）
+        const br = bridgeAt(x, y);
+        if (br) return !!br.rail;   // 跨大肚溪道路橋梁可通行至台中邊界；鐵路橋僅供火車行駛
         if (inTown(x, y) && M.solid[y * M.w + x] && !SOLID_T.has(M.tiles[y * M.w + x])) return true;   // 小鎮建築、小物件
         const nd = S.node(x, y); if (nd && IT.NODES[nd] && IT.NODES[nd].solid) return true;   // 樹、石頭、莓叢（採完的樹樁不擋）
         const o = occ.get('main' + k(x, y));
@@ -345,6 +404,6 @@
     return { valid, slack: Math.min(cap, Math.max(0, limit - (valid ? distance : 0))) };
   }
 
-  Q.WR = { MOVE_INTERVAL, vehicleBudget, CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  Q.WR = { MOVE_INTERVAL, vehicleBudget, CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, BRIDGES, bridgeSpan, bridgeAt, northY, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);

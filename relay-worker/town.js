@@ -9,9 +9,10 @@
 import '../js/town-map.js';
 import '../js/world/items.js';
 import '../js/world/rules.js';
+import '../js/world/transit.js';
 import ASSETS from '../art/world/assets.json';
 
-const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS;
+const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS, TR = globalThis.Q.TRANSIT;
 const DEFS = WR.registry(ASSETS);   // 素材登錄表（欄位錯誤會在部署前的測試就擋下）
 // 中心小鎮大小、出生點要和 js/town-map.js 一致（test/town.test.js 會比對）；speed：每秒幾格（客戶端跑步上限）
 export const TOWN = { w: 48, h: 36, spawn: [24, 28], speed: 6.5 };
@@ -85,19 +86,29 @@ export class Town {
       // 持有權只來自登入與交易後的伺服器背包。舊版沒帶 ride 就沿用徒步。
       // 更新前已連線的玩家仍有 hasBike 快照，重連後改由完整背包核對。
       const owned = a.owned ?? (a.hasBike ? ['bike'] : []);
-      const ride = IT.VEHICLES.includes(m.ride) && owned.includes(m.ride) ? m.ride : '';
-      const speed = ride ? IT.ITEMS[ride].speed : TOWN.speed;
+      const isPub = (k) => !!TR.SPEED[k];
+      const pubOk = isPub(m.ride) && !!TR.nearVehicle(m.ride, x, y, now, 12);
+      const ride = pubOk ? m.ride : (IT.VEHICLES.includes(m.ride) && owned.includes(m.ride) ? m.ride : '');
+      const speed = isPub(ride) ? TR.SPEED[ride] : ride ? IT.ITEMS[ride].speed : TOWN.speed;
       const elapsed = Math.max(0, Math.min(2, (now - (a.at || now)) / 1000));
       const distance = Math.hypot(x - a.x, y - a.y);
-      const budget = ride && WR.vehicleBudget(speed, elapsed, a.ride ? a.slack ?? 0 : 1, distance);
-      const invalid = (m.ride && !ride) || (ride ? !budget.valid : distance > speed * 1.6 * elapsed + 0.5);
+      const boarding = isPub(ride) && a.ride !== ride;
+      const alighting = isPub(a.ride) && !ride;
+      const boardFromStop = boarding && !!TR.nearStop(ride, a.x, a.y, 8);
+      const budget = ride && WR.vehicleBudget(speed, elapsed, a.ride ? a.slack ?? 0 : (isPub(ride) ? speed * WR.MOVE_INTERVAL : 1), distance);
+      const invalid = (m.ride && !ride) || (
+        boarding ? !(distance <= 10 || boardFromStop) :
+        alighting ? distance > 10 && !TR.nearStop(a.ride, x, y, 8) :
+        isPub(ride) ? distance > speed * elapsed + speed * WR.MOVE_INTERVAL * 2 + 1 :
+        ride ? !budget.valid : distance > speed * 1.6 * elapsed + 0.5
+      );
       if (invalid) {
         x = a.x; y = a.y;
-        ws.send(JSON.stringify({ t: 'fix', x, y, ride }));
+        ws.send(JSON.stringify({ t: 'fix', x, y, ride: isPub(a.ride) ? '' : ride }));
       }
       Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d,
-        m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride,
-        slack: ride ? budget.slack : 0 });
+        m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride: invalid && isPub(ride) ? '' : ride,
+        slack: ride ? (boarding ? speed * WR.MOVE_INTERVAL : budget.slack) : 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);

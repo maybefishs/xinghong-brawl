@@ -238,7 +238,9 @@ test('原始世界徒步從廣場可到芳苑，建材商店已開放', () => {
 });
 
 require('../js/world/highways.js');
+require('../js/world/transit.js');
 require('../js/world/geography.js');
+require('../js/world/interior.js');
 
 test('五條省道及聯絡道的每段都能通過，斜行不切過障礙', () => {
   const w = WR.store(WR.registry(ASSETS)), names = new Set();
@@ -276,7 +278,8 @@ test('地標固定於公有或不可認領區域，舊建物門口、城鎮與�
     }
   }
   const all = [...WR.PLACES,...geo.places];
-  assert.equal(new Set(all.map(p => p.id)).size, WR.PLACES.length+6);
+  assert.equal(new Set(all.map(p => p.id)).size, WR.PLACES.length + geo.places.length);
+  assert.ok(geo.places.length >= 9);
   for (const p of all) assert.ok(seen.has(p.x+','+p.y), p.n);
   for (const b of geo.buildings) {
     assert.ok(seen.has(b.door.join(',')), b.n);
@@ -360,5 +363,64 @@ test('滿速行駛容許單包延遲，時間餘額不能逐包累積或轉給�
       saved = r.slack;
     }
     assert.ok(blocked,k);
+  }
+});
+
+test('彰化 26 鄉鎮市全部收錄且皆為開放安全區（含伸港）', () => {
+  const townships = WR.PLACES.filter((p) => p.township);
+  assert.equal(townships.length, 26);
+  const names = new Set(townships.map((p) => p.sub || p.n));
+  for (const want of ['彰化市','和美','伸港','線西','鹿港','福興','秀水','花壇','芬園','大村','員林','埔鹽','埔心','溪湖','永靖','社頭','田尾','北斗','田中','二水','二林','芳苑','埤頭','溪州','竹塘','大城']) {
+    assert.ok(names.has(want), '缺少鄉鎮：' + want);
+  }
+  const S = WR.store(WR.registry(ASSETS));
+  for (const p of townships) {
+    assert.ok(!WR.locked(p.x, p.y) && WR.safeAt(p.x, p.y) && !S.solid(p.x, p.y), p.n);
+  }
+});
+
+test('大肚溪僅允許指定 4 座道路橋梁通行至台中交界，橋外水域與鐵路橋擋人', () => {
+  const S = WR.store(WR.registry(ASSETS));
+  const roadBridges = WR.BRIDGES.filter((b) => !b.rail);
+  const railBridges = WR.BRIDGES.filter((b) => b.rail);
+  assert.equal(roadBridges.length, 4);
+  assert.equal(railBridges.length, 1);
+  for (const b of roadBridges) {
+    const sp = WR.bridgeSpan(b);
+    for (let y = sp.y0; y <= sp.y1; y++) assert.equal(S.solid(b.x, y), false, `${b.n} (${b.x},${y}) 應可通行`);
+    assert.equal(WR.locked(b.x, sp.y0 - 2), true, `${b.n} 北端外應為台中未開放`);
+    assert.equal(S.solid(b.x - 4, sp.mid), true, `${b.n} 旁河水不可通行`);
+  }
+  const rb = railBridges[0], rsp = WR.bridgeSpan(rb);
+  assert.equal(S.solid(rb.x, rsp.mid), true, '鐵路橋不開放行人走上軌道');
+});
+
+test('台鐵 8 站與彰化客運 5 線定時班車決定性運作且下車點可通行', () => {
+  const TR = global.Q.TRANSIT, S = WR.store(WR.registry(ASSETS));
+  assert.equal(TR.RAIL_STATIONS.length, 8);
+  assert.equal(TR.ROUTES.filter((r) => r.kind === 'bus').length, 5);
+  assert.equal(TR.ROUTES.filter((r) => r.kind === 'train').length, 1);
+  const now = 1797140000000;
+  const v1 = TR.vehiclesAt(now), v2 = TR.vehiclesAt(now);
+  assert.equal(v1.length, v2.length);
+  assert.ok(v1.length >= 12);
+  assert.deepEqual(v1.map((v) => [v.id, v.x, v.y]), v2.map((v) => [v.id, v.x, v.y]));
+  for (const v of v1) {
+    assert.ok(TR.nearVehicle(v.kind, v.x, v.y, now, 1), v.id);
+    const [ex, ey] = TR.alightPoint(v);
+    assert.equal(S.solid(ex, ey), false, `${v.id} 下車點 (${ex},${ey}) 必須可站立`);
+  }
+  assert.ok(TR.nextAtStop('bus', now, 'bus').length >= 5, '彰化客運應有 5 條線班次');
+  assert.ok(TR.nextAtStop('tra', now, 'train').length >= 2, '彰化火車站應有台鐵班次');
+});
+
+test('所有主要建築、住宅與火車站皆具備可進出室內空間與互動點', () => {
+  const INT = global.Q.interior, TR = global.Q.TRANSIT;
+  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
+    const r = INT.roomFor(id);
+    assert.equal(INT.solid(r, r.spawn[0], r.spawn[1]), false, id + ' 出生點不能卡牆');
+    assert.ok(r.spots.length >= 1, id + ' 要有室內互動點');
+    const [ex, ey, ew] = r.exit;
+    assert.equal(INT.atExit(r, ex + ew / 2, ey), true, id + ' 門墊要可離開');
   }
 });

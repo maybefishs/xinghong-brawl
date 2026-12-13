@@ -123,9 +123,9 @@ body.townBuilding .townMini { display: none; }
 .townBtns button { pointer-events: auto; display: grid; align-content: center; justify-items: center; padding: 0; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); box-shadow: inset 0 -4px #d3b783, 0 4px #152335a8; font-size: 12px; font-weight: 900; line-height: 16px; width: 56px; height: 56px; border-radius: 50%; }
 .townBtns button::before,.tbBag::before { content: ''; display: block; width: 32px; height: 32px; margin: 0 auto; background: url(../art/town/controls.svg) var(--ic, 0) 0 / 224px 32px no-repeat; }
 #townRunBtn { --ic: -32px; grid-area: 2 / 1; }
-#townBuildBtn { --ic: -64px; }
-#townSayBtn { --ic: -96px; }
-#townAct { --ic: -128px; width: 80px; height: 80px; background: var(--gold); font-size: 16px; line-height: 20px; box-shadow: inset 0 -8px #e79636, inset 0 4px #fff5b0, 0 4px #152335a8; }
+#townBuildBtn { --ic: -64px; grid-area: 1 / 1; }
+#townSayBtn { display: none; }
+#townAct { --ic: -128px; grid-area: 1 / 2 / 3 / 3; align-self: end; width: 80px; height: 80px; background: var(--gold); font-size: 16px; line-height: 20px; box-shadow: inset 0 -8px #e79636, inset 0 4px #fff5b0, 0 4px #152335a8; }
 #townAct.ready { outline: 4px solid #fff0a6; }
 #townAct[data-action="採集"], #townAct[data-action="採集中"] { --ic: -160px; }
 #townAct[data-action="攻擊"] { --ic: -192px; background: #ff9460; }

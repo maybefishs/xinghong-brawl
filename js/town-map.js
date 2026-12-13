@@ -36,10 +36,10 @@
     { k: 'museum', n: '星鴻紀念館', img: 'museum', x: 33, y: 6, w: 4, h: 4, act: 'museum', state: 'open' },
     { k: 'site1', n: '建設預留區', img: 'site', x: 5, y: 6, w: 4, h: 3, act: 'site', state: 'site' },
     { k: 'site2', n: '建設預留區', img: 'site', x: 39, y: 6, w: 4, h: 3, act: 'site', state: 'site' },
-    { k: 'home1', n: '個人住宅', img: 'house', x: 4, y: 29, w: 3, h: 2, act: 'home', state: 'soon' },
-    { k: 'home2', n: '個人住宅', img: 'house', x: 9, y: 29, w: 3, h: 2, act: 'home', state: 'soon' },
-    { k: 'home3', n: '個人住宅', img: 'house', x: 13, y: 29, w: 3, h: 2, act: 'home', state: 'soon' },
-    { k: 'home4', n: '個人住宅', img: 'house', x: 33, y: 30, w: 3, h: 2, act: 'home', state: 'soon' },
+    { k: 'home1', n: '個人住宅', img: 'house', x: 4, y: 29, w: 3, h: 2, act: 'home', state: 'open' },
+    { k: 'home2', n: '個人住宅', img: 'house', x: 9, y: 29, w: 3, h: 2, act: 'home', state: 'open' },
+    { k: 'home3', n: '個人住宅', img: 'house', x: 13, y: 29, w: 3, h: 2, act: 'home', state: 'open' },
+    { k: 'home4', n: '個人住宅', img: 'house', x: 33, y: 30, w: 3, h: 2, act: 'home', state: 'open' },
   ];
   // 小物件：x,y＝腳下那格；solid＝擋路
   const P = [{ k: 'fountain', x: 23, y: 25, w: 2, h: 1, solid: 1 }, { k: 'stall', x: 19, y: 22, solid: 1 }, { k: 'stall', x: 28, y: 22, solid: 1 },

@@ -1,0 +1,305 @@
+// world/transit.js — 彰化真實台鐵路線、車站與彰化客運定時班車（前後端共用，依統一時間決定性算出車班位置）。
+// 瀏覽器：<script> 載入於 window.Q.TRANSIT；worker：import 於 globalThis.Q.TRANSIT。
+// 不改資料庫、不另增封包：乘客上車後沿用既有 mv 移動封包（ride: 'bus' | 'train'），伺服器比對班車位置與速限。
+(function (G) {
+  const Q = G.Q = G.Q || {};
+
+  // ===== 台鐵彰化真實路線（北起大肚溪鐵路橋／台中追分成功交界 → 彰化 → 花壇 → 大村 → 員林 → 永靖 → 社頭 → 田中 → 二水 → 濁水溪）=====
+  // 彰化段由北跨過大肚溪鐵路橋 (29,-82)，於民生地下道 (23..24, 5) 上方立體跨越，再進彰化火車站北側 (7, 5)。
+  const RAIL_MAIN = [
+    [29, -82], [29, -70], [29, 5], [24, 5], [7, 5],
+    [3, 5], [3, 17], [3, 35], [14, 46], [26, 58], [35, 68],
+    [44, 77], [55, 93], [56, 110], [49, 134], [62, 146], [74, 154],
+    [66, 166], [56, 178], [72, 194], [88, 206], [96, 212], [98, 228],
+  ];
+  // 集集線支線（二水 → 源泉 → 南投集集邊界）
+  const RAIL_JIJI = [[96, 212], [108, 216], [118, 218], [144, 218]];
+
+  const RAIL_STATIONS = [
+    { id: 'tra', n: '彰化火車站', area: '彰化市', x: 7, y: 5, exit: [7, 9], main: 1 },
+    { id: 'tra_huatan', n: '花壇火車站', area: '花壇鄉', x: 35, y: 68, exit: [33, 68] },
+    { id: 'tra_dacun', n: '大村火車站', area: '大村鄉', x: 55, y: 93, exit: [53, 93] },
+    { id: 'tra_yuanlin', n: '員林火車站', area: '員林市', x: 56, y: 110, exit: [54, 110], main: 1 },
+    { id: 'tra_yongjing', n: '永靖火車站', area: '永靖鄉', x: 49, y: 134, exit: [47, 134] },
+    { id: 'tra_shetou', n: '社頭火車站', area: '社頭鄉', x: 74, y: 154, exit: [74, 154] },
+    { id: 'tra_tianzhong', n: '田中火車站', area: '田中鎮', x: 56, y: 178, exit: [54, 178], main: 1 },
+    { id: 'tra_ershui', n: '二水火車站', area: '二水鄉', x: 96, y: 212, exit: [96, 212], main: 1 },
+  ];
+
+  // ===== 彰化客運與台鐵班車路線定義（速度單位：格/秒）=====
+  const SPEED = { bus: 13.5, train: 18 };
+  const RAW_ROUTES = [
+    {
+      id: 'bus_lukang', kind: 'bus', code: '6900', n: '彰化客運 6900 鹿港王功線', color: '#f5a623', count: 3, dwell: 5,
+      pts: [[10, 17], [0, 17], [-78, 17], [-86, 27], [-86, 40], [-86, 47], [-108, 65], [-128, 110], [-157, 142], [-161, 151], [-170, 150]],
+      stops: [
+        { id: 'bus', n: '彰化客運', pt: 0, exit: [10, 17] },
+        { id: 'lukang-street', n: '鹿港老街', pt: 2, exit: [-78, 17] },
+        { id: 'fuxing', n: '福興', pt: 4, exit: [-86, 40] },
+        { id: 'fangyuan', n: '芳苑', pt: 7, exit: [-128, 110] },
+        { id: 'wanggong', n: '王功', pt: 10, exit: [-170, 150] },
+      ],
+    },
+    {
+      id: 'bus_north', kind: 'bus', code: '6904', n: '彰化客運 6904 和美伸港線', color: '#3bc47d', count: 2, dwell: 5,
+      pts: [[10, 17], [0, 17], [-40, 17], [-40, -58], [-28, -58], [-28, -78]],
+      stops: [
+        { id: 'bus', n: '彰化客運', pt: 0, exit: [10, 17] },
+        { id: 'hemei', n: '和美', pt: 3, exit: [-40, -58] },
+        { id: 'dadu_hemei', n: '大肚和美橋', pt: 5, exit: [-28, -78] },
+      ],
+    },
+    {
+      id: 'bus_coast', kind: 'bus', code: '6906', n: '彰化客運 6906 線西伸港線', color: '#39a7e0', count: 2, dwell: 5,
+      pts: [[10, 17], [0, 17], [-78, 17], [-68, 4], [-74, -23], [-73, -32], [-64, -45], [-56, -64], [-56, -78]],
+      stops: [
+        { id: 'bus', n: '彰化客運', pt: 0, exit: [10, 17] },
+        { id: 'lukang', n: '鹿港', pt: 2, exit: [-78, 17] },
+        { id: 'xianxi', n: '線西', pt: 5, exit: [-73, -32] },
+        { id: 'shengang', n: '伸港', pt: 7, exit: [-56, -64] },
+        { id: 'zhongzhang', n: '中彰大橋', pt: 8, exit: [-56, -78] },
+      ],
+    },
+    {
+      id: 'bus_south', kind: 'bus', code: '6912', n: '彰化客運 6912 員林高鐵線', color: '#eb5e55', count: 3, dwell: 5,
+      pts: [[10, 17], [23, 17], [23, 35], [23, 53], [33, 68], [53, 93], [54, 110], [47, 134], [34, 158], [24, 178], [47, 178], [54, 178]],
+      stops: [
+        { id: 'bus', n: '彰化客運', pt: 0, exit: [10, 17] },
+        { id: 'huatan', n: '花壇', pt: 4, exit: [33, 68] },
+        { id: 'dacun', n: '大村', pt: 5, exit: [53, 93] },
+        { id: 'yuanlin', n: '員林', pt: 6, exit: [54, 110] },
+        { id: 'yongjing', n: '永靖', pt: 7, exit: [47, 134] },
+        { id: 'tianwei', n: '田尾', pt: 8, exit: [34, 158] },
+        { id: 'beidou', n: '北斗', pt: 9, exit: [24, 178] },
+        { id: 'hsr', n: '高鐵彰化站', pt: 10, exit: [47, 178] },
+        { id: 'tianzhong', n: '田中', pt: 11, exit: [54, 178] },
+      ],
+    },
+    {
+      id: 'bus_xihu', kind: 'bus', code: '6916', n: '彰化客運 6916 溪湖二林線', color: '#a569e8', count: 2, dwell: 5,
+      pts: [[10, 17], [0, 17], [-28, 48], [-44, 82], [-40, 110], [-36, 156], [-28, 178], [-96, 178]],
+      stops: [
+        { id: 'bus', n: '彰化客運', pt: 0, exit: [10, 17] },
+        { id: 'xiushui', n: '秀水', pt: 2, exit: [-28, 48] },
+        { id: 'puyan', n: '埔鹽', pt: 3, exit: [-44, 82] },
+        { id: 'xihu', n: '溪湖', pt: 4, exit: [-40, 110] },
+        { id: 'pitou', n: '埤頭', pt: 6, exit: [-28, 178] },
+        { id: 'erlin', n: '二林', pt: 7, exit: [-96, 178] },
+      ],
+    },
+    {
+      id: 'train_main', kind: 'train', code: '區間車', n: '台鐵縱貫線區間車', color: '#2b6cb0', count: 4, dwell: 6,
+      pts: RAIL_MAIN.slice(1, -1),   // 大肚溪鐵路橋南側 (29,-70) → 彰化 → 花壇 → 大村 → 員林 → 永靖 → 社頭 → 田中 → 二水
+      stops: [
+        { id: 'tra', n: '彰化火車站', pt: 3, exit: [7, 9] },
+        { id: 'tra_huatan', n: '花壇火車站', pt: 9, exit: [33, 68] },
+        { id: 'tra_dacun', n: '大村火車站', pt: 11, exit: [53, 93] },
+        { id: 'tra_yuanlin', n: '員林火車站', pt: 12, exit: [54, 110] },
+        { id: 'tra_yongjing', n: '永靖火車站', pt: 13, exit: [47, 134] },
+        { id: 'tra_shetou', n: '社頭火車站', pt: 15, exit: [74, 154] },
+        { id: 'tra_tianzhong', n: '田中火車站', pt: 17, exit: [54, 178] },
+        { id: 'tra_ershui', n: '二水火車站', pt: 20, exit: [96, 212] },
+      ],
+    },
+  ];
+
+  // 把每條路線編譯成「往返閉環時間段」：每段是移動（move）或停靠（dwell），支援 O(段數) 決定性查詢
+  function compileRoute(raw) {
+    const spd = SPEED[raw.kind], pts = raw.pts;
+    const stopByPt = new Map(raw.stops.map((s) => [s.pt, s]));
+    const segs = [];
+    let t = 0;
+    const addLeg = (indices, dir) => {
+      for (let k = 0; k < indices.length; k++) {
+        const i = indices[k];
+        const st = stopByPt.get(i);
+        if (st) {
+          const prev = indices[Math.max(0, k - 1)], next = indices[Math.min(indices.length - 1, k + 1)];
+          const d = dirOf(pts[next][0] - pts[prev][0], pts[next][1] - pts[prev][1]);
+          segs.push({ t0: t, t1: t + raw.dwell, move: false, x: pts[i][0] + 0.5, y: pts[i][1] + 0.5, d, dir, stop: st });
+          t += raw.dwell;
+        }
+        if (k < indices.length - 1) {
+          const [x0, y0] = pts[i], [x1, y1] = pts[indices[k + 1]];
+          const dist = Math.hypot(x1 - x0, y1 - y0);
+          const dur = Math.max(0.05, dist / spd);
+          segs.push({ t0: t, t1: t + dur, move: true, x0: x0 + 0.5, y0: y0 + 0.5, x1: x1 + 0.5, y1: y1 + 0.5, d: dirOf(x1 - x0, y1 - y0), dir });
+          t += dur;
+        }
+      }
+    };
+    const fwd = pts.map((_, i) => i);
+    const bwd = pts.map((_, i) => pts.length - 1 - i).slice(1, -1);
+    addLeg(fwd, 1);
+    if (bwd.length) {
+      // 折返從終點開始走回起點
+      const back = [pts.length - 1, ...bwd, 0];
+      for (let k = 0; k < back.length; k++) {
+        const i = back[k];
+        if (k > 0 && k < back.length - 1) {
+          const st = stopByPt.get(i);
+          if (st) {
+            const prev = back[k - 1], next = back[k + 1];
+            const d = dirOf(pts[next][0] - pts[prev][0], pts[next][1] - pts[prev][1]);
+            segs.push({ t0: t, t1: t + raw.dwell, move: false, x: pts[i][0] + 0.5, y: pts[i][1] + 0.5, d, dir: -1, stop: st });
+            t += raw.dwell;
+          }
+        }
+        if (k < back.length - 1) {
+          const [x0, y0] = pts[i], [x1, y1] = pts[back[k + 1]];
+          const dist = Math.hypot(x1 - x0, y1 - y0);
+          const dur = Math.max(0.05, dist / spd);
+          segs.push({ t0: t, t1: t + dur, move: true, x0: x0 + 0.5, y0: y0 + 0.5, x1: x1 + 0.5, y1: y1 + 0.5, d: dirOf(x1 - x0, y1 - y0), dir: -1 });
+          t += dur;
+        }
+      }
+    }
+    return { ...raw, speed: spd, segs, period: t };
+  }
+  function dirOf(dx, dy) {
+    if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 1 : 2;
+    return dy < 0 ? 3 : 0;
+  }
+
+  const ROUTES = RAW_ROUTES.map(compileRoute);
+  const ROUTE_BY_ID = Object.fromEntries(ROUTES.map((r) => [r.id, r]));
+
+  function sampleRoute(route, phaseSec, slot) {
+    const cyc = ((phaseSec % route.period) + route.period) % route.period;
+    const segs = route.segs;
+    let lo = 0, hi = segs.length - 1, idx = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cyc < segs[mid].t0) hi = mid - 1;
+      else if (cyc >= segs[mid].t1) lo = mid + 1;
+      else { idx = mid; break; }
+    }
+    const s = segs[idx];
+    let x, y, stop = null;
+    if (s.move) {
+      const u = (cyc - s.t0) / (s.t1 - s.t0);
+      x = s.x0 + (s.x1 - s.x0) * u;
+      y = s.y0 + (s.y1 - s.y0) * u;
+    } else {
+      x = s.x; y = s.y; stop = s.stop;
+    }
+    // 找下一停靠站與預計剩餘秒數
+    let nextStop = stop, etaSec = 0;
+    if (!stop) {
+      for (let k = 1; k <= segs.length; k++) {
+        const ns = segs[(idx + k) % segs.length];
+        if (!ns.move && ns.stop) {
+          nextStop = ns.stop;
+          etaSec = ns.t0 >= cyc ? ns.t0 - cyc : route.period - cyc + ns.t0;
+          break;
+        }
+      }
+    }
+    return {
+      id: `${route.id}#${slot}`,
+      routeId: route.id,
+      kind: route.kind,
+      code: route.code,
+      name: route.n,
+      color: route.color,
+      speed: route.speed,
+      x, y, d: s.d, dir: s.dir, moving: s.move,
+      stop, nextStop, etaSec: Math.ceil(etaSec),
+      dwellLeft: stop ? Math.ceil(s.t1 - cyc) : 0,
+    };
+  }
+
+  function vehiclesAt(nowMs = Date.now()) {
+    const sec = nowMs / 1000, out = [];
+    for (const r of ROUTES) {
+      for (let i = 0; i < r.count; i++) {
+        out.push(sampleRoute(r, sec + (i * r.period) / r.count, i));
+      }
+    }
+    return out;
+  }
+
+  function vehicleById(vid, nowMs = Date.now()) {
+    if (typeof vid !== 'string') return null;
+    const [rid, slotStr] = vid.split('#');
+    const r = ROUTE_BY_ID[rid], slot = +slotStr;
+    if (!r || !Number.isInteger(slot) || slot < 0 || slot >= r.count) return null;
+    return sampleRoute(r, nowMs / 1000 + (slot * r.period) / r.count, slot);
+  }
+
+  // 查詢指定站牌／車站的下一班車（若剛好停靠中 etaSec = 0）
+  function nextAtStop(stopId, nowMs = Date.now(), kind) {
+    const list = [];
+    const sec = nowMs / 1000;
+    for (const r of ROUTES) {
+      if (kind && r.kind !== kind) continue;
+      const stopSegs = r.segs.filter((s) => !s.move && s.stop && s.stop.id === stopId);
+      if (!stopSegs.length) continue;
+      for (let i = 0; i < r.count; i++) {
+        const cyc = (((sec + (i * r.period) / r.count) % r.period) + r.period) % r.period;
+        let bestEta = Infinity, bestSeg = null;
+        for (const s of stopSegs) {
+          if (cyc >= s.t0 && cyc < s.t1) { bestEta = 0; bestSeg = s; break; }
+          const eta = s.t0 >= cyc ? s.t0 - cyc : r.period - cyc + s.t0;
+          if (eta < bestEta) { bestEta = eta; bestSeg = s; }
+        }
+        if (bestSeg) {
+          const dirLabel = r.kind === 'train'
+            ? (bestSeg.dir > 0 ? '南下（往員林／二水）' : '北上（往彰化）')
+            : (bestSeg.dir > 0 ? '去程' : '返程');
+          list.push({
+            vid: `${r.id}#${i}`, routeId: r.id, kind: r.kind, code: r.code, name: r.n,
+            dirLabel, etaSec: Math.ceil(bestEta), atPlatform: bestEta === 0,
+            dwellLeft: bestEta === 0 ? Math.ceil(bestSeg.t1 - cyc) : 0,
+          });
+        }
+      }
+    }
+    return list.sort((a, b) => a.etaSec - b.etaSec);
+  }
+
+  // 伺服器驗證：玩家回報 ride === 'bus' | 'train' 時，必須真的靠近該車種任一班車（含網路延遲誤差）
+  function nearVehicle(kind, x, y, nowMs = Date.now(), tol = 10) {
+    if (!SPEED[kind]) return null;
+    let best = null, bd = tol;
+    for (const v of vehiclesAt(nowMs)) {
+      if (v.kind !== kind) continue;
+      const d = Math.hypot(v.x - x, v.y - y);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+
+  // 伺服器驗證：玩家是否站在該大眾運輸車種任一合法站牌／車站附近
+  function nearStop(kind, x, y, tol = 8) {
+    if (!SPEED[kind]) return null;
+    for (const r of ROUTES) {
+      if (r.kind !== kind) continue;
+      for (const st of r.stops) {
+        const [ex, ey] = st.exit;
+        if (Math.hypot(ex + 0.5 - x, ey + 0.5 - y) <= tol) return st;
+      }
+    }
+    return null;
+  }
+
+  // 乘客中途下車點：若在停靠站直接放 exit，否則取離玩家最近的站牌 exit（避免把人丟進河裡或鐵軌上）
+  function alightPoint(v) {
+    if (v.stop && v.stop.exit) return v.stop.exit;
+    const r = ROUTE_BY_ID[v.routeId];
+    if (!r) return [Math.round(v.x), Math.round(v.y)];
+    let best = r.stops[0], bd = Infinity;
+    for (const st of r.stops) {
+      const [sx, sy] = st.exit;
+      const d = Math.hypot(sx - v.x, sy - v.y);
+      if (d < bd) { bd = d; best = st; }
+    }
+    return best.exit;
+  }
+
+  Q.TRANSIT = {
+    RAIL_MAIN, RAIL_JIJI, RAIL_STATIONS, ROUTES, SPEED,
+    PUBLIC_RIDES: Object.keys(SPEED),
+    vehiclesAt, vehicleById, nextAtStop, nearVehicle, nearStop, alightPoint,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

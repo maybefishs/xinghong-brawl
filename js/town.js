@@ -14,12 +14,15 @@ window.Q = window.Q || {};
   const scenery = k => ART[k] || (ART[k] = load(k.endsWith('.svg') ? k : k + '.png'));
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
   // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
-  const WR = Q.WR, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
+  const WR = Q.WR, TR = Q.TRANSIT, INT = Q.interior, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
+  const isPubRide = (k) => !!(TR && TR.SPEED[k]);
   const IMGS = {}, img = (p) => IMGS[p] || (IMGS[p] = (() => { const i = new Image(); i.src = p; return i; })());
   const NICK = new Map();   // 玩家 id → 暱稱（地主、放東西的人顯示用）
   const nick = (id) => id === me.id ? '你' : NICK.get(id) || '玩家' + String(id).slice(0, 3);
 
-  let cv, ctx, waterF = 0, S = 2, run = false, last = 0, t = 0, cam = { ox: 0, oy: 0 };
+  let cv, ctx, waterF = 0, S = 3, run = false, last = 0, t = 0, cam = { ox: 0, oy: 0 };
+  // 室內空間、公車／火車搭乘、地標祝福增益（不改資料庫、不新增封包）
+  let room = null, roomPos = { x: 0, y: 0 }, outPos = null, transitId = '', buffUntil = 0;
   // m：0 站著、1 走、2 跑；vx/vy：目前速度（格/秒，有加速度）；hurt：受擊閃到什麼時候
   const me = { x: M.spawn[0] + 0.5, y: M.spawn[1] + 0.5, d: 0, m: 0, vx: 0, vy: 0, c: 0, rx: 0, ry: 0, say: '', sayT: 0, id: '', hurt: 0 };
   const others = new Map();   // id → { n, av, tt, x, y, d, m, rx, ry, say, sayT }
@@ -138,6 +141,7 @@ window.Q = window.Q || {};
       }
       if (Q.map?.isOpen()) { Q.map.key(e); return; }
       if (Q.play?.isOpen() && !['Escape','KeyI','Tab','KeyC'].includes(e.code)) return;
+      if (e.code === 'Escape' && room) { leaveRoom(); return; }
       if (e.code === 'Escape' && Q.build?.isOn()) { Q.build.toggle(false); return; }
     }
     if (k) { e.preventDefault(); if (e.type === 'keydown') keys.add(k); else keys.delete(k); return; }
@@ -146,7 +150,7 @@ window.Q = window.Q || {};
     if (Q.play && Q.play.key(e)) return;   // 道具列 1–8、背包、使用（js/world/play.js）
     if (['KeyE', 'Enter'].includes(e.code) || (e.code === 'Space' && !Q.play)) { e.preventDefault(); act(); }
     if (e.code === 'KeyT') { e.preventDefault(); openSay(); }
-    if (e.code === 'KeyB' && Q.build) { e.preventDefault(); Q.build.toggle(); }
+    if (e.code === 'KeyB' && Q.build && !room && !transitId) { e.preventDefault(); Q.build.toggle(); }
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && Q.build) { e.preventDefault(); Q.build.undo(); }
   }
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
@@ -188,23 +192,89 @@ window.Q = window.Q || {};
   let vehicles = [];
   function showRun() {
     const b = $('#townRunBtn');
-    b.classList.toggle('on', !!me.ride || runTog);
-    b.classList.toggle('riding', !!me.ride);
-    if (me.ride) b.style.setProperty('--vehicle', 'url(' + new URL(Q.ITEMS.ITEMS[me.ride].icon, document.baseURI).href + ')');
+    const riding = !!me.ride || !!transitId;
+    b.classList.toggle('on', riding || runTog);
+    b.classList.toggle('riding', !!me.ride && !isPubRide(me.ride));
+    if (me.ride && !isPubRide(me.ride) && Q.ITEMS.ITEMS[me.ride]?.icon) b.style.setProperty('--vehicle', 'url(' + new URL(Q.ITEMS.ITEMS[me.ride].icon, document.baseURI).href + ')');
     else b.style.removeProperty('--vehicle');
-    b.setAttribute('aria-pressed', String(!!me.ride || runTog));
-    b.textContent = me.ride ? '下車' : '跑';
-    b.title = me.ride ? '下車（桌機按 V）' : '跑步（桌機按住 Shift）';
+    b.setAttribute('aria-pressed', String(riding || runTog));
+    b.textContent = riding ? '下車' : '跑';
+    b.title = riding ? '下車（桌機按 V）' : '跑步（桌機按住 Shift）';
   }
   function ride(kind) {
-    if (kind && (!online || !vehicles.includes(kind) || Q.play?.have(kind) !== 1)) return false;
+    if (transitId) alightTransit();
+    if (kind && (room || !online || !vehicles.includes(kind) || Q.play?.have(kind) !== 1)) return false;
     me.ride = kind; me.sit = 0;
     me.m = me.vx = me.vy = 0;
     showRun();
     return true;
   }
+  function boardTransit(vid) {
+    if (!TR) return false;
+    const v = TR.vehicleById(vid, Date.now());
+    if (!v) return false;
+    if (room) { room = null; outPos = null; }
+    if (Q.build?.isOn()) Q.build.toggle(false);
+    transitId = v.id;
+    me.ride = v.kind;
+    me.sit = 0;
+    me.x = me.rx = v.x; me.y = me.ry = v.y; me.d = v.d; me.m = v.moving ? 2 : 0;
+    me.vx = me.vy = 0;
+    showRun();
+    Q.play?.changed();
+    sendMove(true);
+    toast(`已搭上${v.name}（按 V 或點「下車」隨時下車）`);
+    return true;
+  }
+  function alightTransit() {
+    if (!transitId) return false;
+    const v = TR ? TR.vehicleById(transitId, Date.now()) : null;
+    const [ex, ey] = v ? TR.alightPoint(v) : [Math.floor(me.x), Math.floor(me.y)];
+    transitId = '';
+    me.ride = ''; me.m = me.vx = me.vy = 0;
+    me.x = me.rx = ex + 0.5; me.y = me.ry = ey + 0.5; me.d = 0;
+    showRun();
+    Q.play?.changed();
+    sendMove(true);
+    toast('已下車' + (v?.stop ? '・' + v.stop.n : ''));
+    return true;
+  }
   function dismount() {
+    if (transitId) return alightTransit();
     if (me.ride) { ride(''); Q.play?.changed(); }
+  }
+  function enterRoom(roomId, title, doorPos) {
+    if (!INT) return;
+    if (transitId) alightTransit();
+    if (me.ride) dismount();
+    if (Q.build?.isOn()) Q.build.toggle(false);
+    Q.map?.close(); Q.play?.panel('');
+    if (doorPos) { me.x = me.rx = doorPos[0] + 0.5; me.y = me.ry = doorPos[1] + 0.5; sendMove(true); }
+    room = INT.roomFor(roomId, title);
+    outPos = [me.x, me.y];
+    roomPos = { x: room.spawn[0], y: room.spawn[1] };
+    me.d = 3; me.m = me.vx = me.vy = 0;
+    resetInput();
+    toast(`進入「${room.title}」（走到底部黃色門墊或按 Esc 離開）`);
+  }
+  function leaveRoom() {
+    if (!room) return;
+    const prev = room.title;
+    room = null;
+    if (outPos) { me.x = me.rx = outPos[0]; me.y = me.ry = outPos[1]; outPos = null; }
+    me.d = 0; me.m = me.vx = me.vy = 0;
+    resetInput();
+    toast(`離開「${prev}」`);
+  }
+  function toast(s) {
+    const el2 = $('#townToast'); if (!el2) return;
+    el2.textContent = s; el2.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => { el2.hidden = true; }, 2200);
+  }
+  function applyBuff(heal, speedSec, msg) {
+    if (heal && Q.play?.setHp) Q.play.setHp(Q.ITEMS.HP);
+    if (speedSec) buffUntil = Math.max(buffUntil, t + speedSec);
+    if (msg) toast(msg);
   }
   function retry() { if (!run) return; setNet(false, '連線中斷，重新連線…'); wsTimer = setTimeout(connect, Math.min(16000, 1000 * 2 ** wsTry++)); }
   function setNet(on, msg) { online = on; $('#townNet').textContent = msg || (on ? `線上 ${others.size + 1} 人` : '離線'); $('#townNet').classList.toggle('on', on); }
@@ -227,14 +297,14 @@ window.Q = window.Q || {};
       return m.t === 'ok' ? p.ok(m) : p.no(Object.assign(new Error(m.e), { code: m.e }));
     }
     if (m.t === 'bye') { others.delete(m.id); return setNet(true); }
-    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: vehicles.includes(m.ride) ? m.ride : '' }); return; }
-    if (m.t === 'fix') { if (!m.ride) dismount(); me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
+    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: (vehicles.includes(m.ride) || isPubRide(m.ride)) ? m.ride : '' }); return; }
+    if (m.t === 'fix') { if (!m.ride) { transitId = ''; dismount(); } me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
     if (m.t === 'say') { const o = m.id === me.id ? me : others.get(m.id); if (o) { o.say = m.s; o.sayT = t + 5; } }
   }
-  function sendMove() {
-    if (!ws || ws.readyState !== 1 || !online || t - sentAt < WR.MOVE_INTERVAL) return;
+  function sendMove(force) {
+    if (!ws || ws.readyState !== 1 || !online || (!force && t - sentAt < WR.MOVE_INTERVAL)) return;
     const msg = JSON.stringify({ t: 'mv', x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, d: me.d, m: me.m, ride: me.ride || '' });
-    if (msg === sent) return;
+    if (!force && msg === sent) return;
     ws.send(msg); sent = msg; sentAt = t;
   }
 
@@ -251,51 +321,186 @@ window.Q = window.Q || {};
   const ACTIVE = new Set(['seat', 'bed', 'light', 'sign', 'notice', 'portal', 'fortune', 'storage', 'shop']);
   const fnOf = (d) => (d.fn || []).find((f) => ACTIVE.has(f.type));
   function targets() {
-    const list = geo.buildings.map((b) => ({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b }));
+    const list = [];
+    // 正在經過或停靠中的公車（優先讓你直接按互動上車）
+    if (TR) for (const v of TR.vehiclesAt(Date.now())) {
+      if (v.kind === 'bus' && Math.hypot(v.x - me.x, v.y - me.y) < 3.4) list.push({ x: v.x, y: v.y, transit: v, pri: 0.7 });
+    }
+    for (const b of geo.buildings) list.push({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b });
+    // 未另設獨立建物的台鐵小站（花壇、大村、永靖、社頭）仍可進月台搭車
+    if (TR) for (const st of TR.RAIL_STATIONS) {
+      if (geo.buildings.some((b) => b.id === st.id)) continue;
+      list.push({ x: st.exit[0] + 0.5, y: st.exit[1] + 0.5, station: st });
+    }
+    // 大肚溪 4 座道路跨河橋梁北端台中交界檢查點
+    for (const br of WR.BRIDGES || []) {
+      if (br.rail) continue;
+      const sp = WR.bridgeSpan(br);
+      list.push({ x: br.x + br.w / 2, y: sp.y0 + 0.5, bridge: br });
+    }
+    // 附近線上玩家（互動涵蓋打招呼與自由說話）
+    for (const [id, o] of others) {
+      if (Math.hypot(o.rx - me.x, o.ry - me.y) < 2.2) list.push({ x: o.rx, y: o.ry, peer: { id, ...o } });
+    }
     list.push({ x: npc.x, y: npc.y, npc: 1 });
     for (const o of W.objs.values()) {
-      const d = DEFS[o.d]; if (!d || !fnOf(d) || Math.abs(o.x - me.x) > 6 || Math.abs(o.y - me.y) > 6) continue;
-      const w = d.w || 1, h = d.h || 1;   // 離占地最近的一點
-      list.push({ x: Math.max(o.x, Math.min(o.x + w, me.x)), y: Math.max(o.y, Math.min(o.y + h + 0.4, me.y)), o, d });
+      const d = DEFS[o.d];
+      const isDoor = o.d === 'door';
+      if (!d || (!fnOf(d) && !isDoor) || Math.abs(o.x - me.x) > 6 || Math.abs(o.y - me.y) > 6) continue;
+      const w = d.w || 1, h = d.h || 1;
+      list.push({ x: Math.max(o.x, Math.min(o.x + w, me.x)), y: Math.max(o.y, Math.min(o.y + h + 0.4, me.y)), o, d, isDoor });
     }
     return list;
   }
   function findNear() {
-    let best = null, bd = 1.3;
-    for (const o of targets()) { const d = Math.hypot(o.x - me.x, o.y - me.y) - (o.o ? 0.3 : 0); if (d < bd) { bd = d; best = o; } }
+    if (room) {
+      const sp = INT.nearSpot(room, roomPos.x, roomPos.y);
+      if (sp) return { spot: sp };
+      if (INT.atExit(room, roomPos.x, roomPos.y)) return { exit: 1 };
+      return null;
+    }
+    let best = null, bd = 1.6;
+    for (const o of targets()) {
+      const d = Math.hypot(o.x - me.x, o.y - me.y) - (o.pri || (o.o ? 0.3 : 0));
+      if (d < bd) { bd = d; best = o; }
+    }
     return best;
+  }
+  function openBusMenu(stopId, title) {
+    const arrivals = TR ? TR.nextAtStop(stopId, Date.now(), 'bus') : [];
+    const lines = arrivals.length
+      ? arrivals.slice(0, 4).map((a) => `${a.name}（${a.dirLabel}）：${a.atPlatform ? `停靠中（剩 ${a.dwellLeft} 秒）` : `約 ${a.etaSec} 秒進站`}`)
+      : ['目前這站暫無直達班車，可前往彰化客運總站轉乘各線。'];
+    const choices = [];
+    for (const a of arrivals.slice(0, 3)) {
+      choices.push([a.atPlatform ? `立刻上車・${a.code}` : `搭 ${a.code}（${a.dirLabel.slice(0, 2)}）`, () => boardTransit(a.vid)]);
+    }
+    choices.push(['說話', openSay], ['關閉', () => {}]);
+    say(title || '彰化客運站牌', lines, false, choices);
+  }
+  function openTrainMenu(stationId, title) {
+    const arrivals = TR ? TR.nextAtStop(stationId, Date.now(), 'train') : [];
+    const lines = arrivals.length
+      ? ['台鐵縱貫線（彰化⇄花壇⇄大村⇄員林⇄永靖⇄社頭⇄田中⇄二水）',
+        ...arrivals.slice(0, 2).map((a) => `${a.dirLabel}：${a.atPlatform ? `月台停靠中（剩 ${a.dwellLeft} 秒）` : `約 ${a.etaSec} 秒進站`}`)]
+      : ['目前查無班次。'];
+    const choices = [];
+    for (const a of arrivals.slice(0, 2)) {
+      choices.push([`${a.atPlatform ? '立刻上車' : '搭上'}・${a.dirLabel.slice(0, 2)}區間車`, () => boardTransit(a.vid)]);
+    }
+    choices.push(['查看彰化地圖', () => Q.map?.open('changhua')], ['關閉', () => {}]);
+    say(title || '台鐵月台', lines, false, choices);
+  }
+  function useRoomSpot(sp) {
+    const wallet = Q.prof.get(), mats = wallet.mats || {};
+    if (sp.act === 'train_board') return openTrainMenu(sp.stationId, room.title + '・月台');
+    if (sp.act === 'train_board_info') return openTrainMenu(sp.stationId, room.title + '・時刻表');
+    if (sp.act === 'bus_info') return openBusMenu(sp.stopId, room.title);
+    if (sp.act === 'hsr_gate') return say('高鐵彰化站檢票口', ['北上台中站、南下雲林站即將於跨縣市版本開放！', '目前可由大廳旁搭乘 6912 高鐵接駁公車往返田中、北斗、員林與彰化市。'], false, [
+      ['看 6912 接駁公車', () => openBusMenu('hsr', '高鐵彰化站公車月台')],
+      ['看台灣世界地圖', () => Q.map?.open('taiwan')],
+      ['關閉', () => {}],
+    ]);
+    if (sp.act === 'open_shop') return Q.play ? Q.play.panel('shop') : say('建材商店', ['商店整理中。']);
+    if (sp.act === 'open_craft') return Q.play ? Q.play.panel('craft') : say('工作台', ['合成台整理中。']);
+    if (sp.act === 'open_map') return Q.map?.open('changhua');
+    if (sp.act === 'hq_board') return say('星鴻公告欄', [`目前持有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。`, '彰化全縣 26 鄉鎮、台鐵縱貫線與彰化客運 5 條定時路線皆已通車！'], false, [
+      ['跟大家說話', openSay], ['打開彰化地圖', () => Q.map?.open('changhua')], ['關閉', () => {}],
+    ]);
+    if (sp.act === 'temple_bless') {
+      applyBuff(true, 90, '土地公庇佑！體力回滿＋步行加速 90 秒');
+      return say('土地公廟・求籤', ['（擲筊……聖筊！）', FORTUNES[(Math.random() * FORTUNES.length) | 0], '已獲得神明庇佑：體力全滿，步行更輕快！']);
+    }
+    if (sp.act === 'rest') { applyBuff(true, 0, sp.msg); return say(sp.n, [sp.msg]); }
+    if (sp.act === 'buff') { applyBuff(sp.heal, sp.speedSec, sp.msg); return say(sp.n, [sp.msg]); }
+    if (sp.act === 'portal') return leaveTo(sp.to);
+    if (sp.act === 'meta') return openMeta(sp.btn);
+    if (sp.act === 'say_prompt') return say(sp.n, [sp.msg], false, [['自由說話…', openSay], ['嗨大家好！', () => sendSay('嗨大家好！')], ['關閉', () => {}]]);
   }
   const PORTAL = { brawl: ['星鴻快打', () => leaveTo('brawl')], kart: ['玩命關頭', () => leaveTo('kart')], pop: ['星鴻爆爆樂', () => leaveTo('pop')], codex: ['星鴻圖鑑', () => openMeta('#btnCodex')], lb: ['排行', () => openMeta('#btnLb')] };
   function useObj(o, d) {
+    if (o.d === 'door') return enterRoom('home', o.n || `${nick(o.ow)}的家`, [o.x, o.y + 1]);
     const f = fnOf(d), name = o.n || d.name, mine = WR.canEdit(W, me.id, o), by = `（${nick(o.ow)}放的）`;
     const edit = mine && Q.build ? [['設定', () => Q.build.edit(o)], ['關閉', () => {}]] : null;
-    if (f.type === 'seat') { dismount(); Object.assign(me, { x: o.x + (d.w || 1) / 2, y: o.y + 0.7, d: 0, sit: 1 }); return say(name, ['你坐下來休息了一下。']); }
-    if (f.type === 'bed') return say(name, ['（呼……小睡一下，精神飽滿！）']);
+    if (f.type === 'seat') { dismount(); Object.assign(me, { x: o.x + (d.w || 1) / 2, y: o.y + 0.7, d: 0, sit: 1 }); applyBuff(true, 0); return say(name, ['你坐下來休息了一下，體力恢復了！']); }
+    if (f.type === 'bed') { applyBuff(true, 0, '小睡一下，體力全部補滿！'); return say(name, ['（呼……小睡一下，精神飽滿、體力全滿！）']); }
     if (f.type === 'light') return mine ? op({ op: 'set', id: o.id, dt: { on: !o.dt.on } }).catch(() => {}) : say(name, [`這盞燈${o.dt.on ? '亮著' : '關著'}。${by}`]);
     if (f.type === 'sign' || f.type === 'notice') return say(name, [o.dt.text || '（上面還沒寫字）', by], false, edit);
     if (f.type === 'portal') { const p = PORTAL[o.dt.to] || PORTAL.brawl; return say(name, [`要去「${p[0]}」嗎？`], false, [['出發', p[1]], ['不要', () => {}]]); }
-    if (f.type === 'fortune') return say(name, ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
+    if (f.type === 'fortune') { applyBuff(true, 60); return say(name, ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]); }
     if (f.type === 'shop') return say(o.dt.title || name, ['擺攤交易第二批開放：到時可以自訂商品與價格。', by], false, edit);
     if (f.type === 'storage') return say(name, ['私人倉庫尚未開放。材料暫時保存在你的背包。', by]);
+  }
+  function openQuickTalk() {
+    say('互動・說話', ['要跟大家說點什麼嗎？'], false, [
+      ['自由輸入說話…', openSay],
+      ['「大家好！」', () => sendSay('大家好！')],
+      ['「一起搭公車或火車嗎？」', () => sendSay('一起搭公車或火車嗎？')],
+      ['「來逛彰化！」', () => sendSay('來逛彰化！')],
+      ['取消', () => {}],
+    ]);
   }
   function act() {
     if (Q.map?.isOpen() || Q.play?.isOpen() || Q.build?.isOn()) return;
     if (talk) return nextTalk();
-    const n = near; if (!n) return Q.play && Q.play.use();   // 附近沒有建築／人／物件：採集（js/world/play.js）
+    if (transitId) return alightTransit();
+    if (room) {
+      const n = near;
+      if (n?.spot) return useRoomSpot(n.spot);
+      if (n?.exit) return leaveRoom();
+      return say(room.title, ['要做什麼呢？'], false, [['說一句話…', openSay], ['離開建築', leaveRoom], ['繼續逛', () => {}]]);
+    }
+    const n = near;
+    if (!n) {
+      if (Q.play && Q.play.tip()) return Q.play.use();   // 有採集點／怪物時優先採集或攻擊
+      return openQuickTalk();                            // 平地無目標時，互動直接涵蓋說話功能
+    }
+    if (n.transit) return boardTransit(n.transit.id);
+    if (n.peer) return say(n.peer.n || '夥伴', [`站在 ${n.peer.n || '夥伴'} 旁邊，要互動一下嗎？`], false, [
+      ['打招呼「嗨！」', () => sendSay(`嗨 ${n.peer.n || ''}！`)],
+      ['自由說話…', openSay],
+      ['揪團「一起搭車吧！」', () => sendSay('一起搭公車或火車吧！')],
+      ['取消', () => {}],
+    ]);
+    if (n.bridge) return say(n.bridge.n, [n.bridge.note, `此橋北端即為${n.bridge.to}交界；大肚溪北岸其餘水域皆無法通行，只有指定橋梁能前往台中。`], false, [
+      ['查看台灣地圖（台中預告）', () => Q.map?.open('taiwan')],
+      ['說話留念', openSay],
+      ['關閉', () => {}],
+    ]);
+    if (n.station) return enterRoom(n.station.id, n.station.n, n.station.exit);
     if (n.o) return useObj(n.o, n.d);
-    if (n.npc) return say('小米', XIAOMI_LINES, true);
-    const b = n.b, wallet = Q.prof.get(), mats = wallet.mats || {};
-    if (b.act === 'landmark') return say(b.n, [b.note]);
-    if (b.act === 'games') return say(b.n, ['想玩哪一個？玩完回首頁點「星鴻物語」就能回到小鎮。'], false, [
-      ['星鴻快打', () => leaveTo('brawl')], ['玩命關頭', () => leaveTo('kart')], ['星鴻爆爆樂', () => leaveTo('pop')]]);
-    if (b.act === 'hall') return say(b.n, ['這裡展示大家的排行和成就。'], false, [['看排行', () => openMeta('#btnLb')], ['看成就紀錄', () => openMeta('#btnAchv')]]);
-    if (b.act === 'museum') return say(b.n, ['紀念館收藏角色、劇情插畫和大家的回憶。'], false, [['打開星鴻圖鑑', () => openMeta('#btnCodex')]]);
-    if (b.act === 'temple') return say('土地公廟', ['（擲筊……）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
-    if (b.act === 'xiaomi') return say('小米', XIAOMI_LINES, true);
-    if (b.act === 'hq') return say(b.n, ['歡迎來到星鴻辦公室！往北走是建材商店，沿著大道出鎮就能採集材料。', `你目前有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。點「建造」可以用金幣和建材蓋東西。`]);
-    if (b.act === 'shop') return Q.play ? Q.play.panel('shop') : say(b.n, ['建材商店整理中。']);
+    if (n.npc) return say('小米', XIAOMI_LINES, true, [
+      ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
+      ['跟大家說話…', openSay],
+      ['沒事了', () => {}],
+    ]);
+    const b = n.b;
+    if (b.enter) return enterRoom(b.enter, b.n, b.door);
+    if (b.id === 'bus') return openBusMenu('bus', '彰化客運總站');
+    if (b.id === 'buddha') return say('八卦山大佛', [b.note], false, [
+      ['登高遠眺（揭開大範圍迷霧）', () => { const c = Q.map?.revealArea(24, 18, 5) || 0; toast(c ? `居高臨下！已揭開 ${c} 塊彰化平原視野！` : '整片彰化平原已經一目了然！'); }],
+      ['參拜祈福（回滿血＋庇佑加速）', () => applyBuff(true, 90, '大佛庇佑！體力全滿，獲得 90 秒精力加速！')],
+      ['大喊一聲（說話）', openSay],
+      ['離開', () => {}],
+    ]);
+    if (b.id === 'minsheng') {
+      applyBuff(false, 30, '穿過民生地下道！免等平交道、順行加速 30 秒');
+      return say('民生地下道', [b.note, '台鐵鐵軌從地下道正上方跨越，南接市區、北通大肚溪橋。'], false, [
+        ['打開彰化地圖', () => Q.map?.open('changhua')],
+        ['說話', openSay],
+        ['繼續前進', () => {}],
+      ]);
+    }
+    if (b.act === 'landmark') return say(b.n, [b.note], false, [['說話', openSay], ['關閉', () => {}]]);
+    if (b.act === 'games') return enterRoom('arcade', b.n, b.door);
+    if (b.act === 'hall') return enterRoom('hall', b.n, b.door);
+    if (b.act === 'museum') return enterRoom('museum', b.n, b.door);
+    if (b.act === 'temple') return enterRoom('temple', b.n, b.door);
+    if (b.act === 'xiaomi') return enterRoom('studio', b.n, b.door);
+    if (b.act === 'hq') return enterRoom('hq', b.n, b.door);
+    if (b.act === 'shop') return enterRoom('shop', b.n, b.door);
+    if (b.act === 'home') return enterRoom('home', b.n, b.door);
     if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！小鎮外面的荒地現在就能認領來蓋。']);
-    if (b.act === 'home') return say(b.n, ['想要自己的家？走出小鎮，點「建造」→「土地」認領一塊地，就能從地板、牆壁開始蓋。']);
   }
   function leaveTo(mode) { close(); Q.show('title'); const b = document.querySelector(`#title [data-mode=${mode}]`); if (b) b.click(); }
   function openMeta(btn) { close(); Q.backTo = 'town'; const b = $(btn); if (b) b.click(); }
@@ -354,7 +559,9 @@ window.Q = window.Q || {};
   function fit() {
     const dpr = Math.min(devicePixelRatio || 1, 2) * (Q.GFX?.[Q.gfx] ?? 1);
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
-    S = Math.max(1, Math.round(cv.height / (13 * TS)));   // 整數倍放大：畫面高約 13 格（角色一格高，視野比以前大）
+    // 牧場物語／饑荒比例：手機橫向約 6.5 格高、桌機約 8～8.8 格高（每格 56–96 CSS px，整數倍像素清晰不糊）
+    const targetTiles = cv.clientHeight <= 480 ? 6.5 : cv.clientHeight <= 760 ? 8 : 8.8;
+    S = Math.max(2, Math.round(cv.height / (targetTiles * TS)));
     ctx.imageSmoothingEnabled = false;
   }
   // 站著：兩格呼吸（每人錯開）；走：4 格 8fps；跑：4 格 12fps；受擊：閃一下
@@ -520,8 +727,72 @@ window.Q = window.Q || {};
     }
     ctx.restore();
   }
+  function drawBus(v) {
+    const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
+    const side = v.d === 1 || v.d === 2, dark = '#172236', cream = '#fff8dc';
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(18,21,33,.36)';
+    ctx.fillRect(side ? -26 : -14, -4, side ? 52 : 28, 6);
+    if (side) {
+      if (v.d === 1) ctx.scale(-1, 1);
+      ctx.fillStyle = dark; ctx.fillRect(-26, -28, 52, 22);
+      ctx.fillStyle = cream; ctx.fillRect(-24, -26, 48, 8);
+      ctx.fillStyle = v.color; ctx.fillRect(-24, -18, 48, 10);
+      ctx.fillStyle = '#7ad5ff';
+      for (let wx = -20; wx <= 14; wx += 11) ctx.fillRect(wx, -24, 8, 7);
+      ctx.fillStyle = '#ffeb85'; ctx.fillRect(22, -14, 3, 4);
+      ctx.fillStyle = '#ff5442'; ctx.fillRect(-25, -14, 3, 4);
+      for (const hx of [-15, 14]) {
+        ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(hx, -6, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#c5dadf'; ctx.beginPath(); ctx.arc(hx, -6, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = dark; ctx.fillRect(-14, -30, 28, 25);
+      ctx.fillStyle = cream; ctx.fillRect(-12, -28, 24, 9);
+      ctx.fillStyle = v.color; ctx.fillRect(-12, -19, 24, 11);
+      ctx.fillStyle = '#7ad5ff'; ctx.fillRect(-10, -26, 20, 8);
+      ctx.fillStyle = v.d === 3 ? '#ff5442' : '#ffeb85';
+      ctx.fillRect(-10, -13, 5, 4); ctx.fillRect(5, -13, 5, 4);
+      ctx.fillStyle = dark; ctx.fillRect(-12, -6, 5, 5); ctx.fillRect(7, -6, 5, 5);
+    }
+    ctx.restore();
+  }
+  function drawTrain(v) {
+    const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
+    const side = v.d === 1 || v.d === 2, dark = '#162133';
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(15,20,34,.4)';
+    ctx.fillRect(side ? -44 : -15, -4, side ? 88 : 30, 6);
+    if (side) {
+      if (v.d === 1) ctx.scale(-1, 1);
+      ctx.fillStyle = dark; ctx.fillRect(-44, -30, 88, 24);
+      ctx.fillStyle = '#dde7f0'; ctx.fillRect(-42, -28, 84, 20);
+      ctx.fillStyle = '#2b6cb0'; ctx.fillRect(-42, -16, 84, 7);
+      ctx.fillStyle = '#f5a623'; ctx.fillRect(-42, -18, 84, 2);
+      ctx.fillStyle = '#6ec3ff';
+      for (let wx = -36; wx <= 30; wx += 14) ctx.fillRect(wx, -25, 10, 7);
+      ctx.fillStyle = '#fff39e'; ctx.fillRect(40, -16, 3, 5);
+      ctx.fillStyle = '#2a3748';
+      for (const hx of [-30, -10, 10, 30]) ctx.fillRect(hx - 4, -8, 8, 5);
+    } else {
+      ctx.fillStyle = dark; ctx.fillRect(-15, -36, 30, 32);
+      ctx.fillStyle = '#dde7f0'; ctx.fillRect(-13, -34, 26, 28);
+      ctx.fillStyle = '#2b6cb0'; ctx.fillRect(-13, -18, 26, 9);
+      ctx.fillStyle = '#f5a623'; ctx.fillRect(-13, -20, 26, 2);
+      ctx.fillStyle = '#6ec3ff'; ctx.fillRect(-10, -31, 20, 10);
+      ctx.fillStyle = v.d === 3 ? '#ff5442' : '#fff39e';
+      ctx.fillRect(-10, -13, 5, 4); ctx.fillRect(5, -13, 5, 4);
+    }
+    ctx.restore();
+  }
   function drawChar(o, c) {
     if (!ok(A.chars)) return;
+    if (isPubRide(o.ride)) {
+      // 搭乘公車／火車的乘客：只露出車窗上的角色頭像標誌（車體由班車統一繪製）
+      const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
+      ctx.drawImage(A.chars, o.d * NF * FW, c * FH, FW, 18, x - FW / 2, y - 42, FW, 18);
+      return;
+    }
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
     if (o.ride === 'car') return drawCar(o,c,x,y);
@@ -544,7 +815,35 @@ window.Q = window.Q || {};
     ctx.globalAlpha = 1;
   }
   function draw() {
-    const Wd = cv.width, H = cv.height, Z = TS * S;
+    const Wd = cv.width, H = cv.height, Z = TS * S, nowMs = Date.now();
+    const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
+    const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
+    // ===== 室內畫面模式 =====
+    if (room && INT) {
+      const rw = room.w * Z, rh = room.h * Z;
+      const ox = Math.round(rw <= Wd ? (rw - Wd) / 2 : Math.min(rw - Wd, Math.max(0, roomPos.x * Z - Wd / 2)));
+      const oy = Math.round(rh <= H ? (rh - H) / 2 : Math.min(rh - H, Math.max(0, (roomPos.y - 0.5) * Z - H / 2)));
+      cam = { ox, oy, S };
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#181c28'; ctx.fillRect(0, 0, Wd, H);
+      ctx.setTransform(S, 0, 0, S, -ox, -oy); ctx.imageSmoothingEnabled = false;
+      INT.draw(ctx, room, TS, nowMs);
+      drawChar({ ...me, rx: roomPos.x, ry: roomPos.y, ride: '' }, me.c);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const sx = (x) => x * Z - ox, sy = (y) => y * Z - oy;
+      label(room.title, sx(room.w / 2), sy(0.8), '#ffeb99', Math.round(fs * 1.05));
+      for (const d of room.decor || []) if (d.label) label(d.label, sx(d.x + d.w / 2), sy(d.y + 0.35), '#ffffff', Math.round(fs * 0.78));
+      label('出口', sx(room.exit[0] + room.exit[2] / 2), sy(room.exit[1] + 0.65), '#23222e', Math.round(fs * 0.78));
+      const P = Q.prof.get(), px = sx(roomPos.x), py = sy(roomPos.y) - FOOT * S - 4;
+      label(P.nick || '我', px, py, '#ffc93c');
+      if (me.say && me.sayT > t) {
+        ctx.font = `700 ${fs}px system-ui, sans-serif`;
+        const w = ctx.measureText(me.say).width + fs, by = py - fs * 2.2;
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#23222e'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(px - w / 2, by - fs * 1.1, w, fs * 1.6, fs / 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#23222e'; ctx.fillText(me.say, px, by + fs * 0.2);
+      }
+      return;
+    }
     const [bx, by] = Q.build ? Q.build.shift().map((v) => v * Wd / (cv.clientWidth || Wd)) : [0, 0];   // 建造面板打開：中心讓開
     const ox = Math.round(Math.min(WB.x1 * Z - Wd, Math.max(WB.x0 * Z, me.rx * Z - Wd / 2 + bx)));
     const oy = Math.round(Math.min(WB.y1 * Z - H, Math.max(WB.y0 * Z, (me.ry - 0.75) * Z - H / 2 + by)));
@@ -582,6 +881,12 @@ window.Q = window.Q || {};
       const im = scenery(p.k); if (!ok(im)) return;
       ctx.drawImage(im, Math.round((p.x + (p.w || 1) / 2) * TS - im.width / 2), (p.y + 1) * TS - im.height);
     }]);
+    // 動態定時公車與台鐵區間車
+    const activeTransit = TR ? TR.vehiclesAt(nowMs) : [];
+    for (const v of activeTransit) {
+      if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
+      list.push([v.y - 0.05, () => v.kind === 'train' ? drawTrain(v) : drawBus(v)]);
+    }
     list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
@@ -603,10 +908,8 @@ window.Q = window.Q || {};
       for (const o of vis) { const d = DEFS[o.d], f = (d.fn || []).find((k) => k.type === 'light'); if (f && o.dt.on) glow(o.x + (d.w || 1) / 2, o.y + (d.h || 1) - (ok(img(d.img)) ? img(d.img).height / TS * 0.8 : 1), d.glow || 2.4); }
       ctx.globalCompositeOperation = 'source-over';
     }
-    // 名牌、建築名稱、對話泡泡：用螢幕座標畫字，字才清楚（夜色之後畫，字不會被蓋暗）
-    const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
+    // 名牌、建築名稱、班車牌、橋名與對話泡泡
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
     for (const b of geo.buildings) {
       if (b.state === 'soon' && near?.b !== b) continue;
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
@@ -615,11 +918,25 @@ window.Q = window.Q || {};
       if (Math.abs(x - sx(me.rx)) < (b.n.length + 2)*fs/2 && y >= sy(me.ry) - 40*S - fs && y <= sy(me.ry) + fs) continue;
       if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.id ? '#ffe59b' : '#ffffff', Math.round(fs * 0.9));
     }
-    for (const p of WR.PLACES) if (!p.town && !geo.places.some(l => Math.hypot(l.x-p.x,l.y-p.y) < 6)) { const x = sx(p.x + 0.5), y = sy(p.y - 3.2); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.5)); }   // 鄉鎮名
+    for (const v of activeTransit) {
+      if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
+      const tagTxt = v.stop ? `${v.code}・停靠 ${v.stop.n}` : `${v.code} 往${v.nextStop ? v.nextStop.n : ''}`;
+      label(tagTxt, sx(v.x), sy(v.y) - 34 * S, v.kind === 'train' ? '#9be0ff' : '#ffe88c', Math.round(fs * 0.82));
+    }
+    for (const br of WR.BRIDGES || []) {
+      const sp = WR.bridgeSpan(br), x = sx(br.x + br.w / 2), y = sy(sp.mid);
+      if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(br.n, x, y, '#bfe8ff', Math.round(fs * 0.85));
+    }
+    if (TR) for (const st of TR.RAIL_STATIONS) {
+      if (geo.buildings.some((b) => b.id === st.id)) continue;
+      const x = sx(st.exit[0] + 0.5), y = sy(st.exit[1] - 0.8);
+      if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(st.n, x, y, '#9fe0ff', Math.round(fs * 0.85));
+    }
+    for (const p of WR.PLACES) if (!p.town && !geo.places.some(l => Math.hypot(l.x-p.x,l.y-p.y) < 6)) { const x = sx(p.x + 0.5), y = sy(p.y - 2.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.25)); }   // 鄉鎮名
     for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
     for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {
-      const x = sx(o.rx), y = sy(o.ry) - (o.ride ? 40 : FOOT) * S - 4;
+      const x = sx(o.rx), y = sy(o.ry) - (o.ride ? 42 : FOOT) * S - 4;
       label(name, x, y, o === me ? '#ffc93c' : '#ffffff');
       if (tt) label(tt, x, y - fs - 2, '#9fe0ff', Math.round(fs * 0.8));
       if (o.say && o.sayT > t) {
@@ -655,14 +972,44 @@ window.Q = window.Q || {};
     }
   }
   function move(dt) {
+    // 搭乘公車／火車中：角色位置直接同步班車路線，不手動推車
+    if (transitId && TR) {
+      const v = TR.vehicleById(transitId, Date.now());
+      if (!v) return alightTransit();
+      me.x = me.rx = v.x; me.y = me.ry = v.y; me.d = v.d; me.m = v.moving ? 2 : 0; me.vx = me.vy = 0;
+      return;
+    }
     let ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, iy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
     const l = Math.hypot(ix, iy), lock = talk || !introDone || Q.map?.isOpen() || Q.play?.isOpen() || Q.play?.busy();
     const running = keys.has('run') || runTog;
+    const buffed = buffUntil > t;
+    // 室內走動
+    if (room && INT) {
+      let tx = 0, ty = 0;
+      if (!lock && l >= 0.25) {
+        const k = Math.min(1, l) / l; ix *= k; iy *= k;
+        me.d = facing(ix, iy);
+        const sp = running ? RUN * 0.85 : (buffed ? 5.2 : WALK);
+        tx = ix * sp; ty = iy * sp;
+      }
+      me.vx += (tx - me.vx) * Math.min(1, 20 * dt);
+      me.vy += (ty - me.vy) * Math.min(1, 20 * dt);
+      const spd = Math.hypot(me.vx, me.vy);
+      me.m = spd < 0.4 ? 0 : running && spd > WALK * 1.05 ? 2 : 1;
+      if (spd) {
+        const nx = roomPos.x + me.vx * dt, ny = roomPos.y + me.vy * dt;
+        if (!INT.solid(room, nx, roomPos.y)) roomPos.x = nx; else me.vx = 0;
+        if (!INT.solid(room, roomPos.x, ny)) roomPos.y = ny; else me.vy = 0;
+        if (INT.atExit(room, roomPos.x, roomPos.y) && iy > 0.25) leaveRoom();
+      }
+      return;
+    }
     let tx = 0, ty = 0;
     if (!lock && l >= 0.25) {
       const k = Math.min(1, l) / l; ix *= k; iy *= k;   // 搖桿推一半＝走慢一點
       me.d = facing(ix, iy); me.sit = 0;
-      const sp = me.ride ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
+      const walkSp = buffed ? 5.6 : WALK;
+      const sp = me.ride && !isPubRide(me.ride) ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : walkSp; tx = ix * sp; ty = iy * sp;
     }
     const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0;
     const rate = me.ride === 'car' ? (brake ? 42 : turn ? 36 : 22)
@@ -710,13 +1057,22 @@ window.Q = window.Q || {};
     if (Q.map) Q.map.step(dt);
     sendMove();
     const n = findNear();
-    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o)) near = n;
-    // 提示：附近的建築／人／物件優先，沒有就看腳邊的採集點（只在文字變了才動 DOM）
-    const tip = near ? (near.npc ? '和小米說話' : near.o ? (near.o.n || near.d.name) : near.b.n + (near.b.state === 'soon' ? '（準備中）' : '')) + (Q.isTouch ? '・點「互動」' : '・按 E')
-      : (Q.play && Q.play.tip()) || '';
+    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o && n.spot === near.spot && n.transit?.id === near.transit?.id && n.peer?.id === near.peer?.id && n.bridge?.id === near.bridge?.id && n.station?.id === near.station?.id && n.exit === near.exit)) near = n;
+    // 提示：搭車狀態 → 室內互動 → 附近公車／人／建築／橋梁／物件 → 採集／攻擊
+    const tv = transitId && TR ? TR.vehicleById(transitId, Date.now()) : null;
+    const actHint = Q.isTouch ? '・點「互動」' : '・按 E';
+    let tip = '';
+    if (tv) {
+      tip = `搭乘中：${tv.name}｜${tv.stop ? '停靠 ' + tv.stop.n : '下一站 ' + (tv.nextStop ? tv.nextStop.n + '（' + tv.etaSec + '秒）' : '')}（按 V／互動下車）`;
+    } else if (near) {
+      const labelTxt = near.spot ? near.spot.n : near.exit ? '離開建築' : near.transit ? `搭上 ${near.transit.code} ${near.transit.name}` : near.peer ? `和 ${near.peer.n || '夥伴'} 互動／說話` : near.bridge ? `${near.bridge.n}（台中交界）` : near.station ? `進入 ${near.station.n}` : near.npc ? '和小米互動／說話' : near.o ? (near.isDoor ? '進入屋內' : (near.o.n || near.d.name)) : (near.b.enter || ['games','hall','museum','temple','xiaomi','hq','shop','home'].includes(near.b.act) ? '進入 ' + near.b.n : near.b.n);
+      tip = labelTxt + actHint;
+    } else if (!room) {
+      tip = (Q.play && Q.play.tip()) || '';
+    }
     if (tip !== tipNow) {
       const button = $('#townAct');
-      button.textContent = button.dataset.action = near ? '互動' : Q.play.action();
+      button.textContent = button.dataset.action = tv ? '下車' : near ? '互動' : (room ? '互動' : Q.play.action());
       tipNow = tip; $('#townTip').textContent = tip; $('#townTip').hidden = !tip; button.classList.toggle('ready', !!tip);
     }
   }
@@ -758,12 +1114,12 @@ window.Q = window.Q || {};
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
-    online = false; vehicles = []; dismount(); others.clear(); resetChunks();
+    online = false; vehicles = []; room = null; outPos = null; transitId = ''; buffUntil = 0; dismount(); others.clear(); resetChunks();
     for (const p of pend.values()) p.no(new Error('offline'));
     pend.clear();
   }
   // 建造模式（js/world/build.js）用的介面
-  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick,
-    world: { W, ride, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+  Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick, _room: () => room, _enterRoom: enterRoom, _leaveRoom: leaveRoom, _boardTransit: boardTransit, _alightTransit: alightTransit, _transitId: () => transitId,
+    world: { W, ride, dismount, isTransit: () => !!transitId, inRoom: () => !!room, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

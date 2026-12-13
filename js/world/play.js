@@ -56,7 +56,7 @@ window.Q = window.Q || {};
   function renderBar() {
     const bar = $('#townBar'), list = slots(), v = inv();
     if (held && (!Object.hasOwn(ITEMS,held) || !v[held] || ITEMS[held].cat === 'vehicle')) held = '';
-    if (me.ride && !v[me.ride]) Wd.ride('');
+    if (me.ride && !Wd.isTransit?.() && !v[me.ride]) Wd.ride('');
     const P = Q.prof.get();
     $('#townName').textContent = P.nick || Q.CHARS[me.c]?.name || '星鴻物語';
     $('#townCoins').textContent = P.coins ?? 0;
@@ -275,6 +275,7 @@ window.Q = window.Q || {};
   function key(e) {
     if (e.type !== 'keydown') return false;
     if (e.code === 'KeyV') {
+      if (Wd.isTransit?.()) { Wd.dismount(); return true; }
       const owned = IT.ownedVehicles(inv());
       toggleVehicle(me.ride || (owned.includes(lastRide) ? lastRide : owned[0]));
       return true;

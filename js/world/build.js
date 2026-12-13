@@ -14,6 +14,7 @@ window.Q = window.Q || {};
   let alt = Q.store.get('qsj.buildAlt') === '1';   // 付款路線：金幣（快）／材料（採集、合成、掉落），有材料價的素材才看得到差別
 
   function toggle(v = !on) {
+    if (v && (T.inRoom?.() || T.isTransit?.())) return;
     if (v) { Q.map?.close(); Q.play?.panel(''); T.resetInput(); }
     on = v; panel.hidden = !on; document.body.classList.toggle('townBuilding', on); $('#townBuildBtn').classList.toggle('on', on);
     hover = sel = null; if (on) render();

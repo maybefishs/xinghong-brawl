@@ -84,7 +84,7 @@ const op = async (c, o) => { await sleep(130); const q = ++qn; c.send({ t: 'op',
   const h = (e) => { const m = JSON.parse(e.data); if (m.q === q) { clearTimeout(tm); c.ws.removeEventListener('message', h); const i = c.q.indexOf(c.q.find((x) => x.q === q)); if (i >= 0) c.q.splice(i, 1); ok(m); } };
   c.ws.addEventListener('message', h); }); };
 // 找一塊地形全空（沒有水、樹叢）的荒地；本機重跑時隨機換一塊，避免撞到上次測試認領的地
-await import('../js/town-map.js'); await import('../js/world/items.js'); await import('../js/world/rules.js');
+await import('../js/town-map.js'); await import('../js/world/items.js'); await import('../js/world/rules.js'); await import('../js/world/transit.js');
 const WR = globalThis.Q.WR, CAND = [];
 for (let ly = -5; ly <= 10; ly++) for (let lx = -7; lx <= 13; lx++) {
   if (WR.isPublicLot(lx, ly) || !WR.lotInside(lx, ly)) continue;
@@ -419,6 +419,40 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
       assert.ok(chunk.l.some(([a,b,l])=>a===lot[0] && b===lot[1] && l.ow===init.you));
     } finally { again.ws.close(); }
   } finally { c.ws.close(); }
+});
+t('大眾運輸（公車與台鐵）：零金幣免費上車、沿班次同步移動、下車及防偽造拉回', async () => {
+  const TR = globalThis.Q.TRANSIT;
+  const rider = open(await reg('搭車旅人', 2)), viewer = open(await reg('月台觀眾', 4));
+  try {
+    await Promise.all([rider.ready, viewer.ready]);
+    const ri = await rider.wait('init'); await viewer.wait('init');
+    // 1. 亂偽造不在班車附近的 ride:'train' 應被伺服器拉回
+    await sleep(110);
+    rider.send({ t: 'mv', x: -160, y: 150, d: 0, m: 2, ride: 'train' });
+    const bad = await rider.wait('fix');
+    assert.equal(bad.ride, '');
+    // 2. 走到一台公車附近上車並隨班次移動，旁觀者應收到 ride:'bus'
+    const bus = TR.vehiclesAt(Date.now()).find((v) => v.kind === 'bus');
+    assert.ok(bus);
+    await walk(rider, [bad.x, bad.y], [bus.x, bus.y]);
+    const nowBus = TR.vehicleById(bus.id, Date.now());
+    viewer.q.length = 0;
+    await sleep(110);
+    rider.send({ t: 'mv', x: Math.round(nowBus.x * 100) / 100, y: Math.round(nowBus.y * 100) / 100, d: nowBus.d, m: 2, ride: 'bus' });
+    const seen1 = await viewer.moveOf(ri.you);
+    assert.equal(seen1.ride, 'bus');
+    // 繼續跟隨公車移動一小段
+    await sleep(300);
+    const nextBus = TR.vehicleById(bus.id, Date.now());
+    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: nextBus.d, m: 2, ride: 'bus' });
+    const seen2 = await viewer.moveOf(ri.you);
+    assert.equal(seen2.ride, 'bus');
+    // 下車回步行
+    await sleep(110);
+    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: 0, m: 0, ride: '' });
+    const seen3 = await viewer.moveOf(ri.you);
+    assert.equal(seen3.ride, '');
+  } finally { rider.ws.close(); viewer.ws.close(); }
 });
 let fail = 0;
 for (const [name, fn] of tests) {
