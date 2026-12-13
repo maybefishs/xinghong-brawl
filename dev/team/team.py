@@ -40,7 +40,16 @@ class Task:
         self.seat=seat
 
     def live(self):
-        return self.get('status')=='in_progress' and self.get('lease_until') and datetime.fromisoformat(self.get('lease_until'))>NOW()
+        if self.get('status')!='in_progress' or not self.get('lease_until'): return False
+        # PowerShell may include seven fractional digits, Python 3.10 takes six.
+        raw=re.sub(r'\.(\d+)',lambda m:'.'+m[1][:6].ljust(6,'0'),self.get('lease_until'))
+        until=datetime.fromisoformat(raw.replace('Z','+00:00'))
+        need(until.tzinfo is not None,'Lease needs a time zone')
+        return until>NOW()
+
+    def reviewed(self):
+        if self.get('risk_level')=='high': return self.get('cross_review')=='done'
+        return self.get('cross_review')!='required'
 
     def check(self):
         need(self.live(),'No live lease for '+self.seat)
@@ -119,14 +128,14 @@ def change(t,cmd,args):
                  'Accepted version must be integrated first')
             clean(); clean(folder(src.seat))
             need('- [ ]' not in src.body,'Verify and check acceptance items first')
-            need(src.get('cross_review')!='required','Record independent review first')
+            need(src.reviewed(),'Record independent review first')
             src.log(info,status='done',owner_session='',owner_tool='',lease_until='')
         else:
             src.log(info,status='queued',owner_session='',owner_tool='',lease_until='',review_sha='')
     elif cmd=='release-check':
         need(t.seat=='integration','Integration only')
         clean()
-        need(t.get('cross_review')!='required','Record independent review first')
+        need(t.reviewed(),'Record independent review first')
         head=git('rev-parse','HEAD')
         remote=git('ls-remote','origin','refs/heads/main').split()[0]
         need(git('merge-base',head,remote)==remote,'Remote main has diverged')

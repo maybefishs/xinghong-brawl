@@ -23,3 +23,6 @@ __pycache__/
 !tools/artkit/
 tools/artkit/*
 !tools/artkit/pngpal.py
+# Include only collaboration deliverables that would otherwise be ignored.
+!test/life/
+!docs/world-art/**/*.md
