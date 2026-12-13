@@ -30,7 +30,31 @@ window.Q = window.Q || {};
   }
 
   // ===== 道具列：有的東西依類別排（武器→工具→食物→材料→掉落），最多 8 格；1–8 或點一下切換手上拿的；最後一格開背包 =====
-  let held = Q.store.get('qsj.held') || '';
+  let held = '', preference = 'auto', actor = '';
+  const gearKey = () => 'qsj.loadout.' + actor;
+  function saveGear() {
+    if (actor) Q.store.set(gearKey(), JSON.stringify({ preference, held }));
+  }
+  function loadGear(v) {
+    if (!me.id) { actor = ''; preference = 'auto'; held = ''; return; }
+    if (actor !== me.id) {
+      actor = me.id;
+      let saved;
+      try { saved = JSON.parse(Q.store.get(gearKey()) || 'null'); } catch { /* 損壞的本機設定沿用自動模式 */ }
+      held = saved?.held ?? Q.store.get('qsj.held') ?? '';
+      preference = saved?.preference ?? 'auto';
+    }
+    const valid = k => typeof k === 'string' && Object.hasOwn(ITEMS, k) && v[k] > 0;
+    if (preference !== 'hand' && !(valid(preference) && ITEMS[preference].atk)) preference = 'auto';
+    if (!valid(held) || ITEMS[held].cat === 'vehicle' || ITEMS[held].heal || ITEMS[held].atk) held = '';
+  }
+  function equip(k) {
+    if (k !== 'auto' && k !== 'hand' && !(ITEMS[k]?.atk && have(k))) return;
+    preference = k;
+    held = '';
+    saveGear();
+    renderBar();
+  }
   const catRank = (k) => IT.CAT_ORDER.indexOf(ITEMS[k].cat);
   function slots() { const v = inv(); return Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b)).slice(0, 8); }
   let lastRide = '';
@@ -38,24 +62,26 @@ window.Q = window.Q || {};
     if (!kind) return toast('可到建材商店買車，或從合成頁組裝');
     if (chan) return toast('採集完成後就能上車');
     if (!Wd.ride(me.ride === kind ? '' : kind)) return toast('請確認已連線並重新進入小鎮');
-    if (me.ride) { lastRide = kind; held = ''; Q.store.set('qsj.held', ''); }
+    if (me.ride) { lastRide = kind; held = ''; saveGear(); }
     if (!bagEl.hidden) panel('');
     renderBar();
     toast(me.ride ? '已上車・' + ITEMS[kind].n + '・再點一次下車' : '已下車');
   }
-  const selected = k => !!k && k === (me.ride || held);
+  const selected = k => !!k && k === (me.ride || held || weapon());
   function hold(k) {
+    if (!have(k)) return;
     if (IT.VEHICLES.includes(k)) return toggleVehicle(k);
     if (me.ride) { Wd.ride(''); renderBar(); }
+    if (ITEMS[k].atk) return equip(selected(k) && preference === k ? 'hand' : k);
     if (ITEMS[k].heal) return eat(k);   // 食物：點一下就吃
-    held = held === k ? '' : k; Q.store.set('qsj.held', held);
-    renderBar(); toast(held ? '手上：' + ITEMS[held].n : '空手');
+    held = held === k ? '' : k; saveGear();
+    renderBar(); toast(held ? '手上：' + ITEMS[held].n : ITEMS[weapon()]?.n || '空手');
   }
   const iconStyle = (k) => ITEMS[k].icon ? "background-image:url(" + ITEMS[k].icon + ");background-size:contain" : `background-position:${-(ic(k) % 5) * 32}px ${-Math.floor(ic(k) / 5) * 32}px`;
   const iconHtml = (k) => `<i class="tIc" style="${iconStyle(k)}"></i>`;
   function renderBar() {
     const bar = $('#townBar'), list = slots(), v = inv();
-    if (held && (!Object.hasOwn(ITEMS,held) || !v[held] || ITEMS[held].cat === 'vehicle')) held = '';
+    loadGear(v);
     if (me.ride && !Wd.isTransit?.() && !v[me.ride]) Wd.ride('');
     const P = Q.prof.get();
     $('#townName').textContent = P.nick || Q.CHARS[me.c]?.name || '星鴻物語';
@@ -189,8 +215,14 @@ window.Q = window.Q || {};
     Wd.send({ t: 'home' }); setHp(IT.HP); kb = null;
     for (const m of mobs.values()) if (m.st === 'chase') { m.st = 'back'; m.ph = ''; }
   }
-  // 攻擊：背包裡最強的武器自動用（沒有就空手 1）；揮一下有冷卻
-  const weapon = () => Object.keys(ITEMS).filter((k) => ITEMS[k].atk && have(k) > 0).sort((a, b) => ITEMS[b].atk - ITEMS[a].atk)[0] || '';
+  // 舊玩家預設自動選最強。指定裝備或卸下時，顯示與戰鬥共用同一個決策。
+  function weapon() {
+    if (preference === 'hand') return '';
+    if (preference !== 'auto' && have(preference)) return preference;
+    const v = inv();
+    return Object.keys(ITEMS).filter(k => ITEMS[k].atk && v[k] > 0).sort((a,b) => ITEMS[b].atk - ITEMS[a].atk)[0] || '';
+  }
+  const damage = () => ITEMS[weapon()]?.atk ?? IT.ATK_HAND;
   function mobTarget() {
     let best = null, bd = 1.6;
     const fx = me.d === 1 ? -1 : me.d === 2 ? 1 : 0, fy = me.d === 3 ? -1 : me.d === 0 ? 1 : 0;
@@ -204,7 +236,7 @@ window.Q = window.Q || {};
   function attack(m) {
     if (swingT > 0) return;
     swingT = RULE.swingMs / 1000; swingFx = 0.14;
-    const w = weapon(), dmg = w ? ITEMS[w].atk : IT.ATK_HAND, dx = m.x - me.x, dy = m.y - me.y, d = Math.hypot(dx, dy) || 1;
+    const dmg = damage(), dx = m.x - me.x, dy = m.y - me.y, d = Math.hypot(dx, dy) || 1;
     me.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
     m.hp -= dmg; m.hurt = 0.2; m.st = 'chase'; m.ph = '';
     for (const s of [0.5, 0.25]) if (free(m.x + dx / d * s, m.y + dy / d * s)) { m.x += dx / d * s; m.y += dy / d * s; break; }   // 打退一點
@@ -245,22 +277,80 @@ window.Q = window.Q || {};
       + `<p>${sell ? `換金幣 ${r.out.coins}（有 ${have(k)}）` : Object.entries(r.in).map(([a, n]) => amt(a, n)).join('、')}</p></div>`
       + `<button type="button" data-r="${r.id}" ${can(r) ? '' : 'disabled'}>${owned ? '已經有了' : sell ? '賣' : r.in.coins ? '買' : '做'}</button></li>`;
   }
+  const badge = i => '<i class="tjIcon" aria-hidden="true" style="--slot-index:' + i + '"></i>';
+  function character(v) {
+    const w = weapon();
+    const weapons = Object.keys(ITEMS).filter(k => ITEMS[k].atk && v[k]);
+    const tools = Object.keys(ITEMS).filter(k => ITEMS[k].tool);
+    const rides = IT.ownedVehicles(v);
+    const avatar = '<i class="tjActor" style="--actor:' + me.c + '"></i>';
+    const choice = (k,label) => '<button type="button" data-equip="' + k + '" aria-pressed="' + (preference === k) + '">' + (ITEMS[k] ? iconHtml(k) : '') + label + '</button>';
+    const slot = (k,label) => '<button type="button" data-k="' + k + '" aria-pressed="' + selected(k) + '">' + iconHtml(k) + label + '</button>';
+    return '<section class="tjSheet"><div class="tjProfile">' + avatar + '<b class="tjNick"></b>'
+      + '<div>' + badge(0) + '生命 <b data-health></b></div>'
+      + '<div>' + badge(1) + '攻擊 <b>' + damage() + '</b></div>'
+      + '<div>' + badge(2) + '移速 <b data-speed></b></div></div>'
+      + '<div class="tjGear"><section><h3>' + badge(3) + '戰鬥裝備 <small>' + (ITEMS[w]?.n || '空手') + '</small></h3>'
+      + choice('auto','自動最強') + weapons.map(k => choice(k,ITEMS[k].n + ' ' + ITEMS[k].atk)).join('') + choice('hand','空手') + '</section>'
+      + '<section><h3>' + badge(4) + '採集工具 <small>採集時自動選用</small></h3>'
+      + tools.map(k => v[k] ? slot(k,ITEMS[k].n) : '<button type="button" data-make="' + k + '">＋' + ITEMS[k].n + '</button>').join('') + '</section>'
+      + '<section><h3>' + badge(5) + '交通 <small>' + (me.ride ? '乘車中' : '步行中') + '</small></h3>'
+      + (Wd.isTransit() ? '<button type="button" data-alight>下車</button>' : rides.map(k => slot(k,me.ride === k ? '下車' : ITEMS[k].n)).join('') || '<button type="button" data-make="bike">組裝腳踏車</button>')
+      + '</section></div></section>';
+  }
+  function updateVitals() {
+    if (panelTab !== 'gear') return;
+    const speed = bagEl.querySelector('[data-speed]');
+    const rate = Wd.moveSpeed();
+    const label = Number.isFinite(rate) ? Number(rate.toFixed(2)) + ' 格/秒' : '—';
+    if (speed && speed.textContent !== label) speed.textContent = label;
+    const health = bagEl.querySelector('[data-health]');
+    const value = Math.ceil(hp) + '/' + IT.HP;
+    if (health && health.textContent !== value) health.textContent = value;
+  }
+  function passport() {
+    const entries = Q.map.journal();
+    return '<div class="tjSummary"><b>彰化足跡</b> 已到訪 ' + entries.filter(e => e.visited).length + ' / ' + entries.length + '　<small>紀錄保存在此裝置</small></div>'
+      + '<div class="tjTrips">' + entries.map(({place:p, visited, distance, theme, text, effect}) =>
+        '<button type="button" data-guide="' + p.id + '"><img alt="" src="art/town/' + p.img + '"><span><small>' + p.area + ' · ' + theme
+        + (visited ? '　✓ 已到訪' : '') + '</small><b>' + p.n + '</b>' + text
+        + '<strong>' + effect + '　' + distance + ' 格 ↗</strong></span></button>').join('') + '</div>';
+  }
   function renderPanel() {
-    const v = inv(), P = Q.prof.get(), tabs = [['bag', '背包'], ['craft', '合成'], ...(shopSession ? [['shop', '建材商店']] : [])];
+    const v = inv(), P = Q.prof.get(), tabs = [['gear', '角色'], ['bag', '背包'], ['craft', '合成'], ['trips', '足跡'], ...(shopSession ? [['shop', '建材商店']] : [])];
     let body = '';
-    if (panelTab === 'bag') {
+    if (panelTab === 'gear') body = character(v);
+    else if (panelTab === 'trips') body = passport();
+    else if (panelTab === 'bag') {
       const ks = Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b));
       body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${selected(k) ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${k === me.ride ? '下車' : ITEMS[k].n}</small></button></li>`).join('')}</ul>`
         : '<p class="tbEmpty">背包是空的。走出小鎮採集樹木、石頭、芒草，或玩其他模式賺金幣。</p>');
     } else body = `<ul class="tbList">${(panelTab === 'shop' ? SHOP() : CRAFT()).map(recipeRow).join('')}</ul>`;
     const offset = bagEl.querySelector('div')?.scrollTop || 0;
     bagEl.innerHTML = `<header>${tabs.map(([k, n]) => `<button type="button" data-tab="${k}" class="${k === panelTab ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-close aria-label="關閉">✕</button></header><div>${body}</div>`;
+    bagEl.setAttribute('aria-label', tabs.find(([key]) => key === panelTab)?.[1] || '背包');
+    if (panelTab === 'gear') {
+      bagEl.querySelector('.tjNick').textContent = $('#townName').textContent;
+      updateVitals();
+    }
     bagEl.querySelector('div').scrollTop = offset;
   }
   bagEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.close !== undefined) return panel('');
     if (b.dataset.tab) return panel(b.dataset.tab);
+    if (b.dataset.equip) return equip(b.dataset.equip);
+    if (b.hasAttribute('data-alight')) { Wd.dismount(); panel(''); return; }
+    if (b.dataset.guide) return Q.map.guideTo(b.dataset.guide);
+    if (b.dataset.make) {
+      panel('craft');
+      const recipe = CRAFT().find(r => r.out[b.dataset.make]);
+      const row = recipe && bagEl.querySelector('[data-r="' + recipe.id + '"]')?.closest('li');
+      if (!row) return toast('目前沒有這項配方');
+      row.classList.add('tjTarget');
+      row.scrollIntoView({block:'center'});
+      return;
+    }
     if (b.dataset.k) return hold(b.dataset.k);
     if (b.dataset.r) {
       b.disabled = true;
@@ -282,6 +372,7 @@ window.Q = window.Q || {};
     }
     const n = /^Digit([1-8])$/.exec(e.code);
     if (n) { const k = slots()[+n[1] - 1]; if (k) hold(k); return true; }
+    if (e.code === 'KeyP') { panel(bagEl.hidden || panelTab !== 'gear' ? 'gear' : ''); return true; }
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); panel(bagEl.hidden || panelTab !== 'bag' ? 'bag' : ''); return true; }
     if (e.code === 'KeyC') { panel(bagEl.hidden || panelTab !== 'craft' ? 'craft' : ''); return true; }
     if (e.code === 'Escape' && !bagEl.hidden) { panel(''); return true; }
@@ -292,6 +383,7 @@ window.Q = window.Q || {};
   // ===== 每一張 =====
   // bg＝背景分頁（town.js 每秒推一次、不畫）：怪物停住不動、不會趁你不在打你；回血、採集進度照算
   function step(dt, t, bg) {
+    if (!bg && panelTab === 'gear') updateVitals();
     if (chan) { chan.t += dt; if (chan.t >= chan.dur) { const c = chan; chan = null; finish(c); } }
     if ((scanT -= dt) <= 0) { scanT = 0.5; scanMobs(); }   // 怪物：只算附近的（距離啟用），每 0.5 秒重新掃生點
     for (const m of mobs.values()) {   // 畫面外（約 11 格外）閒晃的怪物每 0.25 秒才算一次；在追人的照常每張算
@@ -362,13 +454,25 @@ window.Q = window.Q || {};
 
   // ===== 畫：手上拿工具／武器時，圖示畫在角色手邊（朝左右時跟著翻）=====
   function held_(c, o, x, y) {
-    if (o !== me || !held || !Wd.ok(ICONS) || !/tool|weapon/.test(ITEMS[held].cat)) return;
-    const i = ic(held), sx = (i % 5) * 32, sy = Math.floor(i / 5) * 32, left = o.d === 1;
+    if (o !== me || me.ride || !Wd.ok(ICONS)) return;
+    const item = chan ? chan.h : swingT > 0 ? weapon() : held || weapon();
+    if (!item || !/tool|weapon/.test(ITEMS[item].cat)) return;
+    const i = ic(item), sx = (i % 5) * 32, sy = Math.floor(i / 5) * 32, left = o.d === 1;
     c.save(); c.translate(x + (left ? -7 : 7), y - 12 + (chan ? Math.sin(chan.t * 20) * 2 : 0)); if (left) c.scale(-1, 1);
     c.drawImage(ICONS, sx, sy, 32, 32, -8, -8, 16, 16); c.restore();
   }
 
+  $('#townAvatar').onclick = e => {
+    e.stopPropagation();
+    e.currentTarget.blur();
+    if ($('#townIntro').hidden && $('#townTalk').hidden) panel('gear');
+  };
   Q.play = {
+    resetGear() { actor = ''; },
+    discovered(name) {
+      if (panelTab === 'trips') renderPanel();
+      toast('彰化足跡・初訪' + name);
+    },
     isOpen: () => !bagEl.hidden,
     action: () => chan ? '採集中' : foe ? '攻擊' : target ? '採集' : '互動',
     key, step, draw, fx, held: held_, busy: () => !!chan, use, tip, panel,

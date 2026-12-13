@@ -256,3 +256,59 @@ body.townBuilding :is(.townBtns,.townTip,.townMini,.townBar), body.townBuilding 
 #townRunBtn.riding::before {
   background: var(--vehicle) center / contain no-repeat;
 }
+
+/* 角色裝備與彰化足跡，沿用物語的紙色、墨線與操作列。 */
+#townAvatar { position: relative; border: 0; padding: 0; min-height: 0; }
+#townAvatar::after { content: '+'; position: absolute; right: -4px; bottom: -4px; width: 20px; border-radius: 8px; background: var(--gold); color: var(--ink); line-height: 20px; font: 900 16px/20px system-ui; }
+#town:has(.townBag:not([hidden])) .townTop { visibility: hidden; }
+.townBag { width: min(640px, 100% - 2 * var(--edge-x)); height: min(396px, 100% - 2 * max(var(--edge-top),var(--edge-y))); }
+.townBag header button { padding-inline: 16px; white-space: nowrap; }
+.townBag > div { padding: 16px; }
+.tjSheet { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.6fr); gap: 16px; min-height: 100%; align-items: center; }
+.tjProfile { border-radius: 16px; display: grid; gap: 8px; padding: 16px; background: linear-gradient(#80d8db 0%,#c4eee3 32%,#82bf73 32%,#5c9f66 40%,#253c51 40%); color: #fff8e0; box-shadow: inset 0 -4px #16293c; }
+.tjActor { display: block; margin: auto; width: 96px; height: 96px; background: url(../art/town/chars1.png) 0 calc(-96px * var(--actor)) / 4224px 960px no-repeat; image-rendering: pixelated; }
+.tjNick { text-align: center; font-size: 20px; line-height: 32px; color: var(--gold); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.tjProfile > div,.tjGear h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; line-height: 24px; }
+.tjProfile > div b,.tjGear h3 small { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tjIcon { flex: none; width: 24px; height: 24px; background: url(../art/world/status.png) calc(-24px * var(--slot-index)) 0 / 144px 24px no-repeat; image-rendering: pixelated; }
+.tjGear { display: grid; gap: 16px; }
+.tjGear section { display: flex; flex-wrap: wrap; gap: 8px; }
+.tjGear h3 { margin: 0; width: 100%; }
+.tjGear h3 small, .tjSummary small { font-size: 12px; color: #426268; }
+.tjGear button,.tjTrips button { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 4px 8px; border: none; border-radius: 8px; color: var(--ink); font-size: 16px; font-weight: 900; background: #f2e5c2; box-shadow: inset 0 -4px #d5bd8b; }
+.tjGear button:is(:hover,[aria-pressed=true]),.tjTrips button:hover { background: var(--gold); box-shadow: inset 0 -4px #d79433; }
+.tjGear .tIc { flex: none; }
+.tjTarget { outline: 4px solid #d49135; }
+.tjSummary { font-size: 16px; color: #246561; margin-bottom: 8px; }
+.tjSummary b { margin-right: 8px; font-size: 20px; color: var(--ink); }
+.tjTrips { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.tjTrips button { text-align: left; gap: 8px; padding: 8px 12px 12px; background: #fffdf4; box-shadow: inset 0 0 0 4px #edd9a8; }
+.tjTrips img { width: 32%; height: 80px; object-fit: contain; image-rendering: pixelated; }
+.tjTrips span { flex: 1; font-size: 12px; line-height: 16px; font-weight: 600; }
+.tjTrips :is(small,b,strong) { display: block; line-height: 20px; }
+.tjTrips b { font-size: 16px; margin-bottom: 4px; }
+.tjTrips small { color: #297060; font-size: 12px; font-weight: 900; }
+.tjTrips strong { margin-top: 4px; color: #874a14; }
+@media (max-height: 400px), (max-width: 656px) {
+  .townBag > div { padding: 8px; }
+  .tjGear, .tjSheet { gap: 8px; }
+  .tjProfile { padding: 8px; gap: 4px; }
+  .tjGear button { font-size: 12px; padding-inline: 8px; min-height: 40px; }
+  .tjGear section { gap: 4px; }
+  .tjGear h3 { line-height: 24px; }
+  .tjTrips button { padding: 8px; }
+  .townBag header button { padding-inline: 8px; }
+}
+@media (max-width: 520px) {
+  .tjSheet,.tjTrips { grid-template-columns: 1fr; }
+  .townBag header { overflow-x: auto; gap: 4px; touch-action: pan-x; }
+  .townBag header button { font-size: 12px; }
+  .townBag header [data-close] { flex: none; position: sticky; right: 0; }
+}
+
+body.townOn:has(#townBag:not([hidden])) #chatBtn { display: none; }
+.tjGear h3 { border: 0; padding: 0; }
+@media (max-height: 340px) and (orientation: landscape) {
+  .tjActor { width: 80px; height: 80px; background-size: 3520px 800px; background-position-y: calc(-80px * var(--actor)); }
+  .tjGear { gap: 4px; }
+}

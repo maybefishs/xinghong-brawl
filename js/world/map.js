@@ -111,14 +111,50 @@ window.Q = window.Q || {};
     Q.store.set('qsj.waypoint.changhua', destination?.id || '');
     waypoint(); describe();
   }
+  // 探索與地圖共用抵達半徑。遊記只存這台裝置，不發獎也不要求固定路線。
+  const distanceTo = p => Math.round(Math.hypot(p.x + 0.5 - me.x, p.y + 0.5 - me.y));
+  const arrived = p => distanceTo(p) <= 3;
+  const highlights = [
+    ['buddha', '山城', '在大佛旁看彰化市街，山腳下有名的是肉圓。', '登高開地圖'],
+    ['lukang-street', '老街', '沿紅磚街屋找傳統糕餅，試試鹿港的牛舌餅。', '進老街喝麵茶'],
+    ['sugar_factory', '鐵道', '五分車曾載著甘蔗進廠，窄軌旁飄著糖香。', '進糖廠吃枝仔冰'],
+    ['lighthouse', '海岸', '黑白條紋的芳苑燈塔旁是王功漁港，別錯過蚵仔嗲。', '登塔望海'],
+  ].map(([id, theme, text, effect]) => ({
+    place: geo.places.find(p => p.id === id), theme, text, effect,
+  })).filter(h => h.place?.img && h.place.area);
+  let owner = '', stamps = new Set();
+  function journal() {
+    if (owner !== me.id) {
+      owner = me.id;
+      stamps = new Set((Q.store.get('qsj.changhua.visits.' + owner) || '').split(',').filter(Boolean));
+    }
+    return highlights.map(h => ({ ...h, visited: stamps.has(h.place.id), distance: distanceTo(h.place) }));
+  }
+  function recordVisit() {
+    if (!me.id || !Wd.online() || Wd.isTransit() || Wd.inRoom()) return;
+    if (owner !== me.id) journal();
+    for (const { place } of highlights) {
+      if (stamps.has(place.id) || !arrived(place)) continue;
+      stamps.add(place.id);
+      Q.store.set('qsj.changhua.visits.' + owner, [...stamps].join(','));
+      Q.play?.discovered(place.n);
+    }
+  }
+  function guideTo(id) {
+    const p = highlights.find(h => h.place.id === id)?.place;
+    if (!p) return;
+    if (p !== destination) select(p);
+    Q.play.panel('');
+    waypoint();
+  }
   function waypoint() {
     guide.hidden = !destination;
     if (!destination) return;
     const dx = destination.x + 0.5 - me.x, dy = destination.y + 0.5 - me.y;
-    const distance = Math.round(Math.hypot(dx,dy));
+    const distance = distanceTo(destination);
     const arrow = ['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(dy,dx) * 4 / Math.PI) + 8) % 8];
     const name = destination.sub || destination.n;
-    const label = distance <= 3 ? '抵達' + name : arrow + ' ' + name + ' ' + distance + '格';
+    const label = arrived(destination) ? '抵達' + name : arrow + ' ' + name + ' ' + distance + '格';
     if (guide.textContent !== label) guide.textContent = label;
   }
   function nearPlace() { let b = null, bd = 40; for (const p of WR.PLACES) { const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; b = p; } } return b; }
@@ -313,7 +349,7 @@ window.Q = window.Q || {};
   // ===== town.js 每一張呼叫：迷霧、小地圖 0.2 秒一次、迷霧 3 秒存一次 =====
   function step(dt) {
     reveal();
-    if ((miniT -= dt) <= 0) { miniT = 0.2; drawMini(); }
+    if ((miniT -= dt) <= 0) { miniT = 0.2; recordVisit(); drawMini(); }
     if ((fogSaveT -= dt) <= 0) { fogSaveT = 3; saveFog(); }
   }
   function key(e) {
@@ -322,5 +358,5 @@ window.Q = window.Q || {};
     if (e.code === 'Escape' && tab) { closeMap(); return true; }
     return false;
   }
-  Q.map = { invalidate, step, key, open: openMap, close: closeMap, seen, revealArea, saveFog, isOpen: () => !!tab };
+  Q.map = { journal, guideTo, invalidate, step, key, open: openMap, close: closeMap, seen, revealArea, saveFog, isOpen: () => !!tab };
 })(window.Q);

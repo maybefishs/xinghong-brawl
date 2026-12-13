@@ -141,7 +141,7 @@ window.Q = window.Q || {};
         return;
       }
       if (Q.map?.isOpen()) { Q.map.key(e); return; }
-      if (Q.play?.isOpen() && !['Escape','KeyI','Tab','KeyC'].includes(e.code)) return;
+      if (Q.play?.isOpen() && !['Escape','KeyI','Tab','KeyC','KeyP'].includes(e.code)) return;
       if (e.code === 'Escape' && room && !Q.play?.isOpen()) { leaveRoom(); return; }
       if (e.code === 'Escape' && Q.build?.isOn()) { Q.build.toggle(false); return; }
     }
@@ -304,6 +304,7 @@ window.Q = window.Q || {};
       wsTry = 0; sent = ''; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
       me.rx = me.x; me.ry = me.y; others.clear();
       for (const p of m.others) { others.set(p.id, { ...p, rx: p.x, ry: p.y }); NICK.set(p.id, p.n); }
+      Q.play?.resetGear();
       wallet(m.wal);
       return setNet(true);
     }
@@ -1062,7 +1063,17 @@ window.Q = window.Q || {};
       }
     }
   }
+  // 面板與實際移動共用同一個當前速限（格／秒）。
+  const isRunning = () => keys.has('run') || runTog;
+  function moveSpeed() {
+    if (isPubRide(me.ride)) return TR?.SPEED?.[me.ride] ?? 0;
+    const running = isRunning();
+    if (room) return running ? RUN * 0.85 : buffUntil > t ? 5.2 : WALK;
+    if (me.ride) return Q.ITEMS.ITEMS[me.ride].speed;
+    return running ? RUN : buffUntil > t ? 5.6 : WALK;
+  }
   function move(dt) {
+    const running = isRunning();
     // 搭乘公車／火車中：角色位置直接同步班車路線，不手動推車
     if (transitId && TR) {
       const v = TR.vehicleById(transitId);
@@ -1072,15 +1083,14 @@ window.Q = window.Q || {};
     }
     let ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x, iy = (keys.has('dn') ? 1 : 0) - (keys.has('u') ? 1 : 0) + joy.y;
     const l = Math.hypot(ix, iy), lock = talk || !introDone || Q.map?.isOpen() || Q.play?.isOpen() || Q.play?.busy();
-    const running = keys.has('run') || runTog;
-    const buffed = buffUntil > t;
+
     // 室內走動
     if (room && INT) {
       let tx = 0, ty = 0;
       if (!lock && l >= 0.25) {
         const k = Math.min(1, l) / l; ix *= k; iy *= k;
         me.d = facing(ix, iy);
-        const sp = running ? RUN * 0.85 : (buffed ? 5.2 : WALK);
+        const sp = moveSpeed();
         tx = ix * sp; ty = iy * sp;
       }
       me.vx += (tx - me.vx) * Math.min(1, 20 * dt);
@@ -1099,8 +1109,7 @@ window.Q = window.Q || {};
     if (!lock && l >= 0.25) {
       const k = Math.min(1, l) / l; ix *= k; iy *= k;   // 搖桿推一半＝走慢一點
       me.d = facing(ix, iy); me.sit = 0;
-      const walkSp = buffed ? 5.6 : WALK;
-      const sp = me.ride && !isPubRide(me.ride) ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : walkSp; tx = ix * sp; ty = iy * sp;
+      const sp = moveSpeed(); tx = ix * sp; ty = iy * sp;
     }
     const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0;
     const rate = me.ride === 'car' ? (brake ? 42 : turn ? 36 : 22)
@@ -1192,6 +1201,7 @@ window.Q = window.Q || {};
     Q.show('town');
     document.body.classList.add('townOn');
     const P = Q.prof.get(); me.c = Q.CHARS[P.avatar] ? P.avatar : 0;
+    me.id = '';
     fit(); run = true; last = 0; near = undefined; tipNow = null;
     if (Q.play) Q.play.open();
     setNet(false, '連線中…'); connect();
@@ -1212,6 +1222,6 @@ window.Q = window.Q || {};
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick, _room: () => room, _enterRoom: enterRoom, _leaveRoom: leaveRoom, _boardTransit: boardTransit, _alightTransit: alightTransit, _transitId: () => transitId,
-    world: { W, ride, dismount, isTransit: () => !!transitId, inRoom: () => !!room, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+    world: { W, moveSpeed, ride, dismount, isTransit: () => !!transitId, inRoom: () => !!room, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);
