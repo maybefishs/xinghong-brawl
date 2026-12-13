@@ -13,7 +13,7 @@ const reg = async (nick, avatar) => {
 function open(tok, origin = ORIGIN) {
   const ws = new WebSocket(WS, { headers: { Origin: origin } }), q = [], waiters = [];
   const c = { ws, q, closed: null };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); const i = waiters.findIndex((w) => w.t === m.t && w.match(m)); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'init') c.speed = m.map.speed; const i = waiters.findIndex((w) => w.t === m.t && w.match(m)); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
   ws.onclose = (e) => { c.closed = e.code; for (const w of waiters.splice(0)) w.no(new Error('closed ' + e.code)); };
   c.ready = new Promise((ok, no) => { ws.onopen = () => { if (tok) ws.send(JSON.stringify({ t: 'auth', tok })); ok(); }; ws.onerror = no; });
   c.wait = (t, ms = 3000, match = () => true) => { const i = q.findIndex((m) => m.t === t && match(m)); if (i >= 0) return Promise.resolve(q.splice(i, 1)[0]);
@@ -141,10 +141,27 @@ t('沙盒：亂送資料不會壞', async () => {
 });
 
 // ===== 第二批：採集、合成、商店、吃東西（背包在 Players，位置／距離在 Town）=====
-const walk = async (c, from, to) => {   // 一步 1 格、每 110ms 一步（跑速上限內），伺服器只看距離不看牆
-  let [x, y] = from;
-  for (;;) { const dx = to[0] - x, dy = to[1] - y, d = Math.hypot(dx, dy); if (d < 0.01) break; const s = Math.min(1, d); x += dx / d * s; y += dy / d * s; await sleep(110); c.send({ t: 'mv', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: 0, m: 2 }); }
-  await sleep(150); return [x, y];
+const walk = async (c, from, to) => {   // 使用伺服器給的跑速，保留 10ms 收包抖動空間，不依賴額外的距離容忍值
+  assert.ok(Number.isFinite(c.speed) && c.speed > 0);
+  const stride = c.speed * WR.MOVE_INTERVAL;
+  const pending = new Set(c.q);
+  let [x, y] = from, corrections = 0;
+  for (;;) {
+    await sleep(WR.MOVE_INTERVAL * 1000 + 10);
+    // 真實客戶端也會從拉回的位置繼續跑。若反覆失同步要明確失敗。
+    // 只消費這段步行收到的修正，避免後面的 home 誤讀之前的 fix。
+    for (const m of c.q.filter(m => m.t === 'fix' && !pending.has(m))) {
+      c.q.splice(c.q.indexOf(m),1);
+      assert.ok(++corrections <= 3, '步行反覆被拉回 ' + JSON.stringify({from,to,m}));
+      console.info('walk correction', m.x, m.y);
+      x = m.x; y = m.y;
+    }
+    const dx = to[0] - x, dy = to[1] - y, d = Math.hypot(dx,dy);
+    if (d < 0.01) return [x,y];
+    const step = Math.min(stride,d);
+    x += dx / d * step; y += dy / d * step;
+    c.send({ t:'mv', x:Math.round(x*100)/100, y:Math.round(y*100)/100, d:0, m:2 });
+  }
 };
 t('採集、合成、商店、吃東西', async () => {
   const tk = await reg('採集者', 4); await earn(tk);   // 75 金幣
@@ -220,6 +237,8 @@ t('腳踏車：未持有不能騎、商店限購與扣款、同步、超速修�
     assert.equal((await op(a,{op:'craft',r:'bike'})).e, 'funds');
     const [x,y] = Q.TOWN_MAP.buildings.find(t=>t.act==='shop').door.map(n=>n+.5);
     await walk(a,[init.me.x,init.me.y],[x,y]);
+    const arrived = b.q.filter(m=>m.t==='mv' && m.id===init.you).at(-1);
+    assert.deepEqual([arrived?.x,arrived?.y],[x,y],'買車前確認伺服器已接受抵達商店');
     const result = await Promise.all([op(a,{op:'craft',r:'buy_bike'}),op(a,{op:'craft',r:'buy_bike'})]);
     assert.ok(result.some(r=>r.e==='have_one'));
     const got = result.find(r=>r.wal);
