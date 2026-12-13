@@ -119,9 +119,10 @@ export class Town {
       return this.cast({ t: 'join', p: this.pub(me) }, ws);
     }
     if (m.t === 'mv') {
-      // 停靠時相同位置不再重送，因此不能吞掉一次性的上下車封包。
-      const transition = publicRide(a.ride) !== publicRide(m.ride);
-      if (now - (a.at || 0) < 40 && !transition) return;
+      // 只有已經通過驗證的乘客能立刻下車，下車後即失去這次例外。
+      // 上車請求（含錯站）仍受一般移動的 40ms 限流。
+      const leaving = publicRide(a.ride) && !m.ride;
+      if (now - (a.at || 0) < 40 && !leaving) return;
       if (![m.x, m.y].every(Number.isFinite) || !int(m.d, 0, 3)) return;
       const B = WR.WORLD;
       let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));

@@ -443,9 +443,12 @@ t('大眾運輸：公車上車、跟車、下車和舊版步行，旁觀與本�
     assert.equal(ri.wal.coins,0);
     const seen = () => viewer.moveOf(ri.you);
     await sleep(110);
-    rider.send({t:'mv',x:-160,y:150,d:0,m:2,ride:'train'});
+    for (let n=0;n<8;n++) rider.send({t:'mv',x:-160,y:150,d:0,m:2,ride:'train'});
     assert.deepEqual(position(await rider.wait('fix')),[24.5,28.5,'']);
     assert.deepEqual(position(await seen()),[24.5,28.5,'']);
+    await sleep(150);
+    assert.ok(!rider.q.some(m=>m.t==='fix'),'短時間連發的錯站上車請求應被限流');
+    assert.ok(!viewer.q.some(m=>m.t==='mv' && m.id===ri.you),'不得重複廣播');
     await walk(rider,[ri.me.x,ri.me.y],[10.5,17.5]);
     viewer.q.length = 0;
     const bus = await atPlatform('bus','bus');
@@ -482,6 +485,7 @@ t('台鐵：拒絕錯站、錯誤下車、跳班，重連回安全出口', async
     rider.send(riding(far())); await corrected();
     const train=await atPlatform('tra','train',4);
     const board=async () => {
+      await sleep(80);
       rider.send(riding(train));
       assert.deepEqual(position(await seen()),position(riding(train)));
     };
