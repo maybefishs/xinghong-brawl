@@ -420,39 +420,81 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     } finally { again.ws.close(); }
   } finally { c.ws.close(); }
 });
-t('大眾運輸（公車與台鐵）：零金幣免費上車、沿班次同步移動、下車及防偽造拉回', async () => {
-  const TR = globalThis.Q.TRANSIT;
+// 等實際進站，不追一台在步行途中早已離開原處的車。
+async function atPlatform(stop, kind, remaining = 2) {
+  const tr = Q.TRANSIT;
+  const until = Date.now() + 90000;
+  while (Date.now() < until) {
+    const next = tr.nextAtStop(stop, Date.now(), kind).find(v => v.atPlatform && v.dwellLeft >= remaining);
+    if (next) return tr.vehicleById(next.vid);
+    await sleep(180);
+  }
+  assert.fail('等不到進站班次 ' + stop);
+}
+const riding = v => ({ t:'mv', x:+v.x.toFixed(2), y:+v.y.toFixed(2), d:v.d, m:v.moving ? 2 : 0, ride:v.kind });
+const off = ([x,y]) => ({ t:'mv', x:x+.5, y:y+.5, d:0, m:0, ride:'' });
+const position = p => [p.x,p.y,p.ride];
+
+t('大眾運輸：公車上車、跟車、下車和舊版步行，旁觀與本人一致', async () => {
   const rider = open(await reg('搭車旅人', 2)), viewer = open(await reg('月台觀眾', 4));
   try {
-    await Promise.all([rider.ready, viewer.ready]);
+    await Promise.all([rider.ready,viewer.ready]);
     const ri = await rider.wait('init'); await viewer.wait('init');
-    // 1. 亂偽造不在班車附近的 ride:'train' 應被伺服器拉回
+    assert.equal(ri.wal.coins,0);
+    const seen = () => viewer.moveOf(ri.you);
     await sleep(110);
-    rider.send({ t: 'mv', x: -160, y: 150, d: 0, m: 2, ride: 'train' });
-    const bad = await rider.wait('fix');
-    assert.equal(bad.ride, '');
-    // 2. 走到一台公車附近上車並隨班次移動，旁觀者應收到 ride:'bus'
-    const bus = TR.vehiclesAt(Date.now()).find((v) => v.kind === 'bus');
-    assert.ok(bus);
-    await walk(rider, [bad.x, bad.y], [bus.x, bus.y]);
-    const nowBus = TR.vehicleById(bus.id, Date.now());
+    rider.send({t:'mv',x:-160,y:150,d:0,m:2,ride:'train'});
+    assert.deepEqual(position(await rider.wait('fix')),[24.5,28.5,'']);
+    assert.deepEqual(position(await seen()),[24.5,28.5,'']);
+    await walk(rider,[ri.me.x,ri.me.y],[10.5,17.5]);
     viewer.q.length = 0;
+    const bus = await atPlatform('bus','bus');
+    rider.send(riding(bus));
+    assert.deepEqual(position(await seen()),[10.5,17.5,'bus']);
+    await sleep(bus.dwellLeft*1000+180);
+    const next = Q.TRANSIT.vehicleById(bus.id);
+    assert.ok(next.moving);
+    rider.send(riding(next));
+    assert.deepEqual(position(await seen()),position(riding(next)));
+    rider.send(off(Q.TRANSIT.alightPoint(next))); // 緊接上一包，不可吞掉
+    assert.deepEqual(position(await seen()),[10.5,17.5,'']);
     await sleep(110);
-    rider.send({ t: 'mv', x: Math.round(nowBus.x * 100) / 100, y: Math.round(nowBus.y * 100) / 100, d: nowBus.d, m: 2, ride: 'bus' });
-    const seen1 = await viewer.moveOf(ri.you);
-    assert.equal(seen1.ride, 'bus');
-    // 繼續跟隨公車移動一小段
-    await sleep(300);
-    const nextBus = TR.vehicleById(bus.id, Date.now());
-    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: nextBus.d, m: 2, ride: 'bus' });
-    const seen2 = await viewer.moveOf(ri.you);
-    assert.equal(seen2.ride, 'bus');
-    // 下車回步行
-    await sleep(110);
-    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: 0, m: 0, ride: '' });
-    const seen3 = await viewer.moveOf(ri.you);
-    assert.equal(seen3.ride, '');
+    rider.send({t:'mv',x:10.5,y:17.8,d:0,m:1});
+    assert.deepEqual(position(await seen()),[10.5,17.8,'']);
+    assert.ok(!rider.q.some(m=>m.t==='fix'));
   } finally { rider.ws.close(); viewer.ws.close(); }
+});
+
+t('台鐵：拒絕錯站、錯誤下車、跳班，重連回安全出口', async () => {
+  const tok=await reg('鐵道旅人',3), rider=open(tok), viewer=open(await reg('同站夥伴',1));
+  let again;
+  try {
+    await Promise.all([rider.ready,viewer.ready]);
+    const ri=await rider.wait('init'); await viewer.wait('init');
+    const seen=()=>viewer.moveOf(ri.you);
+    await walk(rider,[ri.me.x,ri.me.y],[7.5,9.5]);
+    viewer.q.length=0;
+    const far=()=>Q.TRANSIT.vehiclesAt().find(v=>v.kind==='train' && v.y>60);
+    const corrected=async () => {
+      assert.deepEqual(position(await rider.wait('fix')),[7.5,9.5,'']);
+      assert.deepEqual(position(await seen()),[7.5,9.5,'']);
+    };
+    rider.send(riding(far())); await corrected();
+    const train=await atPlatform('tra','train',4);
+    const board=async () => {
+      rider.send(riding(train));
+      assert.deepEqual(position(await seen()),position(riding(train)));
+    };
+    await board();
+    rider.send(off([96,212])); await corrected();
+    await board(); await sleep(100);
+    rider.send(riding(far())); await corrected();
+    await board();
+    rider.ws.close(); await viewer.wait('bye',3000,m=>m.id===ri.you);
+    again=open(tok); await again.ready;
+    assert.deepEqual(position((await again.wait('init')).me),[7.5,9.5,'']);
+    assert.deepEqual(position((await viewer.wait('join',3000,m=>m.p.id===ri.you)).p),[7.5,9.5,'']);
+  } finally { rider.ws.close(); viewer.ws.close(); again?.ws.close(); }
 });
 let fail = 0;
 for (const [name, fn] of tests) {
