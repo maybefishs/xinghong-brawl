@@ -183,19 +183,21 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = canBike = false; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; vehicles = []; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
   }
-  let canBike = false;
+  let vehicles = [];
   function showRun() {
     const b = $('#townRunBtn');
     b.classList.toggle('on', !!me.ride || runTog);
     b.classList.toggle('riding', !!me.ride);
+    if (me.ride) b.style.setProperty('--vehicle', 'url(' + new URL(Q.ITEMS.ITEMS[me.ride].icon, document.baseURI).href + ')');
+    else b.style.removeProperty('--vehicle');
     b.setAttribute('aria-pressed', String(!!me.ride || runTog));
     b.textContent = me.ride ? '下車' : '跑';
     b.title = me.ride ? '下車（桌機按 V）' : '跑步（桌機按住 Shift）';
   }
   function ride(kind) {
-    if (kind && (kind !== 'bike' || !online || !canBike || !Q.play?.have(kind))) return false;
+    if (kind && (!online || !vehicles.includes(kind) || Q.play?.have(kind) !== 1)) return false;
     me.ride = kind; me.sit = 0;
     me.m = me.vx = me.vy = 0;
     showRun();
@@ -208,7 +210,7 @@ window.Q = window.Q || {};
   function setNet(on, msg) { online = on; $('#townNet').textContent = msg || (on ? `線上 ${others.size + 1} 人` : '離線'); $('#townNet').classList.toggle('on', on); }
   function recv(m) {
     if (m.t === 'init') {
-      canBike = !!m.vehicles?.includes('bike'); ride('');
+      vehicles = Q.ITEMS.VEHICLES.filter(k => m.vehicles?.includes(k)); ride('');
       wsTry = 0; sent = ''; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
       me.rx = me.x; me.ry = me.y; others.clear();
       for (const p of m.others) { others.set(p.id, { ...p, rx: p.x, ry: p.y }); NICK.set(p.id, p.n); }
@@ -225,7 +227,7 @@ window.Q = window.Q || {};
       return m.t === 'ok' ? p.ok(m) : p.no(Object.assign(new Error(m.e), { code: m.e }));
     }
     if (m.t === 'bye') { others.delete(m.id); return setNet(true); }
-    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: m.ride === 'bike' ? 'bike' : '' }); return; }
+    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: vehicles.includes(m.ride) ? m.ride : '' }); return; }
     if (m.t === 'fix') { if (!m.ride) dismount(); me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
     if (m.t === 'say') { const o = m.id === me.id ? me : others.get(m.id); if (o) { o.say = m.s; o.sayT = t + 5; } }
   }
@@ -417,10 +419,57 @@ window.Q = window.Q || {};
     }
     ctx.restore();
   }
+  // 復古紅色速克達。後輪、座墊和車殼先畫，再接上人物坐姿及前方的龍頭。
+  function drawScooter(o,c,x,y) {
+    const side = o.d === 1 || o.d === 2, back = o.d === 3;
+    const ink = '#1a2437', red = '#e74a31', orange = '#ff8651', chrome = '#dce9e9';
+    const rect = (color,...box) => { ctx.fillStyle = color; ctx.fillRect(...box); };
+    const phase = o.m ? t * 26 : 0;
+    ctx.save(); ctx.translate(x,y);
+    if (o.d === 1) ctx.scale(-1,1);
+    if (side) {
+      for (const hub of [-10,10]) {
+        for (const [r, color] of [[5,ink],[3,chrome],[2,'#5c7085']]) {
+          ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hub,-5,r,0,Math.PI*2); ctx.fill();
+        }
+        rect('white', hub+Math.round(Math.cos(phase)*2),-5+Math.round(Math.sin(phase)*2),1,1);
+      }
+      rect(ink,-16,-12,16,7); rect(ink,-13,-15,14,4); rect('#925141',-12,-14,12,2);
+      rect(red,-15,-11,14,5); rect(orange,-14,-11,12,2); rect('#fcde87',-16,-10,3,2);
+      rect(ink,-6,-7,15,3); rect(chrome,-12,-5,9,2); rect(ink,-11,-4,3,1);
+    } else {
+      rect(ink,-3,-12,6,12); rect('#677491',-1,-7,2,6);
+      rect(ink,-7,-16,14,11); rect(red,-6,-14,12,8);
+      rect(ink,-9,-14,3,8); rect(ink,6,-14,3,8);
+    }
+    ctx.save();
+    if (o.d === 1) ctx.scale(-1,1);
+    const frame = o.d*NF + (o.m && Math.sin(phase/4)>0 ? 1 : 0);
+    ctx.drawImage(A.chars,frame*FW,c*FH,FW,24,(side ? (o.d===1 ? 2 : -2) : 0)-FW/2,-37,FW,24);
+    ctx.restore();
+    if (side) {
+      rect(ink,-4,-14,8,4); rect(ink,1,-12,4,6); rect(chrome,1,-8,6,2);
+      rect(ink,6,-17,5,12); rect(red,7,-15,3,10); rect(orange,8,-15,2,6);
+      rect(ink,7,-11,8,3); rect(orange,8,-10,7,2);
+      rect(ink,5,-20,8,5); rect(orange,6,-19,6,3); rect('#fff7b8',10,-19,3,3);
+      rect(ink,1,-19,7,2); rect('#eda377',2,-19,3,3);
+      rect(ink,6,-23,1,4); rect(chrome,5,-24,4,2);
+    } else if (back) {
+      rect(orange,-6,-14,12,3); rect(ink,-5,-12,10,4);
+      rect('#ff4438',-4,-11,8,2); rect(chrome,-3,-8,6,3);
+    } else {
+      rect(ink,-10,-18,20,3); rect(orange,-5,-16,10,7);
+      for (const u of [-9,6]) { rect('#f1ac88',u,-18,3,3); rect(chrome,u,-22,3,2); rect(ink,u+1,-20,1,3); }
+      rect(ink,-5,-20,10,6); rect(red,-4,-19,8,4); rect('#fff8c4',-3,-19,6,3);
+      rect(ink,-4,-11,8,6); rect(red,-3,-10,6,4); rect(orange,-2,-10,4,1);
+    }
+    ctx.restore();
+  }
   function drawChar(o, c) {
     if (!ok(A.chars)) return;
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (o.ride === 'scooter') return drawScooter(o,c,x,y);
     if (o.ride === 'bike') return drawBike(o,c,x,y);
     ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 3 : 0), FW, FH);
     if (Q.play) Q.play.held(ctx, o, x, y);   // 手上拿的工具／武器
@@ -506,7 +555,7 @@ window.Q = window.Q || {};
       if (b.state === 'soon' && near?.b !== b) continue;
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
-      // 玩家與腳踏車走過屋簷時，建物名牌不蓋住玩家的頭與暱稱。
+      // 玩家與載具走過屋簷時，建物名牌不蓋住玩家的頭與暱稱。
       if (Math.abs(x - sx(me.rx)) < (b.n.length + 2)*fs/2 && y >= sy(me.ry) - 40*S - fs && y <= sy(me.ry) + fs) continue;
       if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.id ? '#ffe59b' : '#ffffff', Math.round(fs * 0.9));
     }
@@ -559,7 +608,9 @@ window.Q = window.Q || {};
       me.d = facing(ix, iy); me.sit = 0;
       const sp = me.ride ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
     }
-    const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0, a = Math.min(1, (brake ? 22 : turn ? 28 : 15) * dt);
+    const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0;
+    const rate = me.ride === 'scooter' ? (brake ? 34 : turn ? 30 : 20) : (brake ? 22 : turn ? 28 : 15);
+    const a = Math.min(1, rate * dt);
     me.vx += (tx - me.vx) * a; me.vy += (ty - me.vy) * a;
     if (brake && Math.hypot(me.vx, me.vy) < 0.2) me.vx = me.vy = 0;
     const spd = Math.hypot(me.vx, me.vy);
@@ -650,7 +701,7 @@ window.Q = window.Q || {};
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
-    online = canBike = false; dismount(); others.clear(); resetChunks();
+    online = false; vehicles = []; dismount(); others.clear(); resetChunks();
     for (const p of pend.values()) p.no(new Error('offline'));
     pend.clear();
   }

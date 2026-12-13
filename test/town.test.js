@@ -308,17 +308,27 @@ test('道路避讓已認領土地及覆寫地形，釋出且還原後恢復', ()
   assert.equal(at().name,'鹿港聯絡道');
 });
 
-test('腳踏車只有一個所有權，無金幣可組裝且無法透過其他配方消耗', () => {
+test('載具清單只包含合法車種，個別核對數量', () => {
+  const { ITEMS, VEHICLES, ownedVehicles } = Q.ITEMS;
+  assert.deepEqual(VEHICLES,['bike','scooter']);
+  assert.ok(ITEMS.scooter.speed > ITEMS.bike.speed);
+  assert.deepEqual(ownedVehicles(),[]);
+  assert.deepEqual(ownedVehicles({bike:0,scooter:1,wood:1}),['scooter']);
+  assert.deepEqual(ownedVehicles({bike:1,scooter:'1'}),['bike']);
+  assert.deepEqual(ownedVehicles({bike:1,scooter:1}),VEHICLES);
+});
+
+for (const k of Q.ITEMS.VEHICLES) test(k+' 只能持有一台，無金幣可組裝且無法透過其他配方消耗', () => {
   const { ITEMS, RECIPES, CAT_ORDER } = Q.ITEMS;
-  const bike = ITEMS.bike;
-  assert.equal(bike.cat,'vehicle');
-  assert.equal(CAT_ORDER[0],bike.cat);
-  assert.ok(bike.speed > Number(/RUN = ([\d.]+)/.exec(fs.readFileSync(path.join(root,'js/town.js'),'utf8'))[1]));
-  const ways = RECIPES.filter(r => r.out.bike);
+  const vehicle = ITEMS[k];
+  assert.equal(vehicle.cat,'vehicle');
+  assert.equal(CAT_ORDER[0],vehicle.cat);
+  assert.ok(vehicle.speed > Number(/RUN = ([\d.]+)/.exec(fs.readFileSync(path.join(root,'js/town.js'),'utf8'))[1]));
+  const ways = RECIPES.filter(r => r.out[k]);
   assert.equal(ways.length,2);
-  assert.ok(ways.every(r => r.one && r.out.bike===1));
+  assert.ok(ways.every(r => r.one && r.out[k]===1));
   assert.ok(ways.some(r => r.at==='shop' && r.in.coins>0));
   assert.ok(ways.some(r => !r.at && !r.in.coins && Object.keys(r.in).length>0));
-  assert.ok(!RECIPES.some(r=>r.in.bike));
-  assert.ok(!ASSETS.packs.flatMap(p=>p.items).some(d => d.cost?.bike || d.alt?.bike));
+  assert.ok(!RECIPES.some(r=>r.in[k]));
+  assert.ok(!ASSETS.packs.flatMap(p=>p.items).some(d => d.cost?.[k] || d.alt?.[k]));
 });

@@ -254,5 +254,5 @@ body.townBuilding :is(.townBtns,.townTip,.townMini,.townBar), body.townBuilding 
 }
 
 #townRunBtn.riding::before {
-  background: url(../art/world/bike.svg) center / contain no-repeat;
+  background: var(--vehicle) center / contain no-repeat;
 }

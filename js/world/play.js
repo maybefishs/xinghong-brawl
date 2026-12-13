@@ -33,18 +33,19 @@ window.Q = window.Q || {};
   let held = Q.store.get('qsj.held') || '';
   const catRank = (k) => IT.CAT_ORDER.indexOf(ITEMS[k].cat);
   function slots() { const v = inv(); return Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b)).slice(0, 8); }
-  function toggleBike() {
-    if (!have('bike')) return toast('可到建材商店買腳踏車，或從合成頁組裝');
+  let lastRide = '';
+  function toggleVehicle(kind) {
+    if (!kind) return toast('可到建材商店買車，或從合成頁組裝');
     if (chan) return toast('採集完成後就能上車');
-    if (!Wd.ride(me.ride ? '' : 'bike')) return toast('連上小鎮後就能騎車');
-    if (me.ride) { held = ''; Q.store.set('qsj.held', ''); }
+    if (!Wd.ride(me.ride === kind ? '' : kind)) return toast('請確認已連線並重新進入小鎮');
+    if (me.ride) { lastRide = kind; held = ''; Q.store.set('qsj.held', ''); }
     if (!bagEl.hidden) panel('');
     renderBar();
-    toast(me.ride ? '已上車・再點腳踏車下車' : '已下車');
+    toast(me.ride ? '騎乘' + ITEMS[kind].n + '・再點一次下車' : '已下車');
   }
   const selected = k => !!k && k === (me.ride || held);
   function hold(k) {
-    if (k === 'bike') return toggleBike();
+    if (IT.VEHICLES.includes(k)) return toggleVehicle(k);
     if (me.ride) { Wd.ride(''); renderBar(); }
     if (ITEMS[k].heal) return eat(k);   // 食物：點一下就吃
     held = held === k ? '' : k; Q.store.set('qsj.held', held);
@@ -67,7 +68,7 @@ window.Q = window.Q || {};
       const k = list[i], b = document.createElement('button');
       b.type = 'button'; b.className = 'tbSlot tbNum' + (selected(k) ? ' on' : '');
       b.setAttribute('aria-pressed', String(selected(k)));
-      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${k === 'bike' ? (me.ride ? '（下車）' : '（騎乘）') : ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
+      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${IT.VEHICLES.includes(k) ? (me.ride === k ? '（下車）' : '（騎乘）') : ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
       b.innerHTML = `<small>${i + 1}</small>` + (k ? iconHtml(k) + `<b>${v[k] > 1 ? v[k] : ''}</b>` : '');
       b.onclick = (e) => { e.stopPropagation(); if (k) hold(k); };
       return b;
@@ -238,7 +239,7 @@ window.Q = window.Q || {};
   const amt = (k, n) => `<span class="${have(k) >= n ? '' : 'short'}">${k === 'coins' ? '金幣' : ITEMS[k].n} ${n}${k === 'coins' ? '' : `（有 ${have(k)}）`}</span>`;
   function recipeRow(r) {
     const outK = Object.keys(r.out)[0], sell = outK === 'coins', k = sell ? Object.keys(r.in)[0] : outK;
-    const how = k === 'bike' ? '・' + ITEMS[k].speed + ' 格／秒，' + (Q.isTouch ? '點車上下車' : 'V 上下車') : '';
+    const how = IT.VEHICLES.includes(k) ? '・' + ITEMS[k].speed + ' 格／秒，' + (Q.isTouch ? '點車上下車' : 'V 上下車') : '';
     const owned = r.one && have(outK) > 0;
     return `<li>${iconHtml(k)}<div><b>${sell ? '賣' + ITEMS[k].n : ITEMS[k].n + (r.out[outK] > 1 ? ' ×' + r.out[outK] : '')}${how}</b>`
       + `<p>${sell ? `換金幣 ${r.out.coins}（有 ${have(k)}）` : Object.entries(r.in).map(([a, n]) => amt(a, n)).join('、')}</p></div>`
@@ -249,7 +250,7 @@ window.Q = window.Q || {};
     let body = '';
     if (panelTab === 'bag') {
       const ks = Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b));
-      body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${selected(k) ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${k === 'bike' && me.ride ? '下車' : ITEMS[k].n}</small></button></li>`).join('')}</ul>`
+      body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${selected(k) ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${k === me.ride ? '下車' : ITEMS[k].n}</small></button></li>`).join('')}</ul>`
         : '<p class="tbEmpty">背包是空的。走出小鎮採集樹木、石頭、芒草，或玩其他模式賺金幣。</p>');
     } else body = `<ul class="tbList">${(panelTab === 'shop' ? SHOP() : CRAFT()).map(recipeRow).join('')}</ul>`;
     const offset = bagEl.querySelector('div')?.scrollTop || 0;
@@ -263,14 +264,21 @@ window.Q = window.Q || {};
     if (b.dataset.k) return hold(b.dataset.k);
     if (b.dataset.r) {
       b.disabled = true;
-      Wd.op({ op: 'craft', r: b.dataset.r }).then((r) => toast(r.got?.bike ? '取得腳踏車・點快捷欄的車子就能騎' : gotText(IT.RECIPE[b.dataset.r].out) + (r.got && r.got.coins ? '' : '・放進背包了'))).catch((er) => { toast(ERR(er)); renderPanel(); });
+      Wd.op({ op: 'craft', r: b.dataset.r }).then(r => {
+        const vehicle = IT.VEHICLES.find(k => r.got?.[k]);
+        toast(vehicle ? '取得' + ITEMS[vehicle].n + '・點快捷欄騎乘' : gotText(r.got) + (r.got.coins ? '' : '・放進背包了'));
+      }).catch(er => { toast(ERR(er)); renderPanel(); });
     }
   });
 
   // ===== 鍵盤：1–8 道具列、空白鍵＝互動／採集、I／Tab 背包、C 合成、Esc 關面板（B 是建造）=====
   function key(e) {
     if (e.type !== 'keydown') return false;
-    if (e.code === 'KeyV') { toggleBike(); return true; }
+    if (e.code === 'KeyV') {
+      const owned = IT.ownedVehicles(inv());
+      toggleVehicle(me.ride || (owned.includes(lastRide) ? lastRide : owned[0]));
+      return true;
+    }
     const n = /^Digit([1-8])$/.exec(e.code);
     if (n) { const k = slots()[+n[1] - 1]; if (k) hold(k); return true; }
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); panel(bagEl.hidden || panelTab !== 'bag' ? 'bag' : ''); return true; }
@@ -363,6 +371,6 @@ window.Q = window.Q || {};
     isOpen: () => !bagEl.hidden,
     action: () => chan ? '採集中' : foe ? '攻擊' : target ? '採集' : '互動',
     key, step, draw, fx, held: held_, busy: () => !!chan, use, tip, panel,
-    changed: renderBar, open: () => { chan = kb = target = foe = null; pops = []; scanT = swingT = swingFx = hurtCd = 0; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs,
+    changed: renderBar, open: () => { lastRide = ''; chan = kb = target = foe = null; pops = []; scanT = swingT = swingFx = hurtCd = 0; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs,
   };
 })(window.Q);

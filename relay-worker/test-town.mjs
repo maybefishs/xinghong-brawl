@@ -13,11 +13,12 @@ const reg = async (nick, avatar) => {
 function open(tok, origin = ORIGIN) {
   const ws = new WebSocket(WS, { headers: { Origin: origin } }), q = [], waiters = [];
   const c = { ws, q, closed: null };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); const i = waiters.findIndex((w) => w.t === m.t); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); const i = waiters.findIndex((w) => w.t === m.t && w.match(m)); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
   ws.onclose = (e) => { c.closed = e.code; for (const w of waiters.splice(0)) w.no(new Error('closed ' + e.code)); };
   c.ready = new Promise((ok, no) => { ws.onopen = () => { if (tok) ws.send(JSON.stringify({ t: 'auth', tok })); ok(); }; ws.onerror = no; });
-  c.wait = (t, ms = 3000) => { const i = q.findIndex((m) => m.t === t); if (i >= 0) return Promise.resolve(q.splice(i, 1)[0]);
-    return new Promise((ok, no) => { const w = { t, ok, no }; waiters.push(w); setTimeout(() => { const k = waiters.indexOf(w); if (k >= 0) { waiters.splice(k, 1); no(new Error('timeout waiting ' + t)); } }, ms); }); };
+  c.wait = (t, ms = 3000, match = () => true) => { const i = q.findIndex((m) => m.t === t && match(m)); if (i >= 0) return Promise.resolve(q.splice(i, 1)[0]);
+    return new Promise((ok, no) => { const w = { t, ok, no, match }; waiters.push(w); setTimeout(() => { const k = waiters.indexOf(w); if (k >= 0) { waiters.splice(k, 1); no(new Error('timeout waiting ' + t)); } }, ms); }); };
+  c.moveOf = id => c.wait('mv', 3000, m => m.id === id);
   c.send = (o) => ws.send(JSON.stringify(o));
   c.closedP = () => new Promise((ok) => { if (c.closed) ok(c.closed); else ws.addEventListener('close', (e) => ok(e.code)); });
   return c;
@@ -45,7 +46,7 @@ t('兩人互看、移動、說話、離線保存', async () => {
   const j = await a.wait('join'); assert.equal(j.p.id, ib.you); assert.equal(j.p.av, 5);
   await sleep(300);
   b.send({ t: 'mv', x: 24.5, y: 27.9, d: 3, m: 2 });   // m：0 站、1 走、2 跑（跑步狀態要同步給別人）
-  const mv = await a.wait('mv'); assert.deepEqual([mv.id, mv.x, mv.y, mv.d, mv.m], [ib.you, 24.5, 27.9, 3, 2]);
+  const mv = await a.moveOf(ib.you); assert.deepEqual([mv.id, mv.x, mv.y, mv.d, mv.m], [ib.you, 24.5, 27.9, 3, 2]);
   await sleep(300);
   b.send({ t: 'mv', x: 40, y: 5, d: 0 });   // 瞬移 → 拉回
   const fix = await b.wait('fix'); assert.deepEqual([fix.x, fix.y], [24.5, 27.9]);
@@ -72,9 +73,9 @@ t('還沒驗證就移動：不理', async () => {
 
 // ===== 第三階段沙盒：土地、放置、權限、扣款、復原、永久保存、併發 =====
 const me = async (tok) => (await (await fetch(BASE + '/api/me', { headers: { Origin: ORIGIN, Authorization: 'Bearer ' + tok } })).json()).profile;
-const earn = async (tok) => {   // 打一場（第一場有新手獎勵）賺金幣
+const earn = async (tok, achv = []) => {   // 打一場（第一場有新手獎勵）賺金幣
   const r = await fetch(BASE + '/api/result', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mid: 'm' + Math.random().toString(36).slice(2, 10), mode: 'brawl', kind: 'cpu', win: true, place: 1, n: 2, c: 0, kos: 1, dur: 60 }) });
+    body: JSON.stringify({ mid: 'm' + Math.random().toString(36).slice(2, 10), mode: 'brawl', kind: 'cpu', win: true, place: 1, n: 2, c: 0, kos: 1, dur: 60, achv }) });
   return (await r.json()).profile.coins;
 };
 let qn = 0;
@@ -227,28 +228,77 @@ t('腳踏車：未持有不能騎、商店限購與扣款、同步、超速修�
     assert.equal((await op(a,{op:'craft',r:'bike'})).e, 'have_one');
     b.q.length=0;
     a.send(mv(x+1,y));
-    const view = await b.wait('mv');
+    const view = await b.moveOf(init.you);
     assert.equal(view.ride,'bike'); assert.equal(view.x,x+1);
     late=open(await reg('後來加入', 3)); await late.ready;
     assert.equal((await late.wait('init')).others.find(p=>p.id===init.you).ride,'bike');
     await sleep(100);
     a.send(mv(x+75,y));
     assert.equal((await a.wait('fix')).x,x+1);
-    await b.wait('mv');
+    await b.moveOf(init.you);
     await sleep(110);
     a.send(mv(x+1,y,''));
-    assert.equal((await b.wait('mv')).ride,'');
+    assert.equal((await b.moveOf(init.you)).ride,'');
     a.ws.close(); await sleep(220);
     again=open(token); await again.ready;
     const restored=await again.wait('init');
     assert.equal(restored.me.ride,''); assert.equal(restored.wal.bag.bike,1);
     await sleep(100);
     again.send(mv(restored.me.x,restored.me.y));
-    assert.equal((await b.wait('mv')).ride,'bike');
+    assert.equal((await b.moveOf(init.you)).ride,'bike');
     again.send({t:'home'});
     assert.equal((await again.wait('fix')).ride,'');
-    assert.equal((await b.wait('mv')).ride,'');
+    assert.equal((await b.moveOf(init.you)).ride,'');
   } finally { for (const c of [a,b,late,again]) c?.ws.close(); }
+});
+
+t('機車：雙載具所有權、切換、交易上限與舊客戶端步行', async () => {
+  const token = await reg('雙車測試', 3);
+  const balance = await earn(token, ['story_ch1','story_kart']);
+  const rider = open(token), viewer = open(await reg('旁觀車輛', 1));
+  let again;
+  try {
+    await Promise.all([rider.ready,viewer.ready]);
+    const init = await rider.wait('init');
+    await viewer.wait('init');
+    assert.deepEqual(init.vehicles,Q.ITEMS.VEHICLES);
+    const buy = () => op(rider,{op:'craft',r:'buy_scooter'});
+    assert.equal((await buy()).e,'shop_far');
+    const [x,y] = Q.TOWN_MAP.buildings.find(t=>t.act==='shop').door.map(n=>n+.5);
+    await walk(rider,[init.me.x,init.me.y],[x,y]);
+    const results = await Promise.all([buy(),buy()]);
+    assert.equal(results.filter(r=>r.e==='have_one').length,1);
+    const one = results.find(r=>r.wal);
+    assert.deepEqual(one.wal.bag,{scooter:1});
+    assert.equal(one.wal.coins,balance-Q.ITEMS.RECIPE.buy_scooter.in.coins);
+    assert.equal((await op(rider,{op:'craft',r:'scooter'})).e,'have_one');
+    const mv = ride => ({t:'mv',x,y,d:2,m:0,ride});
+    viewer.q.length=0;
+    for (const kind of ['bike','unknown','constructor',['scooter']]) {
+      await sleep(90);
+      rider.send(mv(kind));
+      assert.equal((await rider.wait('fix')).ride,'');
+      assert.equal((await viewer.moveOf(init.you)).ride,'');
+    }
+    await sleep(100);
+    rider.send(mv('scooter'));
+    assert.equal((await viewer.moveOf(init.you)).ride,'scooter');
+    await sleep(110);
+    rider.send({...mv('scooter'),x:x+80});
+    assert.equal((await rider.wait('fix')).x,x);
+    assert.equal((await viewer.moveOf(init.you)).x,x);
+    const both = await op(rider,{op:'craft',r:'buy_bike'});
+    assert.deepEqual(both.wal.bag,{scooter:1,bike:1});
+    for (const kind of ['bike','scooter',undefined]) {
+      await sleep(90); rider.send(mv(kind));
+      assert.equal((await viewer.moveOf(init.you)).ride,kind || '');
+    }
+    rider.ws.close(); await sleep(240);
+    again = open(token); await again.ready;
+    const after = await again.wait('init');
+    assert.deepEqual(after.wal,both.wal);
+    assert.equal(after.me.ride,'');
+  } finally { for (const c of [rider,viewer,again]) c?.ws.close(); }
 });
 
 if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集、做工具、賣鐵、認地、種樹、重連', async () => {
@@ -304,18 +354,26 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     }
   }
   try {
-    await gather({tree:8,rock:2,grass:5});
+    await gather({tree:12,rock:2,grass:9});
     await perform({op:'craft',r:'rope'});
     await perform({op:'craft',r:'pick'});
-    await gather({ore:8},'pick');
-    for (let i=0;i<11;i++) await perform({op:'craft',r:'iron'});
+    await gather({ore:12},'pick');
+    for (let i=0;i<17;i++) await perform({op:'craft',r:'iron'});
     for (const r of ['plank','rope','rope']) await perform({op:'craft',r});
     const made = await perform({op:'craft',r:'bike'});
     assert.equal(made.wal.coins,0);
     assert.equal(made.wal.bag.bike,1);
-    assert.equal(made.wal.bag.iron,8);
+    assert.equal(made.wal.bag.iron,14);
     assert.ok(!made.wal.bag.plank && !made.wal.bag.rope);
     assert.equal((await op(c,{op:'craft',r:'bike'})).e,'have_one');
+    for (const r of ['plank','rope','rope','rope']) await perform({op:'craft',r});
+    const garage = await perform({op:'craft',r:'scooter'});
+    assert.equal(garage.wal.coins,0);
+    assert.equal(garage.wal.bag.scooter,1);
+    assert.equal(garage.wal.bag.bike,1);
+    assert.equal(garage.wal.bag.iron,8);
+    assert.ok(!garage.wal.bag.plank && !garage.wal.bag.rope);
+    assert.equal((await op(c,{op:'craft',r:'scooter'})).e,'have_one');
     c.send({t:'home'});
     const fix = await c.wait('fix'); x=Math.floor(fix.x); y=Math.floor(fix.y);
     const door = globalThis.Q.TOWN_MAP.buildings.find(b=>b.act==='shop').door;
@@ -337,6 +395,7 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
       const after=await again.wait('init');
       assert.equal(after.wal.coins,tree.wal.coins);
       assert.equal(after.wal.bag.bike,1);
+      assert.equal(after.wal.bag.scooter,1);
       again.send({t:'ch',c:[WR.chunkOf(px,py)]});
       const chunk=await again.wait('chunk');
       assert.ok(chunk.o.some(o=>o.id===tree.id && o.ow===init.you));
@@ -346,7 +405,7 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
 });
 let fail = 0;
 for (const [name, fn] of tests) {
-  try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.message); }
+  try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.stack); }
 }
 console.log(fail ? `${fail} failed` : `all ${tests.length} passed`);
 process.exit(fail ? 1 : 0);

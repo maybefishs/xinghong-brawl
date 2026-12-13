@@ -71,9 +71,9 @@ export class Town {
       if (r.status !== 200) return ws.close(4001, 'unauthorized');
       const p = (await r.json()).profile, row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
       for (const [w, o] of this.peers()) if (o.id === p.id) { w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
-      const me = { hasBike: p.bag?.bike === 1, id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
+      const me = { owned: IT.ownedVehicles(p.bag), id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
       ws.serializeAttachment(me);
-      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: ['bike'],
+      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: IT.VEHICLES,
         wal: { coins: p.coins, mats: p.mats, bag: p.bag || {} }, mine: this.mine(p.id) }));
       return this.cast({ t: 'join', p: this.pub(me) }, ws);
     }
@@ -83,12 +83,14 @@ export class Town {
       const B = WR.WORLD;
       let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));
       // 持有權只來自登入與交易後的伺服器背包。舊版沒帶 ride 就沿用徒步。
-      const ride = m.ride === 'bike' && a.hasBike ? 'bike' : '';
+      // 更新前已連線的玩家仍有 hasBike 快照，重連後改由完整背包核對。
+      const owned = a.owned ?? (a.hasBike ? ['bike'] : []);
+      const ride = IT.VEHICLES.includes(m.ride) && owned.includes(m.ride) ? m.ride : '';
       const speed = ride ? IT.ITEMS[ride].speed : TOWN.speed;
       const elapsed = Math.max(0, Math.min(2, (now - (a.at || now)) / 1000));
       const distance = Math.hypot(x - a.x, y - a.y);
       // 騎車最多累積一次短暫網路抖動的餘額，避免重複疊加每包容許誤差。
-      const lim = ride ? speed * elapsed + (a.ride ? a.slack : 1) : speed * 1.6 * elapsed + 0.5;
+      const lim = ride ? speed * elapsed + (a.ride ? a.slack ?? 0 : 1) : speed * 1.6 * elapsed + 0.5;
       const invalid = (m.ride && !ride) || distance > lim;
       if (invalid) {
         x = a.x; y = a.y;
@@ -257,10 +259,13 @@ export class Town {
         throw e;
       }
       // 交易等待期間可能已有新位置，更新最新連線的持有權，不能覆蓋移動快照。
-      if (P.got?.bike && wal[who]?.bag?.bike === 1) {
+      if (wal[who] && IT.VEHICLES.some(k => P.got?.[k])) {
+        const owned = IT.ownedVehicles(wal[who].bag);
         for (const [peer, state] of this.peers()) if (state.id === who) {
-          peer.serializeAttachment({ ...state, hasBike: true });
-          if (peer !== ws) peer.send(JSON.stringify({ t: 'wal', wal: wal[who] }));
+          try {
+            peer.serializeAttachment({ ...state, owned });
+            if (peer !== ws) peer.send(JSON.stringify({ t: 'wal', wal: wal[who] }));
+          } catch { /* 交易完成時連線已關閉，重新登入時讀新背包 */ }
         }
       }
       reply({ t: 'ok', op: m.op, ...(row && { undid: row.op }), ...(wal[who] && { wal: wal[who] }), ...(P.ev[0] && P.ev[0].o && { id: P.ev[0].o.id }), ...(P.got && { got: P.got }), ...(P.heal && { heal: P.heal }) });
