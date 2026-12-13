@@ -123,7 +123,14 @@ test('建築與小物件都有像素圖', () => {
 
 test('道具、配方、採集點、怪物定義一致（前後端共用 items.js）', () => {
   const IT = global.Q.ITEMS, key = (k) => k === 'coins' || Object.hasOwn(IT.ITEMS, k);
-  const ics = Object.values(IT.ITEMS).map((d) => d.ic);
+  const icons = Object.values(IT.ITEMS).filter(d => d.icon);
+  for (const d of icons) {
+    assert.equal(d.ic, undefined);
+    assert.match(d.icon, /^art\/world\/[a-z]+\.svg$/);
+    assert.ok(fs.existsSync(path.join(root,d.icon)), d.n);
+  }
+  const ics = Object.values(IT.ITEMS).filter(d => !d.icon).map((d) => d.ic);
+  assert.ok(ics.every(i => Number.isInteger(i) && i >= 0));
   assert.equal(new Set(ics).size, ics.length, '道具圖示格不重複'); assert.ok(Math.max(...ics) < 20, '圖示在 items.png 5×4 格內');
   for (const r of IT.RECIPES) for (const k of [...Object.keys(r.in), ...Object.keys(r.out)]) assert.ok(key(k), `配方 ${r.id} 的 ${k}`);
   for (const r of IT.RECIPES) if (r.out.coins || r.in.coins) assert.equal(r.at, 'shop', `${r.id}：用金幣買賣只能在商店`);
@@ -299,4 +306,19 @@ test('道路避讓已認領土地及覆寫地形，釋出且還原後恢復', ()
   assert.equal(at(),null);
   w.apply({e:'t',x:-32,y:17,t:null});
   assert.equal(at().name,'鹿港聯絡道');
+});
+
+test('腳踏車只有一個所有權，無金幣可組裝且無法透過其他配方消耗', () => {
+  const { ITEMS, RECIPES, CAT_ORDER } = Q.ITEMS;
+  const bike = ITEMS.bike;
+  assert.equal(bike.cat,'vehicle');
+  assert.equal(CAT_ORDER[0],bike.cat);
+  assert.ok(bike.speed > Number(/RUN = ([\d.]+)/.exec(fs.readFileSync(path.join(root,'js/town.js'),'utf8'))[1]));
+  const ways = RECIPES.filter(r => r.out.bike);
+  assert.equal(ways.length,2);
+  assert.ok(ways.every(r => r.one && r.out.bike===1));
+  assert.ok(ways.some(r => r.at==='shop' && r.in.coins>0));
+  assert.ok(ways.some(r => !r.at && !r.in.coins && Object.keys(r.in).length>0));
+  assert.ok(!RECIPES.some(r=>r.in.bike));
+  assert.ok(!ASSETS.packs.flatMap(p=>p.items).some(d => d.cost?.bike || d.alt?.bike));
 });

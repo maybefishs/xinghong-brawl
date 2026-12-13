@@ -33,16 +33,29 @@ window.Q = window.Q || {};
   let held = Q.store.get('qsj.held') || '';
   const catRank = (k) => IT.CAT_ORDER.indexOf(ITEMS[k].cat);
   function slots() { const v = inv(); return Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b)).slice(0, 8); }
+  function toggleBike() {
+    if (!have('bike')) return toast('可到建材商店買腳踏車，或從合成頁組裝');
+    if (chan) return toast('採集完成後就能上車');
+    if (!Wd.ride(me.ride ? '' : 'bike')) return toast('連上小鎮後就能騎車');
+    if (me.ride) { held = ''; Q.store.set('qsj.held', ''); }
+    if (!bagEl.hidden) panel('');
+    renderBar();
+    toast(me.ride ? '已上車・再點腳踏車下車' : '已下車');
+  }
+  const selected = k => !!k && k === (me.ride || held);
   function hold(k) {
+    if (k === 'bike') return toggleBike();
+    if (me.ride) { Wd.ride(''); renderBar(); }
     if (ITEMS[k].heal) return eat(k);   // 食物：點一下就吃
     held = held === k ? '' : k; Q.store.set('qsj.held', held);
     renderBar(); toast(held ? '手上：' + ITEMS[held].n : '空手');
   }
-  const iconStyle = (k) => `background-position:${-(ic(k) % 5) * 32}px ${-Math.floor(ic(k) / 5) * 32}px`;
+  const iconStyle = (k) => ITEMS[k].icon ? "background-image:url(" + ITEMS[k].icon + ");background-size:contain" : `background-position:${-(ic(k) % 5) * 32}px ${-Math.floor(ic(k) / 5) * 32}px`;
   const iconHtml = (k) => `<i class="tIc" style="${iconStyle(k)}"></i>`;
   function renderBar() {
     const bar = $('#townBar'), list = slots(), v = inv();
-    if (held && !v[held]) held = '';
+    if (held && (!Object.hasOwn(ITEMS,held) || !v[held] || ITEMS[held].cat === 'vehicle')) held = '';
+    if (me.ride && !v[me.ride]) Wd.ride('');
     const P = Q.prof.get();
     $('#townName').textContent = P.nick || Q.CHARS[me.c]?.name || '星鴻物語';
     $('#townCoins').textContent = P.coins ?? 0;
@@ -52,9 +65,9 @@ window.Q = window.Q || {};
     bag.onclick = (e) => { e.stopPropagation(); panel(panelTab && !$('#townBag').hidden ? '' : 'bag'); };
     bar.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
       const k = list[i], b = document.createElement('button');
-      b.type = 'button'; b.className = 'tbSlot tbNum' + (k && k === held ? ' on' : '');
-      b.setAttribute('aria-pressed', String(!!k && k === held));
-      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
+      b.type = 'button'; b.className = 'tbSlot tbNum' + (selected(k) ? ' on' : '');
+      b.setAttribute('aria-pressed', String(selected(k)));
+      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${k === 'bike' ? (me.ride ? '（下車）' : '（騎乘）') : ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
       b.innerHTML = `<small>${i + 1}</small>` + (k ? iconHtml(k) + `<b>${v[k] > 1 ? v[k] : ''}</b>` : '');
       b.onclick = (e) => { e.stopPropagation(); if (k) hold(k); };
       return b;
@@ -98,6 +111,7 @@ window.Q = window.Q || {};
     return `${N.n}・${need ? '要先做' + ITEMS[N.need].n : (Q.isTouch ? '點「採集」' : '按 E 採集') + (N.tool && !tk ? `（有${ITEMS[Object.keys(ITEMS).find((k) => ITEMS[k].tool === N.tool)].n}更快）` : '')}`;
   }
   function use() {
+    if ((foe || target) && me.ride) { Wd.ride(''); renderBar(); }
     if (foe) return attack(foe);
     if (chan || !target) return;
     const N = target.N, tk = toolFor(N);
@@ -170,6 +184,7 @@ window.Q = window.Q || {};
   }
   function knockout() {   // 倒下：不掉東西，回小鎮廣場、血回滿
     toast('你倒下了……被送回星鴻辦公室（東西都還在）');
+    if (me.ride) { Wd.ride(''); renderBar(); }
     Wd.send({ t: 'home' }); setHp(IT.HP); kb = null;
     for (const m of mobs.values()) if (m.st === 'chase') { m.st = 'back'; m.ph = ''; }
   }
@@ -223,8 +238,9 @@ window.Q = window.Q || {};
   const amt = (k, n) => `<span class="${have(k) >= n ? '' : 'short'}">${k === 'coins' ? '金幣' : ITEMS[k].n} ${n}${k === 'coins' ? '' : `（有 ${have(k)}）`}</span>`;
   function recipeRow(r) {
     const outK = Object.keys(r.out)[0], sell = outK === 'coins', k = sell ? Object.keys(r.in)[0] : outK;
+    const how = k === 'bike' ? '・' + ITEMS[k].speed + ' 格／秒，' + (Q.isTouch ? '點車上下車' : 'V 上下車') : '';
     const owned = r.one && have(outK) > 0;
-    return `<li>${iconHtml(k)}<div><b>${sell ? '賣' + ITEMS[k].n : ITEMS[k].n + (r.out[outK] > 1 ? ' ×' + r.out[outK] : '')}</b>`
+    return `<li>${iconHtml(k)}<div><b>${sell ? '賣' + ITEMS[k].n : ITEMS[k].n + (r.out[outK] > 1 ? ' ×' + r.out[outK] : '')}${how}</b>`
       + `<p>${sell ? `換金幣 ${r.out.coins}（有 ${have(k)}）` : Object.entries(r.in).map(([a, n]) => amt(a, n)).join('、')}</p></div>`
       + `<button type="button" data-r="${r.id}" ${can(r) ? '' : 'disabled'}>${owned ? '已經有了' : sell ? '賣' : r.in.coins ? '買' : '做'}</button></li>`;
   }
@@ -233,7 +249,7 @@ window.Q = window.Q || {};
     let body = '';
     if (panelTab === 'bag') {
       const ks = Object.keys(ITEMS).filter((k) => v[k] > 0).sort((a, b) => catRank(a) - catRank(b));
-      body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${k === held ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${ITEMS[k].n}</small></button></li>`).join('')}</ul>`
+      body = `<p class="tbCoins">金幣 ${P.coins || 0}・血 ${Math.ceil(hp)}/${IT.HP}</p>` + (ks.length ? `<ul class="tbGrid">${ks.map((k) => `<li><button type="button" data-k="${k}" title="${ITEMS[k].n}${ITEMS[k].heal ? `（吃：血 +${ITEMS[k].heal}）` : ''}" class="${selected(k) ? 'on' : ''}">${iconHtml(k)}<b>${v[k]}</b><small>${k === 'bike' && me.ride ? '下車' : ITEMS[k].n}</small></button></li>`).join('')}</ul>`
         : '<p class="tbEmpty">背包是空的。走出小鎮採集樹木、石頭、芒草，或玩其他模式賺金幣。</p>');
     } else body = `<ul class="tbList">${(panelTab === 'shop' ? SHOP() : CRAFT()).map(recipeRow).join('')}</ul>`;
     const offset = bagEl.querySelector('div')?.scrollTop || 0;
@@ -247,13 +263,14 @@ window.Q = window.Q || {};
     if (b.dataset.k) return hold(b.dataset.k);
     if (b.dataset.r) {
       b.disabled = true;
-      Wd.op({ op: 'craft', r: b.dataset.r }).then((r) => toast(gotText(IT.RECIPE[b.dataset.r].out) + (r.got && r.got.coins ? '' : '・放進背包了'))).catch((er) => { toast(ERR(er)); renderPanel(); });
+      Wd.op({ op: 'craft', r: b.dataset.r }).then((r) => toast(r.got?.bike ? '取得腳踏車・點快捷欄的車子就能騎' : gotText(IT.RECIPE[b.dataset.r].out) + (r.got && r.got.coins ? '' : '・放進背包了'))).catch((er) => { toast(ERR(er)); renderPanel(); });
     }
   });
 
   // ===== 鍵盤：1–8 道具列、空白鍵＝互動／採集、I／Tab 背包、C 合成、Esc 關面板（B 是建造）=====
   function key(e) {
     if (e.type !== 'keydown') return false;
+    if (e.code === 'KeyV') { toggleBike(); return true; }
     const n = /^Digit([1-8])$/.exec(e.code);
     if (n) { const k = slots()[+n[1] - 1]; if (k) hold(k); return true; }
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); panel(bagEl.hidden || panelTab !== 'bag' ? 'bag' : ''); return true; }

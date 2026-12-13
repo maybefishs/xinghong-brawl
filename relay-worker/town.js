@@ -56,7 +56,7 @@ export class Town {
   }
   peers() { return this.ctx.getWebSockets().map((w) => [w, w.deserializeAttachment() || {}]).filter(([, a]) => a.id); }
   cast(o, skip) { const s = JSON.stringify(o); for (const [w] of this.peers()) if (w !== skip) try { w.send(s); } catch (e) { /* 關閉中 */ } }
-  pub(a) { return { id: a.id, n: a.n, av: a.av, tt: a.tt, x: a.x, y: a.y, d: a.d, m: a.m || 0 }; }
+  pub(a) { return { id: a.id, n: a.n, av: a.av, tt: a.tt, x: a.x, y: a.y, d: a.d, m: a.m || 0, ride: a.ride || '' }; }
   save(a) { this.sql.exec('INSERT OR REPLACE INTO pos(id, x, y, d, at) VALUES(?,?,?,?,?)', a.id, a.x, a.y, a.d, Date.now()); a.saved = Date.now(); }
 
   async webSocketMessage(ws, raw) {
@@ -71,9 +71,9 @@ export class Town {
       if (r.status !== 200) return ws.close(4001, 'unauthorized');
       const p = (await r.json()).profile, row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
       for (const [w, o] of this.peers()) if (o.id === p.id) { w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
-      const me = { id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
+      const me = { hasBike: p.bag?.bike === 1, id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
       ws.serializeAttachment(me);
-      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD,
+      ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: ['bike'],
         wal: { coins: p.coins, mats: p.mats, bag: p.bag || {} }, mine: this.mine(p.id) }));
       return this.cast({ t: 'join', p: this.pub(me) }, ws);
     }
@@ -82,17 +82,29 @@ export class Town {
       if (![m.x, m.y].every(Number.isFinite) || !int(m.d, 0, 3)) return;
       const B = WR.WORLD;
       let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));
-      const lim = TOWN.speed * 1.6 * Math.min(2, (now - (a.at || now)) / 1000) + 0.5;   // 防瞬移：距離超過上限就拉回去
-      if (Math.hypot(x - a.x, y - a.y) > lim) { ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y })); x = a.x; y = a.y; }
-      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d, m: m.m === 2 ? 2 : m.m ? 1 : 0, at: now });   // m：0 站、1 走、2 跑
+      // 持有權只來自登入與交易後的伺服器背包。舊版沒帶 ride 就沿用徒步。
+      const ride = m.ride === 'bike' && a.hasBike ? 'bike' : '';
+      const speed = ride ? IT.ITEMS[ride].speed : TOWN.speed;
+      const elapsed = Math.max(0, Math.min(2, (now - (a.at || now)) / 1000));
+      const distance = Math.hypot(x - a.x, y - a.y);
+      // 騎車最多累積一次短暫網路抖動的餘額，避免重複疊加每包容許誤差。
+      const lim = ride ? speed * elapsed + (a.ride ? a.slack : 1) : speed * 1.6 * elapsed + 0.5;
+      const invalid = (m.ride && !ride) || distance > lim;
+      if (invalid) {
+        x = a.x; y = a.y;
+        ws.send(JSON.stringify({ t: 'fix', x, y, ride }));
+      }
+      Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d,
+        m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride,
+        slack: ride ? Math.min(1, lim - (invalid ? 0 : distance)) : 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
-      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m }, ws);
+      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);
     }
     if (m.t === 'home' && now - (a.home || 0) > 3000) {   // 回小鎮（倒下、或自己想回去）：伺服器把位置設回出生點，用 fix 通知自己
-      Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, at: now, home: now }); this.save(a); ws.serializeAttachment(a);
-      ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y }));
-      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: 0, m: 0 }, ws);
+      Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, ride: '', at: now, home: now }); this.save(a); ws.serializeAttachment(a);
+      ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y, ride: '' }));
+      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: 0, m: 0, ride: '' }, ws);
     }
     if (m.t === 'say' && typeof m.s === 'string' && now - (a.said || 0) > 1000) {
       const s = m.s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
@@ -243,6 +255,13 @@ export class Town {
       } catch (e) {   // 寫入失敗：記憶體重讀、錢退回去
         this.load(); if (pay.length) await this.pay(pay.map(([p, d]) => [p, WR.neg(Object.fromEntries(Object.entries(d).filter(([k]) => k[0] !== '$')))]), 'rollback');
         throw e;
+      }
+      // 交易等待期間可能已有新位置，更新最新連線的持有權，不能覆蓋移動快照。
+      if (P.got?.bike && wal[who]?.bag?.bike === 1) {
+        for (const [peer, state] of this.peers()) if (state.id === who) {
+          peer.serializeAttachment({ ...state, hasBike: true });
+          if (peer !== ws) peer.send(JSON.stringify({ t: 'wal', wal: wal[who] }));
+        }
       }
       reply({ t: 'ok', op: m.op, ...(row && { undid: row.op }), ...(wal[who] && { wal: wal[who] }), ...(P.ev[0] && P.ev[0].o && { id: P.ev[0].o.id }), ...(P.got && { got: P.got }), ...(P.heal && { heal: P.heal }) });
       for (const [w, a] of this.peers()) if (a.id !== who && wal[a.id]) try { w.send(JSON.stringify({ t: 'wal', wal: wal[a.id] })); } catch (e) { /* 關閉中 */ }

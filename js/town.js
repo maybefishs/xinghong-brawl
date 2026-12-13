@@ -183,12 +183,32 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = canBike = false; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+  }
+  let canBike = false;
+  function showRun() {
+    const b = $('#townRunBtn');
+    b.classList.toggle('on', !!me.ride || runTog);
+    b.classList.toggle('riding', !!me.ride);
+    b.setAttribute('aria-pressed', String(!!me.ride || runTog));
+    b.textContent = me.ride ? '下車' : '跑';
+    b.title = me.ride ? '下車（桌機按 V）' : '跑步（桌機按住 Shift）';
+  }
+  function ride(kind) {
+    if (kind && (kind !== 'bike' || !online || !canBike || !Q.play?.have(kind))) return false;
+    me.ride = kind; me.sit = 0;
+    me.m = me.vx = me.vy = 0;
+    showRun();
+    return true;
+  }
+  function dismount() {
+    if (me.ride) { ride(''); Q.play?.changed(); }
   }
   function retry() { if (!run) return; setNet(false, '連線中斷，重新連線…'); wsTimer = setTimeout(connect, Math.min(16000, 1000 * 2 ** wsTry++)); }
   function setNet(on, msg) { online = on; $('#townNet').textContent = msg || (on ? `線上 ${others.size + 1} 人` : '離線'); $('#townNet').classList.toggle('on', on); }
   function recv(m) {
     if (m.t === 'init') {
+      canBike = !!m.vehicles?.includes('bike'); ride('');
       wsTry = 0; sent = ''; me.id = m.you; Object.assign(me, { x: m.me.x, y: m.me.y, d: m.me.d });
       me.rx = me.x; me.ry = me.y; others.clear();
       for (const p of m.others) { others.set(p.id, { ...p, rx: p.x, ry: p.y }); NICK.set(p.id, p.n); }
@@ -205,13 +225,13 @@ window.Q = window.Q || {};
       return m.t === 'ok' ? p.ok(m) : p.no(Object.assign(new Error(m.e), { code: m.e }));
     }
     if (m.t === 'bye') { others.delete(m.id); return setNet(true); }
-    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m }); return; }
-    if (m.t === 'fix') { me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
+    if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: m.ride === 'bike' ? 'bike' : '' }); return; }
+    if (m.t === 'fix') { if (!m.ride) dismount(); me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
     if (m.t === 'say') { const o = m.id === me.id ? me : others.get(m.id); if (o) { o.say = m.s; o.sayT = t + 5; } }
   }
   function sendMove() {
     if (!ws || ws.readyState !== 1 || !online || t - sentAt < 0.1) return;
-    const msg = JSON.stringify({ t: 'mv', x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, d: me.d, m: me.m });
+    const msg = JSON.stringify({ t: 'mv', x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, d: me.d, m: me.m, ride: me.ride || '' });
     if (msg === sent) return;
     ws.send(msg); sent = msg; sentAt = t;
   }
@@ -247,7 +267,7 @@ window.Q = window.Q || {};
   function useObj(o, d) {
     const f = fnOf(d), name = o.n || d.name, mine = WR.canEdit(W, me.id, o), by = `（${nick(o.ow)}放的）`;
     const edit = mine && Q.build ? [['設定', () => Q.build.edit(o)], ['關閉', () => {}]] : null;
-    if (f.type === 'seat') { Object.assign(me, { x: o.x + (d.w || 1) / 2, y: o.y + 0.7, d: 0, sit: 1 }); return say(name, ['你坐下來休息了一下。']); }
+    if (f.type === 'seat') { dismount(); Object.assign(me, { x: o.x + (d.w || 1) / 2, y: o.y + 0.7, d: 0, sit: 1 }); return say(name, ['你坐下來休息了一下。']); }
     if (f.type === 'bed') return say(name, ['（呼……小睡一下，精神飽滿！）']);
     if (f.type === 'light') return mine ? op({ op: 'set', id: o.id, dt: { on: !o.dt.on } }).catch(() => {}) : say(name, [`這盞燈${o.dt.on ? '亮著' : '關著'}。${by}`]);
     if (f.type === 'sign' || f.type === 'notice') return say(name, [o.dt.text || '（上面還沒寫字）', by], false, edit);
@@ -343,10 +363,65 @@ window.Q = window.Q || {};
     if (o.m) return b + 2 + ((t * 8) | 0) % 4;
     return b + (((t + (o.ph || 0)) * 1.6) | 0) % 2;
   }
+  // 角色上半身使用同方向的原圖，下半身改成坐姿，前後輪、腳踏與把手分層畫。
+  function drawBike(o, c, x, y) {
+    const side = o.d === 1 || o.d === 2, back = o.d === 3;
+    const ink = '#192238', mint = '#40ddce', light = '#fff4c6', gold = '#ffa73b';
+    const phase = o.m ? t * 13 : 0, pedal = Math.round(Math.sin(phase)*2);
+    const line = (color, width, ...xy) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      ctx.moveTo(xy[0],xy[1]);
+      for (let i=2;i<xy.length;i+=2) ctx.lineTo(xy[i],xy[i+1]);
+      ctx.stroke();
+    };
+    const rect = (color, ...bounds) => { ctx.fillStyle = color; ctx.fillRect(...bounds); };
+    ctx.save(); ctx.translate(x,y); ctx.lineJoin = 'round';
+    if (o.d === 1) ctx.scale(-1,1);
+    if (side) {
+      for (const hub of [-9,9]) {
+        ctx.fillStyle = '#243149'; ctx.beginPath(); ctx.arc(hub,-6,6,0,2*Math.PI); ctx.fill();
+        ctx.strokeStyle = '#c7dfe2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(hub,-6,4,0,2*Math.PI); ctx.stroke();
+        const a = Math.round(Math.cos(phase)*4), b = pedal*2;
+        line('#82a4ad',1,hub-a,-6-b,hub+a,-6+b);
+      }
+      for (const [color,width] of [[ink,4],[mint,2]]) {
+        line(color,width,-9,-6,-4,-13,0,-6,-9,-6);
+        line(color,width,0,-6,6,-12,-4,-12);
+        line(color,width,9,-6,5,-17,8,-17);
+      }
+      rect(ink,-7,-15,7,3); rect(gold,7,-18,3,3);
+    } else {
+      rect(ink,-2,-14,4,14); rect('#97aabb',-1,-11,2,9);
+      rect(mint,-3,-15,6,6);
+      for (const d of [-1,1]) {
+        rect(ink,d*5-2,-15,4,6+d*pedal); rect(light,d*5-2,-9+d*pedal,4,2);
+      }
+    }
+    // 只翻轉車架，角色沿用自己的四向圖，不鏡射髮型與配件。
+    ctx.save();
+    if (o.d === 1) ctx.scale(-1,1);
+    const dx = side ? (o.d === 1 ? 2 : -2) : 0;
+    const frame = o.d*NF + (pedal > 0 ? 1 : 0);
+    ctx.drawImage(A.chars,frame*FW,c*FH,FW,24,dx-FW/2,-37,FW,24);
+    ctx.restore();
+    if (side) {
+      line(ink,4,-3,-14,2,-11+pedal,0,-6+pedal);
+      rect(light,-1,-7+pedal,5,2);
+      line('#4c4759',3,-1,-19,3,-16,6,-17); rect('#edac7f',5,-18,3,3);
+    } else if (back) {
+      rect(ink,-4,-15,8,5); rect('#f45d42',-2,-13,4,2);
+    } else {
+      rect(ink,-9,-17,18,3); rect(mint,-6,-16,12,1);
+      rect('#f3b08c',-8,-18,3,3); rect('#f3b08c',5,-18,3,3);
+      rect(gold,-4,-15,8,5); rect(light,-3,-14,6,2);
+    }
+    ctx.restore();
+  }
   function drawChar(o, c) {
     if (!ok(A.chars)) return;
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (o.ride === 'bike') return drawBike(o,c,x,y);
     ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 3 : 0), FW, FH);
     if (Q.play) Q.play.held(ctx, o, x, y);   // 手上拿的工具／武器
   }
@@ -392,7 +467,7 @@ window.Q = window.Q || {};
       if (ok(im)) {
         // 可穿越的街廊或屋簷不遮住走到後方的玩家。
         const behind = o => Math.abs(o.rx * TS - bx) < im.width/2 + TS/2 && o.ry*TS < by && o.ry*TS > by-im.height;
-        if (b.id && (behind(me) || Array.from(others.values()).some(behind))) ctx.globalAlpha = 0.4;
+        if (behind(me) || Array.from(others.values()).some(behind)) ctx.globalAlpha = 0.32;
         ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
         ctx.globalAlpha = 1;
       }
@@ -431,13 +506,15 @@ window.Q = window.Q || {};
       if (b.state === 'soon' && near?.b !== b) continue;
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
+      // 玩家與腳踏車走過屋簷時，建物名牌不蓋住玩家的頭與暱稱。
+      if (Math.abs(x - sx(me.rx)) < (b.n.length + 2)*fs/2 && y >= sy(me.ry) - 40*S - fs && y <= sy(me.ry) + fs) continue;
       if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.id ? '#ffe59b' : '#ffffff', Math.round(fs * 0.9));
     }
     for (const p of WR.PLACES) if (!p.town && !geo.places.some(l => Math.hypot(l.x-p.x,l.y-p.y) < 6)) { const x = sx(p.x + 0.5), y = sy(p.y - 3.2); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.5)); }   // 鄉鎮名
     for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
     for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {
-      const x = sx(o.rx), y = sy(o.ry) - FOOT * S - 4;
+      const x = sx(o.rx), y = sy(o.ry) - (o.ride ? 40 : FOOT) * S - 4;
       label(name, x, y, o === me ? '#ffc93c' : '#ffffff');
       if (tt) label(tt, x, y - fs - 2, '#9fe0ff', Math.round(fs * 0.8));
       if (o.say && o.sayT > t) {
@@ -480,14 +557,19 @@ window.Q = window.Q || {};
     if (!lock && l >= 0.25) {
       const k = Math.min(1, l) / l; ix *= k; iy *= k;   // 搖桿推一半＝走慢一點
       me.d = facing(ix, iy); me.sit = 0;
-      const sp = running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
+      const sp = me.ride ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
     }
     const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0, a = Math.min(1, (brake ? 22 : turn ? 28 : 15) * dt);
     me.vx += (tx - me.vx) * a; me.vy += (ty - me.vy) * a;
     if (brake && Math.hypot(me.vx, me.vy) < 0.2) me.vx = me.vy = 0;
     const spd = Math.hypot(me.vx, me.vy);
-    me.m = spd < 0.4 ? 0 : running && spd > WALK * 1.05 ? 2 : 1;
+    me.m = spd < 0.4 ? 0 : (me.ride || running) && spd > WALK * 1.05 ? 2 : 1;
     if (!spd) return;
+    // 騎乘時把單幀位移分段檢查，手機掉幀也不能跨過一格寬的牆角。
+    const count = me.ride ? Math.ceil(spd * dt / R) : 1;
+    for (let i=0; i<count; i++) advance(dt/count, ix, iy);
+  }
+  function advance(dt, ix, iy) {
     const dx = me.vx * dt, dy = me.vy * dt, stuck = hit(me.x, me.y);   // 被蓋住（別人剛放了牆）→ 先讓你走出來
     const mostlyX = Math.abs(ix) > Math.abs(iy) * 2, mostlyY = Math.abs(iy) > Math.abs(ix) * 2;
     if (dx) { const nx = clampX(me.x + dx); if (stuck || !hit(nx, me.y)) me.x = nx; else { me.vx = 0; if (mostlyX) nudge('y', dx); } }
@@ -544,8 +626,7 @@ window.Q = window.Q || {};
       bindJoy($('#townJoy'));
       $('#townAct').onclick = act;
       $('#townSayBtn').onclick = openSay;
-      const rb = $('#townRunBtn'), showRun = () => { rb.classList.toggle('on', runTog); rb.setAttribute('aria-pressed', String(runTog)); };
-      rb.onclick = () => { runTog = !runTog; Q.store.set('qsj.townRun', runTog ? '1' : ''); showRun(); }; showRun();
+      $('#townRunBtn').onclick = () => { if (me.ride) return dismount(); runTog = !runTog; Q.store.set('qsj.townRun', runTog ? '1' : ''); showRun(); }; showRun();
       $('#townTalk').onclick = nextTalk;
       const f = $('#townSay');
       f.onsubmit = (e) => { e.preventDefault(); const i = f.querySelector('input'); sendSay(i.value); i.value = ''; f.hidden = true; i.blur(); };
@@ -569,12 +650,12 @@ window.Q = window.Q || {};
     if (Q.build) Q.build.toggle(false);
     document.body.classList.remove('townOn');
     if (ws) { const s = ws; ws = null; try { s.close(1000); } catch (e) { /* 已關 */ } }
-    online = false; others.clear(); resetChunks();
+    online = canBike = false; dismount(); others.clear(); resetChunks();
     for (const p of pend.values()) p.no(new Error('offline'));
     pend.clear();
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick,
-    world: { W, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+    world: { W, ride, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

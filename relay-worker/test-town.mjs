@@ -202,6 +202,55 @@ t('打怪掉落、回小鎮、賣掉', async () => {
   c.ws.close();
 });
 // 僅供獨立的本機測試世界使用，實際送出移動、採集、合成、買賣與建造。約需一分鐘。
+t('腳踏車：未持有不能騎、商店限購與扣款、同步、超速修正及重連', async () => {
+  const token = await reg('騎車去鹿港', 2);
+  const coins = await earn(token);
+  const a = open(token), b = open(await reg('路旁觀眾', 1));
+  let late, again;
+  try {
+    await Promise.all([a.ready,b.ready]);
+    const init = await a.wait('init'), observer = await b.wait('init');
+    assert.ok(init.vehicles.includes('bike'));
+    const mv = (x,y,ride = 'bike') => ({t:'mv',x,y,ride,m:2,d:2});
+    await sleep(100);
+    b.send(mv(observer.me.x+1,observer.me.y));
+    assert.equal((await b.wait('fix')).ride, '');
+    assert.equal((await op(a,{op:'craft',r:'buy_bike'})).e, 'shop_far');
+    assert.equal((await op(a,{op:'craft',r:'bike'})).e, 'funds');
+    const [x,y] = Q.TOWN_MAP.buildings.find(t=>t.act==='shop').door.map(n=>n+.5);
+    await walk(a,[init.me.x,init.me.y],[x,y]);
+    const result = await Promise.all([op(a,{op:'craft',r:'buy_bike'}),op(a,{op:'craft',r:'buy_bike'})]);
+    assert.ok(result.some(r=>r.e==='have_one'));
+    const got = result.find(r=>r.wal);
+    assert.equal(got.wal.bag.bike,1);
+    assert.equal((await me(token)).coins, coins-Q.ITEMS.RECIPE.buy_bike.in.coins);
+    assert.equal((await op(a,{op:'craft',r:'bike'})).e, 'have_one');
+    b.q.length=0;
+    a.send(mv(x+1,y));
+    const view = await b.wait('mv');
+    assert.equal(view.ride,'bike'); assert.equal(view.x,x+1);
+    late=open(await reg('後來加入', 3)); await late.ready;
+    assert.equal((await late.wait('init')).others.find(p=>p.id===init.you).ride,'bike');
+    await sleep(100);
+    a.send(mv(x+75,y));
+    assert.equal((await a.wait('fix')).x,x+1);
+    await b.wait('mv');
+    await sleep(110);
+    a.send(mv(x+1,y,''));
+    assert.equal((await b.wait('mv')).ride,'');
+    a.ws.close(); await sleep(220);
+    again=open(token); await again.ready;
+    const restored=await again.wait('init');
+    assert.equal(restored.me.ride,''); assert.equal(restored.wal.bag.bike,1);
+    await sleep(100);
+    again.send(mv(restored.me.x,restored.me.y));
+    assert.equal((await b.wait('mv')).ride,'bike');
+    again.send({t:'home'});
+    assert.equal((await again.wait('fix')).ride,'');
+    assert.equal((await b.wait('mv')).ride,'');
+  } finally { for (const c of [a,b,late,again]) c?.ws.close(); }
+});
+
 if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集、做工具、賣鐵、認地、種樹、重連', async () => {
   assert.ok(['127.0.0.1','localhost'].includes(new URL(BASE).hostname));
   const tok = await reg('鎮上散步', 1), c = open(tok);
@@ -255,11 +304,18 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     }
   }
   try {
-    await gather({tree:5,rock:2,grass:2});
+    await gather({tree:8,rock:2,grass:5});
     await perform({op:'craft',r:'rope'});
     await perform({op:'craft',r:'pick'});
-    await gather({ore:6},'pick');
-    for (let i=0;i<8;i++) await perform({op:'craft',r:'iron'});
+    await gather({ore:8},'pick');
+    for (let i=0;i<11;i++) await perform({op:'craft',r:'iron'});
+    for (const r of ['plank','rope','rope']) await perform({op:'craft',r});
+    const made = await perform({op:'craft',r:'bike'});
+    assert.equal(made.wal.coins,0);
+    assert.equal(made.wal.bag.bike,1);
+    assert.equal(made.wal.bag.iron,8);
+    assert.ok(!made.wal.bag.plank && !made.wal.bag.rope);
+    assert.equal((await op(c,{op:'craft',r:'bike'})).e,'have_one');
     c.send({t:'home'});
     const fix = await c.wait('fix'); x=Math.floor(fix.x); y=Math.floor(fix.y);
     const door = globalThis.Q.TOWN_MAP.buildings.find(b=>b.act==='shop').door;
@@ -280,6 +336,7 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     try {
       const after=await again.wait('init');
       assert.equal(after.wal.coins,tree.wal.coins);
+      assert.equal(after.wal.bag.bike,1);
       again.send({t:'ch',c:[WR.chunkOf(px,py)]});
       const chunk=await again.wait('chunk');
       assert.ok(chunk.o.some(o=>o.id===tree.id && o.ow===init.you));

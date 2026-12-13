@@ -252,3 +252,7 @@ body.townBuilding :is(.townBtns,.townTip,.townMini,.townBar), body.townBuilding 
   .tmPlaces:not([hidden]) { grid-template-columns: 1fr; }
   .townMap header button { font-size: 12px; }
 }
+
+#townRunBtn.riding::before {
+  background: url(../art/world/bike.svg) center / contain no-repeat;
+}

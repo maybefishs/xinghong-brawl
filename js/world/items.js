@@ -7,6 +7,7 @@
   // cat：mat 材料、food 食物（heal＝回幾點血）、tool 工具、weapon 武器（atk＝攻擊力）、drop 怪物掉落
   // 木材、石材、磚塊沿用 Players 的欄位（wood/stone/brick），其他道具存在 Players.bag（JSON）
   const ITEMS = {
+    bike: { n: '腳踏車', cat: 'vehicle', icon: 'art/world/bike.svg', speed: 11 },
     wood: { n: '木材', ic: 0, cat: 'mat' }, stone: { n: '石材', ic: 1, cat: 'mat' }, brick: { n: '磚塊', ic: 2, cat: 'mat' },
     fiber: { n: '草纖維', ic: 3, cat: 'mat' }, ore: { n: '鐵礦', ic: 4, cat: 'mat' }, iron: { n: '鐵錠', ic: 5, cat: 'mat' },
     plank: { n: '木板', ic: 6, cat: 'mat' }, rope: { n: '繩子', ic: 7, cat: 'mat' },
@@ -18,7 +19,7 @@
     wsword: { n: '木劍', ic: 18, cat: 'weapon', atk: 2 }, isword: { n: '鐵劍', ic: 19, cat: 'weapon', atk: 4 },
   };
   const COLS = ['wood', 'stone', 'brick'];   // Players 表上的欄位
-  const CAT_ORDER = ['weapon', 'tool', 'food', 'mat', 'drop'];   // 道具列自動排序
+  const CAT_ORDER = ['vehicle', 'weapon', 'tool', 'food', 'mat', 'drop'];   // 道具列自動排序
   // 配方：in 可以有 coins（＝用金幣買）、out 可以有 coins（＝賣掉換金幣）；at:'shop' 要站在建材商店門口；one＝工具類只能有一把
   const R = (id, out, inp, o) => ({ id, out, in: inp, ...o });
   const RECIPES = [
@@ -28,6 +29,8 @@
     R('wsword', { wsword: 1 }, { wood: 3, rope: 1 }, { one: 1 }), R('isword', { isword: 1 }, { iron: 2, plank: 1, tusk: 1 }, { one: 1 }),
     R('iron', { iron: 1 }, { ore: 2, wood: 1 }), R('brick', { brick: 1 }, { stone: 2, wood: 1 }),
     R('skewer', { skewer: 1 }, { mushroom: 2, wood: 1 }), R('bandage', { bandage: 1 }, { fiber: 2, goo: 1 }),
+    R('bike', { bike: 1 }, { iron: 3, plank: 2, rope: 2 }, { one: 1 }),
+    R('buy_bike', { bike: 1 }, { coins: 60 }, { at: 'shop', one: 1 }),
     R('buy_bento', { bento: 1 }, { coins: 20 }, { at: 'shop' }), R('buy_wood', { wood: 1 }, { coins: 6 }, { at: 'shop' }),
     R('buy_stone', { stone: 1 }, { coins: 6 }, { at: 'shop' }), R('buy_brick', { brick: 1 }, { coins: 10 }, { at: 'shop' }),
     R('buy_rope', { rope: 1 }, { coins: 8 }, { at: 'shop' }),
