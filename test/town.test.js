@@ -310,18 +310,22 @@ test('道路避讓已認領土地及覆寫地形，釋出且還原後恢復', ()
 
 test('載具清單只包含合法車種，個別核對數量', () => {
   const { ITEMS, VEHICLES, ownedVehicles } = Q.ITEMS;
-  assert.deepEqual(VEHICLES,['bike','scooter']);
+  assert.deepEqual(VEHICLES,['bike','scooter','car']);
+  assert.ok(ITEMS.car.speed > ITEMS.scooter.speed);
+  assert.deepEqual(ownedVehicles({car:1,bike:1,scooter:0}),['bike','car']);
+  assert.deepEqual(ownedVehicles({car:2}),[]);
   assert.ok(ITEMS.scooter.speed > ITEMS.bike.speed);
   assert.deepEqual(ownedVehicles(),[]);
   assert.deepEqual(ownedVehicles({bike:0,scooter:1,wood:1}),['scooter']);
   assert.deepEqual(ownedVehicles({bike:1,scooter:'1'}),['bike']);
-  assert.deepEqual(ownedVehicles({bike:1,scooter:1}),VEHICLES);
+  assert.deepEqual(ownedVehicles({bike:1,scooter:1,car:1}),VEHICLES);
 });
 
 for (const k of Q.ITEMS.VEHICLES) test(k+' 只能持有一台，無金幣可組裝且無法透過其他配方消耗', () => {
   const { ITEMS, RECIPES, CAT_ORDER } = Q.ITEMS;
   const vehicle = ITEMS[k];
   assert.equal(vehicle.cat,'vehicle');
+  assert.ok(fs.existsSync(path.join(root,vehicle.icon)),vehicle.icon);
   assert.equal(CAT_ORDER[0],vehicle.cat);
   assert.ok(vehicle.speed > Number(/RUN = ([\d.]+)/.exec(fs.readFileSync(path.join(root,'js/town.js'),'utf8'))[1]));
   const ways = RECIPES.filter(r => r.out[k]);
@@ -331,4 +335,30 @@ for (const k of Q.ITEMS.VEHICLES) test(k+' 只能持有一台，無金幣可組�
   assert.ok(ways.some(r => !r.at && !r.in.coins && Object.keys(r.in).length>0));
   assert.ok(!RECIPES.some(r=>r.in[k]));
   assert.ok(!ASSETS.packs.flatMap(p=>p.items).some(d => d.cost?.[k] || d.alt?.[k]));
+});
+
+test('滿速行駛容許單包延遲，時間餘額不能逐包累積或轉給慢車', () => {
+  const dt = WR.MOVE_INTERVAL;
+  for (const k of Q.ITEMS.VEHICLES) {
+    const speed = Q.ITEMS.ITEMS[k].speed;
+    let credit = 0;
+    for (let i=0; i<30; ++i) {
+      // 第二包與第一包到達相差不到 40ms 時，伺服器會跳過第二包。
+      const late = WR.vehicleBudget(speed,dt+.065,credit,speed*dt);
+      const next = WR.vehicleBudget(speed,2*dt-.065,late.slack,speed*2*dt);
+      assert.ok(late.valid && next.valid,k);
+      credit = next.slack;
+    }
+    assert.ok(credit<1e-6);
+    let saved = WR.vehicleBudget(speed,2,99,0).slack;
+    assert.equal(saved,speed*dt);
+    assert.equal(WR.vehicleBudget(speed,dt,99,speed*dt*2+.01).valid,false);
+    let blocked = false;
+    for (let i=0; i<10; i++) {
+      const r = WR.vehicleBudget(speed,dt,saved,speed*dt*1.2);
+      if (!r.valid) { blocked = true; break; }
+      saved = r.slack;
+    }
+    assert.ok(blocked,k);
+  }
 });

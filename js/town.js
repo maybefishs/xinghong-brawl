@@ -232,7 +232,7 @@ window.Q = window.Q || {};
     if (m.t === 'say') { const o = m.id === me.id ? me : others.get(m.id); if (o) { o.say = m.s; o.sayT = t + 5; } }
   }
   function sendMove() {
-    if (!ws || ws.readyState !== 1 || !online || t - sentAt < 0.1) return;
+    if (!ws || ws.readyState !== 1 || !online || t - sentAt < WR.MOVE_INTERVAL) return;
     const msg = JSON.stringify({ t: 'mv', x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, d: me.d, m: me.m, ride: me.ride || '' });
     if (msg === sent) return;
     ws.send(msg); sent = msg; sentAt = t;
@@ -465,10 +465,66 @@ window.Q = window.Q || {};
     }
     ctx.restore();
   }
+  // 四向敞篷小車。座椅、駕駛、擋風玻璃及車身依深度繪製，保留玩家原本的臉。
+  function drawCar(o, c, x, y) {
+    const side = o.d === 1 || o.d === 2, back = o.d === 3;
+    const dark = '#14253b', sea = '#08768d', paint = '#11b8be', shine = '#97f9e7';
+    const tan = '#f7b96b', cream = '#fff2c0', metal = '#c5dadf';
+    const rect = (col,...box) => { ctx.fillStyle = col; ctx.fillRect(...box); };
+    ctx.save(); ctx.translate(x,y);
+    if (o.d === 1) ctx.scale(-1,1);
+    rect('rgba(18,21,33,.36)',side ? -17 : -12,-4,side ? 34 : 24,4);
+    rect(dark,-12,-20,23,15); rect(tan,-10,-19,19,10);
+    if (side) {
+      rect(dark,-10,-24,6,9); rect(tan,-9,-23,4,8);
+      rect(dark,5,-21,3,8); rect(metal,4,-21,4,2);
+    } else {
+      for (const u of [-10,2]) { rect(dark,u,-24,8,10); rect(tan,u+1,-23,6,8); }
+    }
+    ctx.save();
+    if (o.d === 1) ctx.scale(-1,1);
+    ctx.drawImage(A.chars,o.d*NF*FW,c*FH,FW,24,-16,-36,FW,24);
+    ctx.restore();
+    if (side) {
+      rect(dark,7,-25,3,5); rect(dark,9,-21,3,6); rect(shine,8,-24,1,4); rect(shine,10,-20,1,4);
+      rect(dark,-19,-16,37,12); rect(dark,-17,-18,10,3); rect(dark,17,-14,3,9);
+      rect(sea,-18,-14,37,9); rect(paint,-18,-15,35,7); rect(paint,-16,-17,8,3);
+      rect(shine,-16,-16,8,1); rect(shine,-8,-14,24,1); rect(sea,-7,-13,1,6);
+      rect(cream,-5,-12,4,1); rect(cream,15,-14,4,3); rect('#ff543e',-19,-14,3,3);
+      rect(metal,-19,-8,38,2); rect(dark,5,-17,5,3); rect(shine,6,-17,3,1);
+      for (const hub of [-11,11]) {
+        rect(dark,hub-5,-10,10,9); rect(dark,hub-4,-11,8,11);
+        rect(metal,hub-3,-8,6,6); rect('#52657d',hub-2,-7,4,4);
+        const phi = o.m ? t*25 : 0;
+        rect(cream,hub-1+Math.round(Math.cos(phi)*2),-6+Math.round(Math.sin(phi)*2),2,2);
+      }
+    } else {
+      for (const u of [-12,7]) {
+        rect(dark,u,-10,5,10); rect('#475265',u+1,-5,1,4);
+        rect(dark,u-2,-20,9,4); rect(paint,u-1,-19,7,2);
+      }
+      rect(dark,-12,-18,24,14); rect(dark,-13,-16,26,10);
+      rect(sea,-12,-15,24,9); rect(paint,-11,-17,22,7); rect(shine,-10,-16,20,1);
+      if (back) {
+        rect(tan,-10,-19,20,2); rect(dark,-11,-15,22,2);
+        rect(cream,-4,-10,8,4);
+      } else {
+        rect('rgba(147,231,255,.35)',-10,-23,20,6); rect(metal,-10,-23,20,1);
+        rect(cream,-4,-16,8,5); rect(dark,-5,-10,10,4); rect(metal,-4,-9,8,1);
+      }
+      for (const u of [-11,6]) {
+        rect(dark,u,-12,5,5); rect(back ? '#ff493f' : cream,u+1,-11,3,3);
+        rect(back ? '#ffac55' : '#fff',u+1,-11,2,1);
+      }
+      rect(metal,-12,-6,24,2); rect(dark,-10,-4,20,1);
+    }
+    ctx.restore();
+  }
   function drawChar(o, c) {
     if (!ok(A.chars)) return;
     const x = Math.round(o.rx * TS), y = Math.round(o.ry * TS);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (o.ride === 'car') return drawCar(o,c,x,y);
     if (o.ride === 'scooter') return drawScooter(o,c,x,y);
     if (o.ride === 'bike') return drawBike(o,c,x,y);
     ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 3 : 0), FW, FH);
@@ -609,7 +665,8 @@ window.Q = window.Q || {};
       const sp = me.ride ? Q.ITEMS.ITEMS[me.ride].speed : running ? RUN : WALK; tx = ix * sp; ty = iy * sp;
     }
     const brake = !tx && !ty, turn = tx * me.vx + ty * me.vy < 0;
-    const rate = me.ride === 'scooter' ? (brake ? 34 : turn ? 30 : 20) : (brake ? 22 : turn ? 28 : 15);
+    const rate = me.ride === 'car' ? (brake ? 42 : turn ? 36 : 22)
+      : me.ride === 'scooter' ? (brake ? 34 : turn ? 30 : 20) : (brake ? 22 : turn ? 28 : 15);
     const a = Math.min(1, rate * dt);
     me.vx += (tx - me.vx) * a; me.vy += (ty - me.vy) * a;
     if (brake && Math.hypot(me.vx, me.vy) < 0.2) me.vx = me.vy = 0;

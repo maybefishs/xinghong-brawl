@@ -252,9 +252,9 @@ t('腳踏車：未持有不能騎、商店限購與扣款、同步、超速修�
   } finally { for (const c of [a,b,late,again]) c?.ws.close(); }
 });
 
-t('機車：雙載具所有權、切換、交易上限與舊客戶端步行', async () => {
+t('汽車與機車：三載具所有權、切換、交易上限與舊客戶端步行', async () => {
   const token = await reg('雙車測試', 3);
-  const balance = await earn(token, ['story_ch1','story_kart']);
+  const balance = await earn(token, ['story_ch1','story_kart','story_pop','story_clear','story_kai_unlock']);
   const rider = open(token), viewer = open(await reg('旁觀車輛', 1));
   let again;
   try {
@@ -274,7 +274,7 @@ t('機車：雙載具所有權、切換、交易上限與舊客戶端步行', as
     assert.equal((await op(rider,{op:'craft',r:'scooter'})).e,'have_one');
     const mv = ride => ({t:'mv',x,y,d:2,m:0,ride});
     viewer.q.length=0;
-    for (const kind of ['bike','unknown','constructor',['scooter']]) {
+    for (const kind of ['bike','car','unknown','constructor',['scooter']]) {
       await sleep(90);
       rider.send(mv(kind));
       assert.equal((await rider.wait('fix')).ride,'');
@@ -289,14 +289,23 @@ t('機車：雙載具所有權、切換、交易上限與舊客戶端步行', as
     assert.equal((await viewer.moveOf(init.you)).x,x);
     const both = await op(rider,{op:'craft',r:'buy_bike'});
     assert.deepEqual(both.wal.bag,{scooter:1,bike:1});
-    for (const kind of ['bike','scooter',undefined]) {
+    const car = () => op(rider,{op:'craft',r:'buy_car'});
+    const bought = await car();
+    assert.deepEqual(bought.wal.bag,{scooter:1,bike:1,car:1});
+    assert.equal(bought.wal.coins,both.wal.coins-Q.ITEMS.RECIPE.buy_car.in.coins);
+    assert.equal((await car()).e,'have_one');
+    assert.equal((await op(rider,{op:'craft',r:'car'})).e,'have_one');
+    rider.send({...mv('car'),x:x+80});
+    assert.equal((await rider.wait('fix')).x,x);
+    assert.equal((await viewer.moveOf(init.you)).x,x);
+    for (const kind of ['bike','car','scooter','car',undefined]) {
       await sleep(90); rider.send(mv(kind));
       assert.equal((await viewer.moveOf(init.you)).ride,kind || '');
     }
     rider.ws.close(); await sleep(240);
     again = open(token); await again.ready;
     const after = await again.wait('init');
-    assert.deepEqual(after.wal,both.wal);
+    assert.deepEqual(after.wal,bought.wal);
     assert.equal(after.me.ride,'');
   } finally { for (const c of [rider,viewer,again]) c?.ws.close(); }
 });
@@ -354,16 +363,16 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     }
   }
   try {
-    await gather({tree:12,rock:2,grass:9});
+    await gather({tree:20,rock:2,grass:15});
     await perform({op:'craft',r:'rope'});
     await perform({op:'craft',r:'pick'});
-    await gather({ore:12},'pick');
-    for (let i=0;i<17;i++) await perform({op:'craft',r:'iron'});
+    await gather({ore:20},'pick');
+    for (let i=0;i<29;i++) await perform({op:'craft',r:'iron'});
     for (const r of ['plank','rope','rope']) await perform({op:'craft',r});
     const made = await perform({op:'craft',r:'bike'});
     assert.equal(made.wal.coins,0);
     assert.equal(made.wal.bag.bike,1);
-    assert.equal(made.wal.bag.iron,14);
+    assert.equal(made.wal.bag.iron,26);
     assert.ok(!made.wal.bag.plank && !made.wal.bag.rope);
     assert.equal((await op(c,{op:'craft',r:'bike'})).e,'have_one');
     for (const r of ['plank','rope','rope','rope']) await perform({op:'craft',r});
@@ -371,9 +380,16 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     assert.equal(garage.wal.coins,0);
     assert.equal(garage.wal.bag.scooter,1);
     assert.equal(garage.wal.bag.bike,1);
-    assert.equal(garage.wal.bag.iron,8);
+    assert.equal(garage.wal.bag.iron,20);
     assert.ok(!garage.wal.bag.plank && !garage.wal.bag.rope);
     assert.equal((await op(c,{op:'craft',r:'scooter'})).e,'have_one');
+    for (const r of ['plank','plank','rope','rope','rope','rope']) await perform({op:'craft',r});
+    const fleet = await perform({op:'craft',r:'car'});
+    assert.equal(fleet.wal.coins,0);
+    assert.deepEqual(Q.ITEMS.ownedVehicles(fleet.wal.bag),Q.ITEMS.VEHICLES);
+    assert.equal(fleet.wal.bag.iron,8);
+    assert.ok(!fleet.wal.bag.plank && !fleet.wal.bag.rope);
+    assert.equal((await op(c,{op:'craft',r:'car'})).e,'have_one');
     c.send({t:'home'});
     const fix = await c.wait('fix'); x=Math.floor(fix.x); y=Math.floor(fix.y);
     const door = globalThis.Q.TOWN_MAP.buildings.find(b=>b.act==='shop').door;
@@ -396,6 +412,7 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
       assert.equal(after.wal.coins,tree.wal.coins);
       assert.equal(after.wal.bag.bike,1);
       assert.equal(after.wal.bag.scooter,1);
+      assert.equal(after.wal.bag.car,1);
       again.send({t:'ch',c:[WR.chunkOf(px,py)]});
       const chunk=await again.wait('chunk');
       assert.ok(chunk.o.some(o=>o.id===tree.id && o.ow===init.you));

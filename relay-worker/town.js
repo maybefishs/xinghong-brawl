@@ -89,16 +89,15 @@ export class Town {
       const speed = ride ? IT.ITEMS[ride].speed : TOWN.speed;
       const elapsed = Math.max(0, Math.min(2, (now - (a.at || now)) / 1000));
       const distance = Math.hypot(x - a.x, y - a.y);
-      // 騎車最多累積一次短暫網路抖動的餘額，避免重複疊加每包容許誤差。
-      const lim = ride ? speed * elapsed + (a.ride ? a.slack ?? 0 : 1) : speed * 1.6 * elapsed + 0.5;
-      const invalid = (m.ride && !ride) || distance > lim;
+      const budget = ride && WR.vehicleBudget(speed, elapsed, a.ride ? a.slack ?? 0 : 1, distance);
+      const invalid = (m.ride && !ride) || (ride ? !budget.valid : distance > speed * 1.6 * elapsed + 0.5);
       if (invalid) {
         x = a.x; y = a.y;
         ws.send(JSON.stringify({ t: 'fix', x, y, ride }));
       }
       Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d,
         m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride,
-        slack: ride ? Math.min(1, lim - (invalid ? 0 : distance)) : 0 });
+        slack: ride ? budget.slack : 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);

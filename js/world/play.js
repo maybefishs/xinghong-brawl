@@ -41,7 +41,7 @@ window.Q = window.Q || {};
     if (me.ride) { lastRide = kind; held = ''; Q.store.set('qsj.held', ''); }
     if (!bagEl.hidden) panel('');
     renderBar();
-    toast(me.ride ? '騎乘' + ITEMS[kind].n + '・再點一次下車' : '已下車');
+    toast(me.ride ? '已上車・' + ITEMS[kind].n + '・再點一次下車' : '已下車');
   }
   const selected = k => !!k && k === (me.ride || held);
   function hold(k) {
@@ -68,7 +68,7 @@ window.Q = window.Q || {};
       const k = list[i], b = document.createElement('button');
       b.type = 'button'; b.className = 'tbSlot tbNum' + (selected(k) ? ' on' : '');
       b.setAttribute('aria-pressed', String(selected(k)));
-      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${IT.VEHICLES.includes(k) ? (me.ride === k ? '（下車）' : '（騎乘）') : ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
+      b.setAttribute('aria-label', k ? `${i + 1}：${ITEMS[k].n} ×${v[k]}${IT.VEHICLES.includes(k) ? (me.ride === k ? '（下車）' : '（上車）') : ITEMS[k].heal ? '（點一下吃）' : ''}` : `${i + 1}：空`);
       b.innerHTML = `<small>${i + 1}</small>` + (k ? iconHtml(k) + `<b>${v[k] > 1 ? v[k] : ''}</b>` : '');
       b.onclick = (e) => { e.stopPropagation(); if (k) hold(k); };
       return b;
@@ -266,7 +266,7 @@ window.Q = window.Q || {};
       b.disabled = true;
       Wd.op({ op: 'craft', r: b.dataset.r }).then(r => {
         const vehicle = IT.VEHICLES.find(k => r.got?.[k]);
-        toast(vehicle ? '取得' + ITEMS[vehicle].n + '・點快捷欄騎乘' : gotText(r.got) + (r.got.coins ? '' : '・放進背包了'));
+        toast(vehicle ? '取得' + ITEMS[vehicle].n + '・點快捷欄上車' : gotText(r.got) + (r.got.coins ? '' : '・放進背包了'));
       }).catch(er => { toast(ERR(er)); renderPanel(); });
     }
   });

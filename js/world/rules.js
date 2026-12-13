@@ -336,6 +336,15 @@
     return S;
   }
 
-  Q.WR = { CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  // 只保留一個發包週期未用完的距離，讓晚到、接著提早的兩包可合併核對。
+  const MOVE_INTERVAL = 0.1;
+  function vehicleBudget(speed, elapsed, credit, distance) {
+    const cap = speed * MOVE_INTERVAL;
+    const limit = speed * elapsed + Math.min(credit, cap);
+    const valid = distance <= limit + 1e-8;
+    return { valid, slack: Math.min(cap, Math.max(0, limit - (valid ? distance : 0))) };
+  }
+
+  Q.WR = { MOVE_INTERVAL, vehicleBudget, CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);

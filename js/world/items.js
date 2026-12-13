@@ -9,6 +9,7 @@
   const ITEMS = {
     bike: { n: '腳踏車', cat: 'vehicle', icon: 'art/world/bike.svg', speed: 11 },
     scooter: { n: '機車', cat: 'vehicle', icon: 'art/world/scooter.svg', speed: 16 },
+    car: { n: '汽車', cat: 'vehicle', icon: 'art/world/car.svg', speed: 21 },
     wood: { n: '木材', ic: 0, cat: 'mat' }, stone: { n: '石材', ic: 1, cat: 'mat' }, brick: { n: '磚塊', ic: 2, cat: 'mat' },
     fiber: { n: '草纖維', ic: 3, cat: 'mat' }, ore: { n: '鐵礦', ic: 4, cat: 'mat' }, iron: { n: '鐵錠', ic: 5, cat: 'mat' },
     plank: { n: '木板', ic: 6, cat: 'mat' }, rope: { n: '繩子', ic: 7, cat: 'mat' },
@@ -36,6 +37,8 @@
     R('buy_bike', { bike: 1 }, { coins: 60 }, { at: 'shop', one: 1 }),
     R('scooter', { scooter: 1 }, { iron: 6, plank: 2, rope: 3 }, { one: 1 }),
     R('buy_scooter', { scooter: 1 }, { coins: 150 }, { at: 'shop', one: 1 }),
+    R('car', { car: 1 }, { iron: 12, plank: 4, rope: 4 }, { one: 1 }),
+    R('buy_car', { car: 1 }, { coins: 300 }, { at: 'shop', one: 1 }),
     R('buy_bento', { bento: 1 }, { coins: 20 }, { at: 'shop' }), R('buy_wood', { wood: 1 }, { coins: 6 }, { at: 'shop' }),
     R('buy_stone', { stone: 1 }, { coins: 6 }, { at: 'shop' }), R('buy_brick', { brick: 1 }, { coins: 10 }, { at: 'shop' }),
     R('buy_rope', { rope: 1 }, { coins: 8 }, { at: 'shop' }),
