@@ -54,6 +54,8 @@ class Web(SimpleHTTPRequestHandler):
         return path.open('rb')
 
 class Local(ThreadingHTTPServer):
+    # 兩個視窗同時預載圖檔時，Windows 預設只排 5 個連線，會拒絕其餘請求。
+    request_queue_size = 128
     allow_reuse_address = False
 
 def serve():
