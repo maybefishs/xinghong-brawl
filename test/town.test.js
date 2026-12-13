@@ -428,3 +428,26 @@ test('所有主要建築、住宅與火車站皆具備可進出室內空間與�
     assert.ok(lmIds.has(want), '缺少彰化地標：' + want);
   }
 });
+
+test('各班次往返只能在實際停靠站搭乘，路邊招車僅限近身公車', () => {
+  const tr = global.Q.TRANSIT;
+  for (const route of tr.ROUTES) {
+    const seen = new Set();
+    for (const seg of route.segs) {
+      const v = tr.vehicleById(route.id + '#0', (seg.t0 + seg.t1) * 500);
+      if (seg.move) {
+        assert.equal(tr.canBoard(v, v.x, v.y), route.kind === 'bus');
+        assert.equal(tr.canBoard(v, v.x, v.y, v.nextStop.id), false);
+        assert.equal(tr.canBoard(v, v.x + 8, v.y), false);
+      } else {
+        seen.add(v.stop.id);
+        const [x,y] = v.stop.exit;
+        assert.ok(tr.canBoard(v,x + .5,y + .5,v.stop.id));
+        assert.equal(tr.canBoard(v,x + .5,y + .5,'wrong'),false);
+        assert.equal(tr.canBoard(v,x + 30,y + 30,v.stop.id),false);
+        assert.deepEqual(tr.alightPoint(v),v.stop.exit);
+      }
+    }
+    assert.deepEqual(seen,new Set(route.stops.map(stop => stop.id)));
+  }
+});

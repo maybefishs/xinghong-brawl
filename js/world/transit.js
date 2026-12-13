@@ -209,7 +209,25 @@
     };
   }
 
-  function vehiclesAt(nowMs = Date.now()) {
+  // 班表以同一個時鐘推進。瀏覽器校時後用單調時鐘，不受手機手動改時間影響。
+  let anchor;
+  function now() { return anchor == null ? Date.now() : anchor + performance.now(); }
+  function syncTime(epochMs, monotonicMs) {
+    if (Number.isFinite(epochMs) && Number.isFinite(monotonicMs)) anchor = epochMs - monotonicMs;
+  }
+
+  // 車站入口和軌道不在同一格。比對當下實際停靠站，路旁招車僅限近身公車。
+  function canBoard(v, x, y, stopId) {
+    if (!v) return false;
+    if (stopId != null && v.stop?.id !== stopId) return false;
+    if (v.stop) {
+      const [sx, sy] = v.stop.exit;
+      if (Math.hypot(x - sx - 0.5, y - sy - 0.5) <= 5) return true;
+    }
+    return v.kind === 'bus' && stopId == null && Math.hypot(v.x - x, v.y - y) < 3.4;
+  }
+
+  function vehiclesAt(nowMs = now()) {
     const sec = nowMs / 1000, out = [];
     for (const r of ROUTES) {
       for (let i = 0; i < r.count; i++) {
@@ -219,7 +237,7 @@
     return out;
   }
 
-  function vehicleById(vid, nowMs = Date.now()) {
+  function vehicleById(vid, nowMs = now()) {
     if (typeof vid !== 'string') return null;
     const [rid, slotStr] = vid.split('#');
     const r = ROUTE_BY_ID[rid], slot = +slotStr;
@@ -228,7 +246,7 @@
   }
 
   // 查詢指定站牌／車站的下一班車（若剛好停靠中 etaSec = 0）
-  function nextAtStop(stopId, nowMs = Date.now(), kind) {
+  function nextAtStop(stopId, nowMs = now(), kind) {
     const list = [];
     const sec = nowMs / 1000;
     for (const r of ROUTES) {
@@ -259,7 +277,7 @@
   }
 
   // 伺服器驗證：玩家回報 ride === 'bus' | 'train' 時，必須真的靠近該車種任一班車（含網路延遲誤差）
-  function nearVehicle(kind, x, y, nowMs = Date.now(), tol = 10) {
+  function nearVehicle(kind, x, y, nowMs = now(), tol = 10) {
     if (!SPEED[kind]) return null;
     let best = null, bd = tol;
     for (const v of vehiclesAt(nowMs)) {
@@ -291,7 +309,7 @@
     let best = r.stops[0], bd = Infinity;
     for (const st of r.stops) {
       const [sx, sy] = st.exit;
-      const d = Math.hypot(sx - v.x, sy - v.y);
+      const d = Math.hypot(sx + 0.5 - v.x, sy + 0.5 - v.y);
       if (d < bd) { bd = d; best = st; }
     }
     return best.exit;
@@ -300,6 +318,6 @@
   Q.TRANSIT = {
     RAIL_MAIN, RAIL_JIJI, RAIL_STATIONS, ROUTES, SPEED,
     PUBLIC_RIDES: Object.keys(SPEED),
-    vehiclesAt, vehicleById, nextAtStop, nearVehicle, nearStop, alightPoint,
+    now, syncTime, canBoard, vehiclesAt, vehicleById, nextAtStop, nearVehicle, nearStop, alightPoint,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
