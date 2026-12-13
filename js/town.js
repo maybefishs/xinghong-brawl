@@ -15,7 +15,7 @@ window.Q = window.Q || {};
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
   // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
   const WR = Q.WR, TR = Q.TRANSIT, INT = Q.interior, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
-  const isPubRide = (k) => !!(TR && TR.SPEED[k]);
+  const isPubRide = (k) => !!TR?.PUBLIC_RIDES.includes(k);
   const IMGS = {}, img = (p) => IMGS[p] || (IMGS[p] = (() => { const i = new Image(); i.src = p; return i; })());
   const NICK = new Map();   // 玩家 id → 暱稱（地主、放東西的人顯示用）
   const nick = (id) => id === me.id ? '你' : NICK.get(id) || '玩家' + String(id).slice(0, 3);
@@ -162,6 +162,7 @@ window.Q = window.Q || {};
   addEventListener('blur', () => { if (run) resetInput(); });
   document.addEventListener('visibilitychange', () => {
     if (run && document.hidden) { resetInput(); Q.map?.saveFog(); }
+    else if (run && online) syncSchedule();
   });
 
   function bindJoy(pad) {
@@ -178,7 +179,23 @@ window.Q = window.Q || {};
   }
 
   // ===== 連線：/town WebSocket，第一則訊息送身分；斷線自動重連 =====
+  // 沿用本站 HTTP Date，避免手機時間錯誤使班次整段偏移。不更動 Worker 的封包。
+  let sample = 0;
+  async function syncSchedule() {
+    const id = ++sample, start = performance.now();
+    try {
+      const response = await fetch(location.origin + location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const end = performance.now(), date = Date.parse(response.headers.get('Date'));
+      if (!run || id !== sample || !response.ok || !Number.isFinite(date) || end - start > 1200) return;
+      const midpoint = (start + end) / 2;
+      // Date 只精確到秒，偏差不到一秒時保留裝置本身的精度。
+      const epoch = date + 500 + (end - midpoint);
+      const local = Date.now();
+      TR?.syncTime(Math.abs(local - epoch) > 1000 ? epoch : local, end);
+    } catch { /* 離線時沿用上次校時 */ }
+  }
   function connect() {
+    syncSchedule();
     clearTimeout(wsTimer);
     const tok = Q.prof.token();
     if (!tok || !Q.NET.relay) return setNet(false, '離線：還沒有玩家身分，先回首頁連上伺服器');
@@ -187,7 +204,7 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; vehicles = []; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; vehicles = []; transitId = ''; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
   }
   let vehicles = [];
   function showRun() {
@@ -209,10 +226,13 @@ window.Q = window.Q || {};
     showRun();
     return true;
   }
-  function boardTransit(vid) {
-    if (!TR) return false;
-    const v = TR.vehicleById(vid, Date.now());
-    if (!v) return false;
+  function boardTransit(vid, stopId) {
+    if (!TR || !online || transitId) return false;
+    const v = TR.vehicleById(vid);
+    if (!TR.canBoard(v, me.x, me.y, stopId)) {
+      toast('班車未停靠本站，請重新確認班次');
+      return false;
+    }
     if (room) { room = null; outPos = null; }
     if (Q.build?.isOn()) Q.build.toggle(false);
     transitId = v.id;
@@ -228,7 +248,7 @@ window.Q = window.Q || {};
   }
   function alightTransit() {
     if (!transitId) return false;
-    const v = TR ? TR.vehicleById(transitId, Date.now()) : null;
+    const v = TR ? TR.vehicleById(transitId) : null;
     const [ex, ey] = v ? TR.alightPoint(v) : [Math.floor(me.x), Math.floor(me.y)];
     transitId = '';
     me.ride = ''; me.m = me.vx = me.vy = 0;
@@ -298,7 +318,15 @@ window.Q = window.Q || {};
     }
     if (m.t === 'bye') { others.delete(m.id); return setNet(true); }
     if (m.t === 'mv') { const o = others.get(m.id); if (o) Object.assign(o, { x: m.x, y: m.y, d: m.d, m: m.m, ride: (vehicles.includes(m.ride) || isPubRide(m.ride)) ? m.ride : '' }); return; }
-    if (m.t === 'fix') { if (!m.ride) { transitId = ''; dismount(); } me.x = me.rx = m.x; me.y = me.ry = m.y; return; }
+    if (m.t === 'fix') {
+      if (!m.ride) {
+        if (transitId) toast('班車已離站或連線不同步，請重新搭乘');
+        transitId = ''; dismount();
+      }
+      me.x = me.rx = m.x; me.y = me.ry = m.y;
+      if (room) outPos = [m.x, m.y];
+      return;
+    }
     if (m.t === 'say') { const o = m.id === me.id ? me : others.get(m.id); if (o) { o.say = m.s; o.sayT = t + 5; } }
   }
   function sendMove(force) {
@@ -323,8 +351,8 @@ window.Q = window.Q || {};
   function targets() {
     const list = [];
     // 正在經過或停靠中的公車（優先讓你直接按互動上車）
-    if (TR) for (const v of TR.vehiclesAt(Date.now())) {
-      if (v.kind === 'bus' && Math.hypot(v.x - me.x, v.y - me.y) < 3.4) list.push({ x: v.x, y: v.y, transit: v, pri: 0.7 });
+    if (TR) for (const v of TR.vehiclesAt()) {
+      if (v.kind === 'bus' && TR.canBoard(v, me.x, me.y)) list.push({ x: v.x, y: v.y, transit: v, pri: 0.7 });
     }
     for (const b of geo.buildings) list.push({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b });
     // 未另設獨立建物的台鐵小站（花壇、大村、永靖、社頭）仍可進月台搭車
@@ -366,30 +394,36 @@ window.Q = window.Q || {};
     }
     return best;
   }
+  function transitMenu(stopId, title, kind, extra) {
+    const arrivals = TR ? TR.nextAtStop(stopId, TR.now(), kind) : [];
+    // 固定每個按鈕對應的班次，倒數中不調換按鍵位置。按下仍須重新核對當下站點。
+    const trips = arrivals.slice(0, kind === 'bus' ? 3 : 2);
+    const choices = trips.map(a => ['', () => boardTransit(a.vid, stopId)]);
+    choices.push(extra, ['關閉', () => {}]);
+    say(title, [trips.length ? '班車停靠本站時，點選班次上車。' : '目前查無班次。'], false, choices);
+    let nextUpdate = 0;
+    talk.refresh = () => {
+      const now = TR.now();
+      if (now < nextUpdate) return;
+      nextUpdate = now + 200;
+      const live = TR.nextAtStop(stopId, now, kind);
+      const buttons = $('#townTalkChoices').children;
+      trips.forEach(({ vid }, i) => {
+        const a = live.find(v => v.vid === vid);
+        const line = kind === 'bus' ? a.code : a.dirLabel.slice(0, 2) + '區間車';
+        const state = a.atPlatform ? '上車 ' + a.dwellLeft + '秒' : '還有 ' + a.etaSec + '秒';
+        buttons[i].textContent = line + '・' + state;
+        buttons[i].disabled = !online || !a.atPlatform;
+      });
+    };
+    if (trips.length) talk.refresh();
+    else delete talk.refresh;
+  }
   function openBusMenu(stopId, title) {
-    const arrivals = TR ? TR.nextAtStop(stopId, Date.now(), 'bus') : [];
-    const lines = arrivals.length
-      ? arrivals.slice(0, 4).map((a) => `${a.name}（${a.dirLabel}）：${a.atPlatform ? `停靠中（剩 ${a.dwellLeft} 秒）` : `約 ${a.etaSec} 秒進站`}`)
-      : ['目前這站暫無直達班車，可前往彰化客運總站轉乘各線。'];
-    const choices = [];
-    for (const a of arrivals.slice(0, 3)) {
-      choices.push([a.atPlatform ? `立刻上車・${a.code}` : `搭 ${a.code}（${a.dirLabel.slice(0, 2)}）`, () => boardTransit(a.vid)]);
-    }
-    choices.push(['說話', openSay], ['關閉', () => {}]);
-    say(title || '彰化客運站牌', lines, false, choices);
+    transitMenu(stopId, title || '彰化客運站牌', 'bus', ['說話', openSay]);
   }
   function openTrainMenu(stationId, title) {
-    const arrivals = TR ? TR.nextAtStop(stationId, Date.now(), 'train') : [];
-    const lines = arrivals.length
-      ? ['台鐵縱貫線（彰化⇄花壇⇄大村⇄員林⇄永靖⇄社頭⇄田中⇄二水）',
-        ...arrivals.slice(0, 2).map((a) => `${a.dirLabel}：${a.atPlatform ? `月台停靠中（剩 ${a.dwellLeft} 秒）` : `約 ${a.etaSec} 秒進站`}`)]
-      : ['目前查無班次。'];
-    const choices = [];
-    for (const a of arrivals.slice(0, 2)) {
-      choices.push([`${a.atPlatform ? '立刻上車' : '搭上'}・${a.dirLabel.slice(0, 2)}區間車`, () => boardTransit(a.vid)]);
-    }
-    choices.push(['查看彰化地圖', () => Q.map?.open('changhua')], ['關閉', () => {}]);
-    say(title || '台鐵月台', lines, false, choices);
+    transitMenu(stationId, title || '台鐵月台', 'train', ['查看彰化地圖', () => Q.map?.open('changhua')]);
   }
   function useRoomSpot(sp) {
     const wallet = Q.prof.get(), mats = wallet.mats || {};
@@ -858,7 +892,7 @@ window.Q = window.Q || {};
     ctx.globalAlpha = 1;
   }
   function draw() {
-    const Wd = cv.width, H = cv.height, Z = TS * S, nowMs = Date.now();
+    const Wd = cv.width, H = cv.height, Z = TS * S, nowMs = TR.now();
     const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
     const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
     // ===== 室內畫面模式 =====
@@ -1017,7 +1051,7 @@ window.Q = window.Q || {};
   function move(dt) {
     // 搭乘公車／火車中：角色位置直接同步班車路線，不手動推車
     if (transitId && TR) {
-      const v = TR.vehicleById(transitId, Date.now());
+      const v = TR.vehicleById(transitId);
       if (!v) return alightTransit();
       me.x = me.rx = v.x; me.y = me.ry = v.y; me.d = v.d; me.m = v.moving ? 2 : 0; me.vx = me.vy = 0;
       return;
@@ -1086,6 +1120,7 @@ window.Q = window.Q || {};
   function tick(now, bg) {
     const dt = Math.max(0, Math.min(bg ? 1 : 0.1, (now - (last || now)) / 1000)); last = Math.max(last, now); t += dt;
     if (bg) { keys.clear(); if (Q.play) Q.play.step(dt, t, true); if (Q.map) Q.map.saveFog(); return; }
+    talk?.refresh?.();
     waterF = ((t * 2) | 0) % 2;
     move(dt);
     me.rx = me.x; me.ry = me.y;
@@ -1102,7 +1137,7 @@ window.Q = window.Q || {};
     const n = findNear();
     if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o && n.spot === near.spot && n.transit?.id === near.transit?.id && n.peer?.id === near.peer?.id && n.bridge?.id === near.bridge?.id && n.station?.id === near.station?.id && n.exit === near.exit)) near = n;
     // 提示：搭車狀態 → 室內互動 → 附近公車／人／建築／橋梁／物件 → 採集／攻擊
-    const tv = transitId && TR ? TR.vehicleById(transitId, Date.now()) : null;
+    const tv = transitId && TR ? TR.vehicleById(transitId) : null;
     const actHint = Q.isTouch ? '・點「互動」' : '・按 E';
     let tip = '';
     if (tv) {
@@ -1150,7 +1185,7 @@ window.Q = window.Q || {};
     gameFrame = requestAnimationFrame(step);
   }
   function close() {
-    run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
+    sample++; run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
     Q.play?.panel('');
     $('#townSay').hidden = true;
