@@ -797,18 +797,28 @@ window.Q = window.Q || {};
     }
     ctx.restore();
   }
+  function transitSprite(kind, d) {
+    const face = d === 0 ? 'front' : d === 3 ? 'back' : 'side';
+    return scenery(kind + '-' + face + '.png');
+  }
+  function transitLabelHeight(kind, d) {
+    const im = transitSprite(kind, d);
+    return Math.max(40, (ok(im) ? im.height : 32) + 8);
+  }
   function drawBus(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#172236', cream = '#fff8dc';
-    const im = side ? scenery('bus-side.png') : null;
+    const im = transitSprite(v.kind, v.d);
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(18,21,33,.36)';
     ctx.fillRect(side ? -30 : -14, -4, side ? 60 : 28, 6);
-    if (side && ok(im)) {
-      if (v.d === 1) ctx.scale(-1, 1);
+    if (ok(im)) {
+      if (side && v.d === 1) ctx.scale(-1, 1);
       ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
       // 路線辨識色標（車頂右側燈箱）
-      ctx.fillStyle = v.color; ctx.fillRect(Math.round(im.width / 2) - 14, -im.height + 6, 8, 4);
+      ctx.fillStyle = v.color;
+      if (side) ctx.fillRect(Math.round(im.width / 2) - 14, -im.height + 6, 8, 4);
+      else if (v.d === 0) ctx.fillRect(-8, -im.height + 14, 16, 4);
     } else if (side) {
       if (v.d === 1) ctx.scale(-1, 1);
       ctx.fillStyle = dark; ctx.fillRect(-26, -28, 52, 22);
@@ -836,12 +846,12 @@ window.Q = window.Q || {};
   function drawTrain(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#162133';
-    const im = side ? scenery('train-side.png') : null;
+    const im = transitSprite(v.kind, v.d);
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(15,20,34,.4)';
     ctx.fillRect(side ? -52 : -15, -4, side ? 104 : 30, 6);
-    if (side && ok(im)) {
-      if (v.d === 1) ctx.scale(-1, 1);
+    if (ok(im)) {
+      if (side && v.d === 1) ctx.scale(-1, 1);
       ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
     } else if (side) {
       if (v.d === 1) ctx.scale(-1, 1);
@@ -1001,7 +1011,7 @@ window.Q = window.Q || {};
     for (const v of activeTransit) {
       if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
       const tagTxt = v.stop ? `${v.code}・停靠 ${v.stop.n}` : `${v.code} 往${v.nextStop ? v.nextStop.n : ''}`;
-      label(tagTxt, sx(v.x), sy(v.y) - 34 * S, v.kind === 'train' ? '#9be0ff' : '#ffe88c', Math.round(fs * 0.82));
+      label(tagTxt, sx(v.x), sy(v.y) - transitLabelHeight(v.kind, v.d) * S, v.kind === 'train' ? '#9be0ff' : '#ffe88c', Math.round(fs * 0.82));
     }
     for (const br of WR.BRIDGES || []) {
       const sp = WR.bridgeSpan(br), x = sx(br.x + br.w / 2), y = sy(sp.mid);
@@ -1016,7 +1026,8 @@ window.Q = window.Q || {};
     for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
     for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {
-      const x = sx(o.rx), y = sy(o.ry) - (o.ride ? 42 : FOOT) * S - 4;
+      const height = isPubRide(o.ride) ? transitLabelHeight(o.ride, o.d) : o.ride ? 42 : FOOT;
+      const x = sx(o.rx), y = sy(o.ry) - height * S - 4 - (isPubRide(o.ride) ? fs : 0);
       label(name, x, y, o === me ? '#ffc93c' : '#ffffff');
       if (tt) label(tt, x, y - fs - 2, '#9fe0ff', Math.round(fs * 0.8));
       if (o.say && o.sayT > t) {
