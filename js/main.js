@@ -1528,7 +1528,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || screen === 'title' || $('#keysBox').matches(':popover-open')) return;   // 操作說明開著：Esc 只關說明
     // 物語有自己的 Esc 處理，先關閉當前面板，不要同時離開小鎮。
-    if (screen === 'town' && (Q.map?.isOpen() || Q.play?.isOpen() || Q.build?.isOn())) return;
+    if (screen === 'town' && (Q.town?.world?.inRoom?.() || Q.map?.isOpen() || Q.play?.isOpen() || Q.build?.isOn())) return;
     const b = screen === 'battle' ? $('#btnQuit') : [...document.querySelectorAll(`#${screen} [data-back], #${screen} #btnLeave`)].find((x) => x.offsetParent);
     if (b) b.click();
   });

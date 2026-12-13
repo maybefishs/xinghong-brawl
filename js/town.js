@@ -136,12 +136,13 @@ window.Q = window.Q || {};
       if (e.repeat && !k) return;
       if (!$('#townIntro').hidden) return;
       if (talk) {
+        if (e.code === 'Escape' && room) { talk = null; renderTalk(); return; }
         if (['KeyE','Enter','Space'].includes(e.code)) { e.preventDefault(); nextTalk(); }
         return;
       }
       if (Q.map?.isOpen()) { Q.map.key(e); return; }
       if (Q.play?.isOpen() && !['Escape','KeyI','Tab','KeyC'].includes(e.code)) return;
-      if (e.code === 'Escape' && room) { leaveRoom(); return; }
+      if (e.code === 'Escape' && room && !Q.play?.isOpen()) { leaveRoom(); return; }
       if (e.code === 'Escape' && Q.build?.isOn()) { Q.build.toggle(false); return; }
     }
     if (k) { e.preventDefault(); if (e.type === 'keydown') keys.add(k); else keys.delete(k); return; }
