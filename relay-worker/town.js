@@ -22,6 +22,43 @@ const XY = (x) => int(x, -4096, 4096);
 class WErr { constructor(code) { this.code = code; } }
 const fail = (c) => { throw new WErr(c); };
 
+const publicRide = k => TR.PUBLIC_RIDES.includes(k);
+
+// mv 沒有車次欄位。同站重疊時保留可能車次，分流後只縮小候選，不能中途換線。
+// 取樣涵蓋收包延遲和 HTTP Date 秒級校時誤差。座標只用來比對，不能單靠站牌放行。
+// HTTP Date ±500ms，取樣往返 1200ms 的中點最多另差 600ms。
+// 往過去再留 300ms 收包時間。容許的是同車班的時間偏移，不放寬站點半徑。
+const sampleOffsets = [0, -200, 200, -400, 400, -600, 600, -800, 800, -1000, 1000, -1200, 1200, -1400];
+function matchTrip(a, kind, x, y, now) {
+  const aboard = publicRide(a.ride);
+  if (aboard && a.ride !== kind) return null;
+  const candidates = aboard && a.trip?.length ? a.trip :
+    TR.vehiclesAt(now).filter(v => v.kind === kind).map(v => v.id);
+  const ids = [];
+  let best = Infinity, exit;
+  for (const id of candidates) {
+    let matched = false;
+    for (const dt of sampleOffsets) {
+      const v = TR.vehicleById(id, now + dt);
+      if (!v || v.kind !== kind || !Number.isFinite(v.speed)) continue;
+      if (!aboard && !TR.canBoard(v, a.x, a.y)) continue;
+      if (aboard && !a.trip && Math.hypot(a.x - v.x, a.y - v.y) > 12) continue;
+      const delta = Math.hypot(v.x - x, v.y - y);
+      if (delta > v.speed * 0.1 + 0.05) continue;
+      matched = true;
+      if (delta < best) { best = delta; exit = TR.alightPoint(v); }
+    }
+    if (matched) ids.push(id);
+  }
+  return ids.length ? { ids, exit } : null;
+}
+
+// 斷線也只保存本班最近的安全出口，避免下次登入落在鐵軌或水裡。
+function safePosition(a) {
+  if (!publicRide(a.ride) || !a.exit) return a;
+  return { x: a.exit[0] + 0.5, y: a.exit[1] + 0.5 };
+}
+
 export class Town {
   constructor(state, env) {
     this.ctx = state; this.env = env; this.sql = state.storage.sql;
@@ -58,7 +95,11 @@ export class Town {
   peers() { return this.ctx.getWebSockets().map((w) => [w, w.deserializeAttachment() || {}]).filter(([, a]) => a.id); }
   cast(o, skip) { const s = JSON.stringify(o); for (const [w] of this.peers()) if (w !== skip) try { w.send(s); } catch (e) { /* 關閉中 */ } }
   pub(a) { return { id: a.id, n: a.n, av: a.av, tt: a.tt, x: a.x, y: a.y, d: a.d, m: a.m || 0, ride: a.ride || '' }; }
-  save(a) { this.sql.exec('INSERT OR REPLACE INTO pos(id, x, y, d, at) VALUES(?,?,?,?,?)', a.id, a.x, a.y, a.d, Date.now()); a.saved = Date.now(); }
+  save(a) {
+    const { x, y } = safePosition(a);
+    this.sql.exec('INSERT OR REPLACE INTO pos(id, x, y, d, at) VALUES(?,?,?,?,?)', a.id, x, y, a.d, Date.now());
+    a.saved = Date.now();
+  }
 
   async webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > TOWN_MSG) return ws.close(1009, 'too big');
@@ -70,8 +111,9 @@ export class Town {
       ws.serializeAttachment({ pending: 1 });
       const r = await this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main')).fetch('https://players/api/me', { headers: { Authorization: 'Bearer ' + m.tok.slice(0, 40) } });
       if (r.status !== 200) return ws.close(4001, 'unauthorized');
-      const p = (await r.json()).profile, row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
-      for (const [w, o] of this.peers()) if (o.id === p.id) { w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
+      const p = (await r.json()).profile;
+      for (const [w, o] of this.peers()) if (o.id === p.id) { this.save(o); w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
+      const row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
       const me = { owned: IT.ownedVehicles(p.bag), id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: IT.VEHICLES,
@@ -79,42 +121,42 @@ export class Town {
       return this.cast({ t: 'join', p: this.pub(me) }, ws);
     }
     if (m.t === 'mv') {
-      if (now - (a.at || 0) < 40) return;   // 最多每秒 25 次
+      // 只有已經通過驗證的乘客能立刻下車，下車後即失去這次例外。
+      // 上車請求（含錯站）仍受一般移動的 40ms 限流。
+      const leaving = publicRide(a.ride) && !m.ride;
+      if (now - (a.at || 0) < 40 && !leaving) return;
       if (![m.x, m.y].every(Number.isFinite) || !int(m.d, 0, 3)) return;
       const B = WR.WORLD;
       let x = Math.min(B.x1 - 1, Math.max(B.x0, m.x)), y = Math.min(B.y1 - 1, Math.max(B.y0, m.y));
       // 持有權只來自登入與交易後的伺服器背包。舊版沒帶 ride 就沿用徒步。
       // 更新前已連線的玩家仍有 hasBike 快照，重連後改由完整背包核對。
       const owned = a.owned ?? (a.hasBike ? ['bike'] : []);
-      const isPub = (k) => !!TR.SPEED[k];
-      const pubOk = isPub(m.ride) && !!TR.nearVehicle(m.ride, x, y, now, 12);
-      const ride = pubOk ? m.ride : (IT.VEHICLES.includes(m.ride) && owned.includes(m.ride) ? m.ride : '');
-      const speed = isPub(ride) ? TR.SPEED[ride] : ride ? IT.ITEMS[ride].speed : TOWN.speed;
+      const aboard = publicRide(a.ride);
+      const trip = publicRide(m.ride) && matchTrip(a, m.ride, x, y, now);
+      let ride = trip ? m.ride : (IT.VEHICLES.includes(m.ride) && owned.includes(m.ride) ? m.ride : '');
       const elapsed = Math.max(0, Math.min(2, (now - (a.at || now)) / 1000));
       const distance = Math.hypot(x - a.x, y - a.y);
-      const boarding = isPub(ride) && a.ride !== ride;
-      const alighting = isPub(a.ride) && !ride;
-      const boardFromStop = boarding && !!TR.nearStop(ride, a.x, a.y, 8);
-      const budget = ride && WR.vehicleBudget(speed, elapsed, a.ride ? a.slack ?? 0 : (isPub(ride) ? speed * WR.MOVE_INTERVAL : 1), distance);
-      const invalid = (m.ride && !ride) || (
-        boarding ? !(distance <= 10 || boardFromStop) :
-        alighting ? distance > 10 && !TR.nearStop(a.ride, x, y, 8) :
-        isPub(ride) ? distance > speed * elapsed + speed * WR.MOVE_INTERVAL * 2 + 1 :
-        ride ? !budget.valid : distance > speed * 1.6 * elapsed + 0.5
-      );
-      if (invalid) {
-        x = a.x; y = a.y;
-        ws.send(JSON.stringify({ t: 'fix', x, y, ride: isPub(a.ride) ? '' : ride }));
+      const budget = ride && !trip && WR.vehicleBudget(IT.ITEMS[ride].speed, elapsed, a.ride ? a.slack ?? 0 : 1, distance);
+      let invalid = !!m.ride && !ride;
+      if (aboard && !trip) {
+        // 僅接受所搭班次的出口。偽造座標、換車或失去同步時一律回到安全站點。
+        const safe = safePosition(a);
+        invalid ||= !!ride || Math.hypot(x - safe.x, y - safe.y) > 0.05;
+        x = safe.x; y = safe.y; ride = '';
+      } else if (!trip) {
+        invalid ||= ride ? !budget.valid : distance > TOWN.speed * 1.6 * elapsed + 0.5;
+        if (invalid) { x = a.x; y = a.y; }
       }
+      if (invalid) ws.send(JSON.stringify({ t: 'fix', x, y, ride }));
       Object.assign(a, { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: m.d,
-        m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride: invalid && isPub(ride) ? '' : ride,
-        slack: ride ? (boarding ? speed * WR.MOVE_INTERVAL : budget.slack) : 0 });
+        m: invalid ? 0 : m.m === 2 ? 2 : m.m ? 1 : 0, at: now, ride,
+        trip: trip?.ids, exit: trip?.exit, slack: budget?.slack ?? 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);
     }
     if (m.t === 'home' && now - (a.home || 0) > 3000) {   // 回小鎮（倒下、或自己想回去）：伺服器把位置設回出生點，用 fix 通知自己
-      Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, ride: '', at: now, home: now }); this.save(a); ws.serializeAttachment(a);
+      Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, ride: '', trip: undefined, exit: undefined, slack: 0, at: now, home: now }); this.save(a); ws.serializeAttachment(a);
       ws.send(JSON.stringify({ t: 'fix', x: a.x, y: a.y, ride: '' }));
       return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: 0, m: 0, ride: '' }, ws);
     }

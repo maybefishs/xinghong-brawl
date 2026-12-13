@@ -13,7 +13,7 @@ const reg = async (nick, avatar) => {
 function open(tok, origin = ORIGIN) {
   const ws = new WebSocket(WS, { headers: { Origin: origin } }), q = [], waiters = [];
   const c = { ws, q, closed: null };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); const i = waiters.findIndex((w) => w.t === m.t && w.match(m)); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'init') c.speed = m.map.speed; const i = waiters.findIndex((w) => w.t === m.t && w.match(m)); if (i >= 0) waiters.splice(i, 1)[0].ok(m); else q.push(m); };
   ws.onclose = (e) => { c.closed = e.code; for (const w of waiters.splice(0)) w.no(new Error('closed ' + e.code)); };
   c.ready = new Promise((ok, no) => { ws.onopen = () => { if (tok) ws.send(JSON.stringify({ t: 'auth', tok })); ok(); }; ws.onerror = no; });
   c.wait = (t, ms = 3000, match = () => true) => { const i = q.findIndex((m) => m.t === t && match(m)); if (i >= 0) return Promise.resolve(q.splice(i, 1)[0]);
@@ -141,10 +141,27 @@ t('沙盒：亂送資料不會壞', async () => {
 });
 
 // ===== 第二批：採集、合成、商店、吃東西（背包在 Players，位置／距離在 Town）=====
-const walk = async (c, from, to) => {   // 一步 1 格、每 110ms 一步（跑速上限內），伺服器只看距離不看牆
-  let [x, y] = from;
-  for (;;) { const dx = to[0] - x, dy = to[1] - y, d = Math.hypot(dx, dy); if (d < 0.01) break; const s = Math.min(1, d); x += dx / d * s; y += dy / d * s; await sleep(110); c.send({ t: 'mv', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, d: 0, m: 2 }); }
-  await sleep(150); return [x, y];
+const walk = async (c, from, to) => {   // 使用伺服器給的跑速，保留 10ms 收包抖動空間，不依賴額外的距離容忍值
+  assert.ok(Number.isFinite(c.speed) && c.speed > 0);
+  const stride = c.speed * WR.MOVE_INTERVAL;
+  const pending = new Set(c.q);
+  let [x, y] = from, corrections = 0;
+  for (;;) {
+    await sleep(WR.MOVE_INTERVAL * 1000 + 10);
+    // 真實客戶端也會從拉回的位置繼續跑。若反覆失同步要明確失敗。
+    // 只消費這段步行收到的修正，避免後面的 home 誤讀之前的 fix。
+    for (const m of c.q.filter(m => m.t === 'fix' && !pending.has(m))) {
+      c.q.splice(c.q.indexOf(m),1);
+      assert.ok(++corrections <= 3, '步行反覆被拉回 ' + JSON.stringify({from,to,m}));
+      console.info('walk correction', m.x, m.y);
+      x = m.x; y = m.y;
+    }
+    const dx = to[0] - x, dy = to[1] - y, d = Math.hypot(dx,dy);
+    if (d < 0.01) return [x,y];
+    const step = Math.min(stride,d);
+    x += dx / d * step; y += dy / d * step;
+    c.send({ t:'mv', x:Math.round(x*100)/100, y:Math.round(y*100)/100, d:0, m:2 });
+  }
 };
 t('採集、合成、商店、吃東西', async () => {
   const tk = await reg('採集者', 4); await earn(tk);   // 75 金幣
@@ -220,6 +237,8 @@ t('腳踏車：未持有不能騎、商店限購與扣款、同步、超速修�
     assert.equal((await op(a,{op:'craft',r:'bike'})).e, 'funds');
     const [x,y] = Q.TOWN_MAP.buildings.find(t=>t.act==='shop').door.map(n=>n+.5);
     await walk(a,[init.me.x,init.me.y],[x,y]);
+    const arrived = b.q.filter(m=>m.t==='mv' && m.id===init.you).at(-1);
+    assert.deepEqual([arrived?.x,arrived?.y],[x,y],'買車前確認伺服器已接受抵達商店');
     const result = await Promise.all([op(a,{op:'craft',r:'buy_bike'}),op(a,{op:'craft',r:'buy_bike'})]);
     assert.ok(result.some(r=>r.e==='have_one'));
     const got = result.find(r=>r.wal);
@@ -420,39 +439,90 @@ if (process.env.TOWN_JOURNEY === '1') t('不打競技也能由零開始，採集
     } finally { again.ws.close(); }
   } finally { c.ws.close(); }
 });
-t('大眾運輸（公車與台鐵）：零金幣免費上車、沿班次同步移動、下車及防偽造拉回', async () => {
-  const TR = globalThis.Q.TRANSIT;
+// 等實際進站，不追一台在步行途中早已離開原處的車。
+async function atPlatform(stop, kind, remaining = 2) {
+  const tr = Q.TRANSIT;
+  const until = Date.now() + 90000;
+  while (Date.now() < until) {
+    const next = tr.nextAtStop(stop, Date.now(), kind).find(v => v.atPlatform && v.dwellLeft >= remaining);
+    if (next) return tr.vehicleById(next.vid);
+    await sleep(180);
+  }
+  assert.fail('等不到進站班次 ' + stop);
+}
+const riding = v => ({ t:'mv', x:+v.x.toFixed(2), y:+v.y.toFixed(2), d:v.d, m:v.moving ? 2 : 0, ride:v.kind });
+const off = ([x,y]) => ({ t:'mv', x:x+.5, y:y+.5, d:0, m:0, ride:'' });
+const position = p => [p.x,p.y,p.ride];
+
+t('大眾運輸：公車上車、跟車、下車和舊版步行，旁觀與本人一致', async () => {
   const rider = open(await reg('搭車旅人', 2)), viewer = open(await reg('月台觀眾', 4));
   try {
-    await Promise.all([rider.ready, viewer.ready]);
+    await Promise.all([rider.ready,viewer.ready]);
     const ri = await rider.wait('init'); await viewer.wait('init');
-    // 1. 亂偽造不在班車附近的 ride:'train' 應被伺服器拉回
+    assert.equal(ri.wal.coins,0);
+    const seen = () => viewer.moveOf(ri.you);
     await sleep(110);
-    rider.send({ t: 'mv', x: -160, y: 150, d: 0, m: 2, ride: 'train' });
-    const bad = await rider.wait('fix');
-    assert.equal(bad.ride, '');
-    // 2. 走到一台公車附近上車並隨班次移動，旁觀者應收到 ride:'bus'
-    const bus = TR.vehiclesAt(Date.now()).find((v) => v.kind === 'bus');
-    assert.ok(bus);
-    await walk(rider, [bad.x, bad.y], [bus.x, bus.y]);
-    const nowBus = TR.vehicleById(bus.id, Date.now());
+    for (let n=0;n<8;n++) rider.send({t:'mv',x:-160,y:150,d:0,m:2,ride:'train'});
+    assert.deepEqual(position(await rider.wait('fix')),[24.5,28.5,'']);
+    assert.deepEqual(position(await seen()),[24.5,28.5,'']);
+    await sleep(150);
+    assert.ok(!rider.q.some(m=>m.t==='fix'),'短時間連發的錯站上車請求應被限流');
+    assert.ok(!viewer.q.some(m=>m.t==='mv' && m.id===ri.you),'不得重複廣播');
+    await walk(rider,[ri.me.x,ri.me.y],[10.5,17.5]);
     viewer.q.length = 0;
+    const bus = await atPlatform('bus','bus');
+    rider.send(riding(bus));
+    assert.deepEqual(position(await seen()),[10.5,17.5,'bus']);
+    await sleep(bus.dwellLeft*1000+1600);
+    const next = Q.TRANSIT.vehicleById(bus.id);
+    assert.ok(next.moving);
+    for (const offset of [-1200, 1000, 0]) {
+      const sample = Q.TRANSIT.vehicleById(bus.id, Date.now() + offset);
+      assert.equal(sample.speed, Q.TRANSIT.SPEED.bus);
+      rider.send(riding(sample));
+      assert.deepEqual(position(await seen()),position(riding(sample)), '同班公車時差 '+offset+'ms');
+      if (offset) await sleep(110);
+    }
+    rider.send(off(Q.TRANSIT.alightPoint(next))); // 緊接上一包，不可吞掉
+    assert.deepEqual(position(await seen()),[10.5,17.5,'']);
     await sleep(110);
-    rider.send({ t: 'mv', x: Math.round(nowBus.x * 100) / 100, y: Math.round(nowBus.y * 100) / 100, d: nowBus.d, m: 2, ride: 'bus' });
-    const seen1 = await viewer.moveOf(ri.you);
-    assert.equal(seen1.ride, 'bus');
-    // 繼續跟隨公車移動一小段
-    await sleep(300);
-    const nextBus = TR.vehicleById(bus.id, Date.now());
-    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: nextBus.d, m: 2, ride: 'bus' });
-    const seen2 = await viewer.moveOf(ri.you);
-    assert.equal(seen2.ride, 'bus');
-    // 下車回步行
-    await sleep(110);
-    rider.send({ t: 'mv', x: Math.round(nextBus.x * 100) / 100, y: Math.round(nextBus.y * 100) / 100, d: 0, m: 0, ride: '' });
-    const seen3 = await viewer.moveOf(ri.you);
-    assert.equal(seen3.ride, '');
+    rider.send({t:'mv',x:10.5,y:17.8,d:0,m:1});
+    assert.deepEqual(position(await seen()),[10.5,17.8,'']);
+    assert.ok(!rider.q.some(m=>m.t==='fix'));
   } finally { rider.ws.close(); viewer.ws.close(); }
+});
+
+t('台鐵：拒絕錯站、錯誤下車、跳班，重連回安全出口', async () => {
+  const tok=await reg('鐵道旅人',3), rider=open(tok), viewer=open(await reg('同站夥伴',1));
+  let again;
+  try {
+    await Promise.all([rider.ready,viewer.ready]);
+    const ri=await rider.wait('init'); await viewer.wait('init');
+    const seen=()=>viewer.moveOf(ri.you);
+    await walk(rider,[ri.me.x,ri.me.y],[7.5,9.5]);
+    viewer.q.length=0;
+    const far=()=>Q.TRANSIT.vehiclesAt().find(v=>v.kind==='train' && v.y>60);
+    const corrected=async () => {
+      assert.deepEqual(position(await rider.wait('fix')),[7.5,9.5,'']);
+      assert.deepEqual(position(await seen()),[7.5,9.5,'']);
+    };
+    rider.send(riding(far())); await corrected();
+    const train=await atPlatform('tra','train',4);
+    const board=async () => {
+      await sleep(80);
+      rider.send(riding(train));
+      assert.deepEqual(position(await seen()),position(riding(train)));
+    };
+    await board();
+    rider.send(off([96,212])); await corrected();
+    await board(); await sleep(100);
+    rider.send(riding(far())); await corrected();
+    await board();
+    rider.ws.close(); await viewer.wait('bye',3000,m=>m.id===ri.you);
+    again=open(tok); await again.ready;
+    assert.deepEqual(position((await again.wait('init')).me),[7.5,9.5,'']);
+    assert.deepEqual(position((await viewer.wait('join',3000,m=>m.p.id===ri.you)).p),[7.5,9.5,'']);
+  } finally { rider.ws.close(); viewer.ws.close(); again?.ws.close(); }
 });
 let fail = 0;
 for (const [name, fn] of tests) {
