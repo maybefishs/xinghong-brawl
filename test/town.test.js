@@ -229,3 +229,74 @@ test('原始世界徒步從廣場可到芳苑，建材商店已開放', () => {
   assert.ok(seen.has([dest.x,dest.y].join(',')));
   assert.equal(M.buildings.find(b => b.act === 'shop').state, 'open');
 });
+
+require('../js/world/highways.js');
+require('../js/world/geography.js');
+
+test('五條省道及聯絡道的每段都能通過，斜行不切過障礙', () => {
+  const w = WR.store(WR.registry(ASSETS)), names = new Set();
+  for (const [name, points] of Q.highways) {
+    if (name.startsWith('台')) names.add(name);
+    const seen = new Set();
+    let [x,y] = points[0];
+    for (const [u,v] of points.slice(1)) {
+      const dx = Math.sign(u-x), dy = Math.sign(v-y);
+      assert.ok(!dx || !dy || Math.abs(u-x) === Math.abs(v-y));
+      while (x !== u || y !== v) {
+        const where = name + ' ' + [x,y];
+        assert.ok(!seen.has(x+','+y), '路線折返 ' + where);
+        seen.add(x+','+y);
+        assert.ok(Q.geography.at(w,x,y), where);
+        assert.ok(!w.solid(x+dx,y) && !w.solid(x,y+dy), where);
+        x += dx; y += dy;
+      }
+    }
+    assert.ok(Q.geography.at(w,x,y), name);
+  }
+  assert.deepEqual([...names].sort(), ['台1','台14','台17','台19','台76']);
+});
+
+test('地標固定於公有或不可認領區域，舊建物門口、城鎮與地標彼此可達', () => {
+  const w = WR.store(WR.registry(ASSETS)), geo = Q.geography;
+  const queue = [M.spawn], seen = new Set([M.spawn.join(',')]);
+  for (let i=0; i<queue.length; i++) {
+    const [x,y] = queue[i];
+    for (const [a,b] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+      const id = a+','+b;
+      if (seen.has(id) || w.solid(a,b)) continue;
+      if (!WR.inTown(a,b) && !geo.at(w,a,b) && !WR.safeAt(a,b)) continue;
+      seen.add(id); queue.push([a,b]);
+    }
+  }
+  const all = [...WR.PLACES,...geo.places];
+  assert.equal(new Set(all.map(p => p.id)).size, WR.PLACES.length+6);
+  for (const p of all) assert.ok(seen.has(p.x+','+p.y), p.n);
+  for (const b of geo.buildings) {
+    assert.ok(seen.has(b.door.join(',')), b.n);
+    if (!b.id) continue;
+    assert.ok(fs.existsSync(path.join(root,'art/town',b.img)));
+    for (const [x,y] of [...WR.cells(b,b.x,b.y), b.door]) {
+      const lot = WR.lotOf(x,y);
+      assert.ok(WR.isPublicLot(...lot) || !WR.lotInside(...lot), b.n);
+      assert.notEqual(WR.canPaint(w,'any',x,y,'grass'), '', b.n);
+      assert.notEqual(WR.canPlace(w,{pub:true},x,y,'any'), '', b.n);
+    }
+    assert.equal(geo.places.find(p=>p.id===b.id).x, b.door[0]);
+  }
+  const street = geo.landmarks.find(b => b.id === 'lukang-street');
+  for (const [x,y] of WR.cells(street,street.x,street.y))
+    assert.equal(geo.at(w,x,y),null);
+});
+
+test('道路避讓已認領土地及覆寫地形，釋出且還原後恢復', () => {
+  const w = WR.store(WR.registry(ASSETS)), at = () => Q.geography.at(w,-32,17);
+  const [lx,ly] = WR.lotOf(-32,17);
+  assert.equal(at().name,'鹿港聯絡道');
+  w.apply({e:'l', lx,ly,l:{ow:'me',co:[]}});
+  assert.equal(at(),null);
+  w.apply({e:'t',x:-32,y:17,t:WR.T.grass});
+  w.apply({e:'l',lx,ly,l:null});
+  assert.equal(at(),null);
+  w.apply({e:'t',x:-32,y:17,t:null});
+  assert.equal(at().name,'鹿港聯絡道');
+});

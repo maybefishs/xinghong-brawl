@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="256" viewBox="0 0 32 128" shape-rendering="crispEdges">
+<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#727886"/><stop offset=".34" stop-color="#44495f"/><stop offset=".49" stop-color="#24283e"/><stop offset=".66" stop-color="#44495f"/><stop offset="1" stop-color="#727886"/></linearGradient><pattern id="wall" width="4" height="8" patternUnits="userSpaceOnUse"><path fill="#b3a795" d="M0 0h4v8H0z"/><path fill="#686777" d="M0 0h4v1H0zM3 0h1v8H3z"/></pattern></defs>
+<path fill="url(#s)" d="M0 0h32v128H0z"/><path fill="url(#wall)" d="M0 0l5 36v56l-5 36zM32 0l-5 36v56l5 36z"/>
+<path stroke="#ffdf75" d="M15 0v128m2-128v128"/><path stroke="#fff6db" stroke-dasharray="6 4" d="M8 0v128M24 0v128"/>
+<path fill="#f0edcf" d="M10 15l2 3 2-3h-1v-4h-2v4zm8 1l2-3 2 3h-1v4h-2v-4zm-8 96l2 3 2-3h-1v-4h-2v4zm8 1l2-3 2 3h-1v4h-2v-4z"/>
+<path stroke="#303446" stroke-width="2" d="M0 42h32M0 86h32"/><path stroke="#ffbd46" stroke-width="2" stroke-dasharray="3 2" d="M0 42h32M0 86h32"/><path stroke="#ffe49c" stroke-dasharray="4 6" stroke-width="2" d="M4 33v62M28 33v62"/>
+</svg>

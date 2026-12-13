@@ -58,10 +58,11 @@ window.Q = window.Q || {};
     await Promise.all([
       loadOnce('css/town.css'), loadOnce('art/world/assets.json'),
       loadOnce('js/town-map.js', 'TOWN_MAP'), loadOnce('js/world/items.js', 'ITEMS'),
-      loadOnce('js/world/regions.js', 'regions'),
+      loadOnce('js/world/regions.js', 'regions'), loadOnce('js/world/highways.js', 'highways'),
     ]);
     // 上一層全部就緒才執行相依程式，斷線不會留下半個 Q.town。
     await loadOnce('js/world/rules.js', 'WR');
+    await loadOnce('js/world/geography.js', 'geography');
     await loadOnce('js/town.js', 'town');
     await Promise.all([loadOnce('js/world/build.js', 'build'), loadOnce('js/world/play.js', 'play'), loadOnce('js/world/map.js', 'map')]);
   }

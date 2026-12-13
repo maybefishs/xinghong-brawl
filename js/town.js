@@ -3,7 +3,7 @@
 window.Q = window.Q || {};
 (function (Q) {
   // 角色一格大小：32×32、腳底在第 31 列；每方向 11 格 idle0 idle1 walk0-3 run0-3 hit（Flow 重畫，tools/artkit/chibi.py 產生）
-  const M = Q.TOWN_MAP, TS = 32, FW = 32, FH = 32, FOOT = 31, NF = 11, R = 0.3;
+  const M = Q.TOWN_MAP, geo = Q.geography, TS = 32, FW = 32, FH = 32, FOOT = 31, NF = 11, R = 0.3;
   const WALK = 4, RUN = 6.5;   // 每秒幾格；RUN＝伺服器 TOWN.speed（防瞬移上限，test/town.test.js 比對）
   const XIAOMI = 9;   // chars1.png 第 10 列：小米
   const $ = (s) => document.querySelector(s);
@@ -11,7 +11,7 @@ window.Q = window.Q || {};
   const load = (f) => { const i = new Image(); i.src = 'art/town/' + f; return i; };
   const A = { chars: load('chars1.png'), tiles: load('tiles.png') };
   const ART = {};   // 建築、小物件（Colab 像素圖；還沒載到就畫色塊頂著）
-  const scenery = k => ART[k] || (ART[k] = load(k + '.png'));
+  const scenery = k => ART[k] || (ART[k] = load(k.endsWith('.svg') ? k : k + '.png'));
   const ok = (i) => i && i.complete && i.naturalWidth > 0;
   // 第三階段：沙盒世界。規則、世界狀態、素材登錄表都跟伺服器同一份（js/world/rules.js、art/world/assets.json）
   const WR = Q.WR, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
@@ -54,6 +54,7 @@ window.Q = window.Q || {};
         c.g.drawImage(A.tiles, k * TS, 0, TS, TS, i * TS, j * TS, TS, TS);
         if (L) { lk++; c.g.fillStyle = 'rgba(28,30,52,.62)'; c.g.fillRect(i * TS, j * TS, TS, TS); if ((x + y) % 4 === 0) { c.g.fillStyle = 'rgba(255,255,255,.08)'; c.g.fillRect(i * TS, j * TS + 15, TS, 2); } }
       }
+      if (c.dirty) geo.paint(c.g, W, cx, cy, TS);
       if (c.dirty && lk === CH * CH && (cx + cy) % 2 === 0) {
         c.g.font = '900 24px system-ui, sans-serif'; c.g.textAlign = 'center'; c.g.fillStyle = 'rgba(255,255,255,.35)'; c.g.fillText('未開放', CH * TS / 2, CH * TS / 2 + 8);
       }
@@ -61,7 +62,11 @@ window.Q = window.Q || {};
     }
     return c;
   }
-  const dirtyAt = (x, y) => { const c = GR.get(WR.chunkOf(x, y).join(',')); if (c) c.dirty = true; };
+  function dirtyChunk(cx, cy) {
+    const c = GR.get(cx + ',' + cy);
+    if (c) c.dirty = true;
+    Q.map?.invalidate(cx, cy);
+  }
 
   // ===== 世界資料：看得到的 chunk 跟伺服器要；收到就把那一塊整個換成伺服器的版本 =====
   const chunks = Q.regions.requests();
@@ -96,10 +101,14 @@ window.Q = window.Q || {};
     for (const k of [...W.gone.keys()]) { const [x, y] = k.split(',').map(Number); if (inC(x, y)) W.gone.delete(k); }
     for (const [x, y, ms] of m.g || []) W.apply({ e: 'n', x, y, ms });   // 被採過、還沒長回來的採集點
     chunks.received(m.cx, m.cy);
-    const c = GR.get(m.cx + ',' + m.cy); if (c) c.dirty = true;
+    dirtyChunk(m.cx, m.cy);
   }
   function worldEvents(evs) {
-    for (const ev of evs) { W.apply(ev); if (ev.e === 't') dirtyAt(ev.x, ev.y); }
+    for (const ev of evs) {
+      W.apply(ev);
+      if (ev.e === 't') dirtyChunk(...WR.chunkOf(ev.x,ev.y));
+      if (ev.e === 'l') dirtyChunk(...WR.chunkOf(ev.lx * WR.LOT, ev.ly * WR.LOT));
+    }
     if (Q.build) Q.build.changed();
   }
   // 建造動作：送出 → 等伺服器回 ok／err（同一個流水號）
@@ -220,7 +229,7 @@ window.Q = window.Q || {};
   const ACTIVE = new Set(['seat', 'bed', 'light', 'sign', 'notice', 'portal', 'fortune', 'storage', 'shop']);
   const fnOf = (d) => (d.fn || []).find((f) => ACTIVE.has(f.type));
   function targets() {
-    const list = M.buildings.map((b) => ({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b }));
+    const list = geo.buildings.map((b) => ({ x: b.door[0] + 0.5, y: b.door[1] + 0.5, b }));
     list.push({ x: npc.x, y: npc.y, npc: 1 });
     for (const o of W.objs.values()) {
       const d = DEFS[o.d]; if (!d || !fnOf(d) || Math.abs(o.x - me.x) > 6 || Math.abs(o.y - me.y) > 6) continue;
@@ -254,6 +263,7 @@ window.Q = window.Q || {};
     if (n.o) return useObj(n.o, n.d);
     if (n.npc) return say('小米', XIAOMI_LINES, true);
     const b = n.b, wallet = Q.prof.get(), mats = wallet.mats || {};
+    if (b.act === 'landmark') return say(b.n, [b.note]);
     if (b.act === 'games') return say(b.n, ['想玩哪一個？玩完回首頁點「星鴻物語」就能回到小鎮。'], false, [
       ['星鴻快打', () => leaveTo('brawl')], ['玩命關頭', () => leaveTo('kart')], ['星鴻爆爆樂', () => leaveTo('pop')]]);
     if (b.act === 'hall') return say(b.n, ['這裡展示大家的排行和成就。'], false, [['看排行', () => openMeta('#btnLb')], ['看成就紀錄', () => openMeta('#btnAchv')]]);
@@ -365,6 +375,10 @@ window.Q = window.Q || {};
     ctx.setTransform(S, 0, 0, S, -ox, -oy); ctx.imageSmoothingEnabled = false;
     for (let cy = Math.floor(vy0 / CH); cy <= Math.floor(vy1 / CH); cy++) for (let cx = Math.floor(vx0 / CH); cx <= Math.floor(vx1 / CH); cx++)
       if (cx * CH < WB.x1 && cy * CH < WB.y1 && (cx + 1) * CH > WB.x0 && (cy + 1) * CH > WB.y0) ctx.drawImage(groundChunk(cx, cy).cv, cx * CH * TS, cy * CH * TS);
+    for (const b of geo.landmarks) if (b.ground) {
+      const im = scenery(b.img);
+      if (ok(im)) ctx.drawImage(im, b.x * TS, b.y * TS, b.w * TS, b.h * TS);
+    }
     // 玩家放的物件：地板層（地板、橋）直接鋪；主層（牆、家具、建築）跟角色一起排前後
     const vis = [];
     for (const o of W.objs.values()) if (o.x >= vx0 - 8 && o.x <= vx1 + 1 && o.y >= vy0 - 1 && o.y <= vy1 + 8 && DEFS[o.d]) vis.push(o);
@@ -373,12 +387,18 @@ window.Q = window.Q || {};
     // 由上往下畫（腳的位置越下面越晚畫，才會擋住後面的東西）
     const list = [];
     for (const o of vis) if (WR.layerOf(DEFS[o.d]) === 'main') list.push([o.y + (DEFS[o.d].h || 1) - 0.01, () => drawObj(o)]);
-    for (const b of M.buildings) if (b.x + b.w >= vx0 - 2 && b.x <= vx1 + 2 && b.y + b.h >= vy0 - 2 && b.y <= vy1 + 6) list.push([b.y + b.h, () => {
+    for (const b of geo.buildings) if (!b.ground && b.x + b.w >= vx0 - 2 && b.x <= vx1 + 2 && b.y + b.h >= vy0 - 2 && b.y <= vy1 + 6) list.push([b.y + b.h, () => {
       const im = scenery(b.img), bx = (b.x + b.w / 2) * TS, by = (b.y + b.h) * TS;
-      if (ok(im)) ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
+      if (ok(im)) {
+        // 可穿越的街廊或屋簷不遮住走到後方的玩家。
+        const behind = o => Math.abs(o.rx * TS - bx) < im.width/2 + TS/2 && o.ry*TS < by && o.ry*TS > by-im.height;
+        if (b.id && (behind(me) || Array.from(others.values()).some(behind))) ctx.globalAlpha = 0.4;
+        ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
+        ctx.globalAlpha = 1;
+      }
       else { ctx.fillStyle = b.state === 'site' ? '#b58b5a' : '#d9cbb0'; ctx.fillRect(b.x * TS, (b.y - 1) * TS, b.w * TS, (b.h + 1) * TS); }
     }]);
-    for (const p of M.props) if (p.x >= vx0 - 4 && p.x <= vx1 + 2 && p.y >= vy0 - 2 && p.y <= vy1 + 4) list.push([p.y + 1, () => {
+    for (const p of geo.props) if (p.x >= vx0 - 4 && p.x <= vx1 + 2 && p.y >= vy0 - 2 && p.y <= vy1 + 4) list.push([p.y + 1, () => {
       const im = scenery(p.k); if (!ok(im)) return;
       ctx.drawImage(im, Math.round((p.x + (p.w || 1) / 2) * TS - im.width / 2), (p.y + 1) * TS - im.height);
     }]);
@@ -399,7 +419,7 @@ window.Q = window.Q || {};
     if (night) {
       ctx.globalCompositeOperation = 'lighter';
       const glow = (x, y, r) => { const g = ctx.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), r * Z); g.addColorStop(0, 'rgba(255,200,110,.42)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(sx(x) - r * Z, sy(y) - r * Z, r * 2 * Z, r * 2 * Z); };
-      for (const p of M.props) if (p.k === 'lamp') glow(p.x + 0.5, p.y - 1.2, 2.4);
+      for (const p of geo.props) if (p.k === 'lamp') glow(p.x + 0.5, p.y - 1.2, 2.4);
       for (const o of vis) { const d = DEFS[o.d], f = (d.fn || []).find((k) => k.type === 'light'); if (f && o.dt.on) glow(o.x + (d.w || 1) / 2, o.y + (d.h || 1) - (ok(img(d.img)) ? img(d.img).height / TS * 0.8 : 1), d.glow || 2.4); }
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -407,13 +427,13 @@ window.Q = window.Q || {};
     const fs = Math.round(16 * Wd / (cv.clientWidth || Wd));
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     const label = (txt, x, y, col, size = fs) => { ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = '#23222e'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y); };
-    for (const b of M.buildings) {
+    for (const b of geo.buildings) {
       if (b.state === 'soon' && near?.b !== b) continue;
       const im = ART[b.img], top = ok(im) ? b.y + b.h - im.height / TS : b.y - 1;   // 名牌放在建築圖上緣之上
       const x = sx(b.x + b.w / 2), y = sy(top - 0.25);
-      if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.state === 'site' ? '#ffc93c' : '#ffffff', Math.round(fs * 0.9));
+      if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(b.n + (b.state === 'soon' ? '（準備中）' : ''), x, y, b.id ? '#ffe59b' : '#ffffff', Math.round(fs * 0.9));
     }
-    for (const p of WR.PLACES) if (!p.town) { const x = sx(p.x + 0.5), y = sy(p.y - 3.2); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.5)); }   // 鄉鎮名
+    for (const p of WR.PLACES) if (!p.town && !geo.places.some(l => Math.hypot(l.x-p.x,l.y-p.y) < 6)) { const x = sx(p.x + 0.5), y = sy(p.y - 3.2); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(p.n, x, y, '#ffe9a8', Math.round(fs * 1.5)); }   // 鄉鎮名
     for (const o of vis) if (o.n) { const d = DEFS[o.d], im = img(d.img); label(o.n, sx(o.x + (d.w || 1) / 2), sy(o.y + (d.h || 1) - (ok(im) ? im.height / TS : 1) - 0.25), '#ffe9a8', Math.round(fs * 0.85)); }
     for (const [k, l] of W.lots) if (l.n) { const [lx, ly] = k.split(',').map(Number), x = sx((lx + 0.5) * WR.LOT), y = sy(ly * WR.LOT + 0.6); if (x > -200 && x < Wd + 200 && y > -50 && y < H + 50) label(l.n + (l.use ? '・' + l.use : ''), x, y, '#bff5c8', Math.round(fs * 0.9)); }
     const tag = (o, name, tt) => {

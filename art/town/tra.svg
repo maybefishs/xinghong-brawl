@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="112" viewBox="0 0 72 56" shape-rendering="crispEdges">
+<defs>
+<pattern id="windows" width="6" height="10" patternUnits="userSpaceOnUse"><path fill="#36526b" d="M0 0h6v10H0z"/><path fill="#7cbac8" d="M1 1h4v5H1z"/><path fill="#bfdeda" d="M1 1h3v1H1z"/><path fill="#ebd5ad" d="M5 0h1v10H5z"/></pattern>
+<g id="palm"><path fill="#674338" d="M0 0h3v20H0z"/><path stroke="#bc8254" stroke-dasharray="2 1" d="M1 2v17"/><path fill="#234b43" d="M-6 2l2-3h3l-3-3h4l2 3 4-4h3L5-1h3l3 4-6-1 1 6-4-5-5 5 1-6-5 3z"/><path fill="#5f9848" d="M-6 0h6l-3-4 5 3 6-4-4 5 6 2-7-1 1 4-3-4-4 4 1-5-5 3z"/><path fill="#aec75d" d="M-5 0h5v1h-5zm8-2h3v1H3z"/></g></defs>
+<path fill="#342e40" d="M2 14h68v37H2zM18 6h36v14H18z"/>
+<path fill="#ad9e95" d="M3 15h66v35H3z"/><path fill="#ffe6b7" d="M4 16h64v30H4z"/>
+<path fill="#7d6c63" d="M4 14h64l-4-6H8z"/><path fill="#c0b4a8" d="M6 13h60l-3-4H9z"/>
+<path fill="url(#windows)" d="M5 19h62v11H5zM6 34h60v14H6z"/>
+<path fill="#e7c5a2" stroke="#57424a" d="M18 7h36v25H18z"/><path fill="#fff0cd" d="M19 9h34v20H19z"/>
+<path fill="#9e5744" d="M17 6h38v3H17z"/><path fill="#ffb787" d="M18 6h36v1H18z"/>
+<path fill="url(#windows)" d="M20 14h32v16H20z"/><path fill="#d3b78d" d="M28 10h16v20H28z"/>
+<path fill="#fff4d2" d="M29 10h14v20H29z"/><circle cx="36" cy="15" r="5" fill="#2d6494"/><path stroke="white" fill="none" d="M32 14h8m-6 2h4m-2-2v5"/>
+<path fill="#293443" d="M30 22h12v5H30z"/><path stroke="#ff8354" d="M31 23v3m2-3v3m2-3v1m0 1v1m2-3h1v3h-1zm3 0h1v3h-1z"/>
+<path fill="#3f4555" d="M17 33h38v17H17z"/><path fill="#202439" d="M19 35h34v14H19z"/><path fill="#ffda8e" d="M21 38h30v1H21z"/>
+<path fill="#ede6d1" d="M10 33h2v17h-2zm9 0h2v17h-2zm10 0h2v17h-2zm12 0h2v17h-2zm10 0h2v17h-2zm9 0h2v17h-2z"/>
+<path fill="#916155" stroke="#423343" d="M2 29h68l2 5H0z"/><path fill="#f9d398" d="M1 33h70v2H1z"/><path fill="#ba543e" d="M15 31h42v2H15z"/>
+<path fill="#cac5b8" stroke="#62596a" d="M11 49h50l3 5H8z"/><path stroke="#f6e6c9" d="M11 50h50m-51 2h52"/>
+<use href="#palm" x="5" y="31"/><use href="#palm" x="64" y="31"/>
+<path fill="#745345" d="M0 49h12v4H0zm60 0h12v4H60z"/><path fill="#649449" d="M0 48h12v2H0zm60 0h12v2H60z"/>
+</svg>

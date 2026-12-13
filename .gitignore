@@ -2,6 +2,7 @@
 assets/
 tools/*
 !tools/prepare_pop_art.py
+!tools/prepare_world_roads.py
 !tools/meta-art.ipynb
 test/*
 !test/sim.test.js
