@@ -47,8 +47,11 @@ class Web(SimpleHTTPRequestHandler):
             self.send_header('Content-Length',str(len(raw)))
             self.end_headers()
             return io.BytesIO(raw)
-        self.path = '/'+name
-        return super().send_head()
+        self.send_response(200)
+        self.send_header('Content-Type',self.guess_type(name))
+        self.send_header('Content-Length',str(path.stat().st_size))
+        self.end_headers()
+        return path.open('rb')
 
 class Local(ThreadingHTTPServer):
     allow_reuse_address = False
@@ -61,7 +64,7 @@ def serve():
     with Local(('127.0.0.1',front),Web) as server:
         server.timeout = 0.4
         cmd = [shutil.which('npx.cmd') or 'npx','--offline','--yes','wrangler@4','dev',
-               '../dev/team/local.mjs','--local','--ip','127.0.0.1','--port',str(back),
+               '../dev/team/local.mjs','--config','wrangler.toml','--local','--ip','127.0.0.1','--port',str(back),
                '--inspector-port',str(inspector),'--persist-to',str(data/'state'),
                '--var','LAB_ORIGIN:'+origin]
         env = dict(os.environ, WRANGLER_SEND_METRICS='false',WRANGLER_HIDE_BANNER='true',
