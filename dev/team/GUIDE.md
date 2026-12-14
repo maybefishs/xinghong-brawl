@@ -6,6 +6,8 @@
 
 本機僅限 xinghong-brawl。依 Jeremy 授權，Codex、Claude Code、Antigravity 均可接手任一席，也能輪替唯一主控。此例外優先於全域工具名單，其他專案與其他風險規則不變。工作跟著任務、原分支、原目錄走。不得依工具名稱推定主控，不偵測額度，不自行啟用付費 API。
 
+[星鴻物語三席進度、依賴與驗收紀錄](WORLD_HANDOFF.md)
+
 ## 開工前
 
 1. 用 git config --local --get brawl.workflowRoot 找共用目錄。依序讀 rules/README.md、社宅APP-backlog.md、tasks 中本專案未完成項目，再讀 rules/model-dispatch.md、shared-task-protocol.md 與本文件。核對原始需求、近期交接與實際分支，已發布的不重做。
