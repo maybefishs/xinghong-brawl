@@ -11,6 +11,8 @@
 //   送 {t:'hist', m:[{n,s,at}…]}（剛連上）、{t:'you', id}（自己在名單上的 id）、{t:'msg', n, s, at}
 //      {t:'stat', on:線上連線數, all:累計玩過人數, ppl:[{id, n, p}…]（在線名單，不含房號）}、{t:'inv', n:邀請人暱稱, r:房號}
 // 玩家檔案／成就／排行榜：HTTP JSON /api/*（見檔案後半 Players）
+import { Research, ResearchError } from './research.js';
+import '../js/world/life/schedule.js';
 import '../js/world/items.js';   // 星鴻物語道具表（背包欄位、扣款鍵；和前端同一份）
 const { ITEMS, COLS } = globalThis.Q.ITEMS;
 const ALLOW = ['https://maybefishs.github.io', 'http://localhost:8642', 'http://localhost:8650', 'http://localhost:8651'];   // 8650/8651 是本機測試伺服器
@@ -204,11 +206,16 @@ export class Players {
       if (p === '/api/me' && req.method === 'GET') return jres({ profile: this.profile(await this.auth(req)) });
       if (p === '/api/profile' && post) { const id = await this.auth(req); return jres({ profile: this.setProfile(id, this.json(await req.text())) }); }
       if (p === '/api/result' && post) { const id = await this.auth(req); return jres(this.result(id, this.json(await req.text()))); }
+      if (p === '/internal/research' && post) {
+        const body = this.json(await req.text());
+        this.lab ??= new Research(this, globalThis.Q.LIFE.schedule);
+        return jres(this.lab.run(body));
+      }
       if (p === '/internal/pay' && post) return jres(this.pay(this.json(await req.text())));   // 只有 Town 能呼叫（外部 /api/* 以外的路徑進不來）
       const known = ['/api/config', '/api/lb', '/api/register', '/api/me', '/api/profile', '/api/result'].includes(p);
       return jres({ error: known ? 'method' : 'not_found' }, known ? 405 : 404);
     } catch (e) {
-      if (e instanceof Err) return jres({ error: e.code }, e.status);
+      if (e instanceof Err || e instanceof ResearchError) return jres({ error: e.code }, e.status);
       console.error(e); return jres({ error: 'server' }, 500);
     }
   }
@@ -324,34 +331,36 @@ export class Players {
   //   $need {道具:數量}＝至少要有（不扣，例如拿著工具採集）；$max {道具:數量}＝最多只能有（工具只能有一把，409 have）
   //   why='sell'（賣東西）拿到的金幣跟對局金幣共用每日上限（429 cap）
   pay(b) {
+    return this.ctx.storage.transactionSync(() => this.payWithin(b));
+  }
+  // The caller owns the Players transaction, including any inventory or receipt writes.
+  payWithin(b) {
     if (!Array.isArray(b.pay) || !b.pay.length || b.pay.length > 4) throw new Err('bad');
     const out = {}, why = String(b.why || '').slice(0, 16), now = Date.now();
-    this.ctx.storage.transactionSync(() => {
-      for (const [id, d] of b.pay) {
-        const r = typeof id === 'string' && d && typeof d === 'object' && !Array.isArray(d) && this.one('SELECT coins, wood, stone, brick, bag FROM players WHERE id=?', id);
-        if (!r) throw new Err('no_player', 404);
-        const bag = JSON.parse(r.bag || '{}'), col = (k) => k === 'coins' || COLS.includes(k), get = (k) => (col(k) ? r[k] : bag[k]) || 0;
-        const lim = (o) => o && typeof o === 'object' ? Object.entries(o) : [];
-        for (const [k, n] of lim(d.$need)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) < n) throw new Err('funds', 409);
-        for (const [k, n] of lim(d.$max)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) > n) throw new Err('have', 409);
-        const delta = {};
-        for (const [k, x] of Object.entries(d)) {
-          if (k[0] === '$') continue;
-          if ((k !== 'coins' && !Object.hasOwn(ITEMS, k)) || !int(x, -1e6, 1e6)) throw new Err('bad');
-          const v = get(k) + x; if (v < 0) throw new Err('funds', 409);
-          if (col(k)) r[k] = v; else if (v) bag[k] = v; else delete bag[k];
-          if (x) delta[k] = x;
-        }
-        if (why === 'sell' && delta.coins > 0) {
-          const day = new Date(now).toISOString().slice(0, 10), used = (this.one('SELECT coins FROM daily WHERE player=? AND day=?', id, day) || { coins: 0 }).coins;
-          if (used + delta.coins > REWARDS.dailyCoinCap) throw new Err('cap', 429);
-          this.sql.exec('INSERT INTO daily(player, day, coins) VALUES(?,?,?) ON CONFLICT(player, day) DO UPDATE SET coins=coins+excluded.coins', id, day, delta.coins);
-        }
-        this.sql.exec('UPDATE players SET coins=?, wood=?, stone=?, brick=?, bag=? WHERE id=?', r.coins, r.wood, r.stone, r.brick, JSON.stringify(bag), id);
-        if (Object.keys(delta).length) this.sql.exec('INSERT INTO ledger(player, at, why, delta) VALUES(?,?,?,?)', id, now, why, JSON.stringify(delta));
-        out[id] = { coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick }, bag };
+    for (const [id, d] of b.pay) {
+      const r = typeof id === 'string' && d && typeof d === 'object' && !Array.isArray(d) && this.one('SELECT coins, wood, stone, brick, bag FROM players WHERE id=?', id);
+      if (!r) throw new Err('no_player', 404);
+      const bag = JSON.parse(r.bag || '{}'), col = (k) => k === 'coins' || COLS.includes(k), get = (k) => (col(k) ? r[k] : bag[k]) || 0;
+      const lim = (o) => o && typeof o === 'object' ? Object.entries(o) : [];
+      for (const [k, n] of lim(d.$need)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) < n) throw new Err('funds', 409);
+      for (const [k, n] of lim(d.$max)) if (!Object.hasOwn(ITEMS, k) || !int(n, 0, 1e6) || get(k) > n) throw new Err('have', 409);
+      const delta = {};
+      for (const [k, x] of Object.entries(d)) {
+        if (k[0] === '$') continue;
+        if ((k !== 'coins' && !Object.hasOwn(ITEMS, k)) || !int(x, -1e6, 1e6)) throw new Err('bad');
+        const v = get(k) + x; if (v < 0) throw new Err('funds', 409);
+        if (col(k)) r[k] = v; else if (v) bag[k] = v; else delete bag[k];
+        if (x) delta[k] = x;
       }
-    });
+      if (why === 'sell' && delta.coins > 0) {
+        const day = new Date(now).toISOString().slice(0, 10), used = (this.one('SELECT coins FROM daily WHERE player=? AND day=?', id, day) || { coins: 0 }).coins;
+        if (used + delta.coins > REWARDS.dailyCoinCap) throw new Err('cap', 429);
+        this.sql.exec('INSERT INTO daily(player, day, coins) VALUES(?,?,?) ON CONFLICT(player, day) DO UPDATE SET coins=coins+excluded.coins', id, day, delta.coins);
+      }
+      this.sql.exec('UPDATE players SET coins=?, wood=?, stone=?, brick=?, bag=? WHERE id=?', r.coins, r.wood, r.stone, r.brick, JSON.stringify(bag), id);
+      if (Object.keys(delta).length) this.sql.exec('INSERT INTO ledger(player, at, why, delta) VALUES(?,?,?,?)', id, now, why, JSON.stringify(delta));
+      out[id] = { coins: r.coins, mats: { wood: r.wood, stone: r.stone, brick: r.brick }, bag };
+    }
     return { w: out };
   }
   lb(q) {
