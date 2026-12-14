@@ -524,6 +524,68 @@ t('台鐵：拒絕錯站、錯誤下車、跳班，重連回安全出口', async
     assert.deepEqual(position((await viewer.wait('join',3000,m=>m.p.id===ri.you)).p),[7.5,9.5,'']);
   } finally { rider.ws.close(); viewer.ws.close(); again?.ws.close(); }
 });
+t('研究工作室：兩人同步、權限、實例、帳本與重送', async () => {
+  assert.ok([403,404].includes((await fetch(BASE + '/internal/research', {
+    method:'POST', headers:{Origin:ORIGIN}, body:'{}'
+  })).status), '禁止外部直接呼叫');
+  const ta = await reg('實驗甲', 0), tb = await reg('實驗乙', 2);
+  await earn(ta, ['story_ch1','story_kart','story_pop','story_clear','story_kai_unlock']);
+  const a = open(ta), b = open(tb);
+  const research = (c, request) => op(c, {op:'research', request});
+  let again;
+  try {
+    const [pa, pb] = await Promise.all([a.wait('init'), b.wait('init')]);
+    const initial = await research(a,{action:'sync'});
+    assert.equal(initial.t,'ok',JSON.stringify(initial));
+    const before = initial.wal;
+    assert.deepEqual(before, pa.wal);
+    const spec = {name:'探路' + Date.now().toString(36), intent:'both', budget:3};
+    for (const extra of [{actor:pb.you},{cost:{}},{components:[]},{budget:-2},{name:'<b>工具</b>'}]) {
+      assert.equal((await research(a,{action:'design',...spec,...extra})).t,'err');
+    }
+    const draft = (await research(a,{action:'design',...spec})).draft;
+    assert.equal(draft.components.length,2);
+    const registered = await research(a,{action:'register',...spec,rid:crypto.randomUUID()});
+    const d = registered.research.catalog.find(x=>x.name===spec.name);
+    assert.deepEqual(d.cost,draft.cost);
+    assert.equal(d.creator,pa.you);
+    const shared = await b.wait('research',3000,m=>m.catalog.some(x=>x.id===d.id));
+    assert.deepEqual(Object.keys(shared).sort(),['catalog','events','offer','t']);
+    const make = {action:'craft',id:d.id,rid:crypto.randomUUID()};
+    assert.equal((await research(b,make)).e,'funds');
+    const first = await research(a,make);
+    assert.equal(first.t,'ok',JSON.stringify(first));
+    const item = first.research.instances.find(x=>x.defId===d.id);
+    assert.ok(item && first.research.catalog.find(x=>x.id===d.id).firstAt);
+    for (const key of ['wood','stone']) assert.equal(first.wal.mats[key],before.mats[key]-d.cost[key]);
+    assert.equal(first.wal.coins,before.coins);
+    const replay = await research(a,make);
+    assert.equal(replay.replay,true);
+    assert.deepEqual(replay.wal,first.wal);
+    assert.equal(replay.research.instances.length,1);
+    assert.equal((await research(a,{...make,action:'use',id:item.iid})).e,'rid_conflict');
+    const use = {action:'use',id:item.iid,rid:crypto.randomUUID()};
+    assert.equal((await research(b,use)).t,'err');
+    assert.equal((await op(a,{op:'craft',id:d.id})).t,'err');
+    a.ws.close(); await a.closedP();
+    again = open(ta); await again.wait('init');
+    const after = await research(again,{action:'sync'});
+    assert.deepEqual(after.research.instances,[item]);
+    const result = await research(again,use);
+    assert.deepEqual(result.research.instances,[]);
+    for (const c of d.components) assert.equal(result.research.active[c.kind],result.research.now+c.seconds*1000);
+    assert.deepEqual((await research(again,use)).research.active,result.research.active);
+    assert.equal((await research(again,{...use,rid:crypto.randomUUID()})).t,'err');
+    assert.deepEqual((await me(ta)).mats,first.wal.mats);
+    if (result.research.offer) {
+      const trade = {action:'barter',id:result.research.offer.iid,rid:crypto.randomUUID()};
+      const swapped = await research(again,trade);
+      assert.equal(swapped.research.instances[0].iid,trade.id);
+      assert.equal(swapped.research.offer,null);
+      assert.equal((await research(again,{...trade,rid:crypto.randomUUID()})).t,'err');
+    }
+  } finally { a.ws.close(); b.ws.close(); again?.ws.close(); }
+});
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.stack); }
