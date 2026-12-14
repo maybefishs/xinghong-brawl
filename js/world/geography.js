@@ -136,7 +136,7 @@
   const landmarks = [
     { ...site('site1'), id: 'tra', n: '彰化火車站', area: '彰化市', icon: 'tra.png', cat: 'station', enter: 'tra', note: '台鐵縱貫線山海線交會大站。可進站候車、看時刻表並直接搭火車暢遊彰化各站。' },
     { id: 'bus', n: '彰化客運', area: '彰化市', x: stop.x, y: stop.y, w: 1, h: 1, icon: 'bus.png', note: '彰化客運總站。6900 鹿港王功線、6904 和美線、6906 線西伸港線、6912 彰化員林線、員客 6736 溪湖二林線定時發車；員林與田中可轉乘 7 路高鐵快捷！' },
-    { id: 'minsheng', n: '民生地下道', area: '彰化市', x: 23, y: 3, w: 2, h: 8, ground: true, note: '穿過台鐵鐵路下方的立體地下道，免等平交道直通北側幹道與大肚溪橋。' },
+    { id: 'minsheng', n: '民生地下道', area: '彰化市', x: 23, y: 3, w: 2, h: 8, icon: 'minsheng.png', ground: true, note: '穿過台鐵鐵路下方的立體地下道，免等平交道直通北側幹道與大肚溪橋。' },
     { ...site('site2'), id: 'buddha', n: '八卦山大佛', area: '彰化市', icon: 'buddha.png', cat: 'temple', note: '登上八卦山大佛參拜眺望，可驅散大範圍彰化平原迷霧並獲得精力庇佑！' },
     { id: 'lukang-street', n: '鹿港老街', area: '鹿港鎮', x: oldStreet.x + 2, y: oldStreet.y - 1, w: 5, h: 1, icon: 'lukang-street.png', cat: 'lukang_st', enter: 'lukang-street', note: '紅磚古厝與美食老街！道路兩側林立老街名店，可走進老街品嚐麵茶蚵仔煎回滿體力、拿旅遊元氣。' },
     { id: 'hsr', n: '高鐵彰化站', area: '田中鎮', x: 45, y: 177, w: 5, h: 1, icon: 'hsr.png', cat: 'station', enter: 'hsr', note: '田中站區花卉意象高鐵大廳！可進站休息回血、查班次並搭乘彰化客運 7 路高鐵快捷接駁車。' },

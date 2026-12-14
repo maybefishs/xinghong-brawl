@@ -183,6 +183,7 @@ window.Q = window.Q || {};
   function finish(c) {
     spawnBurst(c.x + 0.5, c.y + 0.45, gatherPalette(c.k, c.h), 12, 2.5, 0.55, 3);
     if (c.h) spawnFlash(c.x + 0.5, c.y + 0.4, (ITEMS[c.h]?.tier || 1) >= 3 ? 1.1 : 0.75);
+    Q.sfx?.('townGot');
     Wd.op({ op: 'gather', x: c.x, y: c.y, ...(c.h && { h: c.h }) })
       .then((r) => { const g = r.got || {}; pops.push({ x: c.x + 0.5, y: c.y, s: gotText(g), t: 0 }); })
       .catch((e) => toast(ERR(e)));
@@ -240,6 +241,7 @@ window.Q = window.Q || {};
       m.cd = 1; hurtCd = 0.8; chan = null;
       const def = armorDef(), dealt = Math.max(1, D.atk - def);
       setHp(hp - dealt); me.hurt = Wd.t() + 0.38; hitShake = 0.18;
+      Q.sfx?.(def ? 'townShield' : 'townHurt');
       spawnFlash(me.x, me.y - 0.35, 0.95, def ? '#6be0ff' : '#ff4d4f');
       spawnBurst(me.x, me.y - 0.35, def ? ['#7be3ff', '#ffffff', '#ffd166'] : ['#ff595e', '#ffca3a', '#ffffff'], 10, 2.3, 0.4, 3);
       pops.push({ x: me.x, y: me.y - 0.8, s: '-' + dealt + (def ? ' 盾防' : ''), t: 0.4, c: def ? '#8ae8ff' : '#ff6b6b' });
@@ -282,9 +284,11 @@ window.Q = window.Q || {};
     for (const s of [0.5, 0.25]) if (free(m.x + dx / d * s, m.y + dy / d * s)) { m.x += dx / d * s; m.y += dy / d * s; break; }   // 打退一點
     spawnFlash(m.x, m.y - 0.35, tier >= 3 ? 1.35 : tier === 2 ? 1.05 : 0.8, tier >= 3 ? '#6ef3ff' : '');
     spawnBurst(m.x, m.y - 0.35, tier >= 3 ? ['#6ef3ff', '#ffe37b', '#ffffff'] : tier === 2 ? ['#ffffff', '#ffe066', '#ff8c42'] : ['#ffffff', '#ffe599', '#d9a066'], tier >= 3 ? 12 : 8, 2.4, 0.38, 3);
+    Q.sfx?.('townSlash', { tier });
     pops.push({ x: m.x, y: m.y - 0.7, s: '-' + dmg + (tier >= 3 ? '!' : ''), t: 0.5, c: tier >= 3 ? '#ffdf59' : tier === 2 ? '#a8f0ff' : '#ffffff' });
     if (m.hp > 0) return;
     m.dead = true;
+    Q.sfx?.('townKill');
     spawnBurst(m.x, m.y - 0.3, ['#ffdf59', '#ff7b54', '#ffffff'], 14, 2.8, 0.55, 3);
     Wd.op({ op: 'kill', x: m.sx, y: m.sy }).then((r) => pops.push({ x: m.x, y: m.y - 0.4, s: gotText(r.got || {}), t: 0 })).catch((e) => toast(ERR(e)));
   }
@@ -432,10 +436,12 @@ window.Q = window.Q || {};
     if (!bg && panelTab === 'gear') updateVitals();
     if (chan) {
       chan.t += dt;
-      // 每一次揮斧／敲鎬／割草發力節拍觸發木屑、火星或草葉飛散
+      // 每一次揮斧／敲鎬／割草發力節拍觸發木屑、火星或草葉飛散與對應 16-bit 音效
       const beat = Math.floor(chan.t / 0.34);
       if (beat > chan.beat) {
         chan.beat = beat;
+        const sfxK = chan.k === 'tree' ? 'townChop' : (chan.k === 'rock' || chan.k === 'ore') ? 'townMine' : chan.k === 'grass' ? 'townCut' : 'townPick';
+        Q.sfx?.(sfxK);
         spawnBurst(chan.x + 0.5, chan.y + 0.45, gatherPalette(chan.k, chan.h), chan.h ? 6 : 4, 1.7, 0.36, 2.5);
         if (chan.h && (chan.k === 'rock' || chan.k === 'ore' || (ITEMS[chan.h]?.tier || 1) >= 2)) {
           spawnFlash(chan.x + 0.5, chan.y + 0.4, (ITEMS[chan.h]?.tier || 1) >= 3 ? 0.7 : 0.5);

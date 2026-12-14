@@ -365,6 +365,26 @@ window.Q = window.Q || {};
     popPickup: () => chime([74, 81], .035, 'triangle', .11, .12),
     popWarp: () => tone(300, 1200, .18, 'triangle', .12),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
+    // 星鴻物語 16-bit 復古互動與交通音效（連動 vol.sfx 與背景靜音）
+    townChop: () => { tone(190, 92, 0.08, 'triangle', 0.24); hiss(0.055, 0.16, 1200, 520, 'bandpass', 0, 1.3); },
+    townMine: () => { tone(1480, 1320, 0.14, 'triangle', 0.15); tone(2240, 2060, 0.1, 'sine', 0.09); hiss(0.06, 0.13, 3400, 1400, 'highpass'); },
+    townCut: () => { hiss(0.11, 0.18, 2000, 4800, 'bandpass', 0, 1.4); tone(520, 740, 0.06, 'triangle', 0.07); },
+    townPick: () => { tone(420, 700, 0.07, 'sine', 0.13); },
+    townGot: () => chime([72, 79], 0.055, 'triangle', 0.11, 0.16),
+    townSlash: (e) => {
+      const tier = e?.tier || 0;
+      hiss(0.11, tier >= 3 ? 0.24 : 0.18, 900, tier >= 3 ? 4600 : 3000, 'bandpass', 0, 1.4);
+      if (tier >= 3) { tone(880, 1480, 0.12, 'triangle', 0.12); tone(1320, 1760, 0.1, 'sine', 0.07, 0.03); }
+      else if (tier === 2) tone(620, 960, 0.09, 'triangle', 0.09);
+      else tone(260, 150, 0.08, 'triangle', 0.1);
+    },
+    townHurt: () => { tone(175, 72, 0.16, 'sawtooth', 0.16); hiss(0.1, 0.22, 1100, 320, 'lowpass'); },
+    townShield: () => { tone(1240, 1080, 0.14, 'triangle', 0.16); tone(1860, 1720, 0.11, 'sine', 0.1); hiss(0.05, 0.14, 4800, 2600, 'highpass'); },
+    townKill: () => chime([72, 76, 84], 0.05, 'triangle', 0.11, 0.2),
+    townBus: () => { hiss(0.14, 0.12, 1600, 620, 'bandpass', 0, 1.2); chime([69, 76], 0.07, 'triangle', 0.09, 0.14); },
+    townTrain: () => { tone(330, 325, 0.44, 'triangle', 0.13); tone(415, 410, 0.44, 'triangle', 0.1); tone(523, 518, 0.36, 'sine', 0.06, 0.04); },
+    townDoor: () => { tone(240, 360, 0.07, 'triangle', 0.11); hiss(0.06, 0.08, 900, 1600, 'bandpass'); },
+    townBless: () => chime([72, 76, 79, 84], 0.065, 'sine', 0.1, 0.28),
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音
   Q.sfx = (k, e) => {
@@ -372,6 +392,33 @@ window.Q = window.Q || {};
     const t = ac.currentTime;
     if (k !== 'num' && t - (lastSfx[k] ?? -1) < 0.045) return;
     lastSfx[k] = t; SFX[k](e);
+  };
+  // 星鴻物語雨天細雨環境音（接進 sfxBus，自動遵守音量與背景靜音；冪等啟停不洩漏節點）
+  let rainNode = null, rainGain = null;
+  Q.ambientRain = (on) => {
+    if (!on || !ac || !sfxBus || !noise || !vol.sfx) {
+      if (rainNode && rainGain && ac) {
+        const n = rainNode, g = rainGain;
+        rainNode = rainGain = null;
+        try {
+          g.gain.cancelScheduledValues(ac.currentTime);
+          g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08);
+          n.stop(ac.currentTime + 0.28);
+        } catch { /* 已停止 */ }
+      }
+      return;
+    }
+    if (rainNode) return;
+    try {
+      const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      n.buffer = noise; n.loop = true;
+      f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 0.55;
+      g.gain.setValueAtTime(0.0001, ac.currentTime);
+      g.gain.linearRampToValueAtTime(0.045, ac.currentTime + 0.45);
+      n.connect(f).connect(g).connect(sfxBus);
+      n.start();
+      rainNode = n; rainGain = g;
+    } catch { /* 瀏覽器尚未解鎖音訊 */ }
   };
 
   // ===== 背景音樂：bgm/ 的 mp3 =====

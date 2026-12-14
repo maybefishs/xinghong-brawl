@@ -131,7 +131,7 @@
       ],
     },
     {
-      id: 'train_jiji', kind: 'train', code: '集集線', n: '台鐵集集線區間車', color: '#2f9e68', count: 1, dwell: 6,
+      id: 'train_jiji', kind: 'train', livery: 'train_jiji', code: '集集線', n: '台鐵集集線區間車', color: '#2f9e68', count: 1, dwell: 6,
       pts: [[96, 212], [103, 215], [118, 218], [136, 218]],
       stops: [
         { id: 'tra_ershui', n: '二水火車站', pt: 0, exit: [96, 212] },

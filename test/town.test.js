@@ -405,11 +405,18 @@ test('台鐵 9 站（含集集線源泉站）與彰化客運／員林客運 6 �
   assert.equal(byId.bus_xihu.livery, 'bus_yl', '6736 應使用員林客運藍白黃塗裝');
   assert.equal(byId.bus_hsr7.code, '7路', '高鐵彰化站使用真實 7 路高鐵快捷線');
   assert.equal(byId.bus_hsr7.livery, 'bus_hsr', '7 路應使用高鐵快捷橘白塗裝');
-  for (const liv of ['bus', 'bus_yl', 'bus_hsr', 'train']) {
+  for (const liv of ['bus', 'bus_yl', 'bus_hsr', 'train', 'train_jiji']) {
     for (const face of ['side', 'front', 'back']) {
       assert.ok(fs.existsSync(path.join(root, 'art/town', `${liv}-${face}.png`)), `缺塗裝圖 art/town/${liv}-${face}.png`);
     }
   }
+  assert.equal(byId.train_jiji.livery, 'train_jiji', '集集線應使用觀光彩繪塗裝');
+  for (const rk of ['bike', 'scooter', 'car']) {
+    for (const face of ['side', 'front', 'back']) {
+      assert.ok(fs.existsSync(path.join(root, 'art/world/ride', `${rk}_${face}.png`)), `缺載具四向圖 art/world/ride/${rk}_${face}.png`);
+    }
+  }
+  assert.ok(Q.geography.landmarks.every((b) => b.img.endsWith('.png')), '全部地標皆應使用高細節像素 PNG');
   // 驗證 6900 鹿港王功線在芳苑段全程緊貼台17線道路（所有採樣點離道路格 <= 2 格）
   const r6900 = byId.bus_lukang;
   for (const [px, py] of r6900.pts.slice(2)) {

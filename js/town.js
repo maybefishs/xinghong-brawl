@@ -243,6 +243,7 @@ window.Q = window.Q || {};
     showRun();
     Q.play?.changed();
     sendMove(true);
+    Q.sfx?.(v.kind === 'train' ? 'townTrain' : 'townBus');
     toast(`已搭上${v.name}（按 V 或點「下車」隨時下車）`);
     return true;
   }
@@ -275,6 +276,8 @@ window.Q = window.Q || {};
     roomPos = { x: room.spawn[0], y: room.spawn[1] };
     me.d = 3; me.m = me.vx = me.vy = 0;
     resetInput();
+    Q.sfx?.('townDoor');
+    Q.ambientRain?.(false);
     toast(`進入「${room.title}」（走到底部黃色門墊或按 Esc 離開）`);
   }
   function leaveRoom() {
@@ -284,6 +287,7 @@ window.Q = window.Q || {};
     if (outPos) { me.x = me.rx = outPos[0]; me.y = me.ry = outPos[1]; outPos = null; }
     me.d = 0; me.m = me.vx = me.vy = 0;
     resetInput();
+    Q.sfx?.('townDoor');
     toast(`離開「${prev}」`);
   }
   function toast(s) {
@@ -294,6 +298,7 @@ window.Q = window.Q || {};
   function applyBuff(heal, speedSec, msg) {
     if (heal && Q.play?.setHp) Q.play.setHp(Q.ITEMS.HP);
     if (speedSec) buffUntil = Math.max(buffUntil, t + speedSec);
+    if (heal || speedSec) Q.sfx?.('townBless');
     if (msg) toast(msg);
   }
   function retry() { if (!run) return; setNet(false, '連線中斷，重新連線…'); wsTimer = setTimeout(connect, Math.min(16000, 1000 * 2 ** wsTry++)); }
@@ -724,8 +729,55 @@ window.Q = window.Q || {};
     if (o.m) return b + 2 + ((t * 8) | 0) % 4;
     return b + (((t + (o.ph || 0)) * 1.6) | 0) % 2;
   }
+  // 高細節 16-bit 四向載具像素圖（載入前自動退回下方既有向量畫法，0 破圖）
+  function rideSprite(kind, d) {
+    const face = d === 0 ? 'front' : d === 3 ? 'back' : 'side';
+    return img('art/world/ride/' + kind + '_' + face + '.png');
+  }
+  function drawRideSprite(kind, o, c, x, y) {
+    const im = rideSprite(kind, o.d);
+    if (!ok(im)) return false;
+    const side = o.d === 1 || o.d === 2, back = o.d === 3;
+    const bob = o.m ? Math.round(Math.sin(t * (kind === 'car' ? 28 : 20)) * 1) : 0;
+    ctx.save();
+    ctx.translate(x, y + bob);
+    // 接地陰影
+    ctx.fillStyle = 'rgba(18,21,33,.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, -2, kind === 'car' ? (side ? 22 : 16) : (side ? 16 : 10), 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 車體繪製（朝左時水平翻轉側面圖，角色沿用四向原圖不鏡射髮型）
+    const drawBody = () => {
+      ctx.save();
+      if (side && o.d === 1) ctx.scale(-1, 1);
+      ctx.drawImage(im, Math.round(-im.width / 2), -im.height + 2);
+      ctx.restore();
+    };
+    const drawRider = (dx, dy, h = 22) => {
+      const frame = o.d * NF + (o.m && Math.sin(t * 14) > 0 ? 1 : 0);
+      ctx.drawImage(A.chars, frame * FW, c * FH, FW, h, Math.round(dx - FW / 2), dy, FW, h);
+    };
+    if (kind === 'car') {
+      drawBody();
+      // 敞篷小車駕駛露出頭與肩膀，坐在棕色座椅中央
+      const rx = side ? (o.d === 1 ? 3 : -3) : 0;
+      drawRider(rx, side ? -35 : back ? -37 : -36, 18);
+    } else if (kind === 'scooter') {
+      drawBody();
+      const rx = side ? (o.d === 1 ? 4 : -4) : 0;
+      drawRider(rx, side ? -38 : back ? -41 : -43, 22);
+    } else {
+      // 腳踏車
+      drawBody();
+      const rx = side ? (o.d === 1 ? 4 : -4) : 0;
+      drawRider(rx, side ? -37 : -41, 22);
+    }
+    ctx.restore();
+    return true;
+  }
   // 角色上半身使用同方向的原圖，下半身改成坐姿，前後輪、腳踏與把手分層畫。
   function drawBike(o, c, x, y) {
+    if (drawRideSprite('bike', o, c, x, y)) return;
     const side = o.d === 1 || o.d === 2, back = o.d === 3;
     const ink = '#192238', mint = '#40ddce', light = '#fff4c6', gold = '#ffa73b';
     const phase = o.m ? t * 13 : 0, pedal = Math.round(Math.sin(phase)*2);
@@ -780,6 +832,7 @@ window.Q = window.Q || {};
   }
   // 復古紅色速克達。後輪、座墊和車殼先畫，再接上人物坐姿及前方的龍頭。
   function drawScooter(o,c,x,y) {
+    if (drawRideSprite('scooter', o, c, x, y)) return;
     const side = o.d === 1 || o.d === 2, back = o.d === 3;
     const ink = '#1a2437', red = '#e74a31', orange = '#ff8651', chrome = '#dce9e9';
     const rect = (color,...box) => { ctx.fillStyle = color; ctx.fillRect(...box); };
@@ -826,6 +879,7 @@ window.Q = window.Q || {};
   }
   // 四向敞篷小車。座椅、駕駛、擋風玻璃及車身依深度繪製，保留玩家原本的臉。
   function drawCar(o, c, x, y) {
+    if (drawRideSprite('car', o, c, x, y)) return;
     const side = o.d === 1 || o.d === 2, back = o.d === 3;
     const dark = '#14253b', sea = '#08768d', paint = '#11b8be', shine = '#97f9e7';
     const tan = '#f7b96b', cream = '#fff2c0', metal = '#c5dadf';
@@ -928,7 +982,7 @@ window.Q = window.Q || {};
   function drawTrain(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#162133';
-    const im = transitSprite(v.kind, v.d);
+    const im = transitSprite(v.kind, v.d, v.livery);
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(15,20,34,.4)';
     ctx.fillRect(side ? -52 : -15, -4, side ? 104 : 30, 6);
@@ -1222,6 +1276,14 @@ window.Q = window.Q || {};
       ctx.restore();
     }
     Q.townEnv = { hr, weather, night, dusk, dawn };
+    Q.ambientRain?.(weather === 'rain');
+    // 附近公車或火車剛停靠進站時播一次提示音／火車鳴笛
+    for (const v of activeTransit) {
+      if (!v.stop || Math.hypot(v.x - me.x, v.y - me.y) > 8) continue;
+      const key = v.id + '@' + v.stop.id;
+      if (draw._heard !== key) { draw._heard = key; Q.sfx?.(v.kind === 'train' ? 'townTrain' : 'townBus'); }
+      break;
+    }
     // 名牌、建築名稱、班車牌、橋名與對話泡泡
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     for (const b of geo.buildings) {
@@ -1432,6 +1494,7 @@ window.Q = window.Q || {};
     gameFrame = requestAnimationFrame(step);
   }
   function close() {
+    Q.ambientRain?.(false);
     sample++; run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
     Q.play?.panel('');
