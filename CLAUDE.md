@@ -1,3 +1,7 @@
 # 星鴻大亂鬥工作入口
 
+## 星鴻物語必讀（2026-12-14）
+
+規劃、實作、審查前依序讀 [WORLD_CHARTER](docs/WORLD_CHARTER.md)、[WORLD_RULES](docs/WORLD_RULES.md)、[CONTENT_SCHEMA](docs/CONTENT_SCHEMA.md)、[LANDMARK_POLICY](docs/LANDMARK_POLICY.md)、[AI_GOVERNANCE](docs/AI_GOVERNANCE.md)、[GAMEPLAY_LOOP](docs/GAMEPLAY_LOOP.md)。世界憲章為最高產品準則。每次修改前核對符合性，完成後回報規則、玩法、效能與相容性。契約只由持有效整合租約的主控確認，禁止另建替代架構。Core 管規則與安全，Life 管研究、居民與事件，Art 管地理與素材。以 team.py status 和當前共用任務為準，舊輪次指派僅供查閱。
+
 寫入前先依共用工作制度讀取 rules/README.md、社宅APP-backlog.md、本專案未完成任務，再讀 [三方協作規則](dev/team/GUIDE.md)。共用目錄用 git config --local --get brawl.workflowRoot 查詢。執行 python -X utf8 dev/team/team.py status，未取得本席有效租約不可寫入。只有整合席現任主控可以整合與發布。

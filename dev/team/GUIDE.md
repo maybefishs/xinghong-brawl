@@ -1,5 +1,9 @@
 # 星鴻大亂鬥三方開發
 
+## 星鴻物語必讀（2026-12-14）
+
+規劃、實作、審查前依序讀 [WORLD_CHARTER](../../docs/WORLD_CHARTER.md)、[WORLD_RULES](../../docs/WORLD_RULES.md)、[CONTENT_SCHEMA](../../docs/CONTENT_SCHEMA.md)、[LANDMARK_POLICY](../../docs/LANDMARK_POLICY.md)、[AI_GOVERNANCE](../../docs/AI_GOVERNANCE.md)、[GAMEPLAY_LOOP](../../docs/GAMEPLAY_LOOP.md)。世界憲章為最高產品準則。每次修改前核對符合性，完成後回報規則、玩法、效能與相容性。契約只由持有效整合租約的主控確認，禁止另建替代架構。Core 管規則與安全，Life 管研究、居民與事件，Art 管地理與素材。以 team.py status 和當前共用任務為準，舊輪次指派僅供查閱。
+
 本機僅限 xinghong-brawl。依 Jeremy 授權，Codex、Claude Code、Antigravity 均可接手任一席，也能輪替唯一主控。此例外優先於全域工具名單，其他專案與其他風險規則不變。工作跟著任務、原分支、原目錄走。不得依工具名稱推定主控，不偵測額度，不自行啟用付費 API。
 
 ## 開工前
