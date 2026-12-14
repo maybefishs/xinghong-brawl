@@ -1,6 +1,8 @@
 # 星鴻大亂鬥三方開發
 
-## 星鴻物語必讀（2026-12-14）
+## 星鴻物語必讀（2026-12-15）
+
+零額外營運支出，所有功能都要通過停用外部 AI 的規則模式驗收。先讀世界憲章第 13、14 條及共用契約增補。訂閱不含正式遊戲 API，未驗免費不得啟用。禁止外傳私料、使用網頁憑證及自動升級。交接附上用量和未驗證項目。
 
 規劃、實作、審查前依序讀 [WORLD_CHARTER](../../docs/WORLD_CHARTER.md)、[WORLD_RULES](../../docs/WORLD_RULES.md)、[CONTENT_SCHEMA](../../docs/CONTENT_SCHEMA.md)、[LANDMARK_POLICY](../../docs/LANDMARK_POLICY.md)、[AI_GOVERNANCE](../../docs/AI_GOVERNANCE.md)、[GAMEPLAY_LOOP](../../docs/GAMEPLAY_LOOP.md)。世界憲章為最高產品準則。每次修改前核對符合性，完成後回報規則、玩法、效能與相容性。契約只由持有效整合租約的主控確認，禁止另建替代架構。Core 管規則與安全，Life 管研究、居民與事件，Art 管地理與素材。以 team.py status 和當前共用任務為準，舊輪次指派僅供查閱。
 

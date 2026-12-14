@@ -25,3 +25,10 @@ state = {catalog:Definition[],instances:Instance[],active:{survey?:截止時間,
 ## 分工與接點
 
 Core 負責 relay-worker/worker.js、relay-worker/research.js 及 test/research*.js，內部端點含規劃、驗證、持久化及有限居民交換。Art 負責 js/world/landmarks.js、geography.js、rules.js 及 test/landmark*.js，提供登錄表及保護驗證。Life 負責 js/world/life/、test/life/，提供研究介面及居民需求策略。Q.LIFE.schedule(now) 回傳 {period,dialogue,need}，need 為單一 intent。Q.LIFE.mount(root,{send,getState,getWallet,close}) 回傳更新函式，send(request) 為 Promise，回應完整 ok 物件，失敗拋 Error。主控負責其餘共用入口、Town、效果顯示、整合與驗收。每席只從同一契約提交快轉，開發席不修改共用檔。
+
+## 2026-12-15 v1 相容增補（優先於前段初版數量限制）
+
+- Core 維護 relay-worker/research.js。舊雙用途 both 固定 survey + visit。新增 timber 只尋找樹木。材料屬性取 WORLD_V1.materialTraits。design 可由後端 Research.run(body, now, policy = {}) 的 policy.wood 選木材整數 1..budget-1。register 可選欄位 wood 在同範圍，石料補足，任何合法比例都須重算效果、成本和圖示。未指定沿用原規劃。定義格式不變，載入用 cost.wood 重驗。模組匯出 validateResearch(body) 做純驗證，拒絕偽造 NPC。伺服器模型永不直接寫庫。
+- state.catalog 為最新一頁加本人持有及報價必要定義。state.revision 為非負變更序號，state.before 為下一頁正整數游標或 null。唯讀 {action:'page',before} 查較舊頁，或 {action:'page',since} 依非負序號查增量。後者 state.revision 為已交付位置，state.more 表示尚有增量，停用以 enabled=false 表示。首次製作及啟停都算變更。廣播只傳公開欄位，所有人重連可重建。既有角色、物品與地圖不變。
+- Life 維護 relay-worker/society.js 匯出 advance(lab, now, policy = {})。主控於 Players 同步喚醒時在獨立 transactionSync 呼叫，有限批次依時間結算，不補無限步。policy 可選 need 為 survey/visit/both、event 為 market/trail，只能影響選擇。使用 lab.db.one/all、lab.sql.exec、lab.event、lab.craft/use、lab.definition。新增固定居民 npc:lin、npc:yu，Core 讓兩人共用 lab_resident 存量及原扣款使用機制。所有 NPC 不能由連線冒用。規則版仍能交易、使用玩家新定義與生產，保留小米管道。
+- Art 維護 js/world/art.js，工作室前才載入。Q.WorldArt.render(canvas, definition) 畫固定種子像素外觀，definition 可為無 id 預覽。Life 在工作室各卡呼叫，無模組保留原圖。Life 登錄傳預覽的 cost.wood，配方頁呼叫 mount 傳入的 async loadMore()，依 getState().before 判斷。主控負責 js/world/research.js、meta、Town、Players、Provider、契約、整合及 CI。

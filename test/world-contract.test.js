@@ -7,10 +7,11 @@ const read = f => readFileSync(join(__dirname, '..', f), 'utf8').replace(/\r\n/g
 test('憲章變更需經產品核准，同步三方入口', () => {
   const charter = read('docs/WORLD_CHARTER.md');
   assert.equal(require('node:crypto').createHash('sha256').update(charter).digest('hex'),
-    '4a1728ec3879ba2b1b50051d39b0c71dbd9233a8023cd6cf7ca08a4f52cb7696');
+    '7bc4208bc254d56d519567e644114a430b515dd5a109d4b7de7763fd57acb467');
   for (const key of ['WORLD_CHARTER','WORLD_RULES','CONTENT_SCHEMA','LANDMARK_POLICY','AI_GOVERNANCE','GAMEPLAY_LOOP']) {
     assert.ok(read('docs/'+key+'.md').length);
     for (const entry of ['AGENTS.md','CLAUDE.md','GEMINI.md','dev/team/GUIDE.md']) {
+      assert.match(read(entry), /零額外營運支出.+規則/);
       assert.ok(read(entry).includes('docs/'+key+'.md'), entry+' '+key);
     }
   }
