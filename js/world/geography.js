@@ -117,15 +117,22 @@
     ["zhutang_kapok","竹塘木棉花道","竹塘鄉","zhutang_kapok.png","tourism",-70,210,3,-69,211],
     ["zhutang_cihang","竹塘慈航宮","竹塘鄉","zhutang_cihang.png","temple",-58,210,3,-59,210],
     ["zhutang_banyan","竹塘九龍大榕公","竹塘鄉","zhutang_banyan.png","temple",-66,219,3,-65,218],
-  ].map(([id, n, area, icon, cat, x, y, w, dx, dy, enter]) => ({
+  ].map(([id, n, area, icon, cat, x, y, w, dx, dy, enter]) => {
+    const roomId = enter || (id === 'jingcheng_nightmarket' ? 'nightmarket' : id === 'glass_museum' ? 'glass_temple' : cat === 'hospital' ? 'hospital' : '');
+    return {
     id, n, area, icon, cat, x, y, w, h: 1, door: [dx, dy],
-    ...(enter ? { enter } : {}),
+    ...(roomId ? { enter: roomId } : {}),
     note: id === 'roundhouse'
-      ? '國定古蹟彰化扇形車庫！全台唯一保存完整的鐵道轉車台車庫，可走進車庫參觀轉車台調車秀並回血加速。'
+      ? '國定古蹟彰化扇形車庫！全台唯一保存完整的鐵道轉車台車庫，可走進車庫參觀國寶蒸汽火車頭與轉車台調車秀。'
       : id === 'shunze_temple'
       ? '埔鹽順澤宮（冠軍帽發源地）！參拜祈福領取冠軍帽庇佑，立即體力全滿並獲得 120 秒冠軍衝刺加速！'
+      : id === 'jingcheng_nightmarket'
+      ? '彰化人氣精誠夜市！可走進夜市美食街大啖彰化肉圓、控肉飯與珍奶冰飲回滿體力！'
+      : id === 'glass_museum'
+      ? '彰濱台灣玻璃館與全球唯一玻璃媽祖廟！可走入藍光琉璃神龕正殿祈福求籤！'
       : (CAT_NOTE[cat] || '彰化在地特色地標！'),
-  }));
+    };
+  });
   const landmarks = [
     { ...site('site1'), id: 'tra', n: '彰化火車站', area: '彰化市', icon: 'tra.png', cat: 'station', enter: 'tra', note: '台鐵縱貫線山海線交會大站。可進站候車、看時刻表並直接搭火車暢遊彰化各站。' },
     { id: 'bus', n: '彰化客運', area: '彰化市', x: stop.x, y: stop.y, w: 1, h: 1, icon: 'bus.png', note: '彰化客運總站。6900 鹿港王功線、6904 和美線、6906 線西伸港線、6912 彰化員林線、員客 6736 溪湖二林線定時發車；員林與田中可轉乘 7 路高鐵快捷！' },

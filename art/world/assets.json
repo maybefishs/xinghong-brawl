@@ -763,6 +763,141 @@
           }
         }
       ]
+    },
+    {
+      "id": "furn4",
+      "name": "台灣懷舊夜市與公園家具 第四包",
+      "ver": 1,
+      "by": "Google Flow Nano Banana 3（0點數）+ artkit 驗證",
+      "items": [
+        {
+          "id": "food_cart",
+          "name": "夜市攤車",
+          "cat": "fac",
+          "img": "art/world/furn4/food_cart.png",
+          "w": 2,
+          "pub": true,
+          "cost": {
+            "coins": 45
+          },
+          "fn": [
+            {
+              "type": "shop",
+              "title": "台灣夜市攤車"
+            }
+          ],
+          "alt": {
+            "plank": 4,
+            "iron": 2
+          }
+        },
+        {
+          "id": "lantern_arch",
+          "name": "紅燈籠拱門",
+          "cat": "fac",
+          "img": "art/world/furn4/lantern_arch.png",
+          "w": 2,
+          "pub": true,
+          "solid": false,
+          "glow": 3.4,
+          "cost": {
+            "coins": 38
+          },
+          "fn": [
+            {
+              "type": "light",
+              "on": true
+            }
+          ],
+          "alt": {
+            "plank": 4,
+            "rope": 2
+          }
+        },
+        {
+          "id": "postbox_tw",
+          "name": "歪腰郵筒",
+          "cat": "fac",
+          "img": "art/world/furn4/postbox_tw.png",
+          "pub": true,
+          "cost": {
+            "coins": 22
+          },
+          "fn": [
+            {
+              "type": "sign",
+              "text": ""
+            }
+          ],
+          "alt": {
+            "iron": 2
+          }
+        },
+        {
+          "id": "pavilion_tw",
+          "name": "紅瓦涼亭",
+          "cat": "fac",
+          "img": "art/world/furn4/pavilion_tw.png",
+          "w": 2,
+          "h": 2,
+          "pub": true,
+          "solid": false,
+          "cost": {
+            "coins": 90,
+            "wood": 2
+          },
+          "fn": [
+            {
+              "type": "seat"
+            }
+          ],
+          "alt": {
+            "plank": 8,
+            "brick": 4
+          }
+        },
+        {
+          "id": "snack_table",
+          "name": "肉圓小吃桌",
+          "cat": "furn",
+          "img": "art/world/furn4/snack_table.png",
+          "w": 2,
+          "pub": true,
+          "cost": {
+            "coins": 28
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "plank": 3,
+            "iron": 1
+          }
+        },
+        {
+          "id": "boba_stand",
+          "name": "珍奶冰飲攤",
+          "cat": "fac",
+          "img": "art/world/furn4/boba_stand.png",
+          "w": 2,
+          "pub": true,
+          "cost": {
+            "coins": 42
+          },
+          "fn": [
+            {
+              "type": "shop",
+              "title": "古早味冰飲攤"
+            }
+          ],
+          "alt": {
+            "plank": 4,
+            "iron": 1
+          }
+        }
+      ]
     }
   ]
 }

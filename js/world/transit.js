@@ -85,7 +85,7 @@
       ],
     },
     {
-      id: 'bus_hsr7', kind: 'bus', code: '7路', n: '彰化客運 7 路高鐵快捷線', color: '#ff7b47', count: 2, dwell: 5,
+      id: 'bus_hsr7', kind: 'bus', livery: 'bus_hsr', code: '7路', n: '彰化客運 7 路高鐵快捷線', color: '#ff7b47', count: 2, dwell: 5,
       pts: [
         [54, 110], [54, 119], [50, 124], [48, 130], [47, 134], [42, 142], [41, 148],
         [34, 156], [34, 158], [30, 166], [26, 174], [24, 178], [47, 178], [54, 178],
@@ -100,7 +100,7 @@
       ],
     },
     {
-      id: 'bus_xihu', kind: 'bus', code: '6736', n: '員林客運 6736 彰化溪湖二林線', color: '#a569e8', count: 2, dwell: 5,
+      id: 'bus_xihu', kind: 'bus', livery: 'bus_yl', code: '6736', n: '員林客運 6736 彰化溪湖二林線', color: '#3b82f6', count: 2, dwell: 5,
       pts: [
         [10, 17], [0, 17], [-3, 18], [-17, 32], [-18, 37], [-24, 43], [-28, 48],
         [-30, 53], [-39, 61], [-39, 70], [-44, 76], [-44, 82], [-44, 96], [-42, 98],
@@ -236,6 +236,7 @@
       id: `${route.id}#${slot}`,
       routeId: route.id,
       kind: route.kind,
+      livery: route.livery || route.kind,
       code: route.code,
       name: route.n,
       color: route.color,

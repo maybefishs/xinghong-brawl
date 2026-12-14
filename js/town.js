@@ -441,8 +441,13 @@ window.Q = window.Q || {};
     ]);
     if (sp.act === 'roundhouse_tour') {
       const c = Q.map?.revealArea(36, -32, 4) || 0;
-      applyBuff(true, 45, c ? `參觀百年扇形車庫！已揭開 ${c} 塊北彰視野並恢復體力！` : '全台唯一保存完整的扇形車庫！體力已恢復！');
-      return say('彰化扇形車庫導覽', ['建於 1922 年的國定古蹟彰化扇形車庫，12 股放射狀軌道圍繞著中央轉車台，至今仍供機車頭調頭與保養。', '走出車庫往南即可抵達彰化火車站與民生地下道！']);
+      applyBuff(true, 45, c ? `參觀百年扇形車庫與蒸汽火車頭！已揭開 ${c} 塊北彰視野並恢復體力！` : '全台唯一保存完整的扇形車庫與國寶蒸汽火車頭！體力已恢復！');
+      return say('彰化扇形車庫導覽', ['建於 1922 年的國定古蹟彰化扇形車庫，12 股放射狀軌道圍繞著中央轉車台，館內珍藏 CK124 等國寶級蒸汽火車頭。', '走出車庫往南即可抵達彰化火車站與民生地下道！']);
+    }
+    if (sp.act === 'glass_bless') {
+      const c = Q.map?.revealArea(-86, 2, 4) || 0;
+      applyBuff(true, 90, `琉璃媽祖庇佑！體力全滿＋90 秒庇佑加速${c ? `（揭開 ${c} 塊鹿港濱海視野）` : ''}！`);
+      return say('玻璃媽祖廟・琉璃祈福', ['（擲筊……聖筊！七萬片琉璃折射出璀璨藍光！）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]);
     }
     if (sp.act === 'open_shop') return Q.play ? Q.play.panel('shop') : say('建材商店', ['商店整理中。']);
     if (sp.act === 'open_craft') return Q.play ? Q.play.panel('craft') : say('工作台', ['合成台整理中。']);
@@ -874,18 +879,18 @@ window.Q = window.Q || {};
     }
     ctx.restore();
   }
-  function transitSprite(kind, d) {
+  function transitSprite(kind, d, livery) {
     const face = d === 0 ? 'front' : d === 3 ? 'back' : 'side';
-    return scenery(kind + '-' + face + '.png');
+    return scenery((livery || kind) + '-' + face + '.png');
   }
-  function transitLabelHeight(kind, d) {
-    const im = transitSprite(kind, d);
+  function transitLabelHeight(kind, d, livery) {
+    const im = transitSprite(kind, d, livery);
     return Math.max(40, (ok(im) ? im.height : 32) + 8);
   }
   function drawBus(v) {
     const x = Math.round(v.x * TS), y = Math.round(v.y * TS);
     const side = v.d === 1 || v.d === 2, dark = '#172236', cream = '#fff8dc';
-    const im = transitSprite(v.kind, v.d);
+    const im = transitSprite(v.kind, v.d, v.livery);
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(18,21,33,.36)';
     ctx.fillRect(side ? -30 : -14, -4, side ? 60 : 28, 6);
@@ -965,8 +970,16 @@ window.Q = window.Q || {};
     if (o.ride === 'car') return drawCar(o,c,x,y);
     if (o.ride === 'scooter') return drawScooter(o,c,x,y);
     if (o.ride === 'bike') return drawBike(o,c,x,y);
-    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, x - FW / 2, y - FOOT + (o.sit ? 3 : 0), FW, FH);
-    if (Q.play) Q.play.held(ctx, o, x, y);   // 手上拿的工具／武器
+    const pose = o === me && Q.play?.pose ? Q.play.pose() : { dx: 0, dy: 0 };
+    const cx = x + (pose.dx || 0), cy = y + (pose.dy || 0);
+    ctx.drawImage(A.chars, frameOf(o) * FW, c * FH, FW, FH, cx - FW / 2, cy - FOOT + (o.sit ? 3 : 0), FW, FH);
+    if (o.hurt > t) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 82, 82, 0.9)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy - 12, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    if (Q.play) Q.play.held(ctx, o, cx, cy);   // 手上拿的工具／武器／裝備與動作動畫
   }
   // 物件：圖片底部置中貼齊占地下緣（地板層：貼滿占地）；r=1 左右翻轉；圖還沒載到先畫半透明色塊
   function drawObj(o, alpha) {
@@ -1012,8 +1025,9 @@ window.Q = window.Q || {};
       return;
     }
     const [bx, by] = Q.build ? Q.build.shift().map((v) => v * Wd / (cv.clientWidth || Wd)) : [0, 0];   // 建造面板打開：中心讓開
-    const ox = Math.round(Math.min(WB.x1 * Z - Wd, Math.max(WB.x0 * Z, me.rx * Z - Wd / 2 + bx)));
-    const oy = Math.round(Math.min(WB.y1 * Z - H, Math.max(WB.y0 * Z, (me.ry - 0.75) * Z - H / 2 + by)));
+    const shake = Q.play?.pose ? Math.round(Q.play.pose().shake * S) : 0;
+    const ox = Math.round(Math.min(WB.x1 * Z - Wd, Math.max(WB.x0 * Z, me.rx * Z - Wd / 2 + bx))) + shake;
+    const oy = Math.round(Math.min(WB.y1 * Z - H, Math.max(WB.y0 * Z, (me.ry - 0.75) * Z - H / 2 + by))) + Math.round(shake * 0.5);
     cam = { ox, oy, S };
     const vx0 = Math.floor(ox / Z), vy0 = Math.floor(oy / Z), vx1 = Math.ceil((ox + Wd) / Z), vy1 = Math.ceil((oy + H) / Z);
     wantChunks(vx0, vy0, vx1, vy1);
@@ -1073,20 +1087,141 @@ window.Q = window.Q || {};
     list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
     if (Q.play) Q.play.fx(ctx);
     if (Q.build) Q.build.over(ctx, TS);
-    // 日夜：照裝置時間蓋一層顏色（黃昏偏橘、晚上偏藍）；晚上路燈和玩家的燈會亮
+    // ===== 彰化晝夜、動態天氣與光影系統（依統一時間決定性同步，支援 Q.townHour / Q.townWeather 測試覆寫）=====
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const hr = Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60;
-    const night = hr >= 18.5 || hr < 5.5;
-    const tint = night ? 'rgba(20,24,72,.38)' : hr >= 17 ? 'rgba(255,128,48,.16)' : hr < 7 ? 'rgba(120,120,200,.18)' : '';
-    if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, Wd, H); }
-    const sx = (x) => x * Z - ox, sy = (y) => y * Z - oy;
+    const WEATHER_SEQ = ['sunny', 'breeze', 'sunny', 'rain', 'sunny', 'mist'];
+    const weather = Q.townWeather || WEATHER_SEQ[Math.floor(nowMs / 360000) % WEATHER_SEQ.length];
+    const night = hr >= 18.5 || hr < 5.5, dusk = !night && hr >= 16.5, dawn = !night && hr < 7.5;
+    // 1. 晝夜環境色溫漸層
     if (night) {
-      ctx.globalCompositeOperation = 'lighter';
-      const glow = (x, y, r) => { const g = ctx.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), r * Z); g.addColorStop(0, 'rgba(255,200,110,.42)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(sx(x) - r * Z, sy(y) - r * Z, r * 2 * Z, r * 2 * Z); };
-      for (const p of geo.props) if (p.k === 'lamp') glow(p.x + 0.5, p.y - 1.2, 2.4);
-      for (const o of vis) { const d = DEFS[o.d], f = (d.fn || []).find((k) => k.type === 'light'); if (f && o.dt.on) glow(o.x + (d.w || 1) / 2, o.y + (d.h || 1) - (ok(img(d.img)) ? img(d.img).height / TS * 0.8 : 1), d.glow || 2.4); }
-      ctx.globalCompositeOperation = 'source-over';
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(12, 18, 56, 0.48)');
+      g.addColorStop(1, 'rgba(20, 28, 76, 0.34)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, Wd, H);
+    } else if (dusk) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(130, 56, 118, 0.14)');
+      g.addColorStop(0.55, 'rgba(255, 128, 54, 0.20)');
+      g.addColorStop(1, 'rgba(255, 168, 72, 0.14)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, Wd, H);
+    } else if (dawn) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(130, 150, 220, 0.16)');
+      g.addColorStop(1, 'rgba(255, 214, 150, 0.14)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, Wd, H);
+    } else if (weather === 'sunny') {
+      // 白天晴朗右上暖陽斜射光束
+      const sun = ctx.createLinearGradient(Wd, 0, Wd * 0.25, H * 0.85);
+      sun.addColorStop(0, 'rgba(255, 245, 195, 0.11)');
+      sun.addColorStop(1, 'rgba(255, 245, 195, 0)');
+      ctx.fillStyle = sun; ctx.fillRect(0, 0, Wd, H);
     }
+    if (weather === 'rain') {
+      ctx.fillStyle = night ? 'rgba(16, 26, 52, 0.16)' : 'rgba(32, 52, 82, 0.16)';
+      ctx.fillRect(0, 0, Wd, H);
+    }
+    const sx = (x) => x * Z - ox, sy = (y) => y * Z - oy;
+    // 2. 動態點光源、公車／火車遠光燈與王功燈塔旋轉探照光束（黃昏與夜晚亮起）
+    if (night || dusk) {
+      const strength = night ? 1 : 0.55;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glow = (x, y, r, col = '255,200,110', a = 0.44) => {
+        const gx = sx(x), gy = sy(y), rad = r * Z;
+        if (gx + rad < 0 || gx - rad > Wd || gy + rad < 0 || gy - rad > H) return;
+        const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
+        g.addColorStop(0, `rgba(${col},${(a * strength).toFixed(2)})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g; ctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+      };
+      for (const p of geo.props) if (p.k === 'lamp') glow(p.x + 0.5, p.y - 1.2, 2.6);
+      for (const o of vis) {
+        const d = DEFS[o.d], f = (d.fn || []).find((k) => k.type === 'light');
+        if (f && o.dt.on) {
+          const isLantern = o.d === 'lantern_arch';
+          glow(o.x + (d.w || 1) / 2, o.y + (d.h || 1) - (ok(img(d.img)) ? img(d.img).height / TS * 0.7 : 1), d.glow || 2.6, isLantern ? '255,120,70' : '255,200,110', isLantern ? 0.52 : 0.44);
+        } else if (o.d === 'food_cart' || o.d === 'boba_stand') {
+          glow(o.x + 1, o.y + 0.2, 2.4, '255,190,95', 0.36);
+        }
+      }
+      // 彰化特色夜間地標光影（精誠夜市、鹿港老街、玻璃媽祖廟藍光、王功燈塔探照光束）
+      for (const b of geo.buildings) {
+        if (b.x + b.w < vx0 - 6 || b.x > vx1 + 6 || b.y + b.h < vy0 - 6 || b.y > vy1 + 6) continue;
+        if (b.id === 'glass_museum') glow(b.x + b.w / 2, b.y, 4.5, '90,210,255', 0.48);
+        else if (b.id === 'jingcheng_nightmarket' || b.cat === 'lukang_st' || b.id === 'lukang-street') glow(b.x + b.w / 2, b.y, 3.2, '255,165,85', 0.38);
+        else if (b.id === 'buddha') glow(b.x + b.w / 2, b.y - 1.5, 4.2, '255,220,120', 0.42);
+        else if (b.id === 'lighthouse') {
+          const lx = sx(b.x + b.w / 2), ly = sy(b.y - 2.6), ang = (nowMs / 1800) % (Math.PI * 2), beam = 8.5 * Z;
+          ctx.save(); ctx.translate(lx, ly); ctx.rotate(ang);
+          const bg = ctx.createLinearGradient(0, 0, beam, 0);
+          bg.addColorStop(0, `rgba(255,248,180,${(0.45 * strength).toFixed(2)})`);
+          bg.addColorStop(1, 'rgba(255,248,180,0)');
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(beam, -beam * 0.22); ctx.lineTo(beam, beam * 0.22); ctx.closePath(); ctx.fill();
+          ctx.restore();
+          glow(b.x + b.w / 2, b.y - 2.6, 2.2, '255,245,170', 0.55);
+        }
+      }
+      // 行駛中公車與火車車頭遠光燈光錐
+      for (const v of activeTransit) {
+        if (v.x < vx0 - 5 || v.x > vx1 + 5 || v.y < vy0 - 5 || v.y > vy1 + 5) continue;
+        const vx = sx(v.x), vy = sy(v.y - 0.35);
+        const dirA = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][v.d] || 0;
+        const len = (v.kind === 'train' ? 4.4 : 3.2) * Z;
+        ctx.save(); ctx.translate(vx, vy); ctx.rotate(dirA);
+        const hg = ctx.createLinearGradient(0, 0, len, 0);
+        hg.addColorStop(0, `rgba(255,246,190,${(0.42 * strength).toFixed(2)})`);
+        hg.addColorStop(1, 'rgba(255,246,190,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(len, -len * 0.36); ctx.lineTo(len, len * 0.36); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // 3. 動態天氣粒子（雨絲水花／微風落葉花瓣／清晨薄霧）
+    if (weather === 'rain') {
+      ctx.save();
+      ctx.strokeStyle = night ? 'rgba(170, 210, 255, 0.42)' : 'rgba(205, 232, 255, 0.52)';
+      ctx.lineWidth = Math.max(1.2, S * 0.45);
+      const count = Math.min(72, Math.round(Wd / 18));
+      for (let i = 0; i < count; i++) {
+        const seed = i * 97.31;
+        const rx = ((seed * 37 + nowMs * 0.28) % (Wd + 120)) - 60;
+        const ry = ((seed * 53 + nowMs * 0.85) % (H + 80)) - 40;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 7 * S * 0.5, ry + 15 * S * 0.5); ctx.stroke();
+        if ((i + Math.floor(nowMs / 180)) % 9 === 0) {
+          ctx.beginPath(); ctx.ellipse(rx, ry + 16 * S * 0.5, 4 * S * 0.5, 1.8 * S * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else if (weather === 'breeze') {
+      ctx.save();
+      const count = Math.min(24, Math.round(Wd / 48));
+      for (let i = 0; i < count; i++) {
+        const seed = i * 61.7;
+        const px = ((seed * 41 + nowMs * 0.065) % (Wd + 80)) - 40;
+        const py = ((seed * 29 + nowMs * 0.032 + Math.sin(nowMs / 500 + i) * 18) % (H + 60)) - 30;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 188, 206, 0.78)' : 'rgba(136, 214, 112, 0.76)';
+        ctx.fillRect(Math.round(px), Math.round(py), Math.max(3, S * 1.4), Math.max(2, S * 0.9));
+      }
+      ctx.restore();
+    } else if (weather === 'mist' || dawn) {
+      ctx.save();
+      const drift = (nowMs * 0.015) % Wd;
+      const mg = ctx.createLinearGradient(0, 0, 0, H);
+      mg.addColorStop(0, 'rgba(235, 244, 255, 0.16)');
+      mg.addColorStop(0.5, 'rgba(235, 244, 255, 0.08)');
+      mg.addColorStop(1, 'rgba(235, 244, 255, 0.18)');
+      ctx.fillStyle = mg; ctx.fillRect(0, 0, Wd, H);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      for (let i = 0; i < 4; i++) {
+        const mx = ((i * Wd * 0.34 + drift) % (Wd + 260)) - 130;
+        ctx.beginPath(); ctx.ellipse(mx, H * (0.2 + i * 0.22), 140, 32, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    Q.townEnv = { hr, weather, night, dusk, dawn };
     // 名牌、建築名稱、班車牌、橋名與對話泡泡
     ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     for (const b of geo.buildings) {
@@ -1100,7 +1235,7 @@ window.Q = window.Q || {};
     for (const v of activeTransit) {
       if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
       const tagTxt = v.stop ? `${v.code}・停靠 ${v.stop.n}` : `${v.code} 往${v.nextStop ? v.nextStop.n : ''}`;
-      label(tagTxt, sx(v.x), sy(v.y) - transitLabelHeight(v.kind, v.d) * S, v.kind === 'train' ? '#9be0ff' : '#ffe88c', Math.round(fs * 0.82));
+      label(tagTxt, sx(v.x), sy(v.y) - transitLabelHeight(v.kind, v.d, v.livery) * S, v.kind === 'train' ? '#9be0ff' : '#ffe88c', Math.round(fs * 0.82));
     }
     for (const br of WR.BRIDGES || []) {
       const sp = WR.bridgeSpan(br), x = sx(br.x + br.w / 2), y = sy(sp.mid);

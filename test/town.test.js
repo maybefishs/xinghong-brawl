@@ -126,7 +126,7 @@ test('道具、配方、採集點、怪物定義一致（前後端共用 items.j
   const icons = Object.values(IT.ITEMS).filter(d => d.icon);
   for (const d of icons) {
     assert.equal(d.ic, undefined);
-    assert.match(d.icon, /^art\/world\/[a-z]+\.(svg|png)$/);
+    assert.match(d.icon, /^art\/world\/(?:gear\/)?[a-z_]+\.(svg|png)$/);
     assert.ok(fs.existsSync(path.join(root,d.icon)), d.n);
   }
   const ics = Object.values(IT.ITEMS).filter(d => !d.icon).map((d) => d.ic);
@@ -402,7 +402,14 @@ test('台鐵 9 站（含集集線源泉站）與彰化客運／員林客運 6 �
   assert.equal(TR.ROUTES.filter((r) => r.kind === 'train').length, 2);
   const byId = Object.fromEntries(TR.ROUTES.map((r) => [r.id, r]));
   assert.equal(byId.bus_xihu.code, '6736', '溪湖二林線使用真實員林客運 6736 編號');
+  assert.equal(byId.bus_xihu.livery, 'bus_yl', '6736 應使用員林客運藍白黃塗裝');
   assert.equal(byId.bus_hsr7.code, '7路', '高鐵彰化站使用真實 7 路高鐵快捷線');
+  assert.equal(byId.bus_hsr7.livery, 'bus_hsr', '7 路應使用高鐵快捷橘白塗裝');
+  for (const liv of ['bus', 'bus_yl', 'bus_hsr', 'train']) {
+    for (const face of ['side', 'front', 'back']) {
+      assert.ok(fs.existsSync(path.join(root, 'art/town', `${liv}-${face}.png`)), `缺塗裝圖 art/town/${liv}-${face}.png`);
+    }
+  }
   // 驗證 6900 鹿港王功線在芳苑段全程緊貼台17線道路（所有採樣點離道路格 <= 2 格）
   const r6900 = byId.bus_lukang;
   for (const [px, py] of r6900.pts.slice(2)) {
@@ -428,15 +435,21 @@ test('台鐵 9 站（含集集線源泉站）與彰化客運／員林客運 6 �
   assert.ok(TR.nextAtStop('tra_yuanquan', now, 'train').length >= 1, '源泉火車站應有集集線班次');
 });
 
-test('所有主要建築、住宅、扇形車庫與火車站皆具備可進出室內空間與互動點', () => {
+test('所有主要建築、住宅、扇形車庫、夜市、醫院診間、玻璃媽祖廟與火車站皆具備可進出室內空間與互動點', () => {
   const INT = global.Q.interior, TR = global.Q.TRANSIT;
-  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', 'sugar_factory', 'daodong', 'roundhouse', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
+  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', 'sugar_factory', 'daodong', 'roundhouse', 'nightmarket', 'hospital', 'glass_temple', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
     const r = INT.roomFor(id);
     assert.equal(INT.solid(r, r.spawn[0], r.spawn[1]), false, id + ' 出生點不能卡牆');
     assert.ok(r.spots.length >= 1, id + ' 要有室內互動點');
     const [ex, ey, ew] = r.exit;
     assert.equal(INT.atExit(r, ex + ew / 2, ey), true, id + ' 門墊要可離開');
   }
+  const IT = global.Q.ITEMS;
+  for (const k of ['iaxe', 'ipick', 'isickle', 'gaxe', 'gpick', 'gsword', 'helm_cap', 'shield_wood', 'shield_iron']) {
+    assert.ok(IT.ITEMS[k] && fs.existsSync(path.join(root, IT.ITEMS[k].icon)), '缺少分級裝備圖 ' + k);
+    assert.ok(IT.RECIPES.some((r) => r.out[k] === 1 && r.one === 1), '缺少裝備合成配方 ' + k);
+  }
+  assert.ok(fs.existsSync(path.join(root, 'art/world/vfx_hit.png')), '缺少受擊星爆圖');
   const lmIds = new Set(Q.geography.landmarks.map((b) => b.id));
   assert.ok(lmIds.size >= 110, '應收錄彰化 26 鄉鎮百大真實地標（目前 ' + lmIds.size + '）');
   for (const want of ['gas_yuanlin', 'gas_lukang', 'gas_shengang', 'lighthouse', 'sugar_factory', 'flower_garden', 'daodong', 'roundhouse', 'shunze_temple', 'tra_yuanquan', 'wanggong_bow_bridge', 'fangyuan_skywalk', 'lukang_shop_tea', 'lukang_shop_oyster']) {

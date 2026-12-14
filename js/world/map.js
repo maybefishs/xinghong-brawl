@@ -181,7 +181,8 @@ window.Q = window.Q || {};
     mg.beginPath(); mg.moveTo(cx + Math.cos(a) * 7, cy + Math.sin(a) * 7); mg.lineTo(cx + Math.cos(a + 2.4) * 6, cy + Math.sin(a + 2.4) * 6); mg.lineTo(cx + Math.cos(a - 2.4) * 6, cy + Math.sin(a - 2.4) * 6); mg.closePath(); mg.stroke(); mg.fill();
     const road = geo.at(Wd.W, Math.floor(me.x), Math.floor(me.y));
     const z = WR.zoneAt(Math.floor(me.x), Math.floor(me.y)), p = nearPlace(), txt = `${WR.ZONES[z]}${p && z !== 'town' ? '・' + p.n + '附近' : ''}`;
-    const caption = road ? WR.ZONES[z] + '・' + road.name : txt;
+    const env = Q.townEnv, envTag = env ? (env.weather === 'rain' ? ' 🌧' : env.weather === 'breeze' ? ' 🍃' : env.weather === 'mist' ? ' 🌫' : env.night ? ' 🌙' : env.dusk ? ' 🌇' : ' ☀') : '';
+    const caption = (road ? WR.ZONES[z] + '・' + road.name : txt) + envTag;
     if (caption !== zoneNow) { zoneNow = caption; cap.textContent = caption; cap.className = 'z-' + z; }
   }
   // 沒探索過的 chunk 蓋黑霧（a＝濃度）
