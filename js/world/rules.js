@@ -140,7 +140,8 @@
   const village = (x, y) => PLACES.find((p) => !p.town && Math.abs(x - p.x) <= (p.compact ? 2 : 4) && Math.abs(y - p.y) <= (p.compact ? 2 : 3));
   const trail = (x, y) => !inTown(x, y) && (road(x, y) || !!bridgeAt(x, y));   // 小鎮外的道路與橋面（不長採集點、不生怪）
   // 未開放：北過大肚溪、南過濁水溪、東過八卦山稜線（看得到地形，但被霧蓋住、走不過去）
-  const locked0 = (x, y) => y < northY(x) - 6 || y > southY(x) + 10 || x > ridgeX(y);
+  const NORTH_BANK = 6, SOUTH_BANK = 10;
+  const locked0 = (x, y) => y < northY(x) - NORTH_BANK || y > southY(x) + SOUTH_BANK || x > ridgeX(y);
   function base0(x, y) {
     if (!inWorld(x, y) || edge(x, y)) return T.hedge;
     if (inTown(x, y)) return M.tiles[y * M.w + x];
@@ -149,7 +150,7 @@
     const nd = Math.abs(y - northY(x)), sd = Math.abs(y - southY(x));
     if (nd <= 3.5) return T.water;
     if (sd <= 7) return vn(x, y, 6, 12) > 0.7 ? T.gravel : T.water;   // 濁水溪：寬、有沙洲
-    if (nd <= 6 || sd <= 10) return T.gravel;                         // 河岸礫石灘
+    if (nd <= NORTH_BANK || sd <= SOUTH_BANK) return T.gravel;                         // 河岸礫石灘
     if (c < 4) return T.sand;
     if (!locked0(x, y) && road(x, y)) return T.dirt;
     if (village(x, y)) return T.plaza;
@@ -207,7 +208,7 @@
   const NODE_MEMO = new Map();   // 決定性結果記起來（每張畫面都要查可視範圍每一格）
   function nodeAt(x, y) { const k = x * 65536 + y; let v = NODE_MEMO.get(k); if (v === undefined) NODE_MEMO.set(k, v = nodeAt0(x, y)); return v; }
   function nodeAt0(x, y) {
-    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y)) return '';
+    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y) || Q.LANDMARKS?.at(x, y)) return '';
     if (!NODE_T.has(baseTile(x, y))) return '';
     let r = h2(x, y, 11);
     for (const [k, p] of NODE_RATE[biome(x, y)]) { if (r < p) return k; r -= p; }
@@ -220,7 +221,7 @@
   const MOB_MEMO = new Map();
   function mobAt(x, y) { const k = x * 65536 + y; let v = MOB_MEMO.get(k); if (v === undefined) MOB_MEMO.set(k, v = mobAt0(x, y)); return v; }
   function mobAt0(x, y) {
-    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y) || nodeAt(x, y) || h2(x, y, 29) >= MOB_RATE) return '';
+    if (!inWorld(x, y) || locked(x, y) || safeAt(x, y) || trail(x, y) || Q.LANDMARKS?.at(x, y) || nodeAt(x, y) || h2(x, y, 29) >= MOB_RATE) return '';
     const t = baseTile(x, y); if (SOLID_T.has(t) || t === T.road || t === T.walk || t === T.paddy || t === T.plaza || t === T.dirt) return '';
     if (safeAt2(x, y, NEAR)) return 'slime';
     let r = h2(x, y, 31);
@@ -232,14 +233,18 @@
   const BASE = new Uint8Array(M.w * M.h);
   for (const b of M.buildings) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) BASE[y * M.w + x] = 1; BASE[b.door[1] * M.w + b.door[0]] = 1; }
   for (const p of M.props) for (let x = p.x; x < p.x + (p.w || 1); x++) BASE[p.y * M.w + x] = 1;
+  const fixedBase = (x, y) => inTown(x, y) && !!BASE[y * M.w + x];
   const BASE_OBJ = Object.freeze({ id: 0, d: '', ow: '' });
 
   // ===== 分區、土地、權限 =====
   const chunkOf = (x, y) => [Math.floor(x / CH), Math.floor(y / CH)];
   const lotOf = (x, y) => [Math.floor(x / LOT), Math.floor(y / LOT)];
   const lotKey = (lx, ly) => lx + ',' + ly;
+  // 河道、海岸、橋梁與未開放地形。建地區隨機生成的小池塘仍可依原規則鋪橋。
+  const coreTerrain = (x, y) => locked(x, y) || !!bridgeAt(x, y) || x < coastX(y) ||
+    Math.abs(y - northY(x)) <= NORTH_BANK || Math.abs(y - southY(x)) <= SOUTH_BANK;
   const isPublicLot = (lx, ly) => lx >= 0 && ly >= 0 && lx * LOT < M.w && ly * LOT < M.h;   // 和中心小鎮重疊的地＝公共土地
-  const lotInside = (lx, ly) => lx * LOT > OLD.x0 && ly * LOT > OLD.y0 && (lx + 1) * LOT < OLD.x1 && (ly + 1) * LOT < OLD.y1;   // 只有建地區能認領
+  const lotInside = (lx, ly) => lx * LOT > OLD.x0 && ly * LOT > OLD.y0 && (lx + 1) * LOT < OLD.x1 && (ly + 1) * LOT < OLD.y1 && !Q.LANDMARKS?.lotTouches(lx, ly);   // 只有建地區能認領
   // 這個人在這格的權限：'own'（自己的地、或被授權）、'public'（公共土地）、''（別人的地或無主荒地）
   function rightAt(view, who, x, y) {
     const [lx, ly] = lotOf(x, y);
@@ -267,6 +272,7 @@
       if (r === 'public' && L === 'main' && ROAD_T.has(t)) return 'road';
       const o = view.occ(cx, cy, L);
       if (o && o.id !== ignoreId) return 'occupied';
+      if (Q.LANDMARKS?.reserved(cx, cy)) return 'protected';
     }
     return '';
   }
@@ -277,6 +283,7 @@
     if (!inWorld(x, y) || edge(x, y)) return 'out';
     const r = rightAt(view, who, x, y);
     if (r !== 'own') return r === 'public' ? 'public_terrain' : 'no_right';   // 公共土地的地形之後由提案投票決定（第 4 批）
+    if (Q.LANDMARKS?.reserved(x, y)) return 'protected';
     if (view.occ(x, y, 'main') || view.occ(x, y, 'floor')) return 'occupied';
     return '';
   }
@@ -301,6 +308,7 @@
     return out;
   }
   const ERR = {
+    protected: '此處為地標、入口或受保護地形，請保留原貌',
     no_def: '沒有這個素材（或已停用）', out: '超出世界範圍', no_right: '這塊地不是你的（先認領土地，或請地主授權）', public_only: '公共土地只能放公共設施',
     spawn: '出生點旁邊要留空', terrain: '這種地形不能放', road: '馬路上不能擺東西', occupied: '這裡已經有東西了', no_paint: '沒有這種地形',
     public_terrain: '公共土地的地形之後由大家提案決定', funds: '金幣或建材不夠', limit: '你放的東西已經到上限了', no_obj: '找不到這個物件',
@@ -358,7 +366,7 @@
         const g = gone.get(k(x, y)); return g && g > Date.now() ? '-' + n : n;
       },
       tile: (x, y) => { const v = tiles.get(k(x, y)); return v === undefined ? baseTile(x, y) : v; },
-      occ: (x, y, L) => occ.get(L + k(x, y)) || (inTown(x, y) && BASE[y * M.w + x] ? BASE_OBJ : null),
+      occ: (x, y, L) => occ.get(L + k(x, y)) || (fixedBase(x, y) ? BASE_OBJ : null),
       lot: (lx, ly) => lots.get(lotKey(lx, ly)) || null,
       // 這格擋不擋路（地形、小鎮建築、主層物件；地板層的橋可以讓人走過水面）
       solid(x, y) {
@@ -404,6 +412,6 @@
     return { valid, slack: Math.min(cap, Math.max(0, limit - (valid ? distance : 0))) };
   }
 
-  Q.WR = { MOVE_INTERVAL, vehicleBudget, CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, BRIDGES, bridgeSpan, bridgeAt, northY, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside,
+  Q.WR = { MOVE_INTERVAL, vehicleBudget, CH, LOT, WORLD, T, SOLID_T, PAINT, RULE, USES, FN, LAYERS, COST_KEYS, ERR, baseTile, locked, OLD, PLACES, BRIDGES, bridgeSpan, bridgeAt, northY, LABELS, ZONES, zoneAt, coastX, SAFE, safeAt, biome, nodeAt, mobAt, nameOf, inWorld, inTown, edge, chunkOf, lotOf, lotKey, isPublicLot, lotInside, coreTerrain, fixedBase,
     rightAt, cells, layerOf, solidDef, canPlace, canEdit, canPaint, costOf, scale, neg, add, costText, costShort, clean, cleanData, checkDef, registry, store };
 })(typeof window !== 'undefined' ? window : globalThis);
