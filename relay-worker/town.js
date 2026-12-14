@@ -65,6 +65,7 @@ export class Town {
   constructor(state, env) {
     this.ctx = state; this.env = env; this.sql = state.storage.sql;
     this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS town_seq (name TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pos (id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL, d INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS objs (id INTEGER PRIMARY KEY, d TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, r INTEGER NOT NULL, ow TEXT NOT NULL, n TEXT NOT NULL, dt TEXT NOT NULL, pd TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS objs_ow ON objs(ow);
@@ -85,7 +86,10 @@ export class Town {
     for (const l of this.rows('SELECT * FROM lots')) W.apply({ e: 'l', lx: l.lx, ly: l.ly, l: { ow: l.ow, co: JSON.parse(l.co), n: l.n, use: l.use, at: l.at } });
     const conflicts = globalThis.Q.LANDMARKS.conflicts(W);
     if (conflicts.length) console.warn('landmark_conflict', conflicts.length);
-    this.next = (this.rows('SELECT MAX(id) m FROM objs')[0].m || 0) + 1;
+    // 初次升級用歷史事件上界保留已刪除物件的編號，往後只看單調水位。
+    this.sql.exec("INSERT OR IGNORE INTO town_seq(name,last_id) VALUES('obj', (SELECT IFNULL(MAX(id),0) FROM log))");
+    this.next = 1 + Math.max(this.rows('SELECT MAX(id) m FROM objs')[0].m || 0,
+      this.rows("SELECT last_id FROM town_seq WHERE name='obj'")[0].last_id);
     const now = Date.now(); this.sql.exec('DELETE FROM gone WHERE at<=?', now);
     for (const g of this.rows('SELECT x, y, at FROM gone')) W.apply({ e: 'n', x: g.x, y: g.y, ms: g.at - now });
   }
@@ -185,10 +189,9 @@ export class Town {
   mine(id) { return { objs: this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', id)[0].c, lots: [...this.W.lots.entries()].filter(([, l]) => l.ow === id).map(([k]) => k.split(',').map(Number)) }; }
 
   // ===== 建造動作：先算出「事件＋費用＋反向動作」（plan），扣款成功才寫入 =====
-  plan(who, m, U, pos) {   // U：復原中（反向動作只檢查格子空不空，不再檢查權限）；pos：玩家現在位置（採集、商店看距離）
+  plan(who, m, U, pos) {   // U：復原中，仍依目前所有權和地形核准；pos：玩家現在位置（採集、商店看距離）
     const W = this.W, now = Date.now();
-    const obj = () => { const o = W.objs.get(m.id); if (!o) fail('no_obj'); if (!U && !WR.canEdit(W, who, o)) fail('no_edit'); return o; };
-    const free = (d, x, y, id) => { for (const [cx, cy] of WR.cells(d, x, y)) { const o = W.occ(cx, cy, WR.layerOf(d)); if (o && o.id !== id) fail('occupied'); } };
+    const obj = () => { const o = W.objs.get(m.id); if (!o) fail('no_obj'); if (!WR.canEdit(W, who, o)) fail('no_edit'); return o; };
     const lotArgs = () => { if (!XY(m.lx) || !XY(m.ly)) fail('bad'); return [m.lx, m.ly]; };
     switch (m.op) {
       case 'place': {
@@ -203,10 +206,19 @@ export class Town {
         const o = obj(), back = U || now - o.at < RULE.undoMs ? o.pd : WR.scale(o.pd, RULE.refundRate);   // 退給放的人
         return { ev: [{ e: 'o-', id: o.id }], pay: [[o.ow, back]], inv: { op: '$readd', o: { ...o }, back } };
       }
-      case '$readd': { if (!U) fail('bad'); free(DEFS[m.o.d], m.o.x, m.o.y); return { ev: [{ e: 'o+', o: m.o }], pay: [[m.o.ow, WR.neg(m.back)]] }; }
+      case '$readd': {
+        if (!U) fail('bad');
+        const o = m.o;
+        if (W.objs.has(o.id)) fail('occupied');
+        if (o.ow !== who) fail('not_owner'); // 復原不能扣別人的退款
+        const e = WR.canPlace(W, DEFS[o.d], o.x, o.y, who);
+        if (e) fail(e);
+        if (this.rows('SELECT COUNT(*) c FROM objs WHERE ow=?', who)[0].c >= RULE.maxObjs) fail('limit');
+        return { ev: [{ e: 'o+', o }], pay: [[who, WR.neg(m.back)]] };
+      }
       case 'move': {
         const o = obj(); if (!XY(m.x) || !XY(m.y)) fail('bad'); if (m.x === o.x && m.y === o.y) fail('same');
-        if (U) free(DEFS[o.d], m.x, m.y, o.id); else { const e = WR.canPlace(W, DEFS[o.d], m.x, m.y, who, o.id); if (e) fail(e); }
+        const e = WR.canPlace(W, DEFS[o.d], m.x, m.y, who, o.id); if (e) fail(e);
         return { ev: [{ e: 'o~', id: o.id, x: m.x, y: m.y }], inv: { op: 'move', id: o.id, x: o.x, y: o.y } };
       }
       case 'rot': { const o = obj(); return { ev: [{ e: 'o~', id: o.id, r: o.r ? 0 : 1 }], inv: { op: 'rot', id: o.id } }; }
@@ -231,7 +243,14 @@ export class Town {
         if (!ev.length) fail('same');
         return { ev, pay: [[who, WR.neg(cost)]], inv: { op: '$tiles', c: inv, back: cost } };
       }
-      case '$tiles': if (!U) fail('bad'); return { ev: m.c.map(([x, y, t]) => ({ e: 't', x, y, t })), pay: [[who, m.back]] };
+      case '$tiles': {
+        if (!U) fail('bad');
+        for (const [x, y] of m.c) {
+          const e = WR.canPaint(W, who, x, y, 'base');
+          if (e) fail(e);
+        }
+        return { ev: m.c.map(([x, y, t]) => ({ e: 't', x, y, t })), pay: [[who, m.back]] };
+      }
       case 'claim': {
         const [lx, ly] = lotArgs();
         if (WR.isPublicLot(lx, ly)) fail('lot_public'); if (!WR.lotInside(lx, ly)) fail('lot_out'); if (W.lot(lx, ly)) fail('lot_taken');
@@ -244,7 +263,9 @@ export class Town {
         const back = U || now - L.at < RULE.undoMs ? RULE.claimCost : WR.scale(RULE.claimCost, RULE.refundRate);
         return { ev: [{ e: 'l', lx, ly, l: null }], pay: [[who, back]], inv: { op: '$lot', lx, ly, l: L, back } };
       }
-      case '$lot': { if (!U) fail('bad'); if (W.lot(m.lx, m.ly)) fail('lot_taken'); return { ev: [{ e: 'l', lx: m.lx, ly: m.ly, l: m.l }], pay: [[who, WR.neg(m.back)]] }; }
+      case '$lot': { if (!U || m.l.ow !== who) fail('bad');
+        if ([...W.lots.values()].filter(l => l.ow === who).length >= RULE.maxLots) fail('lot_limit');
+        if (W.lot(m.lx, m.ly)) fail('lot_taken'); return { ev: [{ e: 'l', lx: m.lx, ly: m.ly, l: m.l }], pay: [[who, WR.neg(m.back)]] }; }
       case 'lot': {
         const [lx, ly] = lotArgs(), L = W.lot(lx, ly); if (!L) fail('no_obj'); if (L.ow !== who) fail('not_owner');
         const l = { ...L, co: [...L.co] };
@@ -321,6 +342,10 @@ export class Town {
       if (m.op === 'undo') {
         row = this.rows('SELECT * FROM log WHERE who=? AND undone=0 AND inv IS NOT NULL AND at>? ORDER BY id DESC LIMIT 1', who, Date.now() - RULE.undoMs)[0];
         if (!row) fail('nothing');
+        // 目前狀態必須仍是原操作的結果，避免復原覆蓋其後其他人鋪的地。
+        for (const ev of JSON.parse(row.ev)) {
+          if (ev.e === 't' && (this.W.tiles.get(ev.x + ',' + ev.y) ?? null) !== ev.t) fail('occupied');
+        }
         P = this.plan(who, JSON.parse(row.inv), true);
       } else { if (m.op[0] === '$') fail('bad'); P = this.plan(who, m, false, pos); }
       if (P.ev.some(ev => globalThis.Q.LANDMARKS.denies(this.W, ev))) fail('protected');
@@ -358,6 +383,7 @@ export class Town {
   persist(ev, who, now) {
     if (ev.e === 'o+' || ev.e === 'o~') {
       const o = this.W.objs.get(ev.e === 'o+' ? ev.o.id : ev.id);
+      if (ev.e === 'o+') this.sql.exec("UPDATE town_seq SET last_id=MAX(last_id,?) WHERE name='obj'", o.id);
       this.sql.exec('INSERT OR REPLACE INTO objs(id, d, x, y, r, ow, n, dt, pd, at) VALUES(?,?,?,?,?,?,?,?,?,?)', o.id, o.d, o.x, o.y, o.r, o.ow, o.n, JSON.stringify(o.dt), JSON.stringify(o.pd), o.at);
     } else if (ev.e === 'o-') this.sql.exec('DELETE FROM objs WHERE id=?', ev.id);
     else if (ev.e === 't') { if (ev.t === null) this.sql.exec('DELETE FROM tiles WHERE x=? AND y=?', ev.x, ev.y); else this.sql.exec('INSERT OR REPLACE INTO tiles(x, y, t, ow, at) VALUES(?,?,?,?,?)', ev.x, ev.y, ev.t, who, now); }

@@ -98,8 +98,10 @@
       if (!(left > 0)) continue;
       const dx = p.x + 0.5 - me.x, dy = p.y + 0.5 - me.y;
       const arrow = arrows[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8];
-      const x = width * (p.kind === 'visit' ? 2/3 : 1/3);
-      label(arrow + ' ' + p.n + ' ' + Math.round(Math.hypot(dx, dy)) + ' 格 · ' + left + '秒', x, height * 0.24, p.color, Math.round(fs * 0.8));
+      const compact = width / fs < 48;
+      const x = width * (compact ? 0.5 : p.kind === 'visit' ? 0.6 : 0.4);
+      const y = height * 0.24 + (compact && p.kind === 'visit' ? fs * 1.25 : 0);
+      label(arrow + ' ' + p.n + ' ' + Math.round(Math.hypot(dx, dy)) + ' 格 · ' + left + '秒', x, y, p.color, Math.round(fs * 0.8));
       label('◆', sx(p.x + 0.5), sy(p.y), p.color, fs);
     }
   }

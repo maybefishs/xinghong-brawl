@@ -6,7 +6,7 @@
 
 Town WebSocket 沿用 t=op、op=research、q、request。request 為以下互斥物件。Town 只傳認證得到的 actor 和原封 request 至 Players 的 POST /internal/research，外網不可直連。Players 回傳成功 {state,wallet?,draft?,replay?} 或非 2xx {error}。對本人回應 {t:'ok',q,research:state,wal:wallet,draft?,replay?}。同步以 {t:'research',catalog,events,offer} 廣播，不含私人庫存。重連送 sync。錯誤沿用 err 與 e。
 
-- {action:'sync'} 讀取。
+- {action:'sync'} 讀取快照。可喚醒一次受冷卻限制的居民決策，只能消耗居民自己的庫存。
 - {action:'design',name,intent,budget} 只預覽。名稱 2 至 16 字中英數，intent 取 intents，budget 為 2 至 6 單位，both 至少 3。規劃器在預算內選材、組合效果與圖示。
 - {action:'register',name,intent,budget,rid} 伺服器重新推導，從不採用客戶端配方。
 - {action:'craft',id,rid} 依定義製作一件。
@@ -14,7 +14,7 @@ Town WebSocket 沿用 t=op、op=research、q、request。request 為以下互斥
 - {action:'barter',id,rid} id 為當前居民報價的 iid，自願用明示材料交換該實例。
 - rid 由客戶端產生 12 至 64 位 ASCII 英數、底線或連字號，同人同請求重送只回最新狀態，異內容重用拒絕。
 
-state = {catalog:Definition[],instances:Instance[],active:{survey?:截止時間,visit?:截止時間},events:Event[],offer:null|{iid,defId,cost},now}。wallet 沿用 {coins,mats,bag}。公開全量有界，歷史分開持久化。Definition = {id,version,name,creator,intent,budget,cost,components,icons,createdAt,firstAt,enabled}。draft 至少提供 name,intent,budget,cost,components,icons。cost 為非空 {wood?:正整數,stone?:正整數}。components 為 [{kind,seconds}]，僅本人使用一次且無產出，icons 為 1 至 2 個現有道具鍵，依 items 圖集疊合，無碰撞。Instance = {iid,defId,version}，owner 由伺服器私有存放。Event = {at,source,reason,impact}，公開只呈現可公開資訊。定義 ID 獨立命名空間，實例固定版本，舊版不可原地覆寫。
+state = {catalog:Definition[],instances:Instance[],active:{survey?:截止時間,visit?:截止時間},events:Event[],offer:null|{iid,defId,cost},now}。wallet 沿用 {coins,mats,bag}。整合驗證版暫限 61 筆玩家與 3 筆居民定義，每人 6 筆設計、24 件實例，公開最近 12 筆事件。達限拒絕新增，停用不刪紀錄。正式擴容前須改用分頁或增量同步。歷史分開持久化。Definition = {id,version,name,creator,intent,budget,cost,components,icons,createdAt,firstAt,enabled}。draft 至少提供 name,intent,budget,cost,components,icons。cost 為非空 {wood?:正整數,stone?:正整數}。components 為 [{kind,seconds}]，僅本人使用一次且無產出，icons 為 1 至 2 個現有道具鍵，依 items 圖集疊合，無碰撞。Instance = {iid,defId,version}，owner 由伺服器私有存放。Event = {at,source,reason,impact}，公開只呈現可公開資訊。定義 ID 獨立命名空間，實例固定版本，舊版不可原地覆寫。
 
 ## 世界資料與責任
 

@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import json, os, re, secrets, sys, tempfile
+import json, os, re, secrets, subprocess, sys, tempfile
 from layout import COMMON, ROOT, SEATS, TOOLS, branch, current, folder, git, ports
 
 TASKS = Path(git('config','--local','--get','brawl.workflowRoot'))/'tasks'
@@ -140,6 +140,15 @@ def change(t,cmd,args):
         remote=git('ls-remote','origin','refs/heads/main').split()[0]
         need(git('merge-base',head,remote)==remote,'Remote main has diverged')
         git('diff','--check',remote,head)
+        # Only a map change needs the offline property check. Never connect to live storage.
+        if git('diff','--name-only',remote,head,'--','js/town-map.js','js/world/landmarks.js',
+               'js/world/geography.js','js/world/rules.js','art/world/assets.json'):
+            snapshot=os.environ.get('BRAWL_TOWN_SNAPSHOT')
+            need(snapshot and Path(snapshot).is_file(),'Map update: supply a current offline Town SQLite backup in BRAWL_TOWN_SNAPSHOT')
+            report=subprocess.run(['node','dev/team/landmark-check.cjs',snapshot],cwd=ROOT,
+                                  capture_output=True,encoding='utf-8')
+            need(report.returncode==0,'Map preflight rejected: '+report.stderr[:600])
+            info+=' map-check '+report.stdout.strip()
         print(git('diff','--stat',remote,head))
         t.log(info,release_sha=head,lease_until=(NOW()+TTL).isoformat())
         print('Reviewed locally only:',head)

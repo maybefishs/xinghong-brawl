@@ -1,4 +1,5 @@
 /* 桌面 12 欄、手機 4 欄。橫向面板 768 × 472，短螢幕保留可捲動工作區。 */
+body.townOn:has(#townStudio) #chat { display: none; }
 .rsStudio {
   display: grid; place-items: center; touch-action: auto; background: #14263499;
   padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))

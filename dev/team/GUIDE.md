@@ -48,6 +48,10 @@ python -X utf8 $t note '進度與 SHA｜檔案｜測試結果及證據｜待辦�
 - 本區服務運作中依序執行 python -X utf8 dev/team/lab.py api 和 python -X utf8 dev/team/lab.py town。
 - 四區開機，各區空房時從整合區執行 node dev/team/smoke.cjs。需本機 Chrome、測試目錄的 Playwright。驗證跨區拒絕、同區雙人、手機橫向、刷新。空房測試不可和同區其他玩家測試同時跑。另保留實機 LINE、iOS、Android、安全區、旋轉、快取及斷線重連驗收，模擬畫面不能替代真機。
 
+## 世界地圖發布前檢查
+
+涉及地標、地形、建物圖集定義或底圖時，主控須先暫停該次地圖切換，使用同一正式版最新的 Town 離線 SQLite 一致性備份（含 objs、tiles、lots，已合併 WAL）。在測試副本檢查後，以 BRAWL_TOWN_SNAPSHOT 指定正式備份的絕對路徑供 release-check 唯讀驗證。備份不入 Git。若有新寫入，更新備份並重驗。缺檔、資料表不符或資產衝突時不核發發布 SHA，維持原程式和進度。不得以測試資料替代正式備份。
+
 ## 送審、整合、回復
 
 1. 開發席只在本席 commit。若獲授權推開發分支，送審前只推到 origin 同名分支。乾淨後執行 python -X utf8 $t submit '六項紀錄與驗收證據'，進入 review 即停止寫入。不得自行結案。

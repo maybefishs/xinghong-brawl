@@ -263,6 +263,7 @@
     const L = layerOf(def);
     for (const [cx, cy] of cells(def, x, y)) {
       if (!inWorld(cx, cy) || edge(cx, cy)) return 'out';
+      if (!fixedBase(cx, cy) && Q.LANDMARKS?.reserved(cx, cy)) return 'protected';
       const r = rightAt(view, who, cx, cy);
       if (!r) return 'no_right';
       if (r === 'public' && !def.pub) return 'public_only';
@@ -272,7 +273,6 @@
       if (r === 'public' && L === 'main' && ROAD_T.has(t)) return 'road';
       const o = view.occ(cx, cy, L);
       if (o && o.id !== ignoreId) return 'occupied';
-      if (Q.LANDMARKS?.reserved(cx, cy)) return 'protected';
     }
     return '';
   }
@@ -281,9 +281,9 @@
   function canPaint(view, who, x, y, key) {
     if (key !== 'base' && !PAINT[key]) return 'no_paint';
     if (!inWorld(x, y) || edge(x, y)) return 'out';
+    if (Q.LANDMARKS?.reserved(x, y)) return 'protected';
     const r = rightAt(view, who, x, y);
     if (r !== 'own') return r === 'public' ? 'public_terrain' : 'no_right';   // 公共土地的地形之後由提案投票決定（第 4 批）
-    if (Q.LANDMARKS?.reserved(x, y)) return 'protected';
     if (view.occ(x, y, 'main') || view.occ(x, y, 'floor')) return 'occupied';
     return '';
   }

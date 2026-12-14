@@ -4,24 +4,20 @@ const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
 const { registerHooks } = require('node:module');
-const { existsSync, mkdtempSync, rmSync, copyFileSync } = require('node:fs');
+const { mkdtempSync, rmSync, copyFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
-let Players, edge, Research;
+let Town, Players, edge, Research;
 before(async () => {
-  // Worker bundles Town's JSON assets. No Town is needed to test the isolated internal route.
+  // Node 需要 JSON 匯入屬性。實際載入 Worker、Town、Life、地標與正式素材表。
   const hooks = registerHooks({
     resolve(spec, context, next) {
-      if (spec === './town.js') return { shortCircuit: true, url: 'data:text/javascript,export class Town {}' };
-      // Core-only checkout until the Life commit joins integration. Integration uses the real module.
-      if (spec === '../js/world/life/schedule.js' && !existsSync(join(__dirname, spec))) {
-        return { shortCircuit: true, url: 'data:text/javascript,globalThis.Q.LIFE={schedule:()=>({need:"survey",period:"morning"})}' };
-      }
-      return next(spec, context);
+      const module = next(spec, context);
+      return spec.endsWith('/assets.json') ? { ...module, importAttributes: { type:'json' } } : module;
     }
   });
   try {
-    ({ Players, default: edge } = await import('../relay-worker/worker.js'));
+    ({ Town, Players, default: edge } = await import('../relay-worker/worker.js'));
     ({ Research } = await import('../relay-worker/research.js'));
   } finally { hooks.deregister(); }
 });
@@ -256,4 +252,50 @@ test('capacity cannot be crowded out by one creator, and snapshots stay bounded'
   }
   samples.sort((a,b) => a - b);
   t.diagnostic('SQLite research.sync, 64 definitions, ' + bytes + ' B, p50 ' + samples[30].toFixed(2) + ' ms, p95 ' + samples[56].toFixed(2) + ' ms');
+});
+
+test('只有同一個權威小鎮，網址參數不可切換共享帳本的另一世界', async () => {
+  const env = { TOWN: { idFromName: name=>name, get: name=>({fetch:()=>name}) } };
+  for (const suffix of ['', '?dev=1']) {
+    const req = new Request('https://local/town'+suffix, {headers:{Upgrade:'websocket',Origin:'http://localhost:8650'}});
+    assert.equal(await edge.fetch(req,env),'town');
+  }
+});
+
+test('Town 重啟不重用已刪編號，復原不得動他人資產或已收權的土地', t => {
+  const {p} = world(t);
+  const town = new Town(p.ctx,{});
+  const obj = {id:1,d:'stall',x:22,y:24,r:0,ow:B,n:'',dt:{},pd:{},at:1};
+  const add = {e:'o+',o:obj};
+  town.W.apply(add);
+  town.persist(add,B,1);
+  const copy = {...obj,x:20,ow:A};
+  fails(()=>town.plan(A,{op:'$readd',o:copy,back:{}},true),'occupied');
+  assert.ok(Q.LANDMARKS.denies(town.W,{e:'o+',o:copy}));
+  fails(()=>town.plan(A,{op:'del',id:1},true),'no_edit');
+  assert.equal(town.W.objs.get(1).ow,B);
+  const del = {e:'o-',id:1};
+  town.W.apply(del);
+  town.persist(del,B,2);
+  const reopened = new Town(p.ctx,{});
+  assert.equal(reopened.next,2);
+  fails(()=>reopened.plan(A,{op:'$readd',o:obj,back:{wood:2}},true),'not_owner');
+  const x=-12,y=12;
+  const [lx,ly]=Q.WR.lotOf(x,y);
+  const lot = co=>reopened.W.apply({e:'l',lx,ly,l:{ow:B,co}});
+  lot([A]);
+  const inv = {op:'$tiles',c:[[x,y,null]],back:{}};
+  assert.equal(reopened.plan(A,inv,true).ev[0].e,'t');
+  lot([]);
+  fails(()=>reopened.plan(A,inv,true),'no_right');
+});
+
+test('地圖版本上線前以實際 Town 資料表核對，衝突拒絕且不得移除舊記錄', t => {
+  const verify = require('../dev/team/landmark-check.cjs');
+  const {db,p} = world(t);
+  new Town(p.ctx,{});
+  assert.equal(verify(db).landmarks,Q.LANDMARKS.list.length);
+  db.exec("INSERT INTO tiles VALUES(10,17,1,'A',1)");
+  assert.throws(()=>verify(db),/Map conflicts/);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM tiles').get().n,1);
 });

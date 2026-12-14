@@ -169,7 +169,9 @@ window.Q = window.Q || {};
     mg.drawImage(ov, x0 - B.x0, y0 - B.y0, n, h, 0, 0, n * s, h * s);
     fogOver(mg, x0, y0, x0 + n, y0 + h, s, x0, y0, 0.92);
     const dot = (x, y, c, r) => { mg.fillStyle = c; mg.fillRect(Math.round((x - x0) * s - r), Math.round((y - y0) * s - r), r * 2, r * 2); };
-    for (const p of geo.places) if (seen(...WR.chunkOf(p.x,p.y)) || p === destination) {
+    for (const p of geo.places) {
+      const status = Q.LANDMARKS.discovery(p.id, seen(...WR.chunkOf(p.x,p.y)));
+      if (status === 'closed' || (status === 'unseen' && p !== destination)) continue;
       dot(p.x+.5,p.y+.5,'#172039',4);
       dot(p.x+.5,p.y+.5,p === destination ? '#ffca38' : '#a2f7ef',3);
     }

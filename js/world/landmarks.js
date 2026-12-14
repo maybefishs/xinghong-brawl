@@ -211,7 +211,7 @@
     switch (ev.e) {
       case 'o+': {
         const old = W.objs.get(ev.o.id);
-        return blockedObject(W, ev.o) || (!!old && blockedObject(W, old));
+        return !!old || blockedObject(W, ev.o);
       }
       case 'o~': {
         const old = W.objs.get(ev.id);

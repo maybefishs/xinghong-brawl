@@ -42,7 +42,8 @@ export default {
     if (u.pathname === '/town') {   // 星鴻物語：永久小鎮（WebSocket），身分在第一則訊息驗證
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('xinghong town', { status: 426 });
       if (!ALLOW.includes(req.headers.get('Origin') || '')) return new Response('forbidden', { status: 403 });
-      return env.TOWN.get(env.TOWN.idFromName(u.searchParams.get('dev') ? 'town-dev' : 'town')).fetch(req);
+      // 同一份 Players 只能對應一個 Town。隔離測試由 Wrangler 的本機資料目錄負責。
+      return env.TOWN.get(env.TOWN.idFromName('town')).fetch(req);
     }
     if (!(m || chat) || req.headers.get('Upgrade') !== 'websocket') return new Response('xinghong relay', { status: m || chat ? 426 : 404 });
     // ponytail: Origin 只擋得住瀏覽器；被濫用最多吃光當日免費額度（遊戲會自動改回直連），不會產生費用

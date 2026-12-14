@@ -85,6 +85,7 @@ const op = async (c, o) => { await sleep(130); const q = ++qn; c.send({ t: 'op',
   c.ws.addEventListener('message', h); }); };
 // 找一塊地形全空（沒有水、樹叢）的荒地；本機重跑時隨機換一塊，避免撞到上次測試認領的地
 await import('../js/town-map.js'); await import('../js/world/items.js'); await import('../js/world/rules.js'); await import('../js/world/transit.js');
+await import('../js/world/contract.js'); await import('../js/world/landmarks.js');
 const WR = globalThis.Q.WR, CAND = [];
 for (let ly = -5; ly <= 10; ly++) for (let lx = -7; lx <= 13; lx++) {
   if (WR.isPublicLot(lx, ly) || !WR.lotInside(lx, ly)) continue;
@@ -97,6 +98,12 @@ t('沙盒：認領、放置、權限、扣款、復原、永久保存', async ()
   assert.equal(await earn(ta), 75, '第一場 10＋勝利 15＋新手 50');
   const a = open(ta); await a.ready; const ia = await a.wait('init'); assert.equal(ia.wal.coins, 75);
   const b = open(tb); await b.ready; const ib = await b.wait('init');
+  for (const [x,y] of [[10,17],[24,11]]) {
+    assert.equal((await op(a,{op:'place',d:'tree',x,y})).e,'protected');
+    assert.equal((await op(a,{op:'paint',k:'water',c:[[x,y]]})).e,'protected');
+  }
+  assert.equal((await me(ta)).coins,75,'不能先扣款再拒絕');
+  await sleep(1050);
   let r = await op(b, { op: 'place', d: 'tree', x: X, y: Y }); assert.equal(r.e, 'no_right', '荒地沒認領不能放');
   r = await op(a, { op: 'claim', lx: LX, ly: LY }); assert.equal(r.t, 'ok', JSON.stringify(r)); assert.equal(r.wal.coins, 25);
   r = await op(b, { op: 'claim', lx: LX, ly: LY }); assert.equal(r.e, 'lot_taken');
