@@ -1,0 +1,107 @@
+// 物語限定。物品、使用期限及材料一律以伺服器快照為準。
+(function (Q) {
+  const { W, me, op, resetInput, online, toast } = Q.town.world;
+  let state, panel, refresh, opening = false, generation = 0, clock = 0;
+  const now = () => clock ? Math.floor(performance.now() + clock) : Date.now();
+  const isOpen = () => opening || !!panel;
+  function receive(next) {
+    state = next;
+    clock = next.now - performance.now();
+    scanAt = 0;
+    refresh?.();
+  }
+  function shared({ catalog, events, offer }) {
+    if (!state) return; // 首次登入的私人快照會補全，避免短暫露出舊帳號資料。
+    state = { ...state, catalog, events, offer };
+    refresh?.();
+  }
+  const send = request => op({ op: 'research', request });
+  async function sync() {
+    try {
+      const msg = await send({ action: 'sync' });
+      return !!msg.research;
+    } catch { return false; } // 舊 Worker 仍可玩原本的小鎮。
+  }
+  function close() {
+    generation++;
+    panel?.remove();
+    panel = refresh = null;
+    opening = false;
+    resetInput();
+  }
+  function reset() {
+    close();
+    state = null;
+    clock = scanAt = 0;
+    targets = [];
+  }
+  async function open() {
+    if (isOpen()) return;
+    resetInput();
+    const current = ++generation;
+    opening = true;
+    const ready = online() && await sync();
+    if (current !== generation) return;
+    opening = false;
+    if (!ready) return toast('研究工作室尚未連線，請稍後再試');
+    panel = document.createElement('section');
+    panel.id = 'townStudio';
+    panel.style.cssText = 'position:fixed;inset:0;z-index:1000';
+    for (const event of ['pointerdown', 'click']) panel.addEventListener(event, e => e.stopPropagation());
+    document.querySelector('#town').append(panel);
+    refresh = Q.LIFE.mount(panel, { send, getState: () => state, getWallet: () => Q.prof.get(), close });
+  }
+
+  // 只在道具生效時搜尋，限制更新頻率；不修改迷霧、蓋章或資源狀態。
+  let targets = [], scanAt = 0;
+  function scan(at) {
+    const { active } = state;
+    targets = [];
+    const distance = (x, y) => Math.hypot(x + 0.5 - me.x, y + 0.5 - me.y);
+    if (active.visit > at) {
+      let pick, best = Infinity;
+      for (const p of Q.geography.places) {
+        const d = distance(p.x, p.y);
+        if (d < best && d > 1 && Q.LANDMARKS.discovery(p.id, false) !== 'closed') {
+          pick = p;
+          best = d;
+        }
+      }
+      if (pick) targets.push({ ...pick, kind: 'visit', color: '#ffdc87' });
+    }
+    if (active.survey > at) {
+      let pick, best = Infinity;
+      const cx = Math.floor(me.x), cy = Math.floor(me.y);
+      for (let ring = 0; ring <= 32 && ring <= best + 1; ring++) {
+        for (let y = cy - ring; y <= cy + ring; y++) {
+          const stride = Math.abs(y - cy) === ring ? 1 : 2 * ring;
+          for (let x = cx - ring; x <= cx + ring; x += stride) {
+            const d = distance(x, y);
+            if (d >= best || !Q.WR.inWorld(x, y)) continue;
+            const item = Q.ITEMS.NODES[W.node(x, y)];
+            if (item && !item.need) { best = d; pick = { x, y, n: item.n }; }
+          }
+        }
+      }
+      if (pick) targets.push({ ...pick, kind: 'survey', color: '#83ffda' });
+    }
+    scanAt = at + 400;
+  }
+  const arrows = ['→','↘','↓','↙','←','↖','↑','↗'];
+  function draw(label, sx, sy, fs, width, height) {
+    if (!state || panel) return;
+    const at = now();
+    if (!(state.active.visit > at || state.active.survey > at)) return;
+    if (at >= scanAt) scan(at);
+    for (const p of targets) {
+      const left = Math.ceil((state.active[p.kind] - at) / 1000);
+      if (!(left > 0)) continue;
+      const dx = p.x + 0.5 - me.x, dy = p.y + 0.5 - me.y;
+      const arrow = arrows[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8];
+      const x = width * (p.kind === 'visit' ? 2/3 : 1/3);
+      label(arrow + ' ' + p.n + ' ' + Math.round(Math.hypot(dx, dy)) + ' 格 · ' + left + '秒', x, height * 0.24, p.color, Math.round(fs * 0.8));
+      label('◆', sx(p.x + 0.5), sy(p.y), p.color, fs);
+    }
+  }
+  Q.research = { sync, receive, shared, now, open, close, isOpen, reset, draw };
+})(window.Q);

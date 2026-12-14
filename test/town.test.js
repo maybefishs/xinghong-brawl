@@ -239,6 +239,8 @@ test('原始世界徒步從廣場可到芳苑，建材商店已開放', () => {
 
 require('../js/world/highways.js');
 require('../js/world/transit.js');
+require('../js/world/contract.js');
+require('../js/world/landmarks.js');
 require('../js/world/geography.js');
 require('../js/world/interior.js');
 

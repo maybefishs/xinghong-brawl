@@ -367,7 +367,7 @@ window.Q = window.Q || {};
         + '<strong>' + effect + '　' + distance + ' 格 ↗</strong></span></button>').join('') + '</div>';
   }
   function renderPanel() {
-    const v = inv(), P = Q.prof.get(), tabs = [['gear', '角色'], ['bag', '背包'], ['craft', '合成'], ['trips', '足跡'], ...(shopSession ? [['shop', '建材商店']] : [])];
+    const v = inv(), P = Q.prof.get(), tabs = [['gear', '角色'], ['bag', '背包'], ['craft', '合成'], ['research', '研究'], ['trips', '足跡'], ...(shopSession ? [['shop', '建材商店']] : [])];
     let body = '';
     if (panelTab === 'gear') body = character(v);
     else if (panelTab === 'trips') body = passport();
@@ -388,6 +388,7 @@ window.Q = window.Q || {};
   bagEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.close !== undefined) return panel('');
+    if (b.dataset.tab === 'research') { panel(''); Q.research.open(); return; }
     if (b.dataset.tab) return panel(b.dataset.tab);
     if (b.dataset.equip) return equip(b.dataset.equip);
     if (b.hasAttribute('data-alight')) { Wd.dismount(); panel(''); return; }
@@ -654,7 +655,7 @@ window.Q = window.Q || {};
       if (panelTab === 'trips') renderPanel();
       toast('彰化足跡・初訪' + name);
     },
-    isOpen: () => !bagEl.hidden,
+    isOpen: () => !bagEl.hidden || !!Q.research?.isOpen(),
     action: () => chan ? '採集中' : foe ? '攻擊' : target ? '採集' : '互動',
     key, step, draw, fx, held: held_, pose, busy: () => !!chan, use, tip, panel,
     changed: renderBar, open: () => { lastRide = ''; chan = kb = target = foe = null; pops = []; parts = []; flashes = []; hitShake = 0; scanT = swingT = swingFx = hurtCd = 0; mobs.clear(); panel(''); renderBar(); }, inv, have, hp: () => hp, setHp, mobs, armorDef,

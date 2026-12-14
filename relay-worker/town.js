@@ -10,6 +10,8 @@ import '../js/town-map.js';
 import '../js/world/items.js';
 import '../js/world/rules.js';
 import '../js/world/transit.js';
+import '../js/world/contract.js';
+import '../js/world/landmarks.js';
 import ASSETS from '../art/world/assets.json';
 
 const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS, TR = globalThis.Q.TRANSIT;
@@ -81,6 +83,8 @@ export class Town {
     for (const o of this.rows('SELECT * FROM objs')) W.apply({ e: 'o+', o: { ...o, dt: JSON.parse(o.dt), pd: JSON.parse(o.pd) } });
     for (const t of this.rows('SELECT x, y, t FROM tiles')) W.apply({ e: 't', ...t });
     for (const l of this.rows('SELECT * FROM lots')) W.apply({ e: 'l', lx: l.lx, ly: l.ly, l: { ow: l.ow, co: JSON.parse(l.co), n: l.n, use: l.use, at: l.at } });
+    const conflicts = globalThis.Q.LANDMARKS.conflicts(W);
+    if (conflicts.length) console.warn('landmark_conflict', conflicts.length);
     this.next = (this.rows('SELECT MAX(id) m FROM objs')[0].m || 0) + 1;
     const now = Date.now(); this.sql.exec('DELETE FROM gone WHERE at<=?', now);
     for (const g of this.rows('SELECT x, y, at FROM gone')) W.apply({ e: 'n', x: g.x, y: g.y, ms: g.at - now });
@@ -291,12 +295,35 @@ export class Town {
     const who = a.id, pos = ws.deserializeAttachment() || a;   // 最新位置（排隊期間可能又走了幾步）
     const reply = (o) => { try { ws.send(JSON.stringify({ q: m.q, ...o })); } catch (e) { /* 已關 */ } };
     try {
+      // 身分只能來自仍有效的連線。研究交易只寫 Players，不跨兩個 DO 扣料。
+      if (m.op === 'research') {
+        if (pos.id !== who || ws.deserializeAttachment()?.id !== who) fail('offline');
+        if (Object.keys(m).some(k => !['t', 'q', 'op', 'request'].includes(k))) fail('bad');
+        const players = this.env.PLAYERS.get(this.env.PLAYERS.idFromName('main'));
+        const response = await players.fetch('https://players/internal/research', {
+          method: 'POST', body: JSON.stringify({ actor: who, request: m.request })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.state) fail(result.error || 'server');
+        const { state, wallet, draft, replay } = result;
+        const { catalog, events, offer } = state;
+        const update = { t: 'research', catalog, events, offer };
+        // 仍保留完整私人回應供重連校正，公用資料沒改時不重複廣播。
+        const publicKey = JSON.stringify(update);
+        if (this.lastResearch !== publicKey) {
+          this.lastResearch = publicKey;
+          this.cast(update, ws);
+        }
+        if (ws.deserializeAttachment()?.id === who) reply({ t: 'ok', research: state, wal: wallet, draft, replay });
+        return;
+      }
       let row = null, P;
       if (m.op === 'undo') {
         row = this.rows('SELECT * FROM log WHERE who=? AND undone=0 AND inv IS NOT NULL AND at>? ORDER BY id DESC LIMIT 1', who, Date.now() - RULE.undoMs)[0];
         if (!row) fail('nothing');
         P = this.plan(who, JSON.parse(row.inv), true);
       } else { if (m.op[0] === '$') fail('bad'); P = this.plan(who, m, false, pos); }
+      if (P.ev.some(ev => globalThis.Q.LANDMARKS.denies(this.W, ev))) fail('protected');
       const pay = (P.pay || []).filter(([, d]) => Object.keys(d).length), now = Date.now();
       const wal = pay.length ? await this.pay(pay, P.why || m.op) : {};
       try {
