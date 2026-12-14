@@ -6,7 +6,7 @@
 
 |工作|任務及基線|介面與檔案責任|交付及再驗|
 |---|---|---|---|
-|整合|050，正式基線 3c2c9ab，共用契約 6625949|docs、契約、meta、town、play、入口、CI、測試|整合 828ffb4，安全修正 44c0de9，未發布|
+|整合|050，正式基線 3c2c9ab，共用契約 6625949|docs、契約、meta、town、play、入口、CI、測試|整合 828ffb4，安全修正 44c0de9、a872cc1，未發布|
 |生活|041，3d9090d|js/world/life、test/life|三時段需求、玩家介面、交換。先合入 schedule，供 Players 使用|
 |地理|052，058bdff|landmarks、geography、rules、test/landmark|112 處、479 格、290 塊舊可認領地，無重疊。新增地區前跑離線預檢|
 |核心|051，5585383|relay-worker/research、worker、test/research|以人物實際庫存扣款，驗重送、多人、交換、停用、版本、資源與復原。依賴 Life 作息|
@@ -30,6 +30,12 @@
 - 44c0de9 本機 93 項 Node 測試、13 項 API、14 項小鎮 WebSocket 測試通過。實際兩個 Chrome 工作階段在 844×390、1280×720 完成預覽、同步、扣料、使用和重進。另用 667×320、390×844 做介面模擬。並未代替實機 LINE 驗收。
 - 第一輪樣本從木 5 石 5 到木 4 石 3。停止並重啟本機 Worker、重載後仍持有，使用後尋材 50 秒、尋訪 70 秒。第二輪三次回應時間 20、13、16 ms。進入物語前沒有 js/world 請求。64 定義的 SQLite 測試快照 19,939 B，60 次同步 p50 2.99 ms、p95 9.87 ms，非正式站負載數據。
 - 本機測試根目錄 team/integration 內 research-mobile.png、research-desktop.png、research-field.png 為實際操作截圖。world050-check/verified-20261215-004319 為兩庫的隔離備份。正式存檔未讀取，未變更正式 Worker、資料或 Git main。
+
+## 交叉審查與修正
+
+Antigravity Gemini 4 Neon High 在唯讀模式審查 44c0de9，另核對 3386be7..a872cc1，兩輪均無整合阻擋。審查紀錄保留在本機測試根目錄 team/integration/antigravity-44c0de9.txt 與 antigravity-a872cc1.txt。已改為只交易可用庫存，停用原物不消失，復用時依製作順序排隊。離線快照拒絕非空 WAL。重送有個別提示，收到餘額訊息會刷新工作室。
+
+a872cc1（1214wd）補測至 95/95。再次測得 19,939 B、p50 2.34 ms、p95 3.20 ms。全新隔離環境 API 13/13，雙人 Chrome 同步三次 12、16、19 ms。正式環境仍需確認離線快照確實來自當前世界、正式併發時 Town 共用操作佇列的延遲、LINE 真機操作及正式部署順序。地圖預檢只驗地標與保護地形衝突，日後更改素材足跡或實心地形須擴充物件互撞與玩家出生位置驗證。
 
 ## 下一批依賴與通過條件
 
