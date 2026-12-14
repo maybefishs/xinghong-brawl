@@ -1,7 +1,7 @@
 // Read an offline Town snapshot, never the live DO. Only the footprint projection leaves SQLite.
 const {DatabaseSync} = require('node:sqlite');
 const {createHash} = require('node:crypto');
-const {readFileSync} = require('node:fs');
+const {readFileSync,existsSync,statSync} = require('node:fs');
 for (const f of ['town-map','world/items','world/rules','world/transit','world/contract','world/landmarks']) {
   require('../../js/' + f + '.js');
 }
@@ -24,6 +24,7 @@ function verify(db) {
 if (require.main === module) {
   const file = process.argv[2];
   if (!file) throw Error('Provide an offline Town SQLite snapshot');
+  if (existsSync(file+'-wal') && statSync(file+'-wal').size) throw Error('Unmerged SQLite WAL: export a consistent offline backup first');
   const db = new DatabaseSync(file,{readOnly:true});
   try {
     db.exec('BEGIN');

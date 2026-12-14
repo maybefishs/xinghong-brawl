@@ -241,6 +241,7 @@
             break;
           case 'sync': notify('已更新。'); break;
         }
+        if (reply.replay) notify('上次操作已成功，這次沒有重複扣料或發放成品。');
         if (req.action !== 'sync') body.scrollTop = 0;
       } catch (e) {
         const code = e?.code || e?.message;

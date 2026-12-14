@@ -105,5 +105,5 @@
       label('◆', sx(p.x + 0.5), sy(p.y), p.color, fs);
     }
   }
-  Q.research = { sync, receive, shared, now, open, close, isOpen, reset, draw };
+  Q.research = { walletChanged: () => refresh?.(), sync, receive, shared, now, open, close, isOpen, reset, draw };
 })(window.Q);

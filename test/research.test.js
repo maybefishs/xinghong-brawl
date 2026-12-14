@@ -152,6 +152,42 @@ test('a dual effect rolls back entirely when one component is already active', t
   assert.ok(run(A, both, first.active.visit).state.active.survey);
 });
 
+test('停用中的報價不阻塞新需求，重新啟用後不得交易未展示的庫存', t => {
+  const {lab,run,p}=world(t);
+  lab.schedule=()=>({need:'survey',period:'morning'});
+  const first=run(A,sync).state.offer;
+  lab.setEnabled(first.defId,false);
+  assert.equal(run(A,sync).state.offer,null);
+  lab.schedule=()=>({need:'visit',period:'afternoon'});
+  const next=run(B,sync,now+60000).state.offer;
+  assert.notEqual(next.iid,first.iid);
+  assert.equal(p.one('SELECT wood+stone n FROM lab_resident').n,0);
+  lab.setEnabled(first.defId,true);
+  assert.deepEqual(run(B,sync,now+60001).state.offer,first);
+  fails(()=>run(A,act('barter',next.iid)),'stale');
+  assert.deepEqual(run(A,act('barter',first.iid)).state.offer,next);
+  assert.equal(run(B,act('barter',next.iid)).state.offer,null);
+  assert.equal(p.one('SELECT wood+stone n FROM lab_resident').n,6);
+});
+
+test('離線地圖預檢只接受一致 SQLite 副本並回報雜湊',t=>{
+  const fs = require('node:fs'), {spawnSync}=require('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(),'world-map-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path = join(dir,'snapshot.sqlite');
+  const {db,p} = world(t,path);
+  new Town(p.ctx,{});
+  db.close();
+  const check=()=>spawnSync(process.execPath,[join(__dirname,'../dev/team/landmark-check.cjs'),path],{encoding:'utf8'});
+  const good=check();
+  assert.equal(good.status,0,good.stderr);
+  assert.equal(JSON.parse(good.stdout).sha256,require('node:crypto').createHash('sha256').update(fs.readFileSync(path)).digest('hex'));
+  fs.writeFileSync(path+'-wal','pending');
+  const bad=check();
+  assert.notEqual(bad.status,0);
+  assert.match(bad.stderr,/Unmerged SQLite WAL/);
+});
+
 test('resident expends finite stock, one offer, no offline catch-up, no hidden wealth', t => {
   const { run, p, lab } = world(t);
   const stock = () => p.one('SELECT wood+stone n FROM lab_resident').n;

@@ -176,11 +176,23 @@ export class Research {
     this.sql.exec('DELETE FROM lab_units WHERE iid=? AND owner=?', iid, actor);
     this.event(now, 'player', '開始探索', d.name, { actor, iid, id: d.id, effects: d.components });
   }
+  // 暫停的定義保留原實例與投入。只展示最早一件可用成品，恢復時仍按原順序。
+  offer(catalog) {
+    if (!this.schedule) return null;
+    const units = this.db.all('SELECT iid,defId,version FROM lab_units WHERE owner=? ORDER BY rowid', NPC);
+    if (!units.length) return null;
+    catalog ??= this.readable(this.db.all('SELECT * FROM lab_defs WHERE creator=?', NPC));
+    for (const unit of units) {
+      const d = catalog.find(x => x.id === unit.defId && x.creator === NPC && x.enabled && x.version === unit.version);
+      if (d) return { iid: unit.iid, defId: d.id, cost: d.cost };
+    }
+    return null;
+  }
   // One bounded decision when the world wakes. Never backfill missed intervals.
   direct(now) {
     if (!this.schedule) return;
     const resident = this.db.one('SELECT nextAt FROM lab_resident WHERE id=?', NPC);
-    if (resident && (resident.nextAt > now || this.db.one('SELECT iid FROM lab_units WHERE owner=?', NPC))) return;
+    if (resident && (resident.nextAt > now || this.offer())) return;
     const { need, period } = this.schedule(now);
     if (!V.intents.includes(need)) return;
     if (!resident) this.sql.exec('INSERT INTO lab_resident(id,wood,stone,nextAt) VALUES(?,?,?,0)', NPC, STOCK, STOCK);
@@ -200,10 +212,9 @@ export class Research {
     this.event(now, 'director', '小米需要補充探路材料', '可交換' + d.name, { period, need, id: d.id, cost: d.cost });
   }
   barter(actor, iid, now) {
-    const unit = this.db.one('SELECT defId,version FROM lab_units WHERE iid=? AND owner=?', iid, NPC);
-    requireRule(unit && this.schedule, 'stale', 409);
-    const d = this.definition(unit.defId);
-    requireRule(d.version === unit.version, 'disabled', 409);
+    const offer = this.offer();
+    requireRule(offer && offer.iid === iid, 'stale', 409);
+    const d = this.definition(offer.defId);
     const wallet = this.spend(actor, d, 'barter');
     this.sql.exec('UPDATE lab_units SET owner=? WHERE iid=? AND owner=?', actor, iid, NPC);
     this.sql.exec('UPDATE lab_resident SET wood=wood+?,stone=stone+?,nextAt=? WHERE id=?',
@@ -219,9 +230,7 @@ export class Research {
       if (Object.hasOwn(V.components, kind)) active[kind] = untilMs;
     }
     const events = this.db.all('SELECT at,source,reason,impact FROM lab_history ORDER BY seq DESC LIMIT ?', PUBLIC_EVENTS);
-    const unit = this.schedule && this.db.one('SELECT iid,defId,version FROM lab_units WHERE owner=?', NPC);
-    const d = unit && catalog.find(x => x.id === unit.defId && x.enabled && x.version === unit.version);
-    const offer = d ? { iid: unit.iid, defId: d.id, cost: d.cost } : null;
+    const offer = this.offer(catalog);
     return { catalog, instances, active, events, offer, now };
   }
   run(body, now = Date.now()) {
@@ -254,7 +263,7 @@ export class Research {
       }
       if (!response.wallet && (response.replay || r.action === 'sync')) {
         const { coins, wood, stone, brick, bag } = player;
-        response.wallet = { coins, mats: { wood, stone, brick }, bag: JSON.parse(bag) };
+        response.wallet = { coins, mats: { wood, stone, brick }, bag: JSON.parse(bag || '{}') };
       }
       response.state = this.snapshot(actor, now);
       return response;

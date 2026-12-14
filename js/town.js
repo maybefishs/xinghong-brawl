@@ -323,7 +323,7 @@ window.Q = window.Q || {};
     if (m.t === 'join') { others.set(m.p.id, { ...m.p, rx: m.p.x, ry: m.p.y }); NICK.set(m.p.id, m.p.n); return setNet(true); }
     if (m.t === 'chunk') { gotChunk(m); if (Q.build) Q.build.changed(); return; }
     if (m.t === 'w') return worldEvents(m.ev);
-    if (m.t === 'wal') return wallet(m.wal);
+    if (m.t === 'wal') { wallet(m.wal); Q.research?.walletChanged(); return; }
     if (m.t === 'ok' || m.t === 'err') {
       if (m.wal) wallet(m.wal);
       if (m.research) Q.research?.receive(m.research);
