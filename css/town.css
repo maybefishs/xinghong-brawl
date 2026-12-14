@@ -221,18 +221,29 @@ body.townBuilding :is(.townBtns,.townTip,.townMini,.townBar), body.townBuilding 
   .townMap header span { visibility: hidden; }
 }
 
-/* 地標分頁使用與實景相同的圖，觸控橫向三欄，窄螢幕改雙欄。 */
+/* 地標分頁使用與實景相同的圖，觸控橫向三欄，窄螢幕改雙欄；上方提供區域分類快篩。 */
+.tmFilter:not([hidden]) {
+  display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; flex-shrink: 0;
+  background: #1a283e; touch-action: pan-x; scrollbar-width: none;
+}
+.tmFilter button {
+  white-space: nowrap; flex-shrink: 0; min-height: 32px; padding: 4px 10px;
+  border: none; border-radius: 999px; background: #354f69; color: #e8f0f8;
+  font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.tmFilter button.on { background: #ffca38; color: #1b2432; }
 .tmPlaces:not([hidden]) {
   flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 8px; padding: 8px; overflow-y: auto; touch-action: pan-y;
-  background: #20304a; align-content: safe center; justify-items: center;
+  grid-auto-rows: max-content; gap: 10px; padding: 10px; overflow-y: auto; touch-action: pan-y;
+  background: #20304a; align-content: start; justify-items: stretch;
 }
+.tmPlaces button[hidden] { display: none; }
 .tmPlaces button {
   display: grid; grid-template-columns: 38.2% 1fr; align-items: center;
-  width: 100%; max-width: 256px; aspect-ratio: 1.625; min-height: 80px;
+  width: 100%; min-height: 76px;
   padding: 8px; gap: 8px; color: #fff8e0; background: #354f69;
   border-radius: 12px; border: none; box-shadow: inset 0 -4px #142032;
-  font-size: 16px; font-weight: 900; text-align: left;
+  font-size: 15px; font-weight: 900; text-align: left;
 }
 .tmPlaces img { width: 100%; height: 64px; object-fit: contain; image-rendering: pixelated; }
 .tmPlaces small { display: block; font-size: 12px; line-height: 20px; color: #a2f7ef; }

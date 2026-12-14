@@ -414,7 +414,7 @@ window.Q = window.Q || {};
         const a = live.find(v => v.routeId === routeId && v.dirLabel === dirLabel);
         if (!a) { buttons[i].disabled = true; buttons[i].textContent = '班次已變更'; return; }
         trips[i] = a;
-        const line = kind === 'bus' ? a.code + ' ' + a.dirLabel : a.dirLabel.slice(0, 2) + '區間車';
+        const line = kind === 'bus' ? a.code + ' ' + a.dirLabel : (a.routeId === 'train_jiji' ? '集集線 ' : '') + a.dirLabel.slice(0, 2) + '區間車';
         const state = a.atPlatform ? '上車 ' + a.dwellLeft + '秒' : '還有 ' + a.etaSec + '秒';
         buttons[i].textContent = line + '・' + state;
         buttons[i].disabled = !online || !a.atPlatform;
@@ -434,15 +434,20 @@ window.Q = window.Q || {};
     if (sp.act === 'train_board') return openTrainMenu(sp.stationId, room.title + '・月台');
     if (sp.act === 'train_board_info') return openTrainMenu(sp.stationId, room.title + '・時刻表');
     if (sp.act === 'bus_info') return openBusMenu(sp.stopId, room.title);
-    if (sp.act === 'hsr_gate') return say('高鐵彰化站檢票口', ['北上台中站、南下雲林站即將於跨縣市版本開放！', '目前可由大廳旁搭乘 6912 高鐵接駁公車往返田中、北斗、員林與彰化市。'], false, [
-      ['看 6912 接駁公車', () => openBusMenu('hsr', '高鐵彰化站公車月台')],
+    if (sp.act === 'hsr_gate') return say('高鐵彰化站檢票口', ['北上台中站、南下雲林站即將於跨縣市版本開放！', '目前可由大廳旁搭乘彰化客運 7 路高鐵快捷公車往返田中、北斗、田尾、永靖與員林。'], false, [
+      ['看 7 路高鐵快捷公車', () => openBusMenu('hsr', '高鐵彰化站公車月台')],
       ['看台灣世界地圖', () => Q.map?.open('taiwan')],
       ['關閉', () => {}],
     ]);
+    if (sp.act === 'roundhouse_tour') {
+      const c = Q.map?.revealArea(36, -32, 4) || 0;
+      applyBuff(true, 45, c ? `參觀百年扇形車庫！已揭開 ${c} 塊北彰視野並恢復體力！` : '全台唯一保存完整的扇形車庫！體力已恢復！');
+      return say('彰化扇形車庫導覽', ['建於 1922 年的國定古蹟彰化扇形車庫，12 股放射狀軌道圍繞著中央轉車台，至今仍供機車頭調頭與保養。', '走出車庫往南即可抵達彰化火車站與民生地下道！']);
+    }
     if (sp.act === 'open_shop') return Q.play ? Q.play.panel('shop') : say('建材商店', ['商店整理中。']);
     if (sp.act === 'open_craft') return Q.play ? Q.play.panel('craft') : say('工作台', ['合成台整理中。']);
     if (sp.act === 'open_map') return Q.map?.open('changhua');
-    if (sp.act === 'hq_board') return say('星鴻公告欄', [`目前持有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。`, '彰化全縣 26 鄉鎮、台鐵縱貫線與彰化客運 5 條定時路線皆已通車！'], false, [
+    if (sp.act === 'hq_board') return say('星鴻公告欄', [`目前持有 ${wallet.coins || 0} 金幣、木材 ${mats.wood || 0}、石材 ${mats.stone || 0}、磚塊 ${mats.brick || 0}。`, '彰化全縣 26 鄉鎮百大真實地標、台鐵縱貫線＋集集線 9 站與彰化客運／員林客運 6 條定時路線皆已上線！'], false, [
       ['跟大家說話', openSay], ['打開彰化地圖', () => Q.map?.open('changhua')], ['關閉', () => {}],
     ]);
     if (sp.act === 'temple_bless') {
@@ -557,8 +562,79 @@ window.Q = window.Q || {};
     if (b.id === 'flower_garden') {
       return say('田尾公路花園', [b.note], false, [
         ['漫步賞花（回滿體力＋花香加速 60 秒）', () => applyBuff(true, 60, '田尾花海好香！體力回滿、獲得 60 秒花香元氣！')],
-        ['看 6912 員林高鐵線公車', () => openBusMenu('tianwei', '田尾公路花園公車站')],
+        ['看 7 路高鐵快捷公車', () => openBusMenu('tianwei', '田尾公路花園公車站')],
         ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.id === 'shunze_temple') {
+      return say(b.n, [b.note], false, [
+        ['領取順澤宮冠軍帽庇佑（回血＋120 秒冠軍加速）', () => { const c = Q.map?.revealArea(b.x, b.y, 4) || 0; applyBuff(true, 120, `戴上埔鹽順澤宮冠軍帽！體力全滿＋冠軍加速 120 秒${c ? `（揭開 ${c} 塊迷霧）` : ''}！`); }],
+        ['抽支平安籤', () => { applyBuff(true, 90); say(b.n + '・求籤', ['（擲筊……聖筊！）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]); }],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'skybridge') {
+      return say(b.n, [b.note], false, [
+        ['登橋遠眺（揭開周圍大範圍迷霧＋高架加速 60 秒）', () => { const c = Q.map?.revealArea(b.x, b.y, 4) || 0; applyBuff(true, 60, `走上${b.n}！視野大開${c ? `（揭開 ${c} 塊迷霧）` : ''}，獲得 60 秒高架順行加速！`); }],
+        ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
+        ['說話留念', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'hospital') {
+      return say(b.n, [b.note], false, [
+        ['免費看診急救（體力回滿＋康復加速 60 秒）', () => applyBuff(true, 60, `${b.n}照護完成！體力回滿 20/20，獲得 60 秒活力恢復加速！`)],
+        ['打開彰化地圖', () => Q.map?.open('changhua')],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'temple') {
+      return say(b.n, [b.note], false, [
+        ['參拜求籤祈福（回血＋揭開迷霧＋75 秒庇佑）', () => { const c = Q.map?.revealArea(b.x, b.y, 3) || 0; applyBuff(true, 75, `${b.n}祈福完成！${c ? `揭開 ${c} 塊迷霧，` : ''}體力全滿＋加速 75 秒！`); say(b.n + '・求籤', ['（擲筊……聖筊！）', FORTUNES[(Math.random() * FORTUNES.length) | 0]]); }],
+        ['打開彰化地圖', () => Q.map?.open('changhua')],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'lukang_st') {
+      return say(b.n, [b.note], false, [
+        ['品嚐老街美食／逛店（回滿體力＋75 秒元氣加速）', () => applyBuff(true, 75, `在${b.n}吃飽逛足！體力全滿、獲得 75 秒老街元氣加速！`)],
+        ['看 6900／6906 鹿港公車', () => openBusMenu('lukang-street', '鹿港老街公車站')],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'market') {
+      return say(b.n, [b.note], false, [
+        ['大啖彰化在地小吃（回滿體力＋75 秒美食加速）', () => applyBuff(true, 75, `在${b.n}大快朵頤！體力回滿、獲得 75 秒美食元氣加速！`)],
+        ['說話', openSay],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'school') {
+      return say(b.n, [b.note], false, [
+        ['打卡進修（回滿體力＋60 秒輕快步行）', () => applyBuff(true, 60, `在${b.n}完成進修打卡！體力回滿、步伐輕快 60 秒！`)],
+        ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
+        ['打開星鴻圖鑑', () => openMeta('#btnCodex')],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'industry') {
+      return say(b.n, [b.note], false, [
+        ['產業巡禮（回滿體力＋60 秒職人加速）', () => applyBuff(true, 60, `參觀${b.n}收穫滿滿！體力全滿、獲得 60 秒職人加速！`)],
+        ['打開合成工作台', () => Q.play?.panel('craft')],
+        ['打開彰化地圖', () => Q.map?.open('changhua')],
+        ['離開', () => {}],
+      ]);
+    }
+    if (b.cat === 'tourism') {
+      return say(b.n, [b.note], false, [
+        ['景點拍照打卡（揭開周圍迷霧＋回血＋45 秒加速）', () => { const c = Q.map?.revealArea(b.x, b.y, 3) || 0; applyBuff(true, 45, `${b.n}打卡成功！${c ? `揭開 ${c} 塊彰化視野，` : ''}獲得 45 秒旅人加速！`); }],
+        ['打開彰化地圖', () => Q.map?.open('changhua')],
+        ['說話留念', openSay],
         ['離開', () => {}],
       ]);
     }
@@ -960,14 +1036,26 @@ window.Q = window.Q || {};
     for (const b of geo.buildings) if (!b.ground && b.x + b.w >= vx0 - 2 && b.x <= vx1 + 2 && b.y + b.h >= vy0 - 2 && b.y <= vy1 + 6) list.push([b.y + b.h, () => {
       const im = scenery(b.img), bx = (b.x + b.w / 2) * TS, by = (b.y + b.h) * TS;
       if (ok(im)) {
-        // 可穿越的街廊或屋簷不遮住走到後方的玩家。
-        const behind = o => Math.abs(o.rx * TS - bx) < im.width/2 + TS/2 && o.ry*TS < by && o.ry*TS > by-im.height;
+        // 只有玩家真的走到建物後方（北側）時才淡化屋簷，站在正面或側門互動時維持完整清晰。
+        const behind = o => Math.abs(o.rx * TS - bx) < im.width / 2 + TS * 0.2 && o.ry * TS < by - TS * 0.7 && o.ry * TS > by - im.height;
         if (behind(me) || Array.from(others.values()).some(behind)) ctx.globalAlpha = 0.32;
         ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
         ctx.globalAlpha = 1;
       }
       else { ctx.fillStyle = b.state === 'site' ? '#b58b5a' : '#d9cbb0'; ctx.fillRect(b.x * TS, (b.y - 1) * TS, b.w * TS, (b.h + 1) * TS); }
     }]);
+    // 未另列固定佔地建物的台鐵車站（如花壇站位於 OLD 建地區內）：若該格未被玩家認領，則繪製專屬站體像素圖
+    if (TR) for (const st of TR.RAIL_STATIONS) {
+      if (geo.buildings.some((b) => b.id === st.id)) continue;
+      if (st.x + 2 < vx0 - 2 || st.x - 2 > vx1 + 2 || st.y < vy0 - 2 || st.y > vy1 + 6) continue;
+      if (W.lot(...WR.lotOf(st.x, st.y))) continue;
+      list.push([st.y, () => {
+        const im = scenery(st.id + '.png');
+        if (!ok(im)) return;
+        const bx = (st.x + 0.5) * TS, by = st.y * TS;
+        ctx.drawImage(im, Math.round(bx - im.width / 2), by - im.height);
+      }]);
+    }
     for (const p of geo.props) if (p.x >= vx0 - 4 && p.x <= vx1 + 2 && p.y >= vy0 - 2 && p.y <= vy1 + 4) list.push([p.y + 1, () => {
       const im = scenery(p.k); if (!ok(im)) return;
       ctx.drawImage(im, Math.round((p.x + (p.w || 1) / 2) * TS - im.width / 2), (p.y + 1) * TS - im.height);

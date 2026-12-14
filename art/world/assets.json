@@ -646,6 +646,123 @@
           "layer": "floor"
         }
       ]
+    },
+    {
+      "id": "furn3",
+      "name": "台式建築與商圈家具 第三包",
+      "ver": 1,
+      "by": "Google Flow Nano Banana + artkit 驗證",
+      "items": [
+        {
+          "id": "floor_tatami",
+          "name": "榻榻米地板",
+          "cat": "floor",
+          "img": "art/world/furn3/floor_tatami.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 4
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "fiber": 2
+          }
+        },
+        {
+          "id": "floor_check",
+          "name": "棋盤格地板",
+          "cat": "floor",
+          "img": "art/world/furn3/floor_check.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 3
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "stone": 1
+          }
+        },
+        {
+          "id": "floor_terrazzo",
+          "name": "磨石子地板",
+          "cat": "floor",
+          "img": "art/world/furn3/floor_terrazzo.png",
+          "layer": "floor",
+          "cost": {
+            "coins": 3
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "stone": 1
+          }
+        },
+        {
+          "id": "wall_tile_tw",
+          "name": "台式花磚牆",
+          "cat": "wall",
+          "img": "art/world/furn3/wall_tile_tw.png",
+          "cost": {
+            "coins": 4
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "brick": 1
+          }
+        },
+        {
+          "id": "wall_tile_tw_win",
+          "name": "台式鐵窗花牆",
+          "cat": "wall",
+          "img": "art/world/furn3/wall_tile_tw_win.png",
+          "cost": {
+            "coins": 6
+          },
+          "fn": [
+            {
+              "type": "decor"
+            }
+          ],
+          "alt": {
+            "brick": 1,
+            "iron": 1
+          }
+        },
+        {
+          "id": "shop_register",
+          "name": "商鋪收銀台",
+          "cat": "fac",
+          "img": "art/world/furn3/shop_register.png",
+          "w": 2,
+          "cost": {
+            "coins": 36
+          },
+          "fn": [
+            {
+              "type": "shop",
+              "title": "彰化老街小舖"
+            }
+          ],
+          "alt": {
+            "plank": 4,
+            "iron": 1
+          }
+        }
+      ]
     }
   ]
 }

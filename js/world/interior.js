@@ -35,6 +35,13 @@ window.Q = window.Q || {};
     bench: 'art/town/bench.png',
     stall: 'art/town/stall.png',
     train_side: 'art/town/train-side.png',
+    roundhouse_turntable: 'art/town/roundhouse_turntable.png',
+    floor_tatami: 'art/world/furn3/floor_tatami.png',
+    floor_check: 'art/world/furn3/floor_check.png',
+    floor_terrazzo: 'art/world/furn3/floor_terrazzo.png',
+    wall_tile_tw: 'art/world/furn3/wall_tile_tw.png',
+    wall_tile_tw_win: 'art/world/furn3/wall_tile_tw_win.png',
+    shop_register: 'art/world/furn3/shop_register.png',
   };
 
   function makeTrainRoom(stationId, title) {
@@ -305,13 +312,13 @@ window.Q = window.Q || {};
     },
     'lukang-street': {
       id: 'lukang-street', title: '鹿港老街商圈', w: 14, h: 9, spawn: [7, 6.0], exit: [6, 8, 2, 1],
-      floorTex: 'floor_stone', floor: '#c48367', floor2: '#b67458',
-      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#421d14',
+      floorTex: 'floor_terrazzo', floor: '#c48367', floor2: '#b67458',
+      wallTex: 'wall_tile_tw', winTex: 'wall_tile_tw_win', trim: '#421d14',
       solids: [[1, 2, 4, 2], [9, 2, 4, 2]],
       rugs: [{ tex: 'carpet_red', x: 5, y: 4, w: 4, h: 3 }],
       props: [
         { tex: 'stall', x: 2, y: 3, w: 2, h: 1 },
-        { tex: 'stall', x: 10, y: 3, w: 2, h: 1 },
+        { tex: 'shop_register', x: 10, y: 2, w: 2, h: 1 },
         { tex: 'flowerbox', x: 1, y: 6, w: 2, h: 1 },
         { tex: 'flowerbox', x: 11, y: 6, w: 2, h: 1 },
         { tex: 'bench', x: 6, y: 4, w: 2, h: 1 },
@@ -345,7 +352,7 @@ window.Q = window.Q || {};
       ],
       spots: [
         { x: 3.5, y: 4.4, r: 1.6, n: '品嚐溪湖糖廠枝仔冰', act: 'buff', heal: true, speedSec: 75, msg: '咬下一口古早味紅豆枝仔冰！體力全滿，獲得透心涼加速（75 秒）！' },
-        { x: 8.5, y: 4.4, r: 1.6, n: '看溪湖 6916 公車班表', act: 'bus_info', stopId: 'xihu' },
+        { x: 8.5, y: 4.4, r: 1.6, n: '看溪湖 6736 公車班表', act: 'bus_info', stopId: 'xihu' },
       ],
     },
     daodong: {
@@ -369,6 +376,28 @@ window.Q = window.Q || {};
       spots: [
         { x: 6, y: 4.4, r: 1.8, n: '靜心研讀（回血＋智慧祈福）', act: 'buff', heal: true, speedSec: 90, msg: '在百年書院靜心片刻！體力全滿，文思泉湧步伐輕快（90 秒）！' },
         { x: 2, y: 4.4, r: 1.5, n: '查閱彰化全縣地圖', act: 'open_map' },
+      ],
+    },
+    roundhouse: {
+      id: 'roundhouse', title: '彰化扇形車庫・轉車台', w: 14, h: 9, spawn: [7, 6.4], exit: [6, 8, 2, 1],
+      floorTex: 'floor_terrazzo', floor: '#8d8c86', floor2: '#7d7c76',
+      wallTex: 'wall_brick', winTex: 'wall_brick_win', trim: '#38231c',
+      solids: [[5, 2, 4, 3], [1, 2, 3, 2], [10, 2, 3, 2]],
+      props: [
+        { tex: 'sign', x: 2, y: 3, w: 1, h: 1 },
+        { tex: 'bench', x: 1, y: 6, w: 2, h: 1 },
+        { tex: 'bench', x: 11, y: 6, w: 2, h: 1 },
+        { tex: 'plant', x: 12, y: 2, w: 1, h: 1 },
+      ],
+      decor: [
+        { k: 'turntable', x: 5, y: 2, w: 4, h: 3, label: '百年鐵道轉車台' },
+        { k: 'tag', x: 1, y: 2, w: 3, h: 1, label: '蒸氣火車頭展區' },
+        { k: 'tag', x: 10, y: 2, w: 3, h: 1, label: '鐵道紀念章台' },
+      ],
+      spots: [
+        { x: 7, y: 5.5, r: 1.8, n: '欣賞轉車台調車秀（回血＋加速 90 秒）', act: 'buff', heal: true, speedSec: 90, msg: '百年轉車台緩緩轉動，蒸氣汽笛鳴響！體力全滿，獲得鐵道迷加速（90 秒）！' },
+        { x: 2.5, y: 4.6, r: 1.6, n: '扇形車庫歷史導覽（揭開彰化市視野）', act: 'roundhouse_tour' },
+        { x: 11.2, y: 4.6, r: 1.6, n: '鐵道紀念章與全縣地圖', act: 'open_map' },
       ],
     },
   };
@@ -458,7 +487,7 @@ window.Q = window.Q || {};
           const next = TR.nextAtStop(room.stationId, nowMs, 'train')[0];
           if (next && next.etaSec <= 10) {
             const p = next.atPlatform ? 0 : (next.etaSec / 10);
-            const dir = next.dirLabel.includes('南下') ? 1 : -1;
+            const dir = (next.dirLabel.includes('南下') || next.dirLabel.includes('東行')) ? 1 : -1;
             const tx = (room.w / 2 - 4) * ts - dir * p * W;
             const tw = 8 * ts, th = h - 10;
             const trIm = img(TEX.train_side);
@@ -494,6 +523,24 @@ window.Q = window.Q || {};
       } else if (d.k === 'gate') {
         ctx.fillStyle = '#234a6b'; ctx.fillRect(x, y + 4, w, h - 8);
         ctx.fillStyle = '#ffdb6e'; ctx.fillRect(x + 4, y + 8, w - 8, 5);
+      } else if (d.k === 'turntable') {
+        const tt = img(TEX.roundhouse_turntable);
+        const cx = x + w / 2, cy = y + h / 2, size = Math.min(w, h) + ts * 0.4;
+        if (ok(tt)) {
+          ctx.drawImage(tt, Math.round(cx - size / 2), Math.round(cy - size / 2), Math.round(size), Math.round(size));
+        } else {
+          ctx.fillStyle = '#474542'; ctx.beginPath(); ctx.arc(cx, cy, size / 2, 0, Math.PI * 2); ctx.fill();
+        }
+        const trIm = img(TEX.train_side);
+        if (ok(trIm)) {
+          const ang = Math.sin((nowMs || Date.now()) / 2400) * 0.35;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const cw = ts * 2.4, ch = Math.round(cw * trIm.height / trIm.width);
+          ctx.drawImage(trIm, -cw / 2, -ch / 2, cw, ch);
+          ctx.restore();
+        }
       }
     }
 

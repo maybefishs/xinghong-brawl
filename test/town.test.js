@@ -126,7 +126,7 @@ test('道具、配方、採集點、怪物定義一致（前後端共用 items.j
   const icons = Object.values(IT.ITEMS).filter(d => d.icon);
   for (const d of icons) {
     assert.equal(d.ic, undefined);
-    assert.match(d.icon, /^art\/world\/[a-z]+\.svg$/);
+    assert.match(d.icon, /^art\/world\/[a-z]+\.(svg|png)$/);
     assert.ok(fs.existsSync(path.join(root,d.icon)), d.n);
   }
   const ics = Object.values(IT.ITEMS).filter(d => !d.icon).map((d) => d.ic);
@@ -395,15 +395,27 @@ test('大肚溪僅允許指定 4 座道路橋梁通行至台中交界，橋外�
   assert.equal(S.solid(rb.x, rsp.mid), true, '鐵路橋不開放行人走上軌道');
 });
 
-test('台鐵 8 站與彰化客運 5 線定時班車決定性運作且下車點可通行', () => {
+test('台鐵 9 站（含集集線源泉站）與彰化客運／員林客運 6 線定時班車決定性運作且下車點可通行', () => {
   const TR = global.Q.TRANSIT, S = WR.store(WR.registry(ASSETS));
-  assert.equal(TR.RAIL_STATIONS.length, 8);
-  assert.equal(TR.ROUTES.filter((r) => r.kind === 'bus').length, 5);
-  assert.equal(TR.ROUTES.filter((r) => r.kind === 'train').length, 1);
+  assert.equal(TR.RAIL_STATIONS.length, 9);
+  assert.equal(TR.ROUTES.filter((r) => r.kind === 'bus').length, 6);
+  assert.equal(TR.ROUTES.filter((r) => r.kind === 'train').length, 2);
+  const byId = Object.fromEntries(TR.ROUTES.map((r) => [r.id, r]));
+  assert.equal(byId.bus_xihu.code, '6736', '溪湖二林線使用真實員林客運 6736 編號');
+  assert.equal(byId.bus_hsr7.code, '7路', '高鐵彰化站使用真實 7 路高鐵快捷線');
+  // 驗證 6900 鹿港王功線在芳苑段全程緊貼台17線道路（所有採樣點離道路格 <= 2 格）
+  const r6900 = byId.bus_lukang;
+  for (const [px, py] of r6900.pts.slice(2)) {
+    let nearRoad = false;
+    for (let dy = -2; dy <= 2 && !nearRoad; dy++) for (let dx = -2; dx <= 2 && !nearRoad; dx++) {
+      if (Q.geography.at(S, px + dx, py + dy)) nearRoad = true;
+    }
+    assert.ok(nearRoad, `6900 路徑點 (${px},${py}) 偏離省道/聯絡道`);
+  }
   const now = 1797140000000;
   const v1 = TR.vehiclesAt(now), v2 = TR.vehiclesAt(now);
   assert.equal(v1.length, v2.length);
-  assert.ok(v1.length >= 12);
+  assert.ok(v1.length >= 16);
   assert.deepEqual(v1.map((v) => [v.id, v.x, v.y]), v2.map((v) => [v.id, v.x, v.y]));
   for (const v of v1) {
     assert.ok(TR.nearVehicle(v.kind, v.x, v.y, now, 1), v.id);
@@ -411,12 +423,14 @@ test('台鐵 8 站與彰化客運 5 線定時班車決定性運作且下車點�
     assert.equal(S.solid(ex, ey), false, `${v.id} 下車點 (${ex},${ey}) 必須可站立`);
   }
   assert.ok(TR.nextAtStop('bus', now, 'bus').length >= 5, '彰化客運應有 5 條線班次');
+  assert.ok(TR.nextAtStop('hsr', now, 'bus').some((a) => a.code === '7路'), '高鐵彰化站應有 7 路快捷班次');
   assert.ok(TR.nextAtStop('tra', now, 'train').length >= 2, '彰化火車站應有台鐵班次');
+  assert.ok(TR.nextAtStop('tra_yuanquan', now, 'train').length >= 1, '源泉火車站應有集集線班次');
 });
 
-test('所有主要建築、住宅與火車站皆具備可進出室內空間與互動點', () => {
+test('所有主要建築、住宅、扇形車庫與火車站皆具備可進出室內空間與互動點', () => {
   const INT = global.Q.interior, TR = global.Q.TRANSIT;
-  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', 'sugar_factory', 'daodong', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
+  for (const id of ['hq', 'shop', 'temple', 'arcade', 'hall', 'museum', 'studio', 'home', 'hsr', 'lukang-street', 'sugar_factory', 'daodong', 'roundhouse', ...TR.RAIL_STATIONS.map((s) => s.id)]) {
     const r = INT.roomFor(id);
     assert.equal(INT.solid(r, r.spawn[0], r.spawn[1]), false, id + ' 出生點不能卡牆');
     assert.ok(r.spots.length >= 1, id + ' 要有室內互動點');
@@ -424,7 +438,8 @@ test('所有主要建築、住宅與火車站皆具備可進出室內空間與�
     assert.equal(INT.atExit(r, ex + ew / 2, ey), true, id + ' 門墊要可離開');
   }
   const lmIds = new Set(Q.geography.landmarks.map((b) => b.id));
-  for (const want of ['gas_yuanlin', 'gas_lukang', 'gas_shengang', 'lighthouse', 'sugar_factory', 'flower_garden', 'daodong']) {
+  assert.ok(lmIds.size >= 110, '應收錄彰化 26 鄉鎮百大真實地標（目前 ' + lmIds.size + '）');
+  for (const want of ['gas_yuanlin', 'gas_lukang', 'gas_shengang', 'lighthouse', 'sugar_factory', 'flower_garden', 'daodong', 'roundhouse', 'shunze_temple', 'tra_yuanquan', 'wanggong_bow_bridge', 'fangyuan_skywalk', 'lukang_shop_tea', 'lukang_shop_oyster']) {
     assert.ok(lmIds.has(want), '缺少彰化地標：' + want);
   }
 });
@@ -468,12 +483,14 @@ test('手機時鐘快慢 1.4 秒時，班車沿校準後的單調時鐘前進', 
   }
 });
 
-test('月台按路線方向持續換班，不漏停靠車，二水折返北上', () => {
+test('月台按路線方向持續換班，不漏停靠車，二水折返北上並可轉乘集集線', () => {
   const T = global.Q.TRANSIT;
   const menu = (id, ms) => T.nextAtStop(id, ms, undefined, true);
   assert.equal(menu('bus', 0).length, 5);
-  assert.equal(menu('tra_ershui', 0).length, 1);
-  assert.match(menu('tra_ershui', 0)[0].dirLabel, /^北上/);
+  const ershui = menu('tra_ershui', 0);
+  assert.equal(ershui.length, 2);
+  assert.match(ershui.find((a) => a.routeId === 'train_main').dirLabel, /^北上/);
+  assert.match(ershui.find((a) => a.routeId === 'train_jiji').dirLabel, /^東行/);
   const ids = new Set(T.ROUTES.flatMap(r => r.stops.map(s => s.id)));
   const keys = rows => rows.map(a => [a.routeId, a.dirLabel]);
   for (const id of ids) {

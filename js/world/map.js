@@ -206,15 +206,45 @@ window.Q = window.Q || {};
     { id: 'hualien', n: '花蓮', c: [121.45, 23.80] }, { id: 'taitung', n: '台東', c: [121.05, 22.90] }, { id: 'penghu', n: '澎湖', c: [119.58, 23.57] },
   ];
   const dlg = document.createElement('div'); dlg.id = 'townMap'; dlg.className = 'townMap'; dlg.hidden = true; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-label', '世界地圖');
-  dlg.innerHTML = '<header><button type="button" data-tab="changhua">彰化</button><button type="button" data-tab="landmarks">地標</button><button type="button" data-tab="taiwan">台灣</button><span></span><button type="button" data-close aria-label="關閉">✕</button></header><canvas></canvas><div class="tmPlaces" hidden></div><ul class="tmLegend"></ul>';
+  dlg.innerHTML = '<header><button type="button" data-tab="changhua">彰化</button><button type="button" data-tab="landmarks">地標</button><button type="button" data-tab="taiwan">台灣</button><span></span><button type="button" data-close aria-label="關閉">✕</button></header><canvas></canvas><div class="tmFilter" hidden></div><div class="tmPlaces" hidden></div><ul class="tmLegend"></ul>';
   $('#town').append(dlg);
   const wc = dlg.querySelector('canvas'), wg = wc.getContext('2d'), info = dlg.querySelector('header span');
-  const list = dlg.querySelector('.tmPlaces');
+  const filterBar = dlg.querySelector('.tmFilter'), list = dlg.querySelector('.tmPlaces');
+  const NORTH_AREAS = new Set(['彰化市', '鹿港鎮', '和美鎮', '伸港鄉', '線西鄉', '福興鄉', '秀水鄉', '花壇鄉', '芬園鄉']);
+  const MID_AREAS = new Set(['員林市', '大村鄉', '永靖鄉', '埔心鄉', '溪湖鎮', '埔鹽鄉']);
+  const LM_FILTERS = [
+    ['all', '全部'], ['station', '車站交通'], ['north', '北彰海線'], ['mid', '中彰核心'],
+    ['south', '南彰濁水溪'], ['care', '醫療廟宇'], ['street', '老街市集'],
+  ];
+  let lmFilter = 'all';
+  const matchFilter = (p, f) => {
+    if (f === 'all') return true;
+    const b = geo.landmarks.find(x => x.id === p.id);
+    const cat = b?.cat || '';
+    if (f === 'station') return cat === 'station' || p.id === 'bus' || p.id === 'roundhouse' || p.id === 'minsheng';
+    if (f === 'north') return NORTH_AREAS.has(p.area);
+    if (f === 'mid') return MID_AREAS.has(p.area);
+    if (f === 'south') return !NORTH_AREAS.has(p.area) && !MID_AREAS.has(p.area);
+    if (f === 'care') return cat === 'hospital' || cat === 'temple';
+    if (f === 'street') return cat === 'lukang_st' || cat === 'market' || cat === 'skybridge';
+    return true;
+  };
+  for (const [k, labelText] of LM_FILTERS) {
+    const fb = document.createElement('button');
+    fb.type = 'button'; fb.dataset.filter = k; fb.textContent = labelText;
+    fb.classList.toggle('on', k === lmFilter);
+    fb.onclick = () => {
+      lmFilter = k;
+      for (const x of filterBar.children) x.classList.toggle('on', x.dataset.filter === k);
+      for (const btn of list.children) btn.hidden = !matchFilter(geo.places.find(p => p.id === btn.dataset.place), k);
+    };
+    filterBar.append(fb);
+  }
   for (const p of geo.places) {
     const btn = document.createElement('button');
     btn.type = 'button'; btn.dataset.place = p.id;
     const icon = document.createElement('img'), name = document.createElement('span'), area = document.createElement('small');
-    icon.alt = ''; icon.src = 'art/town/' + p.img;
+    icon.alt = ''; icon.loading = 'lazy'; icon.decoding = 'async'; icon.src = 'art/town/' + p.img;
     name.textContent = p.n; area.textContent = p.area;
     name.prepend(area); btn.append(icon, name); list.append(btn);
     btn.onclick = () => { select(p); openMap('changhua'); };
@@ -253,7 +283,7 @@ window.Q = window.Q || {};
     Wd.resetInput();
     tab = t; dlg.hidden = false;
     for (const b of dlg.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
-    list.hidden = t !== 'landmarks'; wc.hidden = !list.hidden;
+    list.hidden = t !== 'landmarks'; filterBar.hidden = list.hidden; wc.hidden = !list.hidden;
     for (const btn of list.children) btn.setAttribute('aria-pressed', String(btn.dataset.place === destination?.id));
     dlg.querySelector('.tmLegend').innerHTML = !list.hidden ? '<li>選地標看方向與格距</li><li>道路取自國土測繪中心，依遊戲比例調整</li>' : t === 'changhua' ? LEGEND.map(([n, c]) => `<li><i style="background:${c}"></i>${n}</li>`).join('') : '<li><i style="background:#ffc93c"></i>可遊玩</li><li><i style="background:#5a5c78"></i>未開放</li>';
     describe();

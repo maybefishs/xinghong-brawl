@@ -7,9 +7,9 @@
   // cat：mat 材料、food 食物（heal＝回幾點血）、tool 工具、weapon 武器（atk＝攻擊力）、drop 怪物掉落
   // 木材、石材、磚塊沿用 Players 的欄位（wood/stone/brick），其他道具存在 Players.bag（JSON）
   const ITEMS = {
-    bike: { n: '腳踏車', cat: 'vehicle', icon: 'art/world/bike.svg', speed: 11 },
-    scooter: { n: '機車', cat: 'vehicle', icon: 'art/world/scooter.svg', speed: 16 },
-    car: { n: '汽車', cat: 'vehicle', icon: 'art/world/car.svg', speed: 21 },
+    bike: { n: '腳踏車', cat: 'vehicle', icon: 'art/world/bike.png', speed: 11 },
+    scooter: { n: '機車', cat: 'vehicle', icon: 'art/world/scooter.png', speed: 16 },
+    car: { n: '汽車', cat: 'vehicle', icon: 'art/world/car.png', speed: 21 },
     wood: { n: '木材', ic: 0, cat: 'mat' }, stone: { n: '石材', ic: 1, cat: 'mat' }, brick: { n: '磚塊', ic: 2, cat: 'mat' },
     fiber: { n: '草纖維', ic: 3, cat: 'mat' }, ore: { n: '鐵礦', ic: 4, cat: 'mat' }, iron: { n: '鐵錠', ic: 5, cat: 'mat' },
     plank: { n: '木板', ic: 6, cat: 'mat' }, rope: { n: '繩子', ic: 7, cat: 'mat' },
