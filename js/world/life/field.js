@@ -3,6 +3,7 @@
   const Q = root.Q ||= {};
   const step = 320, settle = 400;
   const opposite = [3,2,1,0];
+  const materialFor=trip=>Object.keys(Q.ITEMS.NODES[trip.node].give)[0];
   function sample(trip, ms) {
     const {path,node}=trip, last=path.length-1;
     const work=Q.ITEMS.NODES[node].t*1000, walk=last*step;
@@ -15,9 +16,10 @@
     const a=path[i], b=path[i+1]||a, f=u-i;
     const moving=last>0 && phase>=0 && !active && phase<2*walk+work;
     const d=active ? path[last].d : carrying ? opposite[a.d] : a.d;
+    const lift=Math.max(0,Math.min(1,elapsed/work));
     const pulse=active ? Math.sin(elapsed/work*3*Math.PI)**4 : 0;
     const [dx,dy]=Q.FORAGE.directions[d];
-    return {rx:a.x+(b.x-a.x)*f,ry:a.y+(b.y-a.y)*f,d,moving,active,carrying,pulse,
+    return {rx:a.x+(b.x-a.x)*f,ry:a.y+(b.y-a.y)*f,d,moving,active,carrying,pulse,lift,
       frame:d*11+(moving ? 2+Math.floor(ms/96)%4 : Math.floor(ms/400)%2),
       dx:Math.round(dx*4*pulse),dy:Math.round(dy*4*pulse),duration};
   }
@@ -55,11 +57,19 @@
           c.fillRect(x+dx*16+dy*radius*direction,y-8+dy*16-dx*radius*direction-radius,3,3);
         }
       }
-      if (p.carrying) {
+      if (p.active || p.carrying) {
         const items=img('art/world/items.png');
-        const material=Object.keys(Q.ITEMS.NODES[trip.node].give)[0];
+        const material=materialFor(trip);
         const i=Q.ITEMS.ITEMS[material].ic;
-        if(ok(items)) c.drawImage(items,i%5*32,Math.floor(i/5)*32,32,32,x+(dx===1?-16:0),y-16,16,16);
+        if(ok(items)) {
+          // The live node has already been consumed. Show the material travelling
+          // from its old position to the worker, never redraw a harvestable node.
+          const startX=(trip.x+.5)*size-6, startY=(trip.y+.5)*size-8;
+          const handX=x+(dx===1?-16:4), handY=y-12;
+          const ix=startX+(handX-startX)*p.lift;
+          const iy=startY+(handY-startY)*p.lift-4*Math.sin(p.lift*Math.PI);
+          c.drawImage(items,i%5*32,Math.floor(i/5)*32,32,32,Math.round(ix),Math.round(iy),12,12);
+        }
       }
       c.restore();
     }
@@ -93,7 +103,8 @@
         let ms=(now-start)%total,i=0;
         while(i<trips.length-1 && ms>=cycle[i]) ms-=cycle[i++];
         const trip=trips[i], p=sample(trip,ms);
-        const desc=trip.name+'・'+(p.carrying?'帶料回程':p.active?'採集'+(trip.node==='tree'?'木材':'石材'):'前往採集點');
+        const material=materialFor(trip);
+        const desc=trip.name+'・'+(p.carrying?'帶料回程':p.active?'採集'+Q.ITEMS.ITEMS[material].n:'前往採集點');
         if(caption.textContent!==desc) caption.textContent=desc;
         // A local diorama, never pan the player's camera or request remote map chunks.
         const lead=v=>Math.max(-16,Math.min(16,v*size/2));

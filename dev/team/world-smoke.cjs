@@ -9,8 +9,10 @@ const url = site + '/?relay=local';
 const output = name => path.join(qa,'team','integration',name+'.png');
 const failures = [];
 // --supply requires an isolated new town with no prior resident shifts.
-const supply = process.argv.includes('--supply');
-const name = (supply ? '二水尋木' : '鹿港巡路') + Date.now().toString(36).slice(-5);
+const stone = process.argv.includes('--stone');
+const supply = stone || process.argv.includes('--supply');
+const material = stone ? '石材' : '木材';
+const name = (stone ? '鹿港訪石' : supply ? '二水尋木' : '鹿港巡路') + Date.now().toString(36).slice(-5);
 async function player(browser, mobile) {
   const page = await browser.newPage({
     viewport: mobile ? {width:844,height:390} : {width:1280,height:720},
@@ -73,7 +75,7 @@ async function run() {
     const before = await a.evaluate(()=>Q.prof.get().mats);
     await tab(b,'catalog');
     await a.locator('#townStudio input').fill(name);
-    await a.locator('#townStudio select[name=intent]').selectOption(supply?'survey':'both');
+    await a.locator('#townStudio select[name=intent]').selectOption(stone?'visit':supply?'survey':'both');
     await a.locator('#townStudio select[name=budget]').selectOption(supply?'6':'3');
     await button(a,'design').tap();
     await button(a,'register').waitFor();
@@ -96,21 +98,24 @@ async function run() {
     await tab(b,'instances');
     assert.equal(await row(b).count(),0);
     if (supply) {
-      assert.equal(before.wood-mats.wood,5);
+      assert.equal(before.wood-mats.wood,stone?1:5);
+      assert.equal(before.stone-mats.stone,stone?5:1);
       await tab(a,'barter');
       await tab(b,'barter');
       assert.ok(await a.evaluate(()=>Q.research.sync()));
       for (const p of [a,b]) {
-        await p.locator('#townStudio .rsNews').filter({hasText:'小米外出採集，帶回木材 × 2'}).waitFor();
+        await p.locator('#townStudio .rsNews').filter({hasText:'小米外出採集，帶回'+material+' × 2'}).waitFor();
       }
       await a.screenshot({path:output('supply-mobile')});
       await b.screenshot({path:output('supply-desktop')});
+      const replayShot=part=>output('forage-'+(stone?'stone-':'')+part);
+      if(stone) await a.setViewportSize({width:667,height:320});
       for (const p of [a,b]) {
         await button(p,'replay').click();
         const scene=p.locator('.rsReplay');
-        await scene.locator('strong').filter({hasText:'採集木材'}).waitFor();
+        await scene.locator('strong').filter({hasText:'採集'+material}).waitFor();
         const working=await pixels(scene);
-        await p.screenshot({path:output(p===a?'forage-mobile':'forage-desktop')});
+        await p.screenshot({path:replayShot(p===a?'mobile':'desktop')});
         await scene.locator('strong').filter({hasText:'帶料回程'}).waitFor();
         assert.notEqual(await pixels(scene),working);
         assert.equal(await scene.evaluate(s=>s.scrollWidth>s.clientWidth),false);
@@ -139,7 +144,7 @@ async function run() {
         };
       },b.harvest);
       await b.waitForFunction(()=>window.qaText.includes('採集中'));
-      await b.screenshot({path:output('forage-field')});
+      await b.screenshot({path:replayShot('field')});
       console.log('PASS identical route, field rendering, replay work, return, stop on both clients');
       assert.deepEqual(await a.evaluate(()=>Q.prof.get().mats),mats);
       console.log('PASS shared resident harvest and unchanged player inventory');
@@ -163,16 +168,16 @@ async function run() {
     await row(a).locator('button').tap();
     await row(a).waitFor({state:'detached'});
     await button(a,'close').tap();
-    const timing = await a.evaluate(async supply=>{
+    const timing = await a.evaluate(async ({supply,stone})=>{
       const times = [];
       for(let i=0;i<3;i++){
         const t = performance.now();
         const msg = await Q.town.world.op({op:'research',request:{action:'sync'}});
-        if((!supply && !msg.research.active.visit) || !msg.research.active.survey || msg.research.instances.length) throw Error('active');
+        if(((!supply || stone) && !msg.research.active.visit) || (!stone && !msg.research.active.survey) || msg.research.instances.length) throw Error('active');
         times.push(Math.round(performance.now()-t));
       }
       return times;
-    },supply);
+    },{supply,stone});
     await a.screenshot({path:output('research-field')});
     assert.deepEqual(failures,[]);
     console.log(JSON.stringify({name,before,mats,roundTripMs:timing,homeWorldRequests:0,pixelsEqual:true,simultaneous:2,reloaded:true}));
