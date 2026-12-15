@@ -3,7 +3,7 @@ import '../js/world/contract.js';
 const V = globalThis.Q.WORLD_V1;
 export const AI_LIMITS = Object.freeze({ daily: 50, actor: 4, cooldown: 60000, queue: 8, timeout: 3000 });
 const DAY = 86400000, HOUR = DAY / 24;
-const MODEL = Object.freeze({ cloudflare: '@cf/meta/llama-3.1-8b-instruct-fp8-fast', gemini: 'gemini-3.1-flash-lite' });
+const MODEL = Object.freeze({ cloudflare: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', gemini: 'gemini-3.1-flash-lite' });
 
 // Never infer free eligibility from a binding, a browser session or an API key.
 // Operator attestation must match the specific free-only account/model and expire within one day.
@@ -89,10 +89,10 @@ export class WorldAI {
           budget > V.maxBudget || (intent === 'both' && budget < 3)) return {};
       this.init();
       const key = [provider, intent, budget].join('/');
+      if (this.jobs.has(key)) return this.jobs.get(key).promise;
       const last = this.db.one('SELECT at,result FROM world_ai WHERE at>? AND kind=? ORDER BY seq DESC LIMIT 1', now - HOUR, key);
       if (last?.result) return decision(last.result, budget) || {};
       if (last && now - last.at < AI_LIMITS.cooldown) return {};
-      if (this.jobs.has(key)) return this.jobs.get(key).promise;
       if (this.jobs.size >= AI_LIMITS.queue) return {};
       let done;
       const promise = new Promise(resolve => { done = resolve; });

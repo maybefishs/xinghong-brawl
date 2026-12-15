@@ -15,8 +15,8 @@ jobs:
       - run: node --test test/town.test.js
       - name: 星鴻物語共用契約、權限與居民
         run: |
-          node --test test/world-contract.test.js test/research*.js test/landmark*.js test/life/*.test.js
-          for f in js/world/{contract,landmarks,research,life/*}.js relay-worker/{town,research,worker}.js; do node --check "$f"; done
+          node --test test/world-contract.test.js test/world-ai.test.js test/art.test.js test/research*.js test/landmark*.js test/life/*.test.js
+          for f in js/world/{contract,art,landmarks,research,life/*}.js relay-worker/{town,research,society,world-ai,worker}.js; do node --check "$f"; done
       - name: 檢查星鴻物語分包
         run: |
           test -s css/town.css

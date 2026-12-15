@@ -15,6 +15,9 @@ path = sys.argv[1]
 tokenizer = AutoTokenizer.from_pretrained(path, **options)
 model = AutoModelForCausalLM.from_pretrained(path, use_safetensors=True,
     dtype=torch.float16 if device == "cuda" else torch.float32, **options).to(device).eval()
+# Initialise kernels before opening the request queue. No token generation here.
+with torch.inference_mode():
+    model(torch.ones((1, 16), dtype=torch.long, device=device))
 print(json.dumps({"ready": device}), flush=True)
 for line in sys.stdin:
     prompt = json.loads(line.lstrip("\ufeff"))
