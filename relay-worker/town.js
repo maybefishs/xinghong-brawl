@@ -354,7 +354,8 @@ export class Town {
               if (delivery?.events) state.events = delivery.events;
             } catch { console.error('resident delivery pending'); }
             if (!delivery?.complete) {
-              this.nextShift = Math.min(this.nextShift, this.nextForage || now + RETRY_MS);
+              const retryAt = this.nextForage > now ? this.nextForage : now + RETRY_MS;
+              this.nextShift = Math.min(this.nextShift, retryAt);
             }
           }
         }

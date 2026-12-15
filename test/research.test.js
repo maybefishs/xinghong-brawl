@@ -547,6 +547,7 @@ test('共同野外採集、缺料轉復工與玩家資產隔離，關閉 AI 仍�
   await w.wake();
   assert.equal(w.calls.length,1);
   w.due(); await w.wake();
+  for (const {x,y,node} of w.calls[0]) assert.equal(w.town.W.node(x,y),node);
   assert.ok(w.stock().every(r=>r.wood===2 && r.stone===2));
   w.due(); const next=await w.wake();
   assert.ok(next.events.some(e=>e.at===Date.now() && e.impact.includes('山林探路鏡並啟用')));
@@ -569,7 +570,7 @@ test('斷線、重啟及重送不重採不重領，偽造收據無權改數量',
   const receipts=w.calls[0];
   const send=body=>new Request('https://local/internal/resupply',{method:'POST',body:JSON.stringify(body)});
   assert.equal((await edge.fetch(send({receipts}),{})).status,404);
-  for (const extra of [{actor:A},{amount:999},{x:24,y:18},{node:'ore'}]) {
+  for (const extra of [{actor:A},{amount:999},{x:24,y:18},{node:'ore'},{expired:true}]) {
     assert.equal((await w.P.p.fetch(send({receipts:[{...receipts[0],...extra}]}))).status,400);
   }
   assert.ok(w.stock().every(r=>r.wood===0));
@@ -718,5 +719,47 @@ test('一筆採集點失效不阻擋同批有效交付，合法收據仍只能�
   assert.equal((await deliver([{...a,x:24,y:18},b])).delivered,1);
   assert.deepEqual(w.stock().map(r=>r.wood).sort(),[0,2]);
   assert.equal((await deliver([a,b])).delivered,1);
+  assert.ok(w.stock().every(r=>r.wood===2));
+});
+
+test('停用導演時待交付收據不會入帳，恢復後才繼續一次',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline'; await w.wake();
+  const lab=w.P.p.lab;
+  const schedule=lab.schedule;
+  lab.schedule=null;
+  w.mode=''; w.restart(); await w.wake();
+  assert.equal(w.orders.length,0);
+  assert.equal(w.calls.length,1);
+  const reply=await w.P.p.fetch(new Request('https://local/internal/resupply',{
+    method:'POST',body:JSON.stringify({receipts:w.calls[0]})
+  }));
+  assert.equal((await reply.json()).delivered,0);
+  assert.ok(w.stock().every(r=>r.wood===0));
+  lab.schedule=schedule;
+  await w.wake(); await w.wake();
+  assert.equal(w.calls.length,2);
+  assert.deepEqual(w.calls[0],w.calls[1]);
+  assert.ok(w.stock().every(r=>r.wood===2));
+});
+
+test('地圖更新令舊收據失效，保留紀錄、不補發或重採，下一班另派新單',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline'; await w.wake();
+  const ticket=w.calls[0][0].ticket;
+  w.T.p.sql.exec('UPDATE town_delivery SET x=24,y=18 WHERE ticket=?',ticket);
+  w.mode=''; w.restart();
+  const state=await w.wake();
+  assert.ok(state.events.some(e=>e.reason.includes('採集點變更')));
+  assert.deepEqual(w.stock().map(r=>r.wood).sort(),[0,2]);
+  assert.equal(w.P.p.one('SELECT count(*) n FROM lab_supply WHERE paid=0').n,0);
+  assert.equal(w.T.p.one('SELECT count(*) n FROM gone').n,2);
+  assert.ok(w.town.nextShift>Date.now()+60000);
+  t.mock.timers.tick(60000); await w.wake();
+  assert.equal(w.calls.length,2);
+  w.due(); await w.wake();
+  assert.ok(w.calls[2].every(r=>r.ticket!==ticket));
   assert.ok(w.stock().every(r=>r.wood===2));
 });

@@ -40,11 +40,20 @@ export function pending(lab) {
 }
 
 function validReceipt(r) {
+  if (r?.expired === true) {
+    const {expired, ...original} = r;
+    return receiptStatus(original) === 'expired';
+  }
+  return receiptStatus(r) === 'valid';
+}
+
+function receiptStatus(r) {
   if (!r || Object.keys(r).sort().join(',') !== 'node,ticket,x,y' ||
       typeof r.ticket !== 'string' || r.ticket.length !== 36 ||
       !Number.isSafeInteger(r.x) || !Number.isSafeInteger(r.y) || !Object.values(sources).includes(r.node)) return false;
   const {WR,LANDMARKS} = globalThis.Q;
-  return WR.nodeAt(r.x,r.y) === r.node && LANDMARKS.zone(r.x,r.y) === 'nature' && !LANDMARKS.reserved(r.x,r.y);
+  return WR.nodeAt(r.x,r.y) === r.node && LANDMARKS.zone(r.x,r.y) === 'nature' && !LANDMARKS.reserved(r.x,r.y)
+    ? 'valid' : 'expired';
 }
 
 export function deliver(lab, body, now) {
@@ -56,10 +65,20 @@ export function deliver(lab, body, now) {
   return lab.db.ctx.storage.transactionSync(() => {
     const jobs = pending(lab);
     const used = new Set();
-    for (const {ticket,node,x,y} of receipts) {
+    let cancelled = 0;
+    for (const {ticket,node,x,y,expired} of receipts) {
       const job = jobs.find(j => j.ticket === ticket && j.node === node);
       if (!job || used.has(ticket) || !Object.hasOwn(names, job.actor)) continue;
       used.add(ticket);
+      // Both stores must agree the original site is obsolete. Retire the job
+      // without credit or a second harvest. Only a new shift can issue another.
+      if (expired) {
+        lab.sql.exec('DELETE FROM lab_supply WHERE actor=? AND ticket=? AND paid=0',job.actor,ticket);
+        ++cancelled;
+        lab.event(now,'director',names[job.actor]+'採集點變更','本次未入庫，下班次再尋找材料',
+          {event:'forage_cancelled',actor:job.actor,ticket,node,x,y});
+        continue;
+      }
       const material = materials.find(k => sources[k] === node);
       const amount = yieldFor(node, material);
       if (!Number.isSafeInteger(amount) || amount <= 0 ||
@@ -71,7 +90,7 @@ export function deliver(lab, body, now) {
       lab.event(now,'director',names[job.actor]+'外出採集','帶回'+label+' × '+amount,
         {event:'forage',actor:job.actor,ticket,node,x,y,material,amount});
     }
-    return {events:lab.events(), delivered:used.size};
+    return {events:lab.events(), delivered:used.size-cancelled,cancelled};
   });
 }
 
@@ -102,7 +121,7 @@ function harvest(town, job, now) {
   const {actor,ticket,node} = job;
   if (!Object.hasOwn(names,actor) || !Object.values(sources).includes(node)) return;
   const receipt = town.rows('SELECT ticket,node,x,y FROM town_delivery WHERE actor=? AND ticket=?',actor,ticket)[0];
-  if (receipt) return receipt;
+  if (receipt) return receiptStatus(receipt)==='expired' ? {...receipt,expired:true} : receipt;
   const camp = camps[Object.keys(names).indexOf(actor)];
   const found = findSource(town.W,node,camp);
   if (!found) return;
@@ -138,6 +157,6 @@ export async function fillOrders(town, players, orders) {
     method:'POST', body:JSON.stringify({receipts})
   });
   if (!r.ok) throw Error('delivery pending');
-  const {events,delivered} = await r.json();
-  return {events,complete:delivered === orders.length};
+  const {events,delivered,cancelled=0} = await r.json();
+  return {events,complete:delivered + cancelled === orders.length};
 }
