@@ -1,11 +1,17 @@
 // Internal only. A shift may request work, never mint stock. Town owns the
 // harvest and Players owns its receipt. Neither side accepts client quantities.
+import '../js/town-map.js';
 import '../js/world/items.js';
+import '../js/world/rules.js';
+import '../js/world/transit.js';
+import '../js/world/contract.js';
+import '../js/world/landmarks.js';
 
 const names = Object.freeze({'npc:lin':'阿林','npc:yu':'小雨','npc:mi':'小米'});
 const sources = Object.freeze({wood:'tree', stone:'rock'});
 const materials = Object.keys(sources);
 const batch = Object.keys(names).length;
+export const RETRY_MS = 60_000;
 export const SHIFT = 15 * 60_000;
 const yieldFor = (node, material) => globalThis.Q.ITEMS.NODES[node].give[material];
 
@@ -43,11 +49,14 @@ function validReceipt(r) {
 
 export function deliver(lab, body, now) {
   if (!body || Object.keys(body).join() !== 'receipts' || !Array.isArray(body.receipts) ||
-      body.receipts.length < 1 || body.receipts.length > batch || !body.receipts.every(validReceipt)) return null;
+      body.receipts.length < 1 || body.receipts.length > batch) return null;
+  // A stale location after a map update must not freeze other residents.
+  const receipts = body.receipts.filter(validReceipt);
+  if (!receipts.length) return null;
   return lab.db.ctx.storage.transactionSync(() => {
     const jobs = pending(lab);
     const used = new Set();
-    for (const {ticket,node,x,y} of body.receipts) {
+    for (const {ticket,node,x,y} of receipts) {
       const job = jobs.find(j => j.ticket === ticket && j.node === node);
       if (!job || used.has(ticket) || !Object.hasOwn(names, job.actor)) continue;
       used.add(ticket);
@@ -62,7 +71,7 @@ export function deliver(lab, body, now) {
       lab.event(now,'director',names[job.actor]+'外出採集','帶回'+label+' × '+amount,
         {event:'forage',actor:job.actor,ticket,node,x,y,material,amount});
     }
-    return {events:lab.events()};
+    return {events:lab.events(), delivered:used.size};
   });
 }
 
@@ -116,7 +125,7 @@ export async function fillOrders(town, players, orders) {
   if (!orders?.length || orders.length > batch) return;
   const now = Date.now();
   if (town.nextForage > now) return;
-  town.nextForage = now + 60000;
+  town.nextForage = now + RETRY_MS;
   const receipts = [];
   for (const job of orders) {
     try {
@@ -129,5 +138,6 @@ export async function fillOrders(town, players, orders) {
     method:'POST', body:JSON.stringify({receipts})
   });
   if (!r.ok) throw Error('delivery pending');
-  return (await r.json()).events;
+  const {events,delivered} = await r.json();
+  return {events,complete:delivered === orders.length};
 }

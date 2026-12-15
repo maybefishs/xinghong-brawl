@@ -12,7 +12,7 @@ import '../js/world/rules.js';
 import '../js/world/transit.js';
 import '../js/world/contract.js';
 import '../js/world/landmarks.js';
-import { SHIFT, fillOrders } from './supply.js';
+import { SHIFT, RETRY_MS, fillOrders } from './supply.js';
 import ASSETS from '../art/world/assets.json';
 
 const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS, TR = globalThis.Q.TRANSIT;
@@ -126,7 +126,6 @@ export class Town {
       for (const [w, o] of this.peers()) if (o.id === p.id) { this.save(o); w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
       const row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
       const me = { owned: IT.ownedVehicles(p.bag), id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
-      this.nextShift ??= now + SHIFT;
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: IT.VEHICLES,
         wal: { coins: p.coins, mats: p.mats, bag: p.bag || {} }, mine: this.mine(p.id) }));
@@ -165,9 +164,10 @@ export class Town {
         trip: trip?.ids, exit: trip?.exit, slack: budget?.slack ?? 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
-      const wake = this.nextShift && now >= this.nextShift;
+      // Hibernated sockets resume without another auth. Reconcile on first movement.
+      const wake = this.nextShift == null || now >= this.nextShift;
       if (wake) {
-        this.nextShift = now + 60000;
+        this.nextShift = now + RETRY_MS;
         this.chain = this.chain.then(() => this.exec(ws,a,{op:'research',request:{action:'sync'}},true))
           .catch(() => console.error('resident sync deferred'));
       }
@@ -347,10 +347,16 @@ export class Town {
           const next = result.nextShift || now + SHIFT;
           this.nextShift = background || !this.nextShift || this.nextShift <= now
             ? next : Math.min(next, this.nextShift);
-          try {
-            const events = await fillOrders(this, players, result.supply);
-            if (events) state.events = events;
-          } catch { console.error('resident delivery pending'); }
+          if (result.supply?.length) {
+            let delivery;
+            try {
+              delivery = await fillOrders(this, players, result.supply);
+              if (delivery?.events) state.events = delivery.events;
+            } catch { console.error('resident delivery pending'); }
+            if (!delivery?.complete) {
+              this.nextShift = Math.min(this.nextShift, this.nextForage || now + RETRY_MS);
+            }
+          }
         }
         const { catalog, events, offer, revision, before, publicCount } = state;
         const update = { t: 'research', catalog: catalog.slice(0, publicCount ?? 0), events, offer, revision, before };

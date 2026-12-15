@@ -8,7 +8,9 @@ const site = 'http://localhost:8660', api = 'http://127.0.0.1:8860';
 const url = site + '/?relay=local';
 const output = name => path.join(qa,'team','integration',name+'.png');
 const failures = [];
-const name = '鹿港巡路' + Date.now().toString(36).slice(-5);
+// --supply requires an isolated new town with no prior resident shifts.
+const supply = process.argv.includes('--supply');
+const name = (supply ? '二水尋木' : '鹿港巡路') + Date.now().toString(36).slice(-5);
 async function player(browser, mobile) {
   const page = await browser.newPage({
     viewport: mobile ? {width:844,height:390} : {width:1280,height:720},
@@ -64,8 +66,8 @@ async function run() {
     const before = await a.evaluate(()=>Q.prof.get().mats);
     await tab(b,'catalog');
     await a.locator('#townStudio input').fill(name);
-    await a.locator('#townStudio select[name=intent]').selectOption('both');
-    await a.locator('#townStudio select[name=budget]').selectOption('3');
+    await a.locator('#townStudio select[name=intent]').selectOption(supply?'survey':'both');
+    await a.locator('#townStudio select[name=budget]').selectOption(supply?'6':'3');
     await button(a,'design').tap();
     await button(a,'register').waitFor();
     const pixels = node => node.locator('canvas').first().evaluate(c => {
@@ -83,9 +85,22 @@ async function run() {
     await row(a).locator('[data-action=craft]').tap();
     await button(a,'use').waitFor();
     const mats = await a.evaluate(()=>Q.prof.get().mats);
-    assert.equal(before.wood+before.stone-mats.wood-mats.stone,3);
+    assert.equal(before.wood+before.stone-mats.wood-mats.stone,supply?6:3);
     await tab(b,'instances');
     assert.equal(await row(b).count(),0);
+    if (supply) {
+      assert.equal(before.wood-mats.wood,5);
+      await tab(a,'barter');
+      await tab(b,'barter');
+      assert.ok(await a.evaluate(()=>Q.research.sync()));
+      for (const p of [a,b]) {
+        await p.locator('#townStudio .rsNews').filter({hasText:'小米外出採集，帶回木材 × 2'}).waitFor();
+      }
+      await a.screenshot({path:output('supply-mobile')});
+      await b.screenshot({path:output('supply-desktop')});
+      assert.deepEqual(await a.evaluate(()=>Q.prof.get().mats),mats);
+      console.log('PASS shared resident harvest and unchanged player inventory');
+    }
     if (process.argv.includes('--restart')) {
       console.log('RESTART_READY');
       await new Promise(resolve=>process.stdin.once('data',resolve));
@@ -101,16 +116,16 @@ async function run() {
     await row(a).locator('button').tap();
     await row(a).waitFor({state:'detached'});
     await button(a,'close').tap();
-    const timing = await a.evaluate(async()=>{
+    const timing = await a.evaluate(async supply=>{
       const times = [];
       for(let i=0;i<3;i++){
         const t = performance.now();
         const msg = await Q.town.world.op({op:'research',request:{action:'sync'}});
-        if(!msg.research.active.visit || !msg.research.active.survey || msg.research.instances.length) throw Error('active');
+        if((!supply && !msg.research.active.visit) || !msg.research.active.survey || msg.research.instances.length) throw Error('active');
         times.push(Math.round(performance.now()-t));
       }
       return times;
-    });
+    },supply);
     await a.screenshot({path:output('research-field')});
     assert.deepEqual(failures,[]);
     console.log(JSON.stringify({name,before,mats,roundTripMs:timing,homeWorldRequests:0,pixelsEqual:true,simultaneous:2,reloaded:true}));

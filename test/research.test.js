@@ -677,6 +677,7 @@ test('玩家持續移動會喚醒到期班次，沒有操作回覆或私人物�
   w.registerDesign(); await w.wake(); w.empty();
   w.sent.length=0;
   w.due();
+  w.restart(); // hibernation keeps the authenticated socket, no new login
   const move=()=>w.town.webSocketMessage(w.ws,JSON.stringify({t:'mv',x:24.5,y:28.5,d:1,m:0}));
   await move();
   assert.equal(w.calls.length,1);
@@ -686,4 +687,36 @@ test('玩家持續移動會喚醒到期班次，沒有操作回覆或私人物�
   assert.equal(w.calls.length,1);
   assert.ok(!w.sent.some(m=>m.t==='ok'));
   assert.ok(w.broadcast.some(m=>m.t==='research' && m.events[0].reason.includes('外出採集')));
+});
+
+test('交付失聯後移動一分鐘再試，沿用原收據，不等下一班',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  const move=()=>w.town.webSocketMessage(w.ws,JSON.stringify({t:'mv',x:24.5,y:28.5,d:1,m:0}));
+  w.mode='offline';
+  await move();
+  w.mode='';
+  t.mock.timers.tick(59960);
+  await move();
+  assert.equal(w.calls.length,1);
+  t.mock.timers.tick(40); // earliest accepted movement after the rate limit
+  await move();
+  assert.deepEqual(w.calls[1],w.calls[0]);
+  assert.ok(w.stock().every(r=>r.wood===2));
+  assert.equal(w.T.p.one('SELECT COUNT(*) n FROM gone').n,2);
+  assert.ok(w.town.nextShift>Date.now()+60000);
+});
+
+test('一筆採集點失效不阻擋同批有效交付，合法收據仍只能領一次',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline'; await w.wake();
+  const [a,b]=w.calls[0];
+  const deliver=async receipts=>(await w.P.p.fetch(new Request('https://local/internal/resupply',{
+    method:'POST',body:JSON.stringify({receipts})
+  }))).json();
+  assert.equal((await deliver([{...a,x:24,y:18},b])).delivered,1);
+  assert.deepEqual(w.stock().map(r=>r.wood).sort(),[0,2]);
+  assert.equal((await deliver([a,b])).delivered,1);
+  assert.ok(w.stock().every(r=>r.wood===2));
 });
