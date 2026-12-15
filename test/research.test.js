@@ -832,3 +832,32 @@ test('班次查詢超過一分鐘仍只排一次，失敗後再等完整冷卻',
   t.mock.timers.tick(40); await move();
   assert.equal(w.calls.length,1);
 });
+
+test('採集畫面使用伺服器實際四鄰路線，重送不重播，缺少或損壞的路線可略過',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline'; await w.wake();
+  const moves=w.broadcast.filter(m=>m.t==='w');
+  assert.equal(moves.length,2);
+  for(const m of moves) {
+    const trip=Q.FORAGE.decode(m);
+    assert.equal(trip.at,Date.now());
+    assert.equal(trip.node,'tree');
+    assert.deepEqual(Object.keys(m.walk).sort(),['at','steps']);
+    assert.ok(JSON.stringify(m.walk).length<240);
+    const origin=trip.actor==='npc:lin'?[150,162]:[138,-54];
+    assert.deepEqual([trip.path[0].x-.5,trip.path[0].y-.5],origin);
+    for(const [i,p] of trip.path.entries()) {
+      const x=p.x-.5,y=p.y-.5;
+      assert.equal(Q.LANDMARKS.zone(x,y),'nature');
+      assert.ok(!Q.LANDMARKS.reserved(x,y) && !w.town.W.solid(x,y));
+      const next=trip.path[i+1]||{x:trip.x+.5,y:trip.y+.5};
+      assert.equal(Math.abs(p.x-next.x)+Math.abs(p.y-next.y),1);
+    }
+    for(const walk of [null,{at:1,steps:''},{at:1,steps:'9'},{at:1,steps:'1'.repeat(193)}])
+      assert.equal(Q.FORAGE.decode({...m,walk}),undefined);
+    assert.equal(Q.FORAGE.decode({...m,by:'player'}),undefined);
+  }
+  w.mode='';w.restart();await w.wake();
+  assert.equal(w.broadcast.filter(m=>m.walk).length,2);
+});

@@ -7,7 +7,8 @@ import '../js/world/transit.js';
 import '../js/world/contract.js';
 import '../js/world/landmarks.js';
 
-const names = Object.freeze({'npc:lin':'阿林','npc:yu':'小雨','npc:mi':'小米'});
+import '../js/world/life/forage.js';
+const {names,directions,limit} = globalThis.Q.FORAGE;
 const sources = Object.freeze({wood:'tree', stone:'rock'});
 const materials = Object.keys(sources);
 const batch = Object.keys(names).length;
@@ -97,22 +98,23 @@ export function deliver(lab, body, now) {
 // Fictional field work starts in wild terrain. Check the live grid on every
 // trip, including the approach tile. No path through a lot, wall or landmark.
 const camps = [[150,162],[138,-54],[162,174]];
-const directions = [[0,-1],[1,0],[0,1],[-1,0]];
+const searchOrder = [3,2,0,1]; // preserve existing north/east/south/west tie-breaks
 export function findSource(W, node, origin) {
   const { WR, LANDMARKS } = globalThis.Q;
   const wild = (x,y) => LANDMARKS.zone(x,y)==='nature' && !LANDMARKS.reserved(x,y) &&
     !W.lot(...WR.lotOf(x,y)) && !W.tiles.has(x+','+y) && !WR.LAYERS.some(layer=>W.occ(x,y,layer));
   if (!wild(...origin) || W.solid(...origin)) return;
-  const queue = [origin], seen = new Set([origin.join(',')]);
-  for (let i=0; i<queue.length && i<192; ++i) {
-    const [px,py] = queue[i];
-    for (const [dx,dy] of directions) {
+  const queue = [[...origin,'']], seen = new Set([origin.join(',')]);
+  for (let i=0; i<queue.length && i<limit; ++i) {
+    const [px,py,steps] = queue[i];
+    for (const d of searchOrder) {
+      const [dx,dy]=directions[d];
       const x=px+dx, y=py+dy, key=x+','+y;
       if (seen.has(key)) continue;
       seen.add(key);
       if (!wild(x,y)) continue;
-      if (W.node(x,y)===node) return {x,y,pos:{x:px+0.5,y:py+0.5}};
-      if (!W.solid(x,y)) queue.push([x,y]);
+      if (W.node(x,y)===node) return {x,y,pos:{x:px+0.5,y:py+0.5},steps:steps+d};
+      if (!W.solid(x,y)) queue.push([x,y,steps+d]);
     }
   }
 }
@@ -136,7 +138,7 @@ function harvest(town, job, now) {
     town.sql.exec('INSERT OR REPLACE INTO town_delivery(actor,ticket,node,x,y) VALUES(?,?,?,?,?)',actor,ticket,node,x,y);
   });
   town.W.apply(ev);
-  town.cast({t:'w',ev:[ev],by:actor});
+  town.cast({t:'w',ev:[ev],by:actor,walk:{at:now,steps:found.steps}});
   return {ticket,node,x,y};
 }
 
