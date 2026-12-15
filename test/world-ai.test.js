@@ -99,6 +99,8 @@ test('coalesced previews, prioritized queue, finite inputs and no personal data'
   const ai=p.worldAI;
   const pending=[ai.design(A,design),ai.design(B,design),
     ai.design(B,{...design,intent:'survey'}),ai.design('p3',{...design,intent:'both'})];
+  assert.deepEqual(await ai.design(B,{...design,intent:'timber'}),{});
+  assert.equal(ai.jobs.size,3);
   finish(good);
   assert.ok((await Promise.all(pending)).every(r=>r.wood===3));
   assert.match(sent[1],/兼顧/);

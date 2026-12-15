@@ -93,7 +93,8 @@ export class WorldAI {
       const last = this.db.one('SELECT at,result FROM world_ai WHERE at>? AND kind=? ORDER BY seq DESC LIMIT 1', now - HOUR, key);
       if (last?.result) return decision(last.result, budget) || {};
       if (last && now - last.at < AI_LIMITS.cooldown) return {};
-      if (this.jobs.size >= AI_LIMITS.queue) return {};
+      if (this.jobs.size >= AI_LIMITS.queue || [...this.jobs.values()].some(job => job.actor === actor)
+          || !this.eligible(actor, now)) return {};
       let done;
       const promise = new Promise(resolve => { done = resolve; });
       const priority = (last ? 0 : 4) + (intent === 'both' ? 2 : 0) + (budget > 3 ? 1 : 0);
@@ -102,14 +103,19 @@ export class WorldAI {
       return promise;
     } catch { return {}; }
   }
+  eligible(actor, now) {
+    const row = this.db.one('SELECT COUNT(*) n,MAX(at) last FROM world_ai WHERE at>=? AND actor=?',
+      Math.min(now - now % DAY, now - AI_LIMITS.cooldown), actor);
+    if (row.last !== null && now - row.last < AI_LIMITS.cooldown) return false;
+    return row.n < AI_LIMITS.actor;
+  }
   reserve(job, now) {
     const { actor, key } = job;
     return this.db.ctx.storage.transactionSync(() => {
       const start = now - now % DAY;
       const cap = Math.min(AI_LIMITS.daily, Number(this.env.WORLD_DAILY_LIMIT ?? AI_LIMITS.daily));
       if (!Number.isSafeInteger(cap) || this.usage(now).attempts >= cap) return;
-      const count = this.db.one('SELECT COUNT(*) n FROM world_ai WHERE at>=? AND actor=?', start, actor);
-      if (count.n >= AI_LIMITS.actor || this.db.one('SELECT 1 FROM world_ai WHERE actor=? AND at>?', actor, now - AI_LIMITS.cooldown)) return;
+      if (!this.eligible(actor, now)) return;
       this.db.sql.exec('DELETE FROM world_ai WHERE at<?', start - DAY);
       return this.db.one('INSERT INTO world_ai(at,actor,kind) VALUES(?,?,?) RETURNING seq', now, actor, key).seq;
     });

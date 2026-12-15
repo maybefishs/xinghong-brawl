@@ -4,16 +4,25 @@
   let state, panel, refresh, opening = false, generation = 0, clock = 0;
   const now = () => clock ? Math.floor(performance.now() + clock) : Date.now();
   const isOpen = () => opening || !!panel;
-  let paging = false, catching = false, loadedOlder = false, seen, epoch = 0;
+  let paging = false, catching = false, seen, epoch = 0;
   function combine(rows, current = []) {
     const unique = new Map(current.map(d => [d.id, d]));
     for (const d of rows || []) unique.set(d.id, d);
     return [...unique.values()];
   }
+  // Only the head and fetched pages participate in paging. Pinned private
+  // definitions remain available for bag/market rendering regardless of age.
+  function includePage(snapshot) {
+    const rows = snapshot.catalog || [];
+    if (!state.listed) state.listed = new Set();
+    for (const d of rows.slice(0, Q.WORLD_V1?.pageSize ?? rows.length)) state.listed.add(d.id);
+  }
   // Keep the history cursor independent of the mutation sequence.
   function merge(next) {
     if (!next.page && (!state || !Number.isSafeInteger(next.revision))) {
-      state = next;
+      state = { ...next };
+      if (next.catalog) state.catalog = combine(next.catalog);
+      if (Number.isSafeInteger(next.revision)) includePage(next);
       seen = next.revision;
       return;
     }
@@ -25,13 +34,14 @@
     } else if (next.page === 'older') {
       state.catalog = combine(state.catalog, next.catalog);
       state.before = next.before;
-      loadedOlder = true;
+      includePage(next);
     } else {
       if (next.revision < state.revision) return;
-      const before = loadedOlder ? state.before : next.before;
+      const before = state.before;
+      includePage(next);
       state = { ...state, ...next, before, catalog: combine(next.catalog, state.catalog) };
       if (seen === undefined) seen = next.revision;
-      if (seen < next.revision) void catchUp();
+      if (isOpen() && seen < next.revision) void catchUp();
     }
   }
   async function catchUp() {
@@ -39,7 +49,7 @@
     const start = epoch;
     catching = true;
     try {
-      while (epoch === start && state && seen < state.revision) {
+      while (epoch === start && isOpen() && state && seen < state.revision) {
         const since = seen;
         await send({ action: 'page', since });
         if (seen <= since) break;
@@ -82,7 +92,7 @@
   function reset() {
     close();
     epoch++;
-    paging = catching = loadedOlder = false;
+    paging = catching = false;
     seen = undefined;
     state = null;
     clock = scanAt = 0;
@@ -147,16 +157,16 @@
   function draw(label, sx, sy, fs, width, height) {
     if (!state || panel) return;
     const at = now();
-    if (!(state.active.visit > at || state.active.survey > at)) return;
+    if (!Object.values(state.active).some(until => until > at)) return;
     if (at >= scanAt) scan(at);
+    let row = 0;
     for (const p of targets) {
       const left = Math.ceil((state.active[p.kind] - at) / 1000);
       if (!(left > 0)) continue;
       const dx = p.x + 0.5 - me.x, dy = p.y + 0.5 - me.y;
       const arrow = arrows[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8];
-      const compact = width / fs < 48;
-      const x = width * (compact ? 0.5 : p.kind === 'visit' ? 0.6 : 0.4);
-      const y = height * 0.24 + (compact && p.kind === 'visit' ? fs * 1.25 : 0);
+      const x = width * (width / fs < 48 ? 0.5 : 0.4);
+      const y = height * 0.24 + row++ * fs * 1.25;
       label(arrow + ' ' + p.n + ' ' + Math.round(Math.hypot(dx, dy)) + ' 格 · ' + left + '秒', x, y, p.color, Math.round(fs * 0.8));
       label('◆', sx(p.x + 0.5), sy(p.y), p.color, fs);
     }

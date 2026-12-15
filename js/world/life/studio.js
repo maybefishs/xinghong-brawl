@@ -139,6 +139,7 @@
           el('span', '', '選用途和材料上限，先看看能做出什麼。登錄後大家都能製作，只有製作時才扣料。'));
       }
     }
+    const visibleRecipes = s => s.listed ? s.catalog.filter(d => s.listed.has(d.id)) : s.catalog.slice();
     function draw() {
       clearTimeout(expiry);
       const s = getState();
@@ -156,7 +157,7 @@
         if (!s) body.append(empty('等待世界同步，請稍候或按更新。'));
         else if (tab === 'catalog') {
           if (!s.catalog.length) body.append(empty('還沒有配方。到「發明」登錄第一個設計吧！'));
-          const rows = s.catalog.slice().sort((a, b) => Number(b.name === pin) - Number(a.name === pin) || b.createdAt - a.createdAt);
+          const rows = visibleRecipes(s).sort((a, b) => Number(b.name === pin) - Number(a.name === pin) || b.createdAt - a.createdAt);
           // 只渲染畫面當頁，既有背包和報價定義仍由研究快取保留。
           page = Math.min(page, Math.max(0, Math.ceil(rows.length / V.pageSize) - 1));
           const start = page * V.pageSize, end = start + V.pageSize;
@@ -225,11 +226,11 @@
       pending = true;
       draw();
       try {
-        if (s.catalog.length < end + V.pageSize && s.before && loadMore && await loadMore() === false) {
+        if (visibleRecipes(s).length < end + V.pageSize && s.before && loadMore && await loadMore() === false) {
           throw new Error('page');
         }
         if (!root.contains(panel)) return;
-        if (getState().catalog.length > end) page++;
+        if (visibleRecipes(getState()).length > end) page++;
         notify('配方第 ' + (page + 1) + ' 頁');
         body.scrollTop = 0;
       } catch {

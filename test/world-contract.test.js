@@ -25,8 +25,8 @@ test('共享契約不污染既有物品或其他遊戲模式', () => {
   assert.ok(Object.isFrozen(v) && Object.values(v).every(value => Object.isFrozen(value)));
   assert.equal(JSON.stringify(Q.ITEMS),old);
   for (const k of v.materials) assert.equal(Q.ITEMS.ITEMS[k].cat,'mat');
-  assert.doesNotMatch(read('index.html'),/js\/world\/(contract|landmarks|life|research)/);
-  assert.doesNotMatch(read('sw.js'),/world\/(contract|landmarks|life|research)/);
+  assert.doesNotMatch(read('index.html'),/js\/world\/(contract|art|landmarks|life|research)/);
+  assert.doesNotMatch(read('sw.js'),/world\/(contract|art|landmarks|life|research)/);
 });
 
 test('工作室時間跟隨伺服器，公用訊息不可注入私人物品，逾期與離開都停止標示', () => {
@@ -47,6 +47,14 @@ test('工作室時間跟隨伺服器，公用訊息不可注入私人物品，�
   assert.match(labels.join(),/樹/);
   assert.match(labels.join(),/目的地/);
   assert.doesNotMatch(labels.join(),/不可見/);
+  labels.length=0;
+  q.research.receive({now:1000,active:{timber:3000}});
+  draw();
+  assert.match(labels.join(),/樹/);
+  const lines=[];
+  q.research.receive({now:1000,active:{timber:3000,survey:3000,visit:3000}});
+  q.research.draw((text,x,y)=>{if(text.includes('秒')) lines.push(y);},x=>x,y=>y,16,844,390);
+  assert.equal(new Set(lines).size,3);
   labels.length=0; t+=2000; draw();
   assert.equal(labels.length,0);
   q.research.reset(); draw();
@@ -85,6 +93,10 @@ test('分頁與增量合併不重複、保留私人背包，離開世界清除�
   q.research.reset();
   sync={catalog:[],revision:0,before:null,instances:[],active:{},now:4};
   await q.research.open();
-  assert.deepEqual(ui.getState(),sync);
+  assert.equal(ui.getState().revision,0);
+  assert.equal(ui.getState().catalog.length,0);
+  q.research.close();
+  q.research.shared({catalog:[{id:'z'}],revision:1,before:9});
+  assert.equal(ui.getState().before,null);
   assert.equal(calls.length,4);
 });

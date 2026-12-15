@@ -37,6 +37,7 @@ function shift(lab, at, plans, policy) {
 
 export function advance(lab, now, policy = {}) {
   if (!Number.isSafeInteger(now) || now < 0 || now > 8.64e15 - SHIFT) throw new RangeError('world time');
+  if (!lab.schedule) return { steps: 0, trades: 0, nextAt: null };
   const people = residents(lab);
   const due = people.length ? Math.max(...people.map(r => r.nextAt)) : now;
   if (due > now) return { steps: 0, trades: 0, nextAt: due };
