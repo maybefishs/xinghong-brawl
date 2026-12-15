@@ -5,8 +5,9 @@ import '../js/world/items.js';
 
 const V = globalThis.Q.WORLD_V1;
 const NPC = 'npc:mi';
-// Initial integration limits. Three slots are reserved for resident designs.
-const STOCK = 3, COOLDOWN = 60000, CATALOG = 64, PER_CREATOR = 6, CARRY = 24, PUBLIC_EVENTS = 12;
+const residents = new Set([NPC, 'npc:lin', 'npc:yu']);
+const STOCK = 3, COOLDOWN = 60000, CARRY = 24, PUBLIC_EVENTS = 12;
+const validWood = (wood, budget) => Number.isSafeInteger(wood) && wood > 0 && wood < budget;
 const id = prefix => prefix + crypto.randomUUID();
 const plain = o => o !== null && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype;
 const exact = (o, keys) => plain(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
@@ -26,11 +27,19 @@ function validate(r) {
       && [...r.name].length >= 2 && [...r.name].length <= V.maxName);
     requireRule(V.intents.includes(r.intent) && Number.isSafeInteger(r.budget)
       && r.budget >= (r.intent === 'both' ? 3 : 2) && r.budget <= V.maxBudget);
+    if (r.action === 'register' && Object.hasOwn(r, 'wood')) {
+      keys.push('wood');
+      requireRule(validWood(r.wood, r.budget));
+    }
+  } else if (r.action === 'page') {
+    const cursor = Object.hasOwn(r, 'before') ? 'before' : 'since';
+    keys.push(cursor);
+    requireRule(Number.isSafeInteger(r[cursor]) && r[cursor] >= (cursor === 'before' ? 1 : 0));
   } else if (r.action !== 'sync') {
     keys.push('id');
     requireRule(typeof r.id === 'string' && /^(def|item):[0-9a-f-]{36}$/.test(r.id));
   }
-  if (r.action !== 'design' && r.action !== 'sync') {
+  if (r.action !== 'design' && r.action !== 'sync' && r.action !== 'page') {
     keys.push('rid');
     requireRule(typeof r.rid === 'string' && /^[a-zA-Z0-9_-]{12,64}$/.test(r.rid));
   }
@@ -38,20 +47,32 @@ function validate(r) {
   return JSON.stringify(keys.map(k => r[k])); // stable across JSON key order
 }
 
+// The gateway validates before reserving model quota. No player can pilot a resident.
+export function validateResearch(body) {
+  requireRule(exact(body, ['actor', 'request']));
+  requireRule(typeof body.actor === 'string' && body.actor.length > 0 && !/^npc:/i.test(body.actor));
+  return validate(body.request);
+}
+
 // Bounded search. Wood improves surveying, stone improves navigation.
 // For a dual tool maximize the weaker function before total duration.
-function plan({ name, intent, budget }) {
-  const kinds = intent === 'both' ? Object.keys(V.components) : [intent];
+function plan({ name, intent, budget }, selectedWood) {
+  // v1's dual component set must not change when new components ship.
+  const kinds = intent === 'both' ? ['survey', 'visit'] : [intent];
   let best;
   for (let wood = 1; wood < budget; wood++) {
+    if (selectedWood !== undefined && selectedWood !== wood) continue;
     const stone = budget - wood;
-    const components = kinds.map(kind => ({
-      kind, seconds: Math.min(V.maxSeconds, 10 * (budget + 2 * (kind === 'survey' ? wood : stone)))
-    }));
+    const components = kinds.map(kind => {
+      const bonus = kind === 'timber'
+        ? V.materialTraits.wood.hardness * wood + V.materialTraits.stone.density
+        : 2 * (kind === 'survey' ? wood : stone);
+      return { kind, seconds: Math.min(V.maxSeconds, 10 * (budget + bonus)) };
+    });
     const score = Math.min(...components.map(c => c.seconds));
     if (!best || score > best.score) best = { score, components, cost: { wood, stone } };
   }
-  const icons = kinds.map(k => k === 'survey' ? 'pick' : 'rope');
+  const icons = kinds.map(k => ({ survey: 'pick', visit: 'rope', timber: 'axe' })[k]);
   return { name, intent, budget, cost: best.cost, components: best.components, icons };
 }
 
@@ -63,7 +84,8 @@ function legal(d) {
   const { name, intent, budget, cost, components, icons } = d;
   validate({ action: 'design', name, intent, budget });
   // Re-derive the exact permitted component set, prices and assets even on read.
-  requireRule(JSON.stringify(plan(d)) === JSON.stringify({ name, intent, budget, cost, components, icons })
+  requireRule(plain(cost) && validWood(cost.wood, budget)
+    && JSON.stringify(plan(d, cost.wood)) === JSON.stringify({ name, intent, budget, cost, components, icons })
     && icons.every(k => Object.hasOwn(globalThis.Q.ITEMS.ITEMS, k)), 'disabled', 409);
   return d;
 }
@@ -78,6 +100,8 @@ export class Research {
         id TEXT PRIMARY KEY, creator TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
         data TEXT NOT NULL, firstAt INTEGER, enabled INTEGER NOT NULL DEFAULT 1);
       CREATE INDEX IF NOT EXISTS lab_creator ON lab_defs(creator);
+      CREATE TABLE IF NOT EXISTS lab_index (
+        seq INTEGER PRIMARY KEY, defId TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS lab_units (
         iid TEXT PRIMARY KEY, owner TEXT NOT NULL, defId TEXT NOT NULL, version INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS lab_owner ON lab_units(owner);
@@ -90,6 +114,15 @@ export class Research {
       CREATE TABLE IF NOT EXISTS lab_resident (
         id TEXT PRIMARY KEY, wood INTEGER NOT NULL, stone INTEGER NOT NULL, nextAt INTEGER NOT NULL);
     `);
+    // Backfill the bounded pre-index catalog once, without rewriting any definition.
+    // If a rollback appended rows, pick those up too. New ids never reuse a sequence.
+    this.sql.exec(`INSERT INTO lab_index(defId,revision)
+      SELECT id,(SELECT COALESCE(MAX(revision),0) FROM lab_index) + rowid
+      FROM lab_defs WHERE rowid > (SELECT COALESCE(MAX(seq),0) FROM lab_index)
+      ORDER BY rowid`);
+  }
+  changed(key) {
+    this.sql.exec('UPDATE lab_index SET revision=(SELECT MAX(revision)+1 FROM lab_index) WHERE defId=?', key);
   }
   event(at, source, reason, impact, audit) {
     this.sql.exec('INSERT INTO lab_history(at,source,reason,impact,audit) VALUES(?,?,?,?,?)',
@@ -132,6 +165,8 @@ export class Research {
       const row = this.db.one('SELECT * FROM lab_defs WHERE id=?', key);
       requireRule(row, 'no_item', 404);
       if (enabled) this.unpack(row);
+      if (row.enabled === +enabled) return;
+      this.changed(key);
       this.sql.exec('UPDATE lab_defs SET enabled=? WHERE id=?', +enabled, key);
       this.event(now, 'system', '內容管理', enabled ? '恢復配方' : '停用配方', { key, enabled });
     });
@@ -141,26 +176,36 @@ export class Research {
     const same = this.readable(owned).find(d => d.intent === draft.intent && d.budget === draft.budget);
     if (same && actor === NPC) return this.definition(same.id);
     requireRule(!same && !this.db.one('SELECT id FROM lab_defs WHERE name=?', draft.name), 'duplicate', 409);
-    const n = this.db.one('SELECT COUNT(*) n FROM lab_defs WHERE creator<>?', NPC).n;
-    requireRule(actor === NPC || (owned.length < PER_CREATOR && n < CATALOG - V.intents.length), 'full', 409);
+    // Append-only index makes the cap check independent of the catalog size.
+    const n = this.db.one('SELECT COALESCE(MAX(seq),0) n FROM lab_index').n;
+    const reserved = actor === NPC ? 0 : V.intents.length -
+      this.db.one('SELECT COUNT(*) n FROM lab_defs WHERE creator=?', NPC).n;
+    requireRule(owned.length < V.maxPerCreator && n < V.maxCatalog - reserved, 'full', 409);
     const d = legal({ ...draft, id: id('def:'), creator: actor, version: V.version, createdAt: now, firstAt: null, enabled: true });
     this.sql.exec('INSERT INTO lab_defs(id,creator,name,data) VALUES(?,?,?,?)', d.id, actor, d.name, JSON.stringify(d));
-    this.event(now, actor === NPC ? NPC : 'player', '通過研究審核', d.name, { actor, id: d.id, version: d.version });
+    this.sql.exec('INSERT INTO lab_index(defId,revision) SELECT ?,COALESCE(MAX(revision),0)+1 FROM lab_index', d.id);
+    this.event(now, residents.has(actor) ? actor : 'player', '通過研究審核', d.name, { actor, id: d.id, version: d.version });
     return d;
   }
   spend(actor, d, action) {
     const delta = Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, -v]));
-    if (actor !== NPC) return this.db.payWithin({ pay: [[actor, delta]], why: 'lab_' + action }).w[actor];
+    if (!residents.has(actor)) return this.db.payWithin({ pay: [[actor, delta]], why: 'lab_' + action }).w[actor];
     const stock = this.db.one('SELECT wood,stone FROM lab_resident WHERE id=?', actor);
-    requireRule(V.materials.every(k => stock[k] >= d.cost[k]), 'funds', 409);
+    requireRule(stock && V.materials.every(k => stock[k] >= d.cost[k]), 'funds', 409);
     this.sql.exec('UPDATE lab_resident SET wood=wood-?,stone=stone-? WHERE id=?', d.cost.wood, d.cost.stone, actor);
   }
-  craft(actor, d, now) {
+  craft(actor, definition, now) {
+    // Even trusted resident callers must spend against the current approved recipe.
+    const d = this.definition(definition.id);
+    requireRule(this.db.one('SELECT COUNT(*) n FROM lab_units WHERE owner=?', actor).n < CARRY, 'full', 409);
     const wallet = this.spend(actor, d, 'craft');
     const iid = id('item:');
     this.sql.exec('INSERT INTO lab_units(iid,owner,defId,version) VALUES(?,?,?,?)', iid, actor, d.id, d.version);
-    this.sql.exec('UPDATE lab_defs SET firstAt=? WHERE id=? AND firstAt IS NULL', now, d.id);
-    this.event(now, actor === NPC ? NPC : 'player', '完成製作', d.name, { actor, iid, id: d.id, cost: d.cost });
+    if (d.firstAt === null) {
+      this.sql.exec('UPDATE lab_defs SET firstAt=? WHERE id=?', now, d.id);
+      this.changed(d.id);
+    }
+    this.event(now, residents.has(actor) ? actor : 'player', '完成製作', d.name, { actor, iid, id: d.id, cost: d.cost });
     return wallet;
   }
   use(actor, iid, now) {
@@ -174,7 +219,7 @@ export class Research {
       this.sql.exec('INSERT OR REPLACE INTO lab_effects(actor,kind,untilMs) VALUES(?,?,?)', actor, kind, now + seconds * 1000);
     }
     this.sql.exec('DELETE FROM lab_units WHERE iid=? AND owner=?', iid, actor);
-    this.event(now, 'player', '開始探索', d.name, { actor, iid, id: d.id, effects: d.components });
+    this.event(now, residents.has(actor) ? actor : 'player', '開始探索', d.name, { actor, iid, id: d.id, effects: d.components });
   }
   // 暫停的定義保留原實例與投入。只展示最早一件可用成品，恢復時仍按原順序。
   offer(catalog) {
@@ -200,7 +245,7 @@ export class Research {
     const rows = this.db.all('SELECT * FROM lab_defs WHERE creator=?', NPC);
     const known = this.readable(rows).find(d => d.intent === need);
     if (known ? !known.enabled : rows.length >= V.intents.length) return;
-    let name = '小米' + ({ survey: '採集羅盤', visit: '巡遊手帳', both: '探索地圖' })[need];
+    let name = '小米' + ({ survey: '採集羅盤', visit: '巡遊手帳', both: '探索地圖', timber: '林間指引' })[need];
     if (!known && this.db.one('SELECT id FROM lab_defs WHERE name=?', name)) name += crypto.randomUUID().slice(0, 6);
     const request = { action: 'design', name, intent: need, budget: STOCK };
     validate(request);
@@ -222,22 +267,48 @@ export class Research {
     this.event(now, NPC, '換回材料', d.name, { actor, iid, id: d.id, cost: d.cost });
     return wallet;
   }
-  snapshot(actor, now) {
-    const catalog = this.readable(this.db.all('SELECT * FROM lab_defs ORDER BY rowid DESC LIMIT ?', CATALOG));
+  // One stable order for scrolling and one latest-change index for incremental sync.
+  // A changed item advances to a fresh revision. Multiple updates coalesce to its
+  // latest authoritative state, with no unbounded list of old payloads.
+  snapshot(actor, now, request = {}) {
+    const page = request.action === 'page';
+    const delta = page && Object.hasOwn(request, 'since');
+    const head = this.db.one('SELECT COALESCE(MAX(revision),0) rev FROM lab_index').rev;
+    requireRule(!delta || request.since <= head);
+    const rows = this.db.all(`SELECT i.seq,i.revision,d.* FROM lab_index i
+      CROSS JOIN lab_defs d ON d.id=i.defId WHERE ${delta
+        ? 'i.revision>? ORDER BY i.revision' : 'i.seq<? ORDER BY i.seq DESC'} LIMIT ?`,
+      delta ? request.since : request.before ?? Number.MAX_SAFE_INTEGER, V.pageSize + 1);
+    const more = rows.length > V.pageSize;
+    if (more) rows.pop();
+    const revision = delta && more ? rows.at(-1).revision : head;
+    const before = !delta && more ? rows.at(-1).seq : null;
+    const catalog = this.readable(rows);
     const instances = this.db.all('SELECT iid,defId,version FROM lab_units WHERE owner=? ORDER BY rowid DESC LIMIT ?', actor, CARRY);
     const active = {};
     for (const { kind, untilMs } of this.db.all('SELECT kind,untilMs FROM lab_effects WHERE actor=? AND untilMs>?', actor, now)) {
       if (Object.hasOwn(V.components, kind)) active[kind] = untilMs;
     }
     const events = this.db.all('SELECT at,source,reason,impact FROM lab_history ORDER BY seq DESC LIMIT ?', PUBLIC_EVENTS);
-    const offer = this.offer(catalog);
-    return { catalog, instances, active, events, offer, now };
+    const offer = this.offer();
+    if (page) return { page: delta ? 'delta' : 'older', catalog, instances, active, events, offer, now,
+      revision, before, more };
+    if (offer && !catalog.some(d => d.id === offer.defId)) catalog.push(this.definition(offer.defId));
+    const publicCount = catalog.length;
+    // These trailing rows are for the account's own snapshot only.
+    const pinned = new Set(instances.map(item => item.defId));
+    const last = this.db.one('SELECT id FROM lab_defs WHERE creator=? ORDER BY rowid DESC LIMIT 1', actor);
+    if (last) pinned.add(last.id);
+    for (const row of rows) pinned.delete(row.id);
+    if (pinned.size) {
+      const slots = Array.from(pinned, () => '?').join(',');
+      catalog.push(...this.readable(this.db.all('SELECT * FROM lab_defs WHERE id IN (' + slots + ')', ...pinned)));
+    }
+    return { catalog, publicCount, instances, active, events, offer, now, revision, before };
   }
-  run(body, now = Date.now()) {
-    requireRule(exact(body, ['actor', 'request']));
+  run(body, now = Date.now(), policy = {}) {
+    const signature = validateResearch(body);
     const { actor, request: r } = body;
-    requireRule(typeof actor === 'string' && actor !== NPC);
-    const signature = validate(r);
     return this.db.ctx.storage.transactionSync(() => {
       const player = this.db.one('SELECT coins,wood,stone,brick,bag FROM players WHERE id=?', actor);
       requireRule(player, 'no_player', 404);
@@ -247,14 +318,15 @@ export class Research {
         requireRule(signature === previous.request, 'rid_conflict', 409);
         response.replay = true;
       } else {
-        if (r.action === 'craft' || r.action === 'barter') {
+        if (r.action === 'barter') {
           requireRule(this.db.one('SELECT COUNT(*) n FROM lab_units WHERE owner=?', actor).n < CARRY, 'full', 409);
         }
         switch (r.action) {
           case 'sync': this.direct(now); break;
-          case 'design': response.draft = plan(r); break;
-          case 'register': this.register(actor, plan(r), now); break;
-          case 'craft': response.wallet = this.craft(actor, this.definition(r.id), now); break;
+          case 'page': break;
+          case 'design': response.draft = plan(r, validWood(policy?.wood, r.budget) ? policy.wood : undefined); break;
+          case 'register': this.register(actor, plan(r, r.wood), now); break;
+          case 'craft': response.wallet = this.craft(actor, r, now); break;
           case 'use': this.use(actor, r.id, now); break;
           case 'barter': response.wallet = this.barter(actor, r.id, now); break;
           default: throw new ResearchError('bad', 400);
@@ -265,7 +337,7 @@ export class Research {
         const { coins, wood, stone, brick, bag } = player;
         response.wallet = { coins, mats: { wood, stone, brick }, bag: JSON.parse(bag || '{}') };
       }
-      response.state = this.snapshot(actor, now);
+      response.state = this.snapshot(actor, now, r);
       return response;
     });
   }

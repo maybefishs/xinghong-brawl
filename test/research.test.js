@@ -7,7 +7,7 @@ const { registerHooks } = require('node:module');
 const { mkdtempSync, rmSync, copyFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
-let Town, Players, edge, Research;
+let Town, Players, edge, Research, validateResearch;
 before(async () => {
   // Node 需要 JSON 匯入屬性。實際載入 Worker、Town、Life、地標與正式素材表。
   const hooks = registerHooks({
@@ -18,7 +18,7 @@ before(async () => {
   });
   try {
     ({ Town, Players, default: edge } = await import('../relay-worker/worker.js'));
-    ({ Research } = await import('../relay-worker/research.js'));
+    ({ Research, validateResearch } = await import('../relay-worker/research.js'));
   } finally { hooks.deregister(); }
 });
 
@@ -250,23 +250,25 @@ test('unknown version stays in storage but cannot block other users or grant an 
   assert.equal(p.one('SELECT COUNT(*) n FROM lab_defs WHERE id=?', d.id).n, 1);
 });
 
+function fillCatalog({p, run}, total) {
+  for (let i = 0; i < total; i++) {
+    const j = i % Q.WORLD_V1.maxPerCreator;
+    const actor = 'FRIEND' + Math.floor(i / Q.WORLD_V1.maxPerCreator);
+    if (!j) p.sql.exec("INSERT INTO players(id,nick,key_hash,created) VALUES(?,?,?,0)", actor, actor, 'fake');
+    run(actor, register('路線' + i, ['survey', 'visit', 'timber'][Math.floor(j / 5)], 2 + j % 5));
+  }
+}
+
 test('capacity cannot be crowded out by one creator, and snapshots stay bounded', t => {
   const { run, p, lab } = world(t);
-  const fill = (actor, n) => {
-    for (let i = 0; i < n; ++i) {
-      run(actor, register('路線' + actor + i, i < 5 ? 'survey' : 'visit', 2 + i % 5));
-    }
-  };
-  fill(A, 6);
-  fails(() => run(A, register('太多了', 'both')), 'full');
-  for (let i = 1; i <= 10; i++) {
-    const key = 'FRIEND' + i;
-    p.sql.exec("INSERT INTO players(id,nick,key_hash,created) VALUES(?,?,?,0)", key, key, 'fake');
-    fill(key, i < 10 ? 6 : 1);
-  }
+  const {maxCatalog, intents, pageSize, maxPerCreator} = Q.WORLD_V1;
+  assert.ok(maxCatalog > 61);
+  fillCatalog({p,run}, maxCatalog - intents.length);
+  assert.equal(p.one('SELECT COUNT(*) n FROM lab_defs WHERE creator=?', 'FRIEND0').n, maxPerCreator);
+  fails(() => run('FRIEND0', register('太多了', 'both')), 'full');
   fails(() => run(B, register('超過上限')), 'full');
   let clock = now;
-  for (const need of ['survey', 'both', 'visit']) {
+  for (const need of intents) {
     lab.schedule = () => ({ need, period: 'test' });
     const { offer } = run(B, sync, clock).state;
     assert.ok(offer);
@@ -275,8 +277,10 @@ test('capacity cannot be crowded out by one creator, and snapshots stay bounded'
   }
   const { state } = run(B, sync, clock);
   assert.ok(state.offer);
-  assert.equal(state.catalog.length, 64);
-  assert.equal(state.catalog.filter(d => d.creator === 'npc:mi').length, 3);
+  assert.equal(state.catalog.length, pageSize);
+  assert.equal(p.one('SELECT COUNT(*) n FROM lab_defs').n, maxCatalog);
+  fails(() => run(A, register('已滿')), 'full');
+  assert.equal(state.catalog.filter(d => d.creator === 'npc:mi').length, intents.length);
   assert.equal(state.events.length, 12);
   const bytes = Buffer.byteLength(JSON.stringify(state));
   assert.ok(bytes < 32768);
@@ -287,7 +291,7 @@ test('capacity cannot be crowded out by one creator, and snapshots stay bounded'
     samples.push(performance.now() - start);
   }
   samples.sort((a,b) => a - b);
-  t.diagnostic('SQLite research.sync, 64 definitions, ' + bytes + ' B, p50 ' + samples[30].toFixed(2) + ' ms, p95 ' + samples[56].toFixed(2) + ' ms');
+  t.diagnostic('SQLite research.sync, ' + maxCatalog + ' definitions, ' + bytes + ' B, p50 ' + samples[30].toFixed(2) + ' ms, p95 ' + samples[56].toFixed(2) + ' ms');
 });
 
 test('只有同一個權威小鎮，網址參數不可切換共享帳本的另一世界', async () => {
@@ -334,4 +338,148 @@ test('地圖版本上線前以實際 Town 資料表核對，衝突拒絕且不�
   db.exec("INSERT INTO tiles VALUES(10,17,1,'A',1)");
   assert.throws(()=>verify(db),/Map conflicts/);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM tiles').get().n,1);
+});
+
+test('server-approved material choice survives register, debit, replay and use', t => {
+  const {run,lab,p} = world(t);
+  const request = {action:'design',name:'芳苑探林器',intent:'timber',budget:6};
+  const body = {actor:A,request};
+  const draft = lab.run(body,now,{wood:2}).draft;
+  assert.deepEqual(draft.cost,{wood:2,stone:4});
+  const fallback = run(A,request).draft;
+  assert.notDeepEqual(draft.cost, fallback.cost);
+  for (const wood of [0,6,1.5,'2',null,-2]) {
+    assert.deepEqual(lab.run(body,now,{wood}).draft,fallback);
+    fails(() => run(A,{...register(),wood}),'bad');
+  }
+  fails(() => validateResearch({...body,request:{...request,wood:2}}),'bad');
+  const req = {...register(request.name,request.intent,request.budget),wood:draft.cost.wood};
+  const d = run(A,req).state.catalog[0];
+  for (const k of Object.keys(draft)) assert.deepEqual(d[k],draft[k]);
+  assert.equal(d.components[0].kind,'timber');
+  assert.equal(run(A,req).replay,true);
+  fails(() => run(A,{...req,wood:1}),'rid_conflict');
+  const crafted = run(B,act('craft',d.id));
+  assert.deepEqual(crafted.wallet.mats,{wood:48,stone:46,brick:3});
+  const used = run(B,act('use',crafted.state.instances[0].iid));
+  assert.deepEqual(used.state.active,{timber:now+d.components[0].seconds*1000});
+  assert.equal(p.one('SELECT COUNT(*) n FROM ledger').n,1);
+  const corrupt = {...d,cost:{wood:1,stone:5}};
+  p.sql.exec('UPDATE lab_defs SET data=? WHERE id=?',JSON.stringify(corrupt),d.id);
+  fails(()=>run(A,act('craft',d.id)),'disabled');
+  assert.equal(p.one('SELECT COUNT(*) n FROM ledger').n,1);
+});
+
+test('stable pages, private pinned rows, read-only deltas and index catch-up', t => {
+  const {run,p,lab,db} = world(t);
+  const first = run(A,register()).state.catalog[0];
+  const claim = run(B,act('craft',first.id));
+  const offer = run(B,sync).state.offer;
+  const start = run(B,sync).state.revision;
+  const size = Q.WORLD_V1.pageSize;
+  fillCatalog({p,run}, size*3+2);
+  fails(()=>run('FRIEND0',register('額度滿了','both')),'full');
+  const a = run(A,sync).state, b = run(B,sync).state, stranger = run(E,sync).state;
+  for (const s of [a,b]) {
+    assert.equal(s.catalog.at(-1).id,first.id);
+    assert.equal(s.catalog[s.publicCount-1].id,offer.defId);
+    assert.equal(s.publicCount,size+1);
+    assert.deepEqual(s.catalog.slice(0,s.publicCount),stranger.catalog);
+  }
+  assert.deepEqual(b.instances,claim.state.instances);
+  assert.equal(stranger.catalog.some(d=>d.id===first.id),false);
+  const found = a.catalog.slice(0,size).map(d=>d.id);
+  const extra = run(A,register('新加入','survey')).state.catalog[0];
+  let before = a.before;
+  while (before !== null) {
+    const s = run(A,{action:'page',before}).state;
+    assert.equal(s.page,'older');
+    assert.ok(s.catalog.length<=size);
+    assert.ok(s.before===null || s.before<before);
+    found.push(...s.catalog.map(d=>d.id));
+    before = s.before;
+  }
+  assert.equal(found.length,size*3+4);
+  assert.equal(new Set(found).size,found.length);
+  assert.equal(found.includes(extra.id),false);
+  assert.equal(found.at(-1),first.id);
+  const inspect = since => run(A,{action:'page',since}).state;
+  let s = inspect(start);
+  assert.equal(s.page,'delta');
+  assert.equal(s.catalog.length,size);
+  assert.ok(s.more);
+  const old = s.catalog[0];
+  lab.setEnabled(old.id,false);
+  const changed = new Map();
+  while (s.more) {
+    const last = s.revision;
+    s = inspect(last);
+    assert.ok(s.revision>last);
+    for (const d of s.catalog) changed.set(d.id,d.enabled);
+  }
+  assert.equal(changed.get(old.id),false);
+  assert.equal(changed.get(extra.id),true);
+  assert.deepEqual(inspect(s.revision).catalog,[]);
+  lab.setEnabled(old.id,true);
+  s = inspect(s.revision);
+  assert.deepEqual(s.catalog,[old]);
+  run(A,act('craft',old.id));
+  s = inspect(s.revision);
+  assert.deepEqual(s.catalog,[{...old,firstAt:now}]);
+  run(B,act('craft',old.id));
+  assert.deepEqual(inspect(s.revision).catalog,[]);
+  const receipts = p.one('SELECT COUNT(*) n FROM lab_receipts').n;
+  for (const bad of [{},{before:0},{before:-1},{before:'1'},{since:1.5},{since:null},{since:-1},
+    {since:0,before:1},{before:2,rid:'test123456789'},{since:1e6}]) {
+    fails(()=>run(A,{action:'page',...bad}),'bad');
+  }
+  assert.equal(p.one('SELECT COUNT(*) n FROM lab_receipts').n,receipts);
+  assert.equal(p.one('SELECT COUNT(*) n FROM lab_index').n,found.length+1);
+  const queryPlans = ['i.revision>0 ORDER BY i.revision', 'i.seq<123 ORDER BY i.seq DESC'].map(where =>
+    db.prepare('EXPLAIN QUERY PLAN SELECT i.seq,i.revision,d.* FROM lab_index i CROSS JOIN lab_defs d ON d.id=i.defId WHERE '+where+' LIMIT 25').all());
+  for (const q of queryPlans) assert.ok(q.every(row=>row.detail.startsWith('SEARCH')),JSON.stringify(q));
+});
+
+test('pre-index databases preserve legacy dual definitions, receipts and first use across restart', t => {
+  const {run,p,db} = world(t);
+  const req = register();
+  const d = run(A,req).state.catalog[0];
+  assert.deepEqual(d.components,[{kind:'survey',seconds:50},{kind:'visit',seconds:70}]);
+  const item = run(B,act('craft',d.id)).state.instances[0];
+  const legacy = p.one('SELECT * FROM lab_defs WHERE id=?',d.id);
+  db.exec('DROP TABLE lab_index');
+  for (let i=0;i<2;i++) {
+    const restored = new Research(p);
+    const state = restored.run({actor:B,request:sync},now).state;
+    assert.deepEqual(state.instances,[item]);
+    assert.deepEqual(state.catalog,[{...d,firstAt:now}]);
+    assert.equal(state.revision,1);
+    assert.equal(restored.run({actor:A,request:req},now).replay,true);
+    assert.deepEqual(p.one('SELECT * FROM lab_defs WHERE id=?',d.id),legacy);
+  }
+});
+
+test('only the server can control residents and they cannot bypass cost or ownership', t => {
+  const {p,lab,run} = world(t);
+  for (const actor of ['npc:mi','npc:lin','npc:yu','NPC:mock','npc:other']) {
+    fails(()=>validateResearch({actor,request:sync}),'bad');
+    fails(()=>run(actor,register()),'bad');
+  }
+  const d = run(A,register()).state.catalog[0];
+  const craft = actor=>lab.craft(actor,{...d,cost:{wood:0,stone:0}},now);
+  for (const actor of ['npc:lin','npc:yu']) {
+    fails(()=>craft(actor),'funds');
+    p.sql.exec('INSERT INTO lab_resident(id,wood,stone,nextAt) VALUES(?,?,?,0)',actor,d.cost.wood,d.cost.stone);
+    craft(actor);
+    assert.equal(p.one('SELECT wood+stone total FROM lab_resident WHERE id=?',actor).total,0);
+    fails(()=>craft(actor),'funds');
+    const {iid} = p.one('SELECT iid FROM lab_units WHERE owner=?',actor);
+    fails(()=>run(A,act('use',iid)),'no_item');
+    fails(()=>lab.use(actor==='npc:lin'?'npc:yu':'npc:lin',iid,now),'no_item');
+    lab.use(actor,iid,now);
+    assert.equal(p.one('SELECT COUNT(*) n FROM lab_effects WHERE actor=?',actor).n,2);
+    fails(()=>lab.use(actor,iid,now),'no_item');
+  }
+  assert.equal(p.one('SELECT COUNT(*) n FROM ledger').n,0);
+  assert.equal(p.one('SELECT COUNT(*) n FROM lab_units').n,0);
 });
