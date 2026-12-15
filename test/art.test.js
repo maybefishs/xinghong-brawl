@@ -166,3 +166,80 @@ test('有界點陣快取支援重複繪製命中、雜湊去重與上限淘汰�
   art.clearCache();
   assert.equal(art.cacheStats().size, 0);
 });
+
+test('統一視覺解析介面涵蓋靜態白名單、七類模組與四種世界事件徽章，並拒收外部網址', () => {
+  assert.deepEqual(art.eventTypes, ['market', 'trail', 'harvest', 'festival']);
+  assert.deepEqual(art.resolveVisual({ kind: 'static', asset: 'town/tra.png' }), { source: 'static', asset: 'town/tra.png' });
+  assert.equal(art.resolveVisual({ kind: 'static', asset: 'https://evil.example/x.png' }), null);
+  assert.equal(art.resolveVisual({ kind: 'static', asset: '../secret.png' }), null);
+  assert.equal(art.resolveVisual({ kind: 'tool', name: '無成本工具' }), null);
+
+  const b = art.resolveVisual({ kind: 'building', name: '鹿港新茶館', base: 'temple', part: 'glazed' });
+  assert.equal(b.source, 'modular');
+  assert.equal(b.plan.base, 'temple');
+  assert.equal(b.plan.part, 'glazed');
+  assert.equal(art.drawVisual(surface(), b, 0), true);
+
+  for (const eventType of art.eventTypes) {
+    const ev = art.resolveVisual({ kind: 'event', eventType, name: '彰化' + eventType });
+    assert.equal(ev.source, 'emblem');
+    assert.match(ev.hash, /^[a-f0-9]{8}$/);
+    const frames = new Set();
+    for (let f = 0; f < 4; f++) {
+      const c = surface();
+      assert.equal(art.drawVisual(c, ev, f), true);
+      assert.ok(c.pixels.filter(Boolean).length >= 250);
+      assert.ok(new Set(c.pixels).size >= 6);
+      frames.add(JSON.stringify(c.pixels));
+    }
+    assert.ok(frames.size >= 2, 'event emblem should animate: ' + eventType);
+  }
+  assert.equal(art.resolveVisual({ kind: 'event', eventType: 'hack', name: 'x' }), null);
+});
+
+test('執行期有界精靈圖集快取支援內容雜湊去重、LRU 槽位淘汰與零越界寫入', () => {
+  const atlasSurface = (w, h) => {
+    const pixels = Array(w * h).fill(null);
+    const ctx = {
+      clearRect(x, y, rw, rh) {
+        assert.ok(x >= 0 && y >= 0 && x + rw <= w && y + rh <= h);
+        for (let r = y; r < y + rh; r++) pixels.fill(null, r * w + x, r * w + x + rw);
+      },
+      fillRect(x, y, rw, rh) {
+        assert.match(this.fillStyle, /^#[a-f0-9]{6}$/);
+        assert.ok(x >= 0 && y >= 0 && rw > 0 && rh > 0 && x + rw <= w && y + rh <= h);
+        for (let r = y; r < y + rh; r++) pixels.fill(this.fillStyle, r * w + x, r * w + x + rw);
+      }
+    };
+    return { width: w, height: h, pixels, getContext: n => n === '2d' && ctx };
+  };
+  const surf = atlasSurface(64, 64); // 2x2 = 4 slots
+  const atlas = art.createAtlas({ cols: 2, rows: 2, canvas: surf });
+  const v1 = art.resolveVisual({ kind: 'event', eventType: 'market', name: '市集A' });
+  const v2 = art.resolveVisual({ kind: 'event', eventType: 'trail', name: '探路B' });
+  const v3 = art.resolveVisual({ kind: 'event', eventType: 'harvest', name: '豐收C' });
+  const v4 = art.resolveVisual({ kind: 'event', eventType: 'festival', name: '慶典D' });
+  const v5 = art.resolveVisual({ kind: 'building', name: '鹿港古廟', base: 'temple', part: 'swallowtail' });
+
+  const s1 = atlas.acquire(v1, 0);
+  const s1Again = atlas.acquire(v1, 0);
+  assert.equal(s1.reused, false);
+  assert.equal(s1Again.reused, true);
+  assert.equal(s1Again.slot, s1.slot);
+
+  atlas.acquire(v2, 0);
+  atlas.acquire(v3, 0);
+  atlas.acquire(v4, 0);
+  assert.equal(atlas.stats().used, 4);
+  assert.equal(atlas.stats().evictions, 0);
+
+  // 第 5 項進場應淘汰最久未用的 v1 槽位（因 v2/v3/v4 較新）
+  const s5 = atlas.acquire(v5, 0);
+  assert.equal(s5.reused, false);
+  assert.equal(s5.slot, s1.slot);
+  assert.equal(atlas.stats().used, 4);
+  assert.equal(atlas.stats().evictions, 1);
+  assert.equal(atlas.acquire(null, 0), null);
+  atlas.clear();
+  assert.equal(atlas.stats().used, 0);
+});

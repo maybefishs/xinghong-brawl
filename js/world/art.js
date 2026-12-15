@@ -672,6 +672,256 @@
   })));
   const catalog = () => catalogData;
 
+  // World event emblems (pure data, zero external requests, shares bounded span raster cache).
+  const eventTypes = Object.freeze(['market', 'trail', 'harvest', 'festival']);
+  const SAFE_ASSET = /^[a-z0-9][a-z0-9/_-]{0,63}\.png$/;
+  const validEmblem = e => !!(e && e.source === 'emblem' && e.v === VERSION &&
+    eventTypes.includes(e.eventType) && integer(e.seed, 0, 0xffffffff));
+
+  function compileEmblem(e, frame) {
+    const grid = new Array(SIZE * SIZE).fill(null);
+    const ink = colors({ seed: e.seed, material: (e.seed & 1) ? 'wood' : 'stone' });
+    let outOfBounds = 0, paletteOk = true;
+    const rect = (x, y, w, h, key) => {
+      const hex = ink[key];
+      if (!hex || !HEX.test(hex)) { paletteOk = false; return; }
+      if (![x, y, w, h].every(Number.isSafeInteger) || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > SIZE || y + h > SIZE) {
+        outOfBounds++;
+        return;
+      }
+      for (let row = y; row < y + h; row++) grid.fill(hex, row * SIZE + x, row * SIZE + x + w);
+    };
+    const dot = (x, y, key) => rect(x, y, 1, 1, key);
+    const disc = (cx, cy, r, key) => {
+      for (let i = -r; i <= r; i++) {
+        const half = Math.floor(Math.sqrt(r * (r + 1) - i * i));
+        rect(cx - half, cy + i, 2 * half + 1, 1, key);
+      }
+    };
+    const bob = +(frame === 1 || frame === 2);
+    const step = frame % 2;
+    // Medallion base
+    disc(16, 16, 13, 'k'); disc(16, 16, 12, 'g'); disc(16, 16, 11, 'k');
+    disc(16, 16, 10, 'D'); disc(16, 15, 9, 'M');
+    switch (e.eventType) {
+      case 'market':
+        // Striped market canopy + gleaming coin emblem
+        rect(7, 9, 18, 6, 'k');
+        for (let sx = 8; sx < 24; sx += 4) {
+          const red = ((sx - 8) / 4) % 2 === 0;
+          rect(sx, 10, 4, 4, red ? 'r' : 'w');
+          if (red) rect(sx, 10, 4, 2, 'o');
+        }
+        disc(16, 19, 4, 'k'); disc(16, 19, 3, 'g'); disc(16, 18, 2, 'y');
+        dot(15 + step, 18, 'w');
+        dot(24, 9 + bob, 'w');
+        break;
+      case 'trail':
+        // Green Bagua hills + waving expedition flag
+        for (let i = 0; i < 8; i++) {
+          rect(16 - i, 13 + i, i * 2 + 1, 1, i < 2 ? 'j' : 'i');
+          if (i > 1) rect(16, 13 + i, i + 1, 1, 'e');
+        }
+        rect(14, 19, 4, 3, 'y'); rect(15, 17, 2, 2, 'g');
+        rect(15, 7, 2, 7, 'k'); rect(17, 7, 5 + step, 3, 'r'); rect(17, 8, 4 + step, 1, 'o');
+        dot(11, 11 - bob, 'w');
+        break;
+      case 'harvest':
+        // Woven basket + golden Changhua rice stalks
+        rect(10, 17, 12, 6, 'k'); rect(11, 18, 10, 4, 'm'); rect(11, 18, 10, 1, 'h');
+        for (const dx of [12, 15, 18]) {
+          rect(dx, 9 + (dx === 15 ? 0 : 1), 2, 8, 'g');
+          rect(dx, 9 + (dx === 15 ? 0 : 1), 1, 5, 'y');
+          dot(dx, 8 + bob, 'w');
+        }
+        rect(10, 15, 12, 2, 'j');
+        break;
+      case 'festival':
+        // Twin glowing red temple lanterns + animated firework sparkles
+        for (const lx of [9, 17]) {
+          rect(lx, 11 + bob, 6, 8, 'k'); rect(lx + 1, 12 + bob, 4, 6, 'r');
+          rect(lx + 2, 13 + bob, 2, 4, frame % 2 ? 'y' : 'g');
+          rect(lx + 1, 10 + bob, 4, 1, 'g'); rect(lx + 2, 19 + bob, 2, 2, 'g');
+        }
+        dot(16, 8 - step, 'w'); dot(14, 9 + step, 'y'); dot(18, 9 + step, 'y');
+        break;
+    }
+    const spans = [];
+    const palette = new Set();
+    let opaque = 0, hash = 2166136261;
+    for (let row = 0; row < SIZE; row++) {
+      const base = row * SIZE;
+      for (let col = 0; col < SIZE;) {
+        const hex = grid[base + col];
+        let end = col + 1;
+        while (end < SIZE && grid[base + end] === hex) end++;
+        if (hex) {
+          spans.push([col, row, end - col, hex]);
+          palette.add(hex);
+          opaque += end - col;
+        }
+        const tag = hex || '.';
+        for (let k = 0; k < tag.length; k++) hash = Math.imul(hash ^ tag.charCodeAt(k), 16777619) >>> 0;
+        hash = Math.imul(hash ^ ((row << 6) | (end - col)), 16777619) >>> 0;
+        col = end;
+      }
+    }
+    return Object.freeze({
+      spans: Object.freeze(spans),
+      hash: hash.toString(16).padStart(8, '0'),
+      opaque, colors: palette.size, paletteOk, outOfBounds
+    });
+  }
+
+  function compiledEmblem(e, frame) {
+    const key = ['emblem', e.v, e.eventType, e.seed, frame].join('|');
+    if (cache.has(key)) {
+      const entry = cache.get(key);
+      cache.delete(key);
+      cache.set(key, entry);
+      cacheHits++;
+      return entry;
+    }
+    cacheMisses++;
+    const entry = compileEmblem(e, frame);
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+    cache.set(key, entry);
+    return entry;
+  }
+
+  // Unified runtime visual resolver: prefers existing static assets or modular composition, zero network calls.
+  function resolveVisual(entity) {
+    if (!entity || typeof entity !== 'object') return null;
+    const kind = entity.kind || entity.category || 'tool';
+    if (kind === 'static') {
+      if (typeof entity.asset !== 'string' || !SAFE_ASSET.test(entity.asset) || entity.asset.includes('..')) return null;
+      return Object.freeze({ source: 'static', asset: entity.asset });
+    }
+    if (kind === 'event') {
+      const eventType = entity.eventType;
+      if (!eventTypes.includes(eventType) || typeof entity.name !== 'string' || !entity.name || entity.name.length > V.maxName * 2) return null;
+      let seed = 2166136261;
+      for (const ch of ['event', eventType, entity.name].join('/'))
+        seed = Math.imul(seed ^ ch.codePointAt(0), 16777619) >>> 0;
+      const spec = { source: 'emblem', v: VERSION, eventType, seed };
+      const hash = compiledEmblem(spec, 0).hash;
+      return Object.freeze({ ...spec, hash });
+    }
+    if (!categories.includes(kind)) return null;
+    const def = kind === 'tool'
+      ? entity
+      : {
+          name: entity.name,
+          intent: V.intents.includes(entity.intent) ? entity.intent : 'survey',
+          budget: integer(entity.budget, 2, V.maxBudget) ? entity.budget : 4,
+          cost: entity.cost || { wood: 2, stone: 2 },
+          version: entity.version
+        };
+    const opts = (entity.base !== undefined || entity.part !== undefined) ? { base: entity.base, part: entity.part } : undefined;
+    const p = plan(def, kind, opts);
+    if (!p) return null;
+    return Object.freeze({ source: 'modular', plan: p, hash: fingerprint(p, 0) });
+  }
+
+  function drawVisual(canvas, visual, frame = 0) {
+    if (!visual || typeof visual !== 'object') return false;
+    if (visual.source === 'modular') return draw(canvas, visual.plan, frame);
+    if (visual.source === 'emblem') {
+      const c = canvas?.getContext?.('2d');
+      if (!c) return false;
+      if (canvas.width !== SIZE) canvas.width = SIZE;
+      if (canvas.height !== SIZE) canvas.height = SIZE;
+      c.clearRect(0, 0, SIZE, SIZE);
+      if (!validEmblem(visual) || !integer(frame, 0, 3)) return false;
+      const { spans } = compiledEmblem(visual, frame);
+      for (let i = 0; i < spans.length; i++) {
+        const [sx, sy, sw, hex] = spans[i];
+        c.fillStyle = hex;
+        c.fillRect(sx, sy, sw, 1);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Runtime bounded sprite atlas cache with content-hash deduplication and LRU slot eviction.
+  function createAtlas(opts = {}) {
+    const cols = integer(opts.cols, 1, 32) ? opts.cols : 8;
+    const rows = integer(opts.rows, 1, 32) ? opts.rows : 8;
+    const capacity = cols * rows;
+    const width = cols * SIZE, height = rows * SIZE;
+    const canvas = opts.canvas || (typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : null);
+    if (canvas) {
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+    const ctx = canvas?.getContext?.('2d') || null;
+    const byHash = new Map(); // contentHash -> { slot, x, y, hash, reqKey }
+    const freeSlots = [];
+    for (let i = capacity - 1; i >= 0; i--) freeSlots.push(i);
+    let hits = 0, misses = 0, evictions = 0, dedupHits = 0;
+
+    function resolveCompiled(target, frame) {
+      if (!integer(frame, 0, 3) || !target || typeof target !== 'object') return null;
+      if (target.source === 'modular') return compatible(target.plan) ? { entry: compiled(target.plan, frame), reqKey: cacheKey(target.plan, frame) } : null;
+      if (target.source === 'emblem') return validEmblem(target) ? { entry: compiledEmblem(target, frame), reqKey: ['emblem', target.eventType, target.seed, frame].join('|') } : null;
+      if (compatible(target)) return { entry: compiled(target, frame), reqKey: cacheKey(target, frame) };
+      return null;
+    }
+
+    function acquire(target, frame = 0) {
+      const resolved = resolveCompiled(target, frame);
+      if (!resolved) return null;
+      const { entry, reqKey } = resolved;
+      if (byHash.has(entry.hash)) {
+        const rec = byHash.get(entry.hash);
+        byHash.delete(entry.hash);
+        byHash.set(entry.hash, rec);
+        hits++;
+        if (rec.reqKey !== reqKey) dedupHits++;
+        return Object.freeze({ slot: rec.slot, x: rec.x, y: rec.y, w: SIZE, h: SIZE, hash: rec.hash, reused: true });
+      }
+      misses++;
+      let slot;
+      if (freeSlots.length > 0) {
+        slot = freeSlots.pop();
+      } else {
+        const oldestKey = byHash.keys().next().value;
+        const oldest = byHash.get(oldestKey);
+        byHash.delete(oldestKey);
+        slot = oldest.slot;
+        evictions++;
+      }
+      const x = (slot % cols) * SIZE, y = Math.floor(slot / cols) * SIZE;
+      if (ctx) {
+        ctx.clearRect(x, y, SIZE, SIZE);
+        for (let i = 0; i < entry.spans.length; i++) {
+          const [sx, sy, sw, hex] = entry.spans[i];
+          ctx.fillStyle = hex;
+          ctx.fillRect(x + sx, y + sy, sw, 1);
+        }
+      }
+      const rec = { slot, x, y, hash: entry.hash, reqKey };
+      byHash.set(entry.hash, rec);
+      return Object.freeze({ slot, x, y, w: SIZE, h: SIZE, hash: entry.hash, reused: false });
+    }
+
+    function clear() {
+      byHash.clear();
+      freeSlots.length = 0;
+      for (let i = capacity - 1; i >= 0; i--) freeSlots.push(i);
+      hits = misses = evictions = dedupHits = 0;
+      if (ctx) ctx.clearRect(0, 0, width, height);
+    }
+
+    return Object.freeze({
+      canvas, tileSize: SIZE, cols, rows, capacity,
+      acquire, clear,
+      entries: () => [...byHash.values()].map(r => Object.freeze({ slot: r.slot, x: r.x, y: r.y, hash: r.hash })),
+      stats: () => Object.freeze({ capacity, used: byHash.size, hits, misses, evictions, dedupHits })
+    });
+  }
+
   // Developer export queue, opt-in and local. No raw names, text, credentials or images.
   function createQueue(storage) {
     const key = 'world.art.review.v1', limit = 64;
@@ -709,7 +959,8 @@
     });
   }
   Q.WorldArt = Object.freeze({
-    categories, catalog, plan, draw, fingerprint, validate, validateAll,
+    categories, eventTypes, catalog, plan, draw, resolveVisual, drawVisual,
+    fingerprint, validate, validateAll, createAtlas,
     cacheStats, clearCache, createQueue,
     render: (canvas, definition, frame) => draw(canvas, plan(definition), frame)
   });
