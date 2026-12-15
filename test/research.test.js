@@ -861,3 +861,42 @@ test('採集畫面使用伺服器實際四鄰路線，重送不重播，缺少�
   w.mode='';w.restart();await w.wake();
   assert.equal(w.broadcast.filter(m=>m.walk).length,2);
 });
+
+test('三位居民採集動畫依伺服器時鐘回程，踩點不越格，清除與重送不殘留',async t=>{
+  await import('../js/world/life/field.js');
+  const {sample,create}=Q.FieldTrips;
+  const w=industry(t);
+  w.registerDesign();await w.wake();w.empty();w.due();await w.wake();
+  const view=create({});
+  const event=w.broadcast.find(m=>m.walk);
+  const at=event.walk.at;
+  for (const by of Object.keys(Q.FORAGE.names)) {
+    const m={...event,by};
+    view.receive(m);view.receive(m);
+    const trip=Q.FORAGE.decode(m);
+    for (const node of ['tree','rock']) {
+      trip.node=node;
+      const start=sample(trip,0), end=sample(trip,start.duration-1);
+      assert.deepEqual([start.rx,start.ry],[end.rx,end.ry]);
+      assert.equal(sample(trip,start.duration),undefined);
+      assert.equal(sample(trip,-1),undefined);
+      assert.equal(end.carrying,true);
+      const phases=new Set();
+      for(let time=0;time<start.duration;time+=32) {
+        const p=sample(trip,time);
+        phases.add(p.active?'work':p.carrying?'back':'go');
+        assert.ok(p.frame>=0 && p.frame<44);
+        assert.ok(trip.path.some(a=>Math.abs(a.x-p.rx)+Math.abs(a.y-p.ry)<=.51));
+        if(p.active) assert.equal(Math.abs(trip.x+.5-p.rx)+Math.abs(trip.y+.5-p.ry),1);
+      }
+      assert.equal(phases.size,3);
+    }
+  }
+  const list=[];
+  assert.equal(view.visible(list,null,at,-999,-999,999,999).length,3);
+  assert.equal(list.length,3);
+  assert.equal(view.visible([],null,at,0,0,1,1).length,0);
+  assert.equal(view.visible([],null,at+900000,-999,-999,999,999).length,0);
+  view.clear();
+  assert.equal(view.available(),false);
+});

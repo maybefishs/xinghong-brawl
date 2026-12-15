@@ -17,6 +17,7 @@ window.Q = window.Q || {};
   const WR = Q.WR, TR = Q.TRANSIT, INT = Q.interior, DEFS = WR.registry(Q.WORLD_ASSETS), W = WR.store(DEFS), CH = WR.CH, WB = WR.WORLD;
   const isPubRide = (k) => !!TR?.PUBLIC_RIDES.includes(k);
   const IMGS = {}, img = (p) => IMGS[p] || (IMGS[p] = (() => { const i = new Image(); i.src = p; return i; })());
+  const trips = Q.FieldTrips?.create({ ...A, img, ok, row:XIAOMI, size:TS, foot:FOOT });
   const NICK = new Map();   // 玩家 id → 暱稱（地主、放東西的人顯示用）
   const nick = (id) => id === me.id ? '你' : NICK.get(id) || '玩家' + String(id).slice(0, 3);
 
@@ -208,7 +209,7 @@ window.Q = window.Q || {};
     ws = s;
     s.onopen = () => s.send(JSON.stringify({ t: 'auth', tok }));
     s.onmessage = (ev) => { if (ws === s) recv(JSON.parse(ev.data)); };
-    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; Q.research?.reset(); vehicles = []; transitId = ''; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
+    s.onclose = (ev) => { if (ws !== s) return; ws = null; online = false; trips?.clear(); Q.research?.reset(); vehicles = []; transitId = ''; dismount(); others.clear(); resetChunks(); for (const p of pend.values()) p.no(new Error('offline')); pend.clear(); if (ev.code === 4002) return setNet(false, '你在另一個視窗進了小鎮'); if (ev.code === 4001) return setNet(false, '身分驗證失敗，回首頁重新整理'); retry(); };
   }
   let vehicles = [];
   function showRun() {
@@ -322,7 +323,11 @@ window.Q = window.Q || {};
     if (m.t === 'research') return Q.research?.shared(m);
     if (m.t === 'join') { others.set(m.p.id, { ...m.p, rx: m.p.x, ry: m.p.y }); NICK.set(m.p.id, m.p.n); return setNet(true); }
     if (m.t === 'chunk') { gotChunk(m); if (Q.build) Q.build.changed(); return; }
-    if (m.t === 'w') return worldEvents(m.ev);
+    if (m.t === 'w') {
+      worldEvents(m.ev);
+      if (m.walk) trips?.receive(m);
+      return;
+    }
     if (m.t === 'wal') { wallet(m.wal); Q.research?.walletChanged(); return; }
     if (m.t === 'ok' || m.t === 'err') {
       if (m.wal) wallet(m.wal);
@@ -1143,6 +1148,7 @@ window.Q = window.Q || {};
       if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
       list.push([v.y - 0.05, () => v.kind === 'train' ? drawTrain(v) : drawBus(v)]);
     }
+    const workers = trips?.visible(list,ctx,nowMs,vx0,vy0,vx1,vy1) || [];
     list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
@@ -1334,6 +1340,7 @@ window.Q = window.Q || {};
       }
     };
     Q.research?.draw(label, sx, sy, fs, Wd, H);
+    for (const worker of workers) tag(worker.p,worker.name,worker.status);
     tag({ rx: npc.x, ry: npc.y }, '小米', '小鎮管理員');
     for (const o of others.values()) tag(o, o.n || '玩家', (Q.achvById[o.tt] || {}).title);
     const P = Q.prof.get(); tag(me, P.nick || '我', (Q.achvById[P.title] || {}).title);
@@ -1507,6 +1514,7 @@ window.Q = window.Q || {};
     Q.ambientRain?.(false);
     sample++; run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
+    trips?.clear();
     Q.research?.reset();
     Q.play?.panel('');
     $('#townSay').hidden = true;
@@ -1519,6 +1527,6 @@ window.Q = window.Q || {};
   }
   // 建造模式（js/world/build.js）用的介面
   Q.town = { open, close, _hit: hit, _me: me, _others: others, _step: step, _tick: tick, _room: () => room, _enterRoom: enterRoom, _leaveRoom: leaveRoom, _boardTransit: boardTransit, _alightTransit: alightTransit, _transitId: () => transitId,
-    world: { W, toast, moveSpeed, ride, dismount, isTransit: () => !!transitId, inRoom: () => !!room, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
+    world: { W, tripPreview: { available:trips?.available, play:trips?.preview }, toast, moveSpeed, ride, dismount, isTransit: () => !!transitId, inRoom: () => !!room, resetInput, DEFS, op, nick, me, others, drawObj, img, ok, cam: () => cam, canvas: () => $('#townCv'), say, online: () => online, TS, hit, wallet, t: () => t, near: () => near, act,
       send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else { const [x, y] = M.spawn; me.x = me.rx = x + 0.5; me.y = me.ry = y + 0.5; } } } };   // send：離線時「回小鎮」直接在本機做   // _step：測試用，背景分頁沒有 rAF 時手動推進
 })(window.Q);

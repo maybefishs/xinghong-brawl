@@ -66,7 +66,9 @@
     }
     info.setAttribute('role', 'status');
     const footer = el('footer');
-    footer.append(info, button('更新', 'sync'));
+    const replay = button('採集回放','replay');
+    let playing=false;
+    footer.append(info, replay, button('更新', 'sync'));
     panel.append(header, nav, body, footer);
     root.replaceChildren(panel);
     root.classList.add('rsStudio');
@@ -144,6 +146,12 @@
       clearTimeout(expiry);
       const s = getState();
       const now = Q.research?.now() ?? s?.now;
+      const trips=Q.town?.world?.tripPreview;
+      replay.hidden=tab!=='barter' || !s || !trips?.available?.();
+      if (replay.hidden) playing=false;
+      replay.disabled=pending;
+      replay.textContent=playing?'結束回放':'採集回放';
+      replay.setAttribute('aria-pressed',String(playing));
       const offset = body.scrollTop;
       wallet.replaceChildren(materials(getWallet()?.mats || {}, true));
       for (const b of nav.children) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
@@ -184,7 +192,8 @@
           face.src = 'art/town/xiaomi.png';
           face.alt = '';
           words.append(el('strong', '', '小米'), el('p', '', life.schedule(now).dialogue));
-          npc.append(face, words);
+          if (playing) trips.play(npc);
+          else npc.append(face, words);
           const exchange = el('div', 'rsPaper');
           const o = s.offer;
           if (o) exchange.append(el('strong', '', '付出下列材料換 1 件成品'),
@@ -305,6 +314,7 @@
         return close();
       }
       if (pending || action === 'design') return;
+      if (action === 'replay') { playing=!playing; body.scrollTop=0; return draw(); }
       if (action === 'next') return nextPage();
       if (action === 'previous') {
         page = Math.max(0, page - 1);

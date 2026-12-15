@@ -96,3 +96,14 @@ body.townOn:has(#townStudio) #chat { display: none; }
   .rsPanel nav button { padding-inline: 0; font-size: .8rem; }
   .rsWallet .tIc { display: none; }
 }
+
+.rsPanel .rsReplay { flex-direction: column; padding: 8px; gap: 4px; background: #154347; color: #fff4ce; }
+.rsReplay canvas { width: min(100%, 256px); aspect-ratio: 8/5; border-radius: 8px; image-rendering: pixelated; }
+.rsPanel .rsReplay strong { font-size: 16px; }
+.rsPanel button[data-action="replay"]:not([hidden]) { background: var(--teal); color: white; box-shadow: none; }
+@media (max-height: 472px) {
+  .rsReplay canvas { width: min(100%, 232px, calc(160vh - 432px)); }
+}
+@media (max-height: 368px) {
+  .rsReplay canvas { width: min(100%, 208px); }
+}
