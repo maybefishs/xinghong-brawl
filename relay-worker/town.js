@@ -12,6 +12,7 @@ import '../js/world/rules.js';
 import '../js/world/transit.js';
 import '../js/world/contract.js';
 import '../js/world/landmarks.js';
+import { SHIFT, fillOrders } from './supply.js';
 import ASSETS from '../art/world/assets.json';
 
 const WR = globalThis.Q.WR, RULE = WR.RULE, IT = globalThis.Q.ITEMS, TR = globalThis.Q.TRANSIT;
@@ -73,6 +74,8 @@ export class Town {
       CREATE TABLE IF NOT EXISTS lots (lx INTEGER NOT NULL, ly INTEGER NOT NULL, ow TEXT NOT NULL, co TEXT NOT NULL, n TEXT NOT NULL, use TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(lx, ly));
       CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, op TEXT NOT NULL, ev TEXT NOT NULL, inv TEXT, undone INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS log_who ON log(who, id);
+      CREATE TABLE IF NOT EXISTS town_delivery (
+        actor TEXT PRIMARY KEY, ticket TEXT NOT NULL, node TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS gone (x INTEGER NOT NULL, y INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(x, y));`);   // 採過的採集點：at＝長回來的時間
     this.load();
     this.chain = Promise.resolve(); this.rate = new Map(); this.busy = new Map();   // busy：玩家 → 上次採集的時間（防連點）
@@ -123,6 +126,7 @@ export class Town {
       for (const [w, o] of this.peers()) if (o.id === p.id) { this.save(o); w.serializeAttachment({}); w.close(4002, 'replaced'); }   // 同一人只留最新的連線
       const row = this.rows('SELECT x, y, d FROM pos WHERE id=?', p.id)[0];
       const me = { owned: IT.ownedVehicles(p.bag), id: p.id, n: p.nick, av: p.avatar, tt: p.title, x: row ? row.x : TOWN.spawn[0] + 0.5, y: row ? row.y : TOWN.spawn[1] + 0.5, d: row ? row.d : 0, at: now, saved: now };
+      this.nextShift ??= now + SHIFT;
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: 'init', you: me.id, me: this.pub(me), others: this.peers().filter(([w]) => w !== ws).map(([, o]) => this.pub(o)), map: TOWN, world: WR.WORLD, vehicles: IT.VEHICLES,
         wal: { coins: p.coins, mats: p.mats, bag: p.bag || {} }, mine: this.mine(p.id) }));
@@ -161,7 +165,15 @@ export class Town {
         trip: trip?.ids, exit: trip?.exit, slack: budget?.slack ?? 0 });
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
-      return this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);
+      const wake = this.nextShift && now >= this.nextShift;
+      if (wake) {
+        this.nextShift = now + 60000;
+        this.chain = this.chain.then(() => this.exec(ws,a,{op:'research',request:{action:'sync'}},true))
+          .catch(() => console.error('resident sync deferred'));
+      }
+      this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);
+      if (wake) return this.chain;
+      return;
     }
     if (m.t === 'home' && now - (a.home || 0) > 3000) {   // 回小鎮（倒下、或自己想回去）：伺服器把位置設回出生點，用 fix 通知自己
       Object.assign(a, { x: TOWN.spawn[0] + 0.5, y: TOWN.spawn[1] + 0.5, d: 0, m: 0, ride: '', trip: undefined, exit: undefined, slack: 0, at: now, home: now }); this.save(a); ws.serializeAttachment(a);
@@ -314,9 +326,9 @@ export class Town {
     }
     fail('bad');
   }
-  async exec(ws, a, m) {
+  async exec(ws, a, m, background = false) {
     const who = a.id, pos = ws.deserializeAttachment() || a;   // 最新位置（排隊期間可能又走了幾步）
-    const reply = (o) => { try { ws.send(JSON.stringify({ q: m.q, ...o })); } catch (e) { /* 已關 */ } };
+    const reply = (o) => { if (background) return; try { ws.send(JSON.stringify({ q: m.q, ...o })); } catch (e) { /* 已關 */ } };
     try {
       // 身分只能來自仍有效的連線。研究交易只寫 Players，不跨兩個 DO 扣料。
       if (m.op === 'research') {
@@ -329,13 +341,24 @@ export class Town {
         const result = await response.json();
         if (!response.ok || !result.state) fail(result.error || 'server');
         const { state, wallet, draft, replay } = result;
+        if (m.request.action === 'sync') {
+          // Only one movable-world wake per shift. Frequent logins cannot postpone it.
+          const now = Date.now();
+          const next = result.nextShift || now + SHIFT;
+          this.nextShift = background || !this.nextShift || this.nextShift <= now
+            ? next : Math.min(next, this.nextShift);
+          try {
+            const events = await fillOrders(this, players, result.supply);
+            if (events) state.events = events;
+          } catch { console.error('resident delivery pending'); }
+        }
         const { catalog, events, offer, revision, before, publicCount } = state;
         const update = { t: 'research', catalog: catalog.slice(0, publicCount ?? 0), events, offer, revision, before };
         // 仍保留完整私人回應供重連校正，公用資料沒改時不重複廣播。
         const publicKey = JSON.stringify(update);
         if (m.request.action !== 'page' && m.request.action !== 'design' && this.lastResearch !== publicKey) {
           this.lastResearch = publicKey;
-          this.cast(update, ws);
+          this.cast(update, background ? null : ws);
         }
         if (ws.deserializeAttachment()?.id === who) reply({ t: 'ok', research: state, wal: wallet, draft, replay });
         return;

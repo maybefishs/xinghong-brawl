@@ -111,6 +111,8 @@ export class Research {
         actor TEXT NOT NULL, rid TEXT NOT NULL, request TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(actor,rid));
       CREATE TABLE IF NOT EXISTS lab_history (
         seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL, impact TEXT NOT NULL, audit TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lab_supply (
+        actor TEXT PRIMARY KEY, ticket TEXT NOT NULL UNIQUE, node TEXT NOT NULL, due INTEGER NOT NULL, paid INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS lab_resident (
         id TEXT PRIMARY KEY, wood INTEGER NOT NULL, stone INTEGER NOT NULL, nextAt INTEGER NOT NULL);
     `);
@@ -284,6 +286,7 @@ export class Research {
   // One stable order for scrolling and one latest-change index for incremental sync.
   // A changed item advances to a fresh revision. Multiple updates coalesce to its
   // latest authoritative state, with no unbounded list of old payloads.
+  events() { return this.db.all('SELECT at,source,reason,impact FROM lab_history ORDER BY seq DESC LIMIT ?', PUBLIC_EVENTS); }
   snapshot(actor, now, request = {}) {
     const page = request.action === 'page';
     const delta = page && Object.hasOwn(request, 'since');
@@ -303,7 +306,7 @@ export class Research {
     for (const { kind, untilMs } of this.db.all('SELECT kind,untilMs FROM lab_effects WHERE actor=? AND untilMs>?', actor, now)) {
       if (Object.hasOwn(V.components, kind)) active[kind] = untilMs;
     }
-    const events = this.db.all('SELECT at,source,reason,impact FROM lab_history ORDER BY seq DESC LIMIT ?', PUBLIC_EVENTS);
+    const events = this.events();
     const offer = this.offer();
     if (page) return { page: delta ? 'delta' : 'older', catalog, instances, active, events, offer, now,
       revision, before, more };

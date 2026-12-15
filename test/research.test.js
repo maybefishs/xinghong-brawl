@@ -483,3 +483,207 @@ test('only the server can control residents and they cannot bypass cost or owner
   assert.equal(p.one('SELECT COUNT(*) n FROM ledger').n,0);
   assert.equal(p.one('SELECT COUNT(*) n FROM lab_units').n,0);
 });
+
+// Two independent SQLite stores and real Town → Players internal requests.
+// A delivery can fail after the map commit or after the wallet commit.
+function industry(t) {
+  t.mock.timers.enable({apis:["Date"],now});
+  const P = world(t), T = world(t);
+  const sent = [], broadcast = [], calls = [];
+  let mode = '', town, orders = [];
+  const actor = { id:A, x:24.5, y:28.5, at:1 };
+  const ws = { deserializeAttachment:()=>actor, serializeAttachment:o=>Object.assign(actor,o),
+    send:s=>sent.push(JSON.parse(s)) };
+  const gateway = { async fetch(url, options) {
+    const delivery = url.endsWith('/resupply');
+    if (delivery) {
+      calls.push(JSON.parse(options.body).receipts);
+      if (mode==='offline') throw Error('offline');
+    }
+    const r = await P.p.fetch(new Request(url,options));
+    const data = await r.json();
+    if (data.supply) orders = data.supply;
+    if (delivery && mode==='lost') throw Error('lost reply');
+    return Response.json(data,{status:r.status});
+  }};
+  const restart = () => {
+    town = new Town(T.p.ctx,{PLAYERS:{idFromName:()=>1,get:()=>gateway}});
+    town.cast = msg=>broadcast.push(msg);
+  };
+  restart();
+  const wake = async () => {
+    await town.exec(ws,actor,{op:'research',request:sync,q:1});
+    assert.equal(sent.at(-1).t,'ok');
+    return sent.at(-1).research;
+  };
+  const due = () => t.mock.timers.tick(900000);
+  const empty = () => P.db.exec("UPDATE lab_resident SET wood=0,stone=0 WHERE id IN ('npc:lin','npc:yu')");
+  const stock=()=>P.p.all("SELECT id,wood,stone FROM lab_resident WHERE id IN ('npc:lin','npc:yu') ORDER BY id");
+  const registerDesign=(wood=2)=>P.run(A,{...register('山林探路鏡','both',wood+2),wood},Date.now()-1000);
+  return {P,T,ws,actor,registerDesign,wake,empty,stock,due,restart,broadcast,calls,sent,
+    get town(){return town},get orders(){return orders},set mode(v){mode=v}};
+}
+
+test('共同野外採集、缺料轉復工與玩家資產隔離，關閉 AI 仍可完成', async t=>{
+  const w=industry(t);
+  w.registerDesign();
+  const before=w.P.p.all('SELECT * FROM players');
+  await w.wake();
+  w.empty();
+  w.due();
+  const state=await w.wake();
+  assert.equal(w.calls.length,1);
+  assert.equal(w.calls[0].length,2);
+  assert.ok(state.events.some(e=>e.reason.includes('外出採集')));
+  assert.ok(w.stock().every(r=>r.wood===2 && r.stone===0));
+  for (const {x,y,node} of w.calls[0]) {
+    assert.equal(Q.LANDMARKS.zone(x,y),'nature');
+    assert.equal(w.town.W.node(x,y),'-'+node);
+    assert.throws(()=>w.town.plan(B,{op:'gather',x,y},false,{x:x+0.5,y:y+0.5}),e=>e.code==='no_node');
+    const row=w.T.p.one('SELECT at FROM gone WHERE x=? AND y=?',x,y);
+    assert.ok(Math.abs(row.at-Date.now()-Q.ITEMS.NODES[node].re*1000)<3000);
+  }
+  assert.equal(w.broadcast.filter(m=>m.t==='w').length,2);
+  await w.wake();
+  assert.equal(w.calls.length,1);
+  w.due(); await w.wake();
+  assert.ok(w.stock().every(r=>r.wood===2 && r.stone===2));
+  w.due(); const next=await w.wake();
+  assert.ok(next.events.some(e=>e.at===Date.now() && e.impact.includes('山林探路鏡並啟用')));
+  const crafted=w.P.p.one("SELECT COUNT(*) n FROM lab_history WHERE reason='完成製作' AND source IN ('npc:lin','npc:yu')");
+  assert.equal(crafted.n,2);
+  const amount=w.P.p.all("SELECT audit FROM lab_history WHERE reason LIKE '%外出採集'").reduce((n,r)=>n+JSON.parse(r.audit).amount,0);
+  assert.equal(w.stock().reduce((sum,r)=>sum+r.wood+r.stone,0),amount-4);
+  assert.deepEqual(w.P.p.all('SELECT * FROM players'),before);
+  for (const m of [...w.sent,...w.broadcast]) assert.doesNotMatch(JSON.stringify(m),/"ticket"|"receipts"|"supply"/);
+  assert.equal(w.P.p.one('SELECT COUNT(*) n FROM lab_units WHERE owner IN (?,?)','npc:lin','npc:yu').n,0);
+});
+
+test('斷線、重啟及重送不重採不重領，偽造收據無權改數量', async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline';
+  await w.wake();
+  assert.equal(w.calls.length,1);
+  assert.ok(w.stock().every(r=>r.wood===0));
+  const receipts=w.calls[0];
+  const send=body=>new Request('https://local/internal/resupply',{method:'POST',body:JSON.stringify(body)});
+  assert.equal((await edge.fetch(send({receipts}),{})).status,404);
+  for (const extra of [{actor:A},{amount:999},{x:24,y:18},{node:'ore'}]) {
+    assert.equal((await w.P.p.fetch(send({receipts:[{...receipts[0],...extra}]}))).status,400);
+  }
+  assert.ok(w.stock().every(r=>r.wood===0));
+  w.restart(); w.mode='lost'; await w.wake();
+  assert.deepEqual(w.calls[1],receipts);
+  assert.ok(w.stock().every(r=>r.wood===2));
+  w.restart(); w.mode=''; await w.wake();
+  assert.equal(w.calls.length,2);
+  await w.P.p.fetch(send({receipts}));
+  assert.ok(w.stock().every(r=>r.wood===2));
+  assert.equal(w.T.p.one('SELECT COUNT(*) n FROM gone').n,2);
+  assert.equal(w.broadcast.filter(m=>m.t==='w').length,2);
+});
+
+test('自然區尋路避開地標、覆蓋、私人地、冷卻採集點與不可達起點',async t=>{
+  const {findSource}=await import('../relay-worker/supply.js');
+  const w=industry(t), W=w.town.W, origin=[150,162];
+  const tree=findSource(W,'tree',origin);
+  assert.ok(tree);
+  assert.equal(findSource(W,'tree',[24,18]),undefined);
+  const {x,y}=tree;
+  W.apply({e:'n',x,y,ms:60000});
+  const alternate=findSource(W,'tree',origin);
+  assert.ok(!alternate || alternate.x!==x || alternate.y!==y);
+  W.apply({e:'n',x,y,ms:0});
+  W.tiles.set(origin.join(','),0);
+  assert.equal(findSource(W,'tree',origin),undefined);
+  W.tiles.clear();
+  W.lots.set(Q.WR.lotOf(...origin).join(','),{ow:B});
+  assert.equal(findSource(W,'tree',origin),undefined);
+  W.lots.clear();
+  const blocked=new Proxy(W,{get:(s,k)=>k==='solid'?(a,b)=>a!==origin[0]||b!==origin[1]:s[k]});
+  assert.equal(findSource(blocked,'tree',origin),undefined);
+});
+
+test('交付紀錄寫入失敗則回滾樹木，重試才能取得材料',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.T.db.exec("CREATE TRIGGER nodrop BEFORE INSERT ON town_delivery BEGIN SELECT RAISE(ABORT,'disk'); END");
+  await w.wake();
+  assert.equal(w.T.p.one('SELECT COUNT(*) n FROM gone').n,0);
+  assert.ok(w.stock().every(r=>r.wood===0));
+  w.T.db.exec('DROP TRIGGER nodrop');
+  w.restart(); await w.wake();
+  assert.equal(w.T.p.one('SELECT COUNT(*) n FROM gone').n,2);
+  assert.ok(w.stock().every(r=>r.wood===2));
+});
+
+test('小米預留攤位交換款，只採真實缺口，之後可供應五木的在地設計',async t=>{
+  const w=industry(t);
+  const opening=await w.wake();
+  const id=w.P.run(A,{...register('二水尋木尺','timber',6),wood:5}).state.catalog[0].id;
+  w.P.run(A,act('craft',id));
+  const next=await w.wake();
+  assert.equal(next.offer.iid,opening.offer.iid);
+  assert.equal(w.calls.length,1);
+  assert.equal(w.calls[0].length,1);
+  assert.equal(w.calls[0][0].node,'tree');
+  const exchange=w.P.run(A,act('barter',opening.offer.iid),Date.now());
+  const before=exchange.wallet.mats;
+  w.due();
+  const ready=await w.wake();
+  assert.equal(ready.offer.defId,id);
+  const swap=w.P.run(A,act('barter',ready.offer.iid),Date.now());
+  assert.equal(swap.wallet.mats.wood,before.wood-5);
+  assert.equal(swap.wallet.mats.stone,before.stone-1);
+  assert.equal(w.P.p.one("SELECT wood FROM lab_resident WHERE id='npc:mi'").wood,5);
+});
+
+test('連續八十班超越起始資源，依採集量守恆，重啟與離線不補發',async t=>{
+  const w=industry(t);
+  w.registerDesign();
+  await w.wake();
+  for(let i=0;i<80;i++) {
+    w.due();
+    if (i%10===0) w.restart();
+    await w.wake();
+  }
+  const events=()=>w.P.p.all("SELECT audit FROM lab_history WHERE source='director'").map(r=>JSON.parse(r.audit));
+  const records=events();
+  const gathered=records.filter(r=>r.event==='forage');
+  const trades=records.filter(r=>['trail','market'].includes(r.event));
+  assert.ok(trades.length>24);
+  assert.equal(gathered.length,new Set(gathered.map(r=>r.ticket)).size);
+  const stock=w.stock();
+  for (const k of ['wood','stone']) {
+    const picked=gathered.filter(r=>r.material===k).reduce((n,r)=>n+r.amount,0);
+    assert.equal(stock[0][k]+stock[1][k],48+picked-trades.reduce((n,r)=>n+r.cost[k],0));
+    assert.ok(stock.every(r=>r[k]>=0 && r[k]<=24));
+  }
+  assert.ok(w.T.p.one('SELECT COUNT(*) n FROM town_delivery').n<=3);
+  assert.ok(w.P.p.one('SELECT COUNT(*) n FROM lab_supply').n<=3);
+  w.empty();
+  t.mock.timers.tick(900000*144);
+  await w.wake();
+  const after=events().length;
+  assert.equal(after-records.length,2);
+  await w.wake();
+  assert.equal(events().length,after);
+  t.diagnostic(JSON.stringify({shifts:81,trades:trades.length,harvests:gathered.length,stock}));
+});
+
+test('玩家持續移動會喚醒到期班次，沒有操作回覆或私人物品廣播',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty();
+  w.sent.length=0;
+  w.due();
+  const move=()=>w.town.webSocketMessage(w.ws,JSON.stringify({t:'mv',x:24.5,y:28.5,d:1,m:0}));
+  await move();
+  assert.equal(w.calls.length,1);
+  assert.ok(w.stock().every(r=>r.wood===2));
+  t.mock.timers.tick(1000);
+  await move();
+  assert.equal(w.calls.length,1);
+  assert.ok(!w.sent.some(m=>m.t==='ok'));
+  assert.ok(w.broadcast.some(m=>m.t==='research' && m.events[0].reason.includes('外出採集')));
+});

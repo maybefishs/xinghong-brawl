@@ -13,6 +13,7 @@
 // 玩家檔案／成就／排行榜：HTTP JSON /api/*（見檔案後半 Players）
 import { Research, ResearchError, validateResearch } from './research.js';
 import { WorldAI } from './world-ai.js';
+import { pending, deliver } from './supply.js';
 import { advance } from './society.js';
 import '../js/world/life/schedule.js';
 import '../js/world/items.js';   // 星鴻物語道具表（背包欄位、扣款鍵；和前端同一份）
@@ -210,6 +211,11 @@ export class Players {
       if (p === '/api/me' && req.method === 'GET') return jres({ profile: this.profile(await this.auth(req)) });
       if (p === '/api/profile' && post) { const id = await this.auth(req); return jres({ profile: this.setProfile(id, this.json(await req.text())) }); }
       if (p === '/api/result' && post) { const id = await this.auth(req); return jres(this.result(id, this.json(await req.text()))); }
+      if (p === '/internal/resupply' && post) {
+        this.lab ??= new Research(this, globalThis.Q.LIFE.schedule);
+        const result = deliver(this.lab, this.json(await req.text()), Date.now());
+        return result ? jres(result) : jres({error:'bad'},400);
+      }
       if (p === '/internal/research' && post) {
         const body = this.json(await req.text());
         this.lab ??= new Research(this, globalThis.Q.LIFE.schedule);
@@ -220,13 +226,19 @@ export class Players {
           const policy = await this.worldAI.design(actor, request);
           return jres(this.lab.run(body, Date.now(), policy));
         }
+        let nextShift;
         if (request.action === 'sync') {
           try {
             const policy = this.worldAI.policy();
-            this.ctx.storage.transactionSync(() => advance(this.lab, Date.now(), policy));
+            nextShift = this.ctx.storage.transactionSync(() => advance(this.lab, Date.now(), policy)).nextAt;
           } catch { console.error('society: batch rolled back'); }
         }
-        return jres(this.lab.run(body));
+        const response = this.lab.run(body);
+        if (request.action === 'sync') {
+          response.supply = pending(this.lab);
+          response.nextShift = nextShift;
+        }
+        return jres(response);
       }
       if (p === '/internal/pay' && post) return jres(this.pay(this.json(await req.text())));   // 只有 Town 能呼叫（外部 /api/* 以外的路徑進不來）
       const known = ['/api/config', '/api/lb', '/api/register', '/api/me', '/api/profile', '/api/result'].includes(p);

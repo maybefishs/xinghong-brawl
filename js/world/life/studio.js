@@ -190,8 +190,10 @@
           if (o) exchange.append(el('strong', '', '付出下列材料換 1 件成品'),
             product(s.catalog.find(d => d.id === o.defId), 'barter', o.iid, o.cost));
           else exchange.append(empty('目前沒有可交換的成品，晚點再來看看。'));
-          const event = s.events?.find(e => e.source === 'director');
-          if (event) exchange.append(el('span', 'rsNews', event.reason + '，' + event.impact + '。'));
+          const news = (s.events || []).filter(e => e.source === 'director');
+          const recent = news.slice(0, 3).filter(e => e.at === news[0].at);
+          if (recent.length) exchange.append(el('span', 'rsNews',
+            recent.map(e => e.reason + '，' + e.impact).join('。') + '。'));
           body.append(npc, exchange);
         }
       }

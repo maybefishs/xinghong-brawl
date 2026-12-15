@@ -1,7 +1,8 @@
+import { SHIFT, orderSupplies } from './supply.js';
 // Players 在獨立 transactionSync 中呼叫。不跑背景計時器，喚醒時只結算最近四班。
 const LIN = 'npc:lin', YU = 'npc:yu';
 const names = { [LIN]: '阿林', [YU]: '小雨' };
-const SHIFT = 15 * 60_000, BATCH = 4, INITIAL = 24;
+const BATCH = 4, INITIAL = 24;
 
 function residents(lab) {
   return lab.db.all('SELECT id,wood,stone,nextAt FROM lab_resident WHERE id IN (?,?) ORDER BY id', LIN, YU);
@@ -62,6 +63,8 @@ export function advance(lab, now, policy = {}) {
     // 後續班次可能才有合法配方。不能把剛登錄的設計套用在發明前。
     if (plans.length && shift(lab, nextAt - n * SHIFT, plans, policy ?? {})) trades++;
   }
+  // Missed shifts do not cause historical harvests from today's live terrain.
+  orderSupplies(lab, plans, now);
   lab.sql.exec('UPDATE lab_resident SET nextAt=? WHERE id IN (?,?)', nextAt, LIN, YU);
   return { steps, trades, nextAt };
 }
