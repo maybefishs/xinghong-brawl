@@ -27,8 +27,16 @@
     } else i.style.backgroundPosition = -(item.ic % 5) * 32 + 'px ' + -Math.floor(item.ic / 5) * 32 + 'px';
     return i;
   }
-  function stamp(keys) {
+  function stamp(keys, def) {
     const box = el('span', 'rsStamp');
+    box.setAttribute('aria-hidden', 'true');
+    if (def && Q.WorldArt?.render) {
+      const canvas = el('canvas');
+      if (Q.WorldArt.render(canvas, def)) {
+        box.append(canvas);
+        return box;
+      }
+    }
     for (const key of keys.slice(0, 2)) box.append(icon(key));
     return box;
   }
@@ -39,10 +47,10 @@
     return b;
   }
 
-  life.mount = function mount(root, { send, getState, getWallet, close }) {
+  life.mount = function mount(root, { send, getState, getWallet, close, loadMore }) {
     let tab = 'design', draft = null, request = null, pending = false, retry = null, pin = '';
     const panel = el('section', 'rsPanel');
-    let expiry;
+    let expiry, page = 0;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', '研究工作室');
@@ -70,7 +78,7 @@
     name.autocomplete = 'off';
     intent.name = 'intent';
     budget.name = 'budget';
-    for (const key of V.intents) intent.add(new Option(V.components[key] ?? '兩種都要', key));
+    for (const key of V.intents) intent.add(new Option(V.components[key] ?? '尋材與尋訪', key));
     for (let n = 2; n <= V.maxBudget; n++) budget.add(new Option(n + ' 份材料', n));
     function field(label, input) {
       const row = el('label', '', label);
@@ -118,7 +126,7 @@
         b.disabled = true;
         b.textContent = '缺材料';
       }
-      row.append(stamp(def.icons), detail, b);
+      row.append(stamp(def.icons, def), detail, b);
       return row;
     }
     const empty = text => el('p', 'rsEmpty', text);
@@ -149,7 +157,12 @@
         else if (tab === 'catalog') {
           if (!s.catalog.length) body.append(empty('還沒有配方。到「發明」登錄第一個設計吧！'));
           const rows = s.catalog.slice().sort((a, b) => Number(b.name === pin) - Number(a.name === pin) || b.createdAt - a.createdAt);
-          for (const def of rows) body.append(product(def, 'craft', def.id, def.cost));
+          // 只渲染畫面當頁，既有背包和報價定義仍由研究快取保留。
+          page = Math.min(page, Math.max(0, Math.ceil(rows.length / V.pageSize) - 1));
+          const start = page * V.pageSize, end = start + V.pageSize;
+          if (page) body.append(button('上一頁', 'previous'));
+          for (const def of rows.slice(start, end)) body.append(product(def, 'craft', def.id, def.cost));
+          if (end < rows.length || (s.before && loadMore)) body.append(button('下一頁', 'next'));
         } else if (tab === 'instances') {
           const active = Object.entries(s.active).filter(([, until]) => until > now);
           if (active.length) {
@@ -176,6 +189,8 @@
           if (o) exchange.append(el('strong', '', '付出下列材料換 1 件成品'),
             product(s.catalog.find(d => d.id === o.defId), 'barter', o.iid, o.cost));
           else exchange.append(empty('目前沒有可交換的成品，晚點再來看看。'));
+          const event = s.events?.find(e => e.source === 'director');
+          if (event) exchange.append(el('span', 'rsNews', event.reason + '，' + event.impact + '。'));
           body.append(npc, exchange);
         }
       }
@@ -204,6 +219,27 @@
       perform({ action: 'design', name: title, intent: intent.value, budget: Number(budget.value) });
     });
 
+    async function nextPage() {
+      const s = getState();
+      const end = (page + 1) * V.pageSize;
+      pending = true;
+      draw();
+      try {
+        if (s.catalog.length < end + V.pageSize && s.before && loadMore && await loadMore() === false) {
+          throw new Error('page');
+        }
+        if (!root.contains(panel)) return;
+        if (getState().catalog.length > end) page++;
+        notify('配方第 ' + (page + 1) + ' 頁');
+        body.scrollTop = 0;
+      } catch {
+        notify('載入配方失敗，請稍後再試。', true);
+      } finally {
+        pending = false;
+        if (root.contains(panel)) draw();
+      }
+    }
+
     async function perform(req) {
       if (pending) return;
       const key = JSON.stringify(req);
@@ -223,10 +259,13 @@
           case 'design':
             draft = reply.draft;
             request = { name: req.name, intent: req.intent, budget: req.budget };
+            // 舊版伺服器拒收額外欄位。新版登錄時鎖定已預覽的選材。
+            if (Number.isSafeInteger(getState()?.revision)) request.wood = draft.cost.wood;
             notify('設計完成，登錄後開放大家製作。');
             break;
           case 'register':
             pin = req.name;
+            page = 0;
             tab = 'catalog';
             request = draft = null;
             name.value = '';
@@ -263,7 +302,13 @@
         return close();
       }
       if (pending || action === 'design') return;
-      if (action === 'tab') {
+      if (action === 'next') return nextPage();
+      if (action === 'previous') {
+        page = Math.max(0, page - 1);
+        notify('配方第 ' + (page + 1) + ' 頁');
+        body.scrollTop = 0;
+        draw();
+      } else if (action === 'tab') {
         tab = b.dataset.tab;
         body.scrollTop = 0;
         notify('');

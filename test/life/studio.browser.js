@@ -29,14 +29,28 @@ async function run(browser, width, height) {
     const item = { name: '小米試作', id: 'def-1', version: 1, icons: ['wood', 'pick'], enabled: true,
       cost: { wood: 1, stone: 2 }, components: [{ kind: 'survey', seconds: 36 }, { kind: 'visit', seconds: 24 }] };
     const s = window.fixture = {
-      now, catalog: [item], active: {}, instances: [], events: [],
+      now, revision: 0, before: 42, catalog: [item], active: {}, instances: [],
+      events: [{ source: 'director', reason: '鹿港集市開張', impact: '居民交換工具' }],
       offer: { iid: 'trade-1', defId: item.id, cost: item.cost }
     };
     const wallet = { mats: { wood: 4, stone: 4 }, coins: 10, bag: {} };
     window.sent = [];
+    Q.WorldArt = { render(canvas, def) {
+      if (!def.cost) return false;
+      canvas.width = canvas.height = 32;
+      canvas.dataset.item = def.name;
+      return true;
+    } };
     window.load = () => {
       const root = document.querySelector('#townStudio');
       window.update = Q.LIFE.mount(root, { getWallet: () => wallet, getState: () => s,
+        loadMore: async () => {
+          if (window.failure) return false;
+          for (let n = 0; n < Q.WORLD_V1.pageSize; n++) {
+            s.catalog.push({ ...item, name: '設計' + n, id: 'older' + n });
+          }
+          s.before = null;
+        },
         close: () => root.replaceChildren(), send: async req => {
           window.sent.push(req);
           if (window.failure) throw new Error(window.failure);
@@ -88,6 +102,7 @@ async function run(browser, width, height) {
   await page.evaluate(() => update());
   assert.equal(await input.inputValue(), '鹿港尋路燈');
   await picture('draft');
+  assert.equal(await page.locator('.rsStamp canvas').getAttribute('data-item'), '鹿港尋路燈');
   await page.selectOption('[name=budget]', '4');
   assert.equal(await action('register').count(), 0);
   await press(action('design'));
@@ -97,6 +112,16 @@ async function run(browser, width, height) {
   await page.evaluate(() => { window.failure = ''; });
   await press(action('register'));
   await picture('catalog');
+  assert.equal(await page.evaluate(() => sent.at(-1).wood), 1);
+  await page.evaluate(() => { window.failure = 'offline'; });
+  await press(action('next'));
+  assert.match(await page.locator('.rsInfo').innerText(), /載入配方失敗/);
+  await page.evaluate(() => { window.failure = ''; });
+  await press(action('next'));
+  assert.match(await content(), /設計23/);
+  assert.equal(await action('next').count(), 0);
+  await press(action('previous'));
+  assert.equal(await page.locator('.rsProduct').count(), 24);
   await page.evaluate(() => { window.failure = 'timeout'; });
   await press(action('craft'));
   await page.evaluate(() => { window.failure = ''; });
@@ -118,6 +143,7 @@ async function run(browser, width, height) {
   await tab('barter');
   await picture('barter');
   assert.match(await content(), /鹿港老街/);
+  assert.match(await content(), /居民交換工具/);
   await press(action('barter'));
   await action('use').waitFor();
   await press(action('close'));
@@ -129,9 +155,11 @@ async function run(browser, width, height) {
   await tab('catalog');
   assert.ok(await action('craft').isDisabled());
   await page.evaluate(() => {
+    Q.WorldArt.render = () => false;
     fixture.catalog[1].name = '<img src=x onerror=alert(1)>';
     update();
   });
+  assert.ok(await page.locator('.rsProduct .tIc').count());
   assert.equal(await page.locator('.rsProduct img').count(), 0);
   assert.match(await content(), /<img/);
   assert.deepEqual(errs, []);
