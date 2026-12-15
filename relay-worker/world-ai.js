@@ -29,7 +29,7 @@ async function invoke(env, provider, content, signal) {
   if (provider === 'cloudflare') {
     const out = await env.AI.run(MODEL.cloudflare, { messages: [{ role: 'user', content }],
       temperature: 0, max_tokens: 80 });
-    return out.response;
+    return out.response ?? out.choices?.[0]?.message?.content;
   }
   const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODEL.gemini + ':generateContent', {
     method: 'POST', redirect: 'error', signal,

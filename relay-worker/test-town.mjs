@@ -557,7 +557,14 @@ t('研究工作室：兩人同步、權限、實例、帳本與重送', async ()
     assert.deepEqual(d.cost,draft.cost);
     assert.equal(d.creator,pa.you);
     const shared = await b.wait('research',3000,m=>m.catalog.some(x=>x.id===d.id));
-    assert.deepEqual(Object.keys(shared).sort(),['catalog','events','offer','t']);
+    assert.deepEqual(Object.keys(shared).sort(),['before','catalog','events','offer','revision','t']);
+    assert.equal(shared.revision,registered.research.revision);
+    assert.equal(shared.before,registered.research.before);
+    assert.deepEqual(shared.catalog,registered.research.catalog.slice(0,registered.research.publicCount));
+    const change = await research(b,{action:'page',since:initial.research.revision});
+    assert.equal(change.research.page,'delta');
+    assert.ok(change.research.catalog.some(x=>x.id===d.id));
+    assert.deepEqual(change.research.instances,[]);
     const make = {action:'craft',id:d.id,rid:crypto.randomUUID()};
     assert.equal((await research(b,make)).e,'funds');
     const first = await research(a,make);

@@ -17,7 +17,11 @@ model = AutoModelForCausalLM.from_pretrained(path, use_safetensors=True,
     dtype=torch.float16 if device == "cuda" else torch.float32, **options).to(device).eval()
 # Initialise kernels before opening the request queue. No token generation here.
 with torch.inference_mode():
-    model(torch.ones((1, 16), dtype=torch.long, device=device))
+    warm = model(torch.ones((1, 128), dtype=torch.long, device=device), use_cache=True)
+    model(torch.ones((1, 1), dtype=torch.long, device=device), past_key_values=warm.past_key_values)
+    if device == 'cuda':
+        torch.cuda.synchronize()
+    del warm
 print(json.dumps({"ready": device}), flush=True)
 for line in sys.stdin:
     prompt = json.loads(line.lstrip("\ufeff"))
@@ -26,7 +30,16 @@ for line in sys.stdin:
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     tokens = tokenizer(text, return_tensors="pt").input_ids.to(device)
     with torch.inference_mode():
-        generated = model.generate(tokens, attention_mask=torch.ones_like(tokens), max_new_tokens=80,
-            do_sample=False, pad_token_id=tokenizer.eos_token_id)[0, tokens.size(1):]
+        generated = []
+        past = None
+        ids = tokens
+        for _ in range(80):
+            out = model(ids, past_key_values=past, use_cache=True)
+            past = out.past_key_values
+            ids = out.logits[:, -1].argmax(dim=-1, keepdim=True)
+            value = ids.item()
+            if value == tokenizer.eos_token_id:
+                break
+            generated.append(value)
     print(json.dumps(dict(text=tokenizer.decode(generated, skip_special_tokens=True),
-        input=tokens.size(1), output=generated.numel(), ms=round(1000*(time.monotonic()-start)))), flush=True)
+        input=tokens.size(1), output=len(generated), ms=round(1000*(time.monotonic()-start)))), flush=True)

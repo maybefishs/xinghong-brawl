@@ -115,8 +115,14 @@ test('timeout returns rules and consumes one reservation',async t=>{
 
 async function cycle(t,provider) {
   const {p,op,db}=setup(t,provider);
+  // Enter town, trade the opening stock and advance the resident's market cooldown.
+  const opening=await op({action:'sync'},B);
+  await op(act('barter',opening.state.offer.iid),B);
+  await op(act('use',opening.state.offer.iid),B);
+  p.sql.exec("UPDATE lab_resident SET nextAt=nextAt-60001 WHERE id='npc:mi'");
   const input={...design,name:'鹿港潮汐鏡'};
   const {draft}=await op(input);
+  t.diagnostic(JSON.stringify(p.worldAI.usage()));
   assert.equal(p.worldAI.usage().accepted,1);
   const wood=draft.cost.wood;
   assert.equal(wood,p.worldAI.policy().wood);
@@ -129,8 +135,12 @@ async function cycle(t,provider) {
   assert.deepEqual(other.state.instances,[]);
   const used=await op(act('use',own.state.instances[0].iid));
   assert.ok(used.state.active.visit>used.state.now);
+  assert.equal(other.state.offer.defId,id);
   const trade=await op(act('barter',other.state.offer.iid));
   assert.equal(trade.state.instances.length,1);
+  assert.equal(trade.state.instances[0].defId,id);
+  assert.equal(trade.wallet.mats.wood,50-2*wood);
+  await op(act('barter',other.state.offer.iid),B,409);
   const {advance}=await import('../relay-worker/society.js');
   const offline=p.ctx.storage.transactionSync(()=>advance(p.lab,Date.now()+7200000,p.worldAI.policy()));
   assert.ok(offline.steps>0 && offline.steps<=4 && offline.trades>0);

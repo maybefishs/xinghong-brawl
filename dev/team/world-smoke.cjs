@@ -68,9 +68,16 @@ async function run() {
     await a.locator('#townStudio select[name=budget]').selectOption('3');
     await button(a,'design').tap();
     await button(a,'register').waitFor();
+    const pixels = node => node.locator('canvas').first().evaluate(c => {
+      const rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      if (!rgba.some(n=>n)) throw Error('empty sprite');
+      return c.toDataURL();
+    });
+    const preview=await pixels(row(a));
     await a.screenshot({path:output('research-mobile')});
     await button(a,'register').tap();
     await row(b).waitFor();
+    assert.equal(await pixels(row(b)),preview);
     assert.ok(await row(b).locator('button').isDisabled());
     await b.screenshot({path:output('research-desktop')});
     await row(a).locator('[data-action=craft]').tap();
@@ -89,6 +96,7 @@ async function run() {
     await enter(a);
     await tab(a,'instances');
     await row(a).waitFor();
+    assert.equal(await pixels(row(a)),preview);
     assert.deepEqual(await a.evaluate(()=>Q.prof.get().mats),mats);
     await row(a).locator('button').tap();
     await row(a).waitFor({state:'detached'});
@@ -105,7 +113,7 @@ async function run() {
     });
     await a.screenshot({path:output('research-field')});
     assert.deepEqual(failures,[]);
-    console.log(JSON.stringify({name,before,mats,roundTripMs:timing,homeWorldRequests:0,reloaded:true}));
+    console.log(JSON.stringify({name,before,mats,roundTripMs:timing,homeWorldRequests:0,pixelsEqual:true,simultaneous:2,reloaded:true}));
   } catch(e) {
     if(a) await a.screenshot({path:output('research-error')});
     throw e;

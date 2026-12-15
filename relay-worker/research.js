@@ -226,9 +226,11 @@ export class Research {
     if (!this.schedule) return null;
     const units = this.db.all('SELECT iid,defId,version FROM lab_units WHERE owner=? ORDER BY rowid', NPC);
     if (!units.length) return null;
-    catalog ??= this.readable(this.db.all('SELECT * FROM lab_defs WHERE creator=?', NPC));
+    // The resident can also manufacture a validated player design. Bound lookup by actual stock.
+    catalog ??= this.readable(this.db.all(
+      'SELECT d.* FROM lab_defs d JOIN lab_units u ON u.defId=d.id WHERE u.owner=? LIMIT ?', NPC, CARRY));
     for (const unit of units) {
-      const d = catalog.find(x => x.id === unit.defId && x.creator === NPC && x.enabled && x.version === unit.version);
+      const d = catalog.find(x => x.id === unit.defId && x.enabled && x.version === unit.version);
       if (d) return { iid: unit.iid, defId: d.id, cost: d.cost };
     }
     return null;
@@ -242,6 +244,19 @@ export class Research {
     if (!V.intents.includes(need)) return;
     if (!resident) this.sql.exec('INSERT INTO lab_resident(id,wood,stone,nextAt) VALUES(?,?,?,0)', NPC, STOCK, STOCK);
     this.sql.exec('UPDATE lab_resident SET nextAt=? WHERE id=?', now + COOLDOWN, NPC);
+    const stock = this.db.one('SELECT wood,stone FROM lab_resident WHERE id=?', NPC);
+    // Prefer proven recipes at the market. Never move a player's own copy or grant free inventory.
+    // First stock the resident's own recipe. Only after a completed replenishment
+    // cycle can the workshop source a community design.
+    const local = resident && this.readable(this.db.all(
+      'SELECT * FROM lab_defs ORDER BY rowid DESC LIMIT ?', V.pageSize)).find(d =>
+        !residents.has(d.creator) && d.enabled && d.firstAt !== null && d.firstAt <= now &&
+        V.materials.every(k => stock[k] >= d.cost[k]));
+    if (local) {
+      this.craft(NPC, local, now);
+      this.event(now, 'director', '小米試作在地配方', '可交換' + local.name, {period, id:local.id, cost:local.cost});
+      return;
+    }
     const rows = this.db.all('SELECT * FROM lab_defs WHERE creator=?', NPC);
     const known = this.readable(rows).find(d => d.intent === need);
     if (known ? !known.enabled : rows.length >= V.intents.length) return;
@@ -250,7 +265,6 @@ export class Research {
     const request = { action: 'design', name, intent: need, budget: STOCK };
     validate(request);
     const draft = plan(request);
-    const stock = this.db.one('SELECT wood,stone FROM lab_resident WHERE id=?', NPC);
     if (!V.materials.every(k => stock[k] >= draft.cost[k])) return;
     const d = this.register(NPC, draft, now);
     this.craft(NPC, d, now);
@@ -299,7 +313,7 @@ export class Research {
     const pinned = new Set(instances.map(item => item.defId));
     const last = this.db.one('SELECT id FROM lab_defs WHERE creator=? ORDER BY rowid DESC LIMIT 1', actor);
     if (last) pinned.add(last.id);
-    for (const row of rows) pinned.delete(row.id);
+    for (const row of catalog) pinned.delete(row.id);
     if (pinned.size) {
       const slots = Array.from(pinned, () => '?').join(',');
       catalog.push(...this.readable(this.db.all('SELECT * FROM lab_defs WHERE id IN (' + slots + ')', ...pinned)));

@@ -52,3 +52,39 @@ test('工作室時間跟隨伺服器，公用訊息不可注入私人物品，�
   q.research.reset(); draw();
   assert.equal(labels.length,0);
 });
+
+test('分頁與增量合併不重複、保留私人背包，離開世界清除前一位玩家的游標', async () => {
+  const vm = require('node:vm');
+  const view = {addEventListener(){},remove(){},append(){},style:{}};
+  const document = {createElement:()=>view,querySelector:()=>view};
+  let ui, sync = {catalog:[{id:'a'}],revision:1,before:2,instances:['mine'],active:{},now:1};
+  const calls = [];
+  const q = {
+    LIFE:{ mount(_,config){ui=config;} },
+    town:{world:{online:()=>true,resetInput(){},async op({request}){
+      calls.push({...request});
+      const research = request.action==='sync' ? sync : request.before
+        ? {page:'older',revision:1,before:null,catalog:[{id:'b',enabled:true},{id:'a'}],now:2}
+        : {page:'delta',revision:2,before:null,catalog:[{id:'b',enabled:false}],now:3};
+      q.research.receive(research);
+      return {research};
+    }}}
+  };
+  vm.runInNewContext(read('js/world/research.js'),{document,window:{Q:q},performance:{now:()=>1}});
+  await q.research.open();
+  assert.ok(await ui.loadMore());
+  q.research.shared({catalog:[{id:'c'}],revision:2,before:3,instances:['someone else'],active:{visit:1}});
+  await new Promise(setImmediate);
+  assert.deepEqual(calls,[{action:'sync'},{action:'page',before:2},{action:'page',since:1}]);
+  const current=ui.getState();
+  assert.equal(current.before,null);
+  assert.equal(current.catalog.length,3);
+  assert.equal(current.catalog.find(d=>d.id==='b').enabled,false);
+  assert.deepEqual(current.instances,['mine']);
+  assert.deepEqual(current.active,{});
+  q.research.reset();
+  sync={catalog:[],revision:0,before:null,instances:[],active:{},now:4};
+  await q.research.open();
+  assert.deepEqual(ui.getState(),sync);
+  assert.equal(calls.length,4);
+});
