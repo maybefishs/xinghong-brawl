@@ -165,7 +165,7 @@ export class Town {
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       // Hibernated sockets resume without another auth. Reconcile on first movement.
-      const wake = this.nextShift == null || now >= this.nextShift;
+      const wake = !invalid && (this.nextShift == null || now >= this.nextShift);
       if (wake) {
         this.nextShift = now + RETRY_MS;
         this.chain = this.chain.then(() => this.exec(ws,a,{op:'research',request:{action:'sync'}},true))
@@ -354,7 +354,9 @@ export class Town {
               if (delivery?.events) state.events = delivery.events;
             } catch { console.error('resident delivery pending'); }
             if (!delivery?.complete) {
-              const retryAt = this.nextForage > now ? this.nextForage : now + RETRY_MS;
+              const after = Date.now(); // delivery itself may have exceeded the retry interval
+              const retryAt = this.nextForage > after ? this.nextForage : after + RETRY_MS;
+              this.nextForage = retryAt;
               this.nextShift = Math.min(this.nextShift, retryAt);
             }
           }

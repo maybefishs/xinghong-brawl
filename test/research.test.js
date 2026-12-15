@@ -498,6 +498,7 @@ function industry(t) {
     const delivery = url.endsWith('/resupply');
     if (delivery) {
       calls.push(JSON.parse(options.body).receipts);
+      if (mode==='slow') { t.mock.timers.tick(65000); throw Error('timeout'); }
       if (mode==='offline') throw Error('offline');
     }
     const r = await P.p.fetch(new Request(url,options));
@@ -762,4 +763,49 @@ test('地圖更新令舊收據失效，保留紀錄、不補發或重採，下�
   w.due(); await w.wake();
   assert.ok(w.calls[2].every(r=>r.ticket!==ticket));
   assert.ok(w.stock().every(r=>r.wood===2));
+});
+
+test('交付逾時超過一分鐘，重試冷卻從失敗算，手動同步也不能提前',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='slow'; await w.wake();
+  assert.equal(w.town.nextShift,Date.now()+60000);
+  w.mode=''; await w.wake();
+  assert.equal(w.calls.length,1);
+  t.mock.timers.tick(60000); await w.wake();
+  assert.deepEqual(w.calls[0],w.calls[1]);
+  assert.ok(w.stock().every(r=>r.wood===2));
+});
+
+test('整批過期時正常結案，重送不會重複寫入撤單事件',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  w.mode='offline'; await w.wake();
+  w.T.db.exec('UPDATE town_delivery SET x=24,y=18');
+  w.restart(); w.mode=''; await w.wake();
+  assert.ok(w.town.nextShift>Date.now()+60000);
+  const receipts=w.calls[1];
+  assert.ok(receipts.length===2 && receipts.every(r=>r.expired));
+  const reply=await w.P.p.fetch(new Request('https://local/internal/resupply',{
+    method:'POST',body:JSON.stringify({receipts})
+  }));
+  assert.equal((await reply.json()).cancelled,0);
+  assert.equal(w.P.p.one("SELECT COUNT(*) n FROM lab_history WHERE reason LIKE '%採集點變更'").n,2);
+  assert.ok(w.stock().every(r=>r.wood===0));
+});
+
+test('休眠後錯站連發不啟動居民工作，仍受40ms限制，合法移動才喚醒',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due(); w.restart();
+  const move=(msg)=>w.town.webSocketMessage(w.ws,JSON.stringify({t:'mv',d:0,m:2,...msg}));
+  const invalid={x:-160,y:150,ride:'train'};
+  for(let i=0;i<8;i++) {
+    await move(invalid);
+    t.mock.timers.tick(5);
+  }
+  assert.equal(w.sent.filter(m=>m.t==='fix').length,1);
+  assert.equal(w.broadcast.filter(m=>m.t==='mv').length,1);
+  assert.equal(w.calls.length,0);
+  await move({x:24.5,y:28.5});
+  assert.equal(w.calls.length,1);
 });
