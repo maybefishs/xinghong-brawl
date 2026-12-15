@@ -325,7 +325,7 @@ window.Q = window.Q || {};
     if (m.t === 'chunk') { gotChunk(m); if (Q.build) Q.build.changed(); return; }
     if (m.t === 'w') {
       worldEvents(m.ev);
-      if (m.walk) trips?.receive(m);
+      if (m.walk && trips?.receive(m)) Q.research?.tripChanged?.();
       return;
     }
     if (m.t === 'wal') { wallet(m.wal); Q.research?.walletChanged(); return; }
@@ -1148,7 +1148,7 @@ window.Q = window.Q || {};
       if (v.x < vx0 - 4 || v.x > vx1 + 4 || v.y < vy0 - 4 || v.y > vy1 + 4) continue;
       list.push([v.y - 0.05, () => v.kind === 'train' ? drawTrain(v) : drawBus(v)]);
     }
-    const workers = trips?.visible(list,ctx,nowMs,vx0,vy0,vx1,vy1) || [];
+    const workers = trips?.visible(list,ctx,Q.research?.now() ?? nowMs,vx0,vy0,vx1,vy1) || [];
     list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);

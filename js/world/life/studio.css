@@ -65,9 +65,9 @@ body.townOn:has(#townStudio) #chat { display: none; }
 .rsStamp .tIc + .tIc { top: 20px; left: 20px; }
 .rsActive, .rsEmpty { padding: 8px; color: var(--teal); }
 .rsPanel footer { padding: 8px 16px; background: #f5e8c5; }
-.rsInfo { flex: 1; color: var(--teal); font-size: .8rem; font-weight: 700; }
+.rsInfo { min-width: 0; overflow-wrap: anywhere; flex: 1; color: var(--teal); font-size: .8rem; font-weight: 700; }
 .rsPanel .rsError { color: #a3261e; }
-.rsPanel footer button { min-width: 64px; }
+.rsPanel footer button { flex: none; white-space: nowrap; min-width: 64px; }
 @media (max-height: 440px) {
   .rsPanel header,.rsPanel nav,.rsPanel footer,.rsBody { padding: 4px 8px; }
   .rsPanel footer button { min-height: 32px; }
@@ -102,8 +102,11 @@ body.townOn:has(#townStudio) #chat { display: none; }
 .rsPanel .rsReplay strong { font-size: 16px; }
 .rsPanel button[data-action="replay"]:not([hidden]) { background: var(--teal); color: white; box-shadow: none; }
 @media (max-height: 472px) {
-  .rsReplay canvas { width: min(100%, 232px, calc(160vh - 432px)); }
+  .rsReplay canvas {
+    width: min(100%, clamp(128px, calc(160vh - 432px), 232px));
+    width: min(100%, clamp(128px, calc(160dvh - 432px), 232px));
+  }
 }
-@media (max-height: 368px) {
+@media (min-width: 641px) and (max-height: 368px) {
   .rsReplay canvas { width: min(100%, 208px); }
 }

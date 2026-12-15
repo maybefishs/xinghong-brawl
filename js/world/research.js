@@ -171,5 +171,6 @@
       label('◆', sx(p.x + 0.5), sy(p.y), p.color, fs);
     }
   }
-  Q.research = { walletChanged: () => refresh?.(), sync, receive, shared, now, open, close, isOpen, reset, draw };
+  const redrawStudio = () => refresh?.();
+  Q.research = { walletChanged:redrawStudio, tripChanged:redrawStudio, sync, receive, shared, now, open, close, isOpen, reset, draw };
 })(window.Q);

@@ -896,7 +896,11 @@ test('三位居民採集動畫依伺服器時鐘回程，踩點不越格，清�
   assert.equal(view.visible(list,null,at,-999,-999,999,999).length,3);
   assert.equal(list.length,3);
   assert.equal(view.visible([],null,at,0,0,1,1).length,0);
+  // A device wall clock five minutes ahead/behind cannot skip a fresh trip.
+  for(const offset of [300000,-300000]) assert.equal(view.visible([],null,at+offset,-999,-999,999,999).length,3);
+  const read=t.mock.method(performance,'now',()=>900000000);
   assert.equal(view.visible([],null,at+900000,-999,-999,999,999).length,0);
+  read.mock.restore();
   view.clear();
   assert.equal(view.available(),false);
 });

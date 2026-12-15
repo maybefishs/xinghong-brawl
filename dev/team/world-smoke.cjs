@@ -106,38 +106,31 @@ async function run() {
       for (const p of [a,b]) {
         await p.locator('#townStudio .rsNews').filter({hasText:'小米外出採集，帶回'+material+' × 2'}).waitFor();
       }
-      await a.screenshot({path:output('supply-mobile')});
-      await b.screenshot({path:output('supply-desktop')});
-      const replayShot=part=>output('forage-'+(stone?'stone-':'')+part);
-      if(stone) await a.setViewportSize({width:667,height:320});
-      for (const p of [a,b]) {
-        await button(p,'replay').click();
-        const scene=p.locator('.rsReplay');
-        await scene.locator('strong').filter({hasText:'採集'+material}).waitFor();
-        const working=await pixels(scene);
-        await p.screenshot({path:replayShot(p===a?'mobile':'desktop')});
-        await scene.locator('strong').filter({hasText:'帶料回程'}).waitFor();
-        assert.notEqual(await pixels(scene),working);
-        assert.equal(await scene.evaluate(s=>s.scrollWidth>s.clientWidth),false);
-        await button(p,'replay').click();
-        assert.equal(await scene.count(),0);
-      }
       assert.ok(a.harvest);
       assert.deepEqual(a.harvest,b.harvest);
       // Reframe only this test observer's camera and clock to inspect the real event
       // at its destination. Never move a character or submit a second operation.
-      await button(b,'close').click();
+      const replayShot=part=>output('forage-'+(stone?'stone-':'')+part);
       await b.evaluate(m=>{
         const trip=Q.FORAGE.decode(m), w=Q.town.world;
         const {x,y}=trip.path.at(-1);
+        const shift=Q.build.shift;
         Q.build.shift=()=>{
           const cv=w.canvas(), k=w.cam().S*w.TS*cv.clientWidth/cv.width;
           return [(x-w.me.rx)*k,(y-w.me.ry)*k];
         };
         Q.townWeather='sunny'; Q.townHour=12;
-        Q.TRANSIT.now=()=>trip.at+Q.FieldTrips.sample(trip,0).duration/2;
+        const realNow=Q.TRANSIT.now;
+        Q.TRANSIT.now=()=>realNow()+300000;
+        document.querySelector('#townStudio').style.visibility='hidden';
         window.qaText=[];
         const ctx=w.canvas().getContext('2d'),text=ctx.fillText.bind(ctx);
+        window.restoreObserver=()=>{
+          ctx.fillText=text;
+          Q.build.shift=shift;
+          Q.TRANSIT.now=realNow;
+          document.querySelector('#townStudio').style.visibility='';
+        };
         ctx.fillText=(str,...args)=>{
           if(str==='採集中' || str==='小米') window.qaText.push(str);
           text(str,...args);
@@ -145,6 +138,27 @@ async function run() {
       },b.harvest);
       await b.waitForFunction(()=>window.qaText.includes('採集中'));
       await b.screenshot({path:replayShot('field')});
+      await b.evaluate(()=>window.restoreObserver());
+      await a.screenshot({path:output('supply-mobile')});
+      await b.screenshot({path:output('supply-desktop')});
+      if(stone) await a.setViewportSize({width:667,height:320});
+      for (const p of [a,b]) {
+        await button(p,'replay').click();
+        const scene=p.locator('.rsReplay');
+        await scene.locator('strong').filter({hasText:'採集'+material}).waitFor();
+        const working=await pixels(scene);
+        assert.ok(await scene.evaluate(async s=>{
+          const c=s.querySelector('canvas');
+          await Q.research.sync();
+          return c.isConnected && c===s.querySelector('canvas');
+        }));
+        await p.screenshot({path:replayShot(p===a?'mobile':'desktop')});
+        await scene.locator('strong').filter({hasText:'帶料回程'}).waitFor();
+        assert.notEqual(await pixels(scene),working);
+        assert.equal(await scene.evaluate(s=>s.scrollWidth>s.clientWidth),false);
+        await button(p,'replay').click();
+        assert.equal(await scene.count(),0);
+      }
       console.log('PASS identical route, field rendering, replay work, return, stop on both clients');
       assert.deepEqual(await a.evaluate(()=>Q.prof.get().mats),mats);
       console.log('PASS shared resident harvest and unchanged player inventory');

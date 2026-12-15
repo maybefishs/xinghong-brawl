@@ -29,7 +29,9 @@
     function receive(message) {
       const trip=Q.FORAGE.decode(message);
       if (!trip || records.get(trip.actor)?.at>=trip.at) return;
+      trip.received=performance.now();
       records.set(trip.actor,trip);
+      return true;
     }
     // Use the town helper's four-direction atlas, with a distinct work uniform per resident.
     function atlas(actor) {
@@ -37,7 +39,8 @@
         const sheet=document.createElement('canvas');
         sheet.width=chars.naturalWidth; sheet.height=size;
         const g=sheet.getContext('2d');
-        if (actor!=='npc:mi') g.filter=actor==='npc:lin'?'hue-rotate(-136deg)':'hue-rotate(115deg)';
+        // Older browsers without Canvas filters still show the name and pack.
+        if (actor!=='npc:mi' && 'filter' in g) g.filter=actor==='npc:lin'?'hue-rotate(-136deg)':'hue-rotate(115deg)';
         g.drawImage(chars,0,row*size,sheet.width,size,0,0,sheet.width,size);
         sheets.set(actor,sheet);
       }
@@ -76,7 +79,9 @@
     function visible(list,ctx,now,left,top,right,bottom) {
       const tags=[];
       for(const trip of records.values()) {
-        const p=sample(trip,now-trip.at);
+        // Before the first research snapshot a device clock can be far off.
+        const age=performance.now()-trip.received, delta=now-trip.at;
+        const p=sample(trip,Math.abs(delta-age)>1000 ? age : Math.max(0,delta));
         if(!p || p.rx<left-1 || p.rx>right+1 || p.ry<top-1 || p.ry>bottom+1) continue;
         list.push([p.ry,()=>sprite(ctx,trip,p)]);
         tags.push({p,name:trip.name,status:p.active?'採集中':p.carrying?'帶料回程':'外出採集'});
@@ -92,17 +97,28 @@
       parent.classList.add('rsReplay');
       parent.replaceChildren(cv,caption);
       const c=cv.getContext('2d'), nodes=img('art/world/nodes.png');
-      const cycle=trips.map(r=>sample(r,0).duration);
-      const total=cycle.reduce((a,b)=>a+b,0);
+      let trip=trips[0], duration=sample(trip,0).duration;
+      caption.textContent=trip.name+'・準備回放';
       let last=-Infinity, start;
       function draw(now) {
         if(!cv.isConnected) return;
+        if([chars,tiles,nodes].some(a=>a.complete && !ok(a))) {
+          caption.textContent=trip.name+'・無法載入回放圖像';
+          cv.hidden=true;
+          return;
+        }
         requestAnimationFrame(draw);
         if(now-last<50 || !ok(chars) || !ok(tiles) || !ok(nodes)) return;
         last=now;start??=now;
-        let ms=(now-start)%total,i=0;
-        while(i<trips.length-1 && ms>=cycle[i]) ms-=cycle[i++];
-        const trip=trips[i], p=sample(trip,ms);
+        if(now-start>=duration) {
+          const current=[...records.values()].sort((a,b)=>b.at-a.at);
+          if(!current.length) return;
+          const index=current.findIndex(r=>r===trip);
+          trip=current[(index+1)%current.length];
+          duration=sample(trip,0).duration;
+          start=now;
+        }
+        const p=sample(trip,now-start);
         const material=materialFor(trip);
         const desc=trip.name+'・'+(p.carrying?'帶料回程':p.active?'採集'+Q.ITEMS.ITEMS[material].n:'前往採集點');
         if(caption.textContent!==desc) caption.textContent=desc;
@@ -120,8 +136,15 @@
         c.fillStyle='#fcf6a5a0';
         for (const point of trip.path) c.fillRect(point.x*size-2,point.y*size-2,4,4);
         const n=Q.ITEMS.NODES[trip.node], sp=p.carrying?n.left:n.sp;
-        if(sp!==undefined) c.drawImage(nodes,sp*64,0,64,64,trip.x*size-16+Math.round(p.pulse*2),trip.y*size-32,64,64);
-        sprite(c,trip,p);
+        const behind=p.ry<trip.y+.9;
+        if(behind) sprite(c,trip,p);
+        if(sp!==undefined) {
+          c.save();
+          if(behind) c.globalAlpha=.7;
+          c.drawImage(nodes,sp*64,0,64,64,trip.x*size-16+Math.round(p.pulse*2),trip.y*size-32,64,64);
+          c.restore();
+        }
+        if(!behind) sprite(c,trip,p);
       }
       requestAnimationFrame(draw);
     }

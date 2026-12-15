@@ -161,6 +161,7 @@
         if (body.firstChild !== form) body.replaceChildren(form, paper);
         drawDraft();
       } else {
+        const ongoing=playing && body.querySelector('.rsReplay');
         body.replaceChildren();
         if (!s) body.append(empty('等待世界同步，請稍候或按更新。'));
         else if (tab === 'catalog') {
@@ -188,12 +189,12 @@
             body.append(product(def, 'use', it.iid));
           }
         } else {
-          const npc = el('div', 'rsNPC'), face = el('img'), words = el('div');
+          const npc = ongoing || el('div', 'rsNPC'), face = el('img'), words = el('div');
           face.src = 'art/town/xiaomi.png';
           face.alt = '';
           words.append(el('strong', '', '小米'), el('p', '', life.schedule(now).dialogue));
-          if (playing) trips.play(npc);
-          else npc.append(face, words);
+          if (playing && !ongoing) trips.play(npc);
+          if (!playing) npc.append(face, words);
           const exchange = el('div', 'rsPaper');
           const o = s.offer;
           if (o) exchange.append(el('strong', '', '付出下列材料換 1 件成品'),
