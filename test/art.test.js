@@ -102,3 +102,67 @@ test('美術需求僅排入去重過的局部參數，重啟保留、超額拒�
   assert.deepEqual(memory.list(),[p]);
   assert.ok(art.draw(surface(),p));
 });
+
+test('擴充台灣在地部件庫（7 類 20 底座 37 變體）全數通過四格一致性驗證與非法選項拒收', () => {
+  const cat = art.catalog();
+  assert.deepEqual(Object.keys(cat), art.categories);
+  let totalBases = 0, totalVariants = 0;
+  const shapes = new Set();
+  for (const category of art.categories) {
+    assert.ok(cat[category].length >= 2, category);
+    assert.equal(cat[category][0].default, true, category);
+    for (const entry of cat[category]) {
+      totalBases++;
+      const intent = category === 'tool' ? entry.base : 'survey';
+      for (const part of entry.parts) {
+        totalVariants++;
+        const p = art.plan({ ...draft, intent, name: '彰化模組_' + entry.base + '_' + part }, category, { base: entry.base, part });
+        assert.ok(p, category + '/' + entry.base + '/' + part);
+        assert.equal(p.base, entry.base);
+        assert.equal(p.part, part);
+        const res = art.validateAll(p);
+        assert.equal(res.ok, true, category + '/' + entry.base + '/' + part + ' failed: ' + JSON.stringify(res));
+        const c = surface();
+        assert.equal(art.draw(c, p, 0), true);
+        shapes.add(art.fingerprint(p, 0));
+      }
+    }
+  }
+  assert.equal(totalBases, 20);
+  assert.equal(totalVariants, 37);
+  assert.ok(shapes.size >= 30, 'expected diverse silhouettes, got ' + shapes.size);
+  // 工具類別不可透過 opts.base 覆寫伺服器核定用途；非法 base/part 必須拒絕
+  assert.equal(art.plan(draft, 'tool', { base: 'visit' }), null);
+  assert.equal(art.plan(draft, 'building', { base: '__proto__' }), null);
+  assert.equal(art.plan(draft, 'building', { base: 'temple', part: 'tile' }), null);
+  assert.equal(art.validate({ ...art.plan(draft), v: 2 }, 0).ok, false);
+  assert.equal(art.validate(art.plan(draft), 9).ok, false);
+});
+
+test('有界點陣快取支援重複繪製命中、雜湊去重與上限淘汰，不改變像素輸出', () => {
+  art.clearCache();
+  assert.deepEqual(art.cacheStats(), { size: 0, limit: 256, hits: 0, misses: 0 });
+  const p = art.plan(draft, 'building', { base: 'temple', part: 'swallowtail' });
+  const c1 = surface(), c2 = surface();
+  assert.equal(art.draw(c1, p, 0), true);
+  const s1 = art.cacheStats();
+  assert.equal(s1.size, 1);
+  assert.equal(s1.misses, 1);
+  assert.equal(s1.hits, 0);
+  assert.equal(art.draw(c2, JSON.parse(JSON.stringify(p)), 0), true);
+  const s2 = art.cacheStats();
+  assert.equal(s2.hits, 1);
+  assert.deepEqual(c2.pixels, c1.pixels);
+  const h1 = art.fingerprint(p, 0);
+  assert.match(h1, /^[a-f0-9]{8}$/);
+  assert.equal(art.fingerprint({ ...p, seed: p.seed }, 0), h1);
+
+  // 驗證快取容量上限（<= 256）不會隨大量組合無限膨脹
+  for (let i = 0; i < 300; i++) {
+    art.fingerprint({ ...p, seed: (p.seed + i) >>> 0 }, i % 4);
+  }
+  const s3 = art.cacheStats();
+  assert.ok(s3.size <= s3.limit && s3.size === 256, 'cache exceeded bound: ' + s3.size);
+  art.clearCache();
+  assert.equal(art.cacheStats().size, 0);
+});

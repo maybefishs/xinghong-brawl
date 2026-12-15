@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 require('../js/town-map.js');
 require('../js/world/items.js');
 require('../js/world/rules.js');
@@ -101,4 +103,63 @@ test('保護核心河川與橋面，不改原有可認領土地、地形與建�
   }
   assert.equal(lots,290);
   assert.equal(R.canPlace(w,definitions.light,20,24,'P'),'');
+});
+
+test('112 處地標真實／虛構分層與官方查核清冊一致，所有真實地標皆可追溯至審計文件', () => {
+  const auditMd = fs.readFileSync(path.join(__dirname, '../docs/world-art/changhua-landmarks-audit.md'), 'utf8');
+  const st = L.stats();
+  assert.deepEqual(
+    { total: st.total, geographic: st.geographic, fiction: st.fiction, unverified: st.unverified, protectedCells: st.protectedCells },
+    { total: 112, geographic: 103, fiction: 9, unverified: 0, protectedCells: 479 }
+  );
+  for (const b of L.list) {
+    assert.equal(L.byId(b.id), b);
+    assert.ok(auditMd.includes('`' + b.id + '`'), 'missing from audit doc: ' + b.id);
+    if (b.origin === 'fiction') {
+      assert.ok(b.n.includes('虛構'), b.id);
+      assert.equal(b.source, 'geography.js@3c2c9ab');
+    } else {
+      assert.equal(b.origin, 'geographic');
+      assert.ok(!b.n.includes('虛構'), b.id);
+      const docPath = b.source.split('#')[0];
+      assert.ok(docPath.startsWith('docs/world-art/'), b.source);
+      assert.ok(fs.existsSync(path.join(__dirname, '..', docPath)), docPath);
+    }
+  }
+  assert.equal(L.byId('nonexistent'), null);
+});
+
+test('跨區擴張與存檔衝突預檢偵測同層物件互撞、出生點阻塞與非法地區規格', () => {
+  const w = world();
+  // 同格地板層 + 主層合法（不互撞）；同層兩物件重疊必須攔截
+  w.apply({ e: 'o+', o: { id: 10, d: 'floor', x: 20, y: 24, ow: 'P' } });
+  w.apply({ e: 'o+', o: { id: 11, d: 'light', x: 20, y: 24, ow: 'P' } });
+  assert.deepEqual(L.conflicts(w), []);
+  w.apply({ e: 'o+', o: { id: 12, d: 'block', x: 19, y: 23, ow: 'P' } });
+  const overlapIssues = L.conflicts(w);
+  assert.ok(overlapIssues.some(i => i.kind === 'overlap' && i.id === 12 && i.other === 11 && i.cell === '20,24'));
+
+  // 出生點被實心物件或水域覆寫阻擋時必須攔截
+  const w2 = world();
+  w2.apply({ e: 'o+', o: { id: 20, d: 'block', x: 20, y: 24, ow: 'P' } });
+  const spawnIssues = L.conflicts(w2, { spawns: [[20, 24]] });
+  assert.ok(spawnIssues.some(i => i.kind === 'spawn' && i.cell === '20,24'));
+
+  // 區域擴張規格預檢
+  const good = L.auditRegion({
+    id: 'nantou_caotun', seed: 20261215, version: 1,
+    source: 'docs/world-art/changhua-landmarks-audit.md',
+    entry: [20, 24], bounds: { x0: 120, y0: 120, x1: 180, y1: 180 }
+  }, world());
+  assert.equal(good.ok, true);
+  assert.deepEqual(good.issues, []);
+
+  const bad = L.auditRegion({
+    id: 'BAD ID', seed: -1, version: 0, source: '',
+    entry: [0, Math.round(R.northY(0))], bounds: { x0: -20, y0: -20, x1: 20, y1: 20 }
+  }, world());
+  assert.equal(bad.ok, false);
+  for (const code of ['invalid-id', 'invalid-seed', 'invalid-version', 'missing-source', 'entry-solid-terrain', 'bounds-overlaps-old-lots']) {
+    assert.ok(bad.issues.includes(code), 'expected ' + code + ', got ' + JSON.stringify(bad.issues));
+  }
 });
