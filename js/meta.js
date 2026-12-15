@@ -68,6 +68,7 @@ window.Q = window.Q || {};
     await loadOnce('js/world/geography.js', 'geography');
     await loadOnce('js/world/interior.js', 'interior');
     await loadOnce('js/town.js', 'town');
+    await loadOnce('js/world/art.js', 'WorldArt');
     await loadOnce('js/world/life/studio.js');
     await loadOnce('js/world/research.js', 'research');
     await Promise.all([loadOnce('js/world/build.js', 'build'), loadOnce('js/world/play.js', 'play'), loadOnce('js/world/map.js', 'map')]);

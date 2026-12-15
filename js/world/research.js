@@ -4,15 +4,65 @@
   let state, panel, refresh, opening = false, generation = 0, clock = 0;
   const now = () => clock ? Math.floor(performance.now() + clock) : Date.now();
   const isOpen = () => opening || !!panel;
+  let paging = false, catching = false, loadedOlder = false, seen, epoch = 0;
+  function combine(rows, current = []) {
+    const unique = new Map(current.map(d => [d.id, d]));
+    for (const d of rows || []) unique.set(d.id, d);
+    return [...unique.values()];
+  }
+  // Keep the history cursor independent of the mutation sequence.
+  function merge(next) {
+    if (!next.page && (!state || !Number.isSafeInteger(next.revision))) {
+      state = next;
+      seen = next.revision;
+      return;
+    }
+    if (!state) return;
+    if (next.page === 'delta') {
+      state.catalog = combine(next.catalog, state.catalog);
+      seen = Math.max(seen, next.revision);
+      state.revision = Math.max(state.revision, seen);
+    } else if (next.page === 'older') {
+      state.catalog = combine(state.catalog, next.catalog);
+      state.before = next.before;
+      loadedOlder = true;
+    } else {
+      if (next.revision < state.revision) return;
+      const before = loadedOlder ? state.before : next.before;
+      state = { ...state, ...next, before, catalog: combine(next.catalog, state.catalog) };
+      if (seen === undefined) seen = next.revision;
+      if (seen < next.revision) void catchUp();
+    }
+  }
+  async function catchUp() {
+    if (catching) return;
+    const start = epoch;
+    catching = true;
+    try {
+      while (epoch === start && state && seen < state.revision) {
+        const since = seen;
+        await send({ action: 'page', since });
+        if (seen <= since) break;
+      }
+    } catch { /* next sync retries the same cursor */ }
+    finally { if (epoch === start) catching = false; }
+  }
+  async function loadMore() {
+    if (paging || !state?.before) return false;
+    const start = epoch;
+    paging = true;
+    try { return !!(await send({ action: 'page', before: state.before })).research; }
+    finally { if (epoch === start) paging = false; }
+  }
   function receive(next) {
-    state = next;
+    merge(next);
     clock = next.now - performance.now();
     scanAt = 0;
     refresh?.();
   }
-  function shared({ catalog, events, offer }) {
-    if (!state) return; // 首次登入的私人快照會補全，避免短暫露出舊帳號資料。
-    state = { ...state, catalog, events, offer };
+  function shared({ catalog, events, offer, revision, before }) {
+    if (!state) return;
+    merge({ ...state, catalog, events, offer, revision, before });
     refresh?.();
   }
   const send = request => op({ op: 'research', request });
@@ -31,6 +81,9 @@
   }
   function reset() {
     close();
+    epoch++;
+    paging = catching = loadedOlder = false;
+    seen = undefined;
     state = null;
     clock = scanAt = 0;
     targets = [];
@@ -49,7 +102,7 @@
     panel.style.cssText = 'position:fixed;inset:0;z-index:1000';
     for (const event of ['pointerdown', 'click']) panel.addEventListener(event, e => e.stopPropagation());
     document.querySelector('#town').append(panel);
-    refresh = Q.LIFE.mount(panel, { send, getState: () => state, getWallet: () => Q.prof.get(), close });
+    refresh = Q.LIFE.mount(panel, { send, loadMore, getState: () => state, getWallet: () => Q.prof.get(), close });
   }
 
   // 只在道具生效時搜尋，限制更新頻率；不修改迷霧、蓋章或資源狀態。
@@ -69,7 +122,8 @@
       }
       if (pick) targets.push({ ...pick, kind: 'visit', color: '#ffdc87' });
     }
-    if (active.survey > at) {
+    for (const kind of ['survey','timber']) {
+      if (!(active[kind] > at)) continue;
       let pick, best = Infinity;
       const cx = Math.floor(me.x), cy = Math.floor(me.y);
       for (let ring = 0; ring <= 32 && ring <= best + 1; ring++) {
@@ -78,12 +132,14 @@
           for (let x = cx - ring; x <= cx + ring; x += stride) {
             const d = distance(x, y);
             if (d >= best || !Q.WR.inWorld(x, y)) continue;
-            const item = Q.ITEMS.NODES[W.node(x, y)];
+            const node = W.node(x, y);
+            if (kind === 'timber' && node !== 'tree') continue;
+            const item = Q.ITEMS.NODES[node];
             if (item && !item.need) { best = d; pick = { x, y, n: item.n }; }
           }
         }
       }
-      if (pick) targets.push({ ...pick, kind: 'survey', color: '#83ffda' });
+      if (pick) targets.push({ ...pick, kind, color: kind === 'timber' ? '#ace477' : '#83ffda' });
     }
     scanAt = at + 400;
   }

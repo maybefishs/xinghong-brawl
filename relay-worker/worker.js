@@ -11,7 +11,9 @@
 //   送 {t:'hist', m:[{n,s,at}…]}（剛連上）、{t:'you', id}（自己在名單上的 id）、{t:'msg', n, s, at}
 //      {t:'stat', on:線上連線數, all:累計玩過人數, ppl:[{id, n, p}…]（在線名單，不含房號）}、{t:'inv', n:邀請人暱稱, r:房號}
 // 玩家檔案／成就／排行榜：HTTP JSON /api/*（見檔案後半 Players）
-import { Research, ResearchError } from './research.js';
+import { Research, ResearchError, validateResearch } from './research.js';
+import { WorldAI } from './world-ai.js';
+import { advance } from './society.js';
 import '../js/world/life/schedule.js';
 import '../js/world/items.js';   // 星鴻物語道具表（背包欄位、扣款鍵；和前端同一份）
 const { ITEMS, COLS } = globalThis.Q.ITEMS;
@@ -176,7 +178,8 @@ async function api(req, env, u) {
 }
 
 export class Players {
-  constructor(state) {
+  constructor(state, env) {
+    this.worldAI = new WorldAI(this, env);
     this.ctx = state; this.sql = state.storage.sql;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, key_hash TEXT NOT NULL, nick TEXT NOT NULL, avatar INTEGER NOT NULL DEFAULT 0, fav INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '',
@@ -210,6 +213,19 @@ export class Players {
       if (p === '/internal/research' && post) {
         const body = this.json(await req.text());
         this.lab ??= new Research(this, globalThis.Q.LIFE.schedule);
+        validateResearch(body);
+        if (!this.one('SELECT 1 FROM players WHERE id=?', body.actor)) throw new ResearchError('no_player', 404);
+        const { request, actor } = body;
+        if (request.action === 'design') {
+          const policy = await this.worldAI.design(actor, request);
+          return jres(this.lab.run(body, Date.now(), policy));
+        }
+        if (request.action === 'sync') {
+          try {
+            const policy = this.worldAI.policy();
+            this.ctx.storage.transactionSync(() => advance(this.lab, Date.now(), policy));
+          } catch { console.error('society: batch rolled back'); }
+        }
         return jres(this.lab.run(body));
       }
       if (p === '/internal/pay' && post) return jres(this.pay(this.json(await req.text())));   // 只有 Town 能呼叫（外部 /api/* 以外的路徑進不來）

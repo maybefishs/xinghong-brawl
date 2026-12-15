@@ -183,6 +183,8 @@ export class Town {
       if (now - r[1] > 1000) { r[0] = 0; r[1] = now; }
       if (++r[0] > RULE.opsPerSec) return ws.send(JSON.stringify({ t: 'err', q: m.q, e: 'busy' }));
       this.rate.set(a.id, r);
+      // Isolate slow read-only previews from the ordered town write queue.
+      if (m.op === 'research' && m.request?.action === 'design') return this.exec(ws, a, m);
       return (this.chain = this.chain.then(() => this.exec(ws, a, m)).catch((e) => console.error(e)));   // 回傳：動作做完前不讓物件休眠   // 一次只處理一個動作：驗證到寫入之間不會被別人插隊
     }
   }
@@ -327,11 +329,11 @@ export class Town {
         const result = await response.json();
         if (!response.ok || !result.state) fail(result.error || 'server');
         const { state, wallet, draft, replay } = result;
-        const { catalog, events, offer } = state;
-        const update = { t: 'research', catalog, events, offer };
+        const { catalog, events, offer, revision, before, publicCount } = state;
+        const update = { t: 'research', catalog: catalog.slice(0, publicCount ?? 0), events, offer, revision, before };
         // 仍保留完整私人回應供重連校正，公用資料沒改時不重複廣播。
         const publicKey = JSON.stringify(update);
-        if (this.lastResearch !== publicKey) {
+        if (m.request.action !== 'page' && m.request.action !== 'design' && this.lastResearch !== publicKey) {
           this.lastResearch = publicKey;
           this.cast(update, ws);
         }
