@@ -1,5 +1,13 @@
 # 星鴻物語交接紀錄
 
+## 2026-12-15 四層地圖生成器與動態視覺精靈圖集 BRAWL-20261215-061 / 062（`1215zh`）
+
+接續 `dcd0926`（`1215zg`），合入 `team/art` `8c75d7e`（`BRAWL-20261215-061-world-gen-atlas.md`），回復點保留 `dcd0926` 與 Worker `5b122939-a25e-465d-b63b-5d587e3dd07e`。
+
+- **四層地圖生成器與台灣多區擴張架構**：新增 [mapgen.js](../../js/world/mapgen.js)（無 DOM 依賴）、[taiwan-region-architecture.md](../../docs/world-art/taiwan-region-architecture.md) 與 [mapgen.test.js](../../test/mapgen.test.js)，依 `LANDMARK_POLICY.md` 實作 `geo → nature → protected → mods` 四層決定性合成、16×16 `chunk` 按需合成與雜湊快取、區域三態迷霧分離（`locked`/`unexplored`/`explored`），並登錄彰化與南台中／西南投／北雲林 3 處預備擴張區（全數通過 `auditRegion` 與 `validateRegionExpansion` 預檢，不覆寫既有 `OLD` 建地與地標保護格）。
+- **統一動態視覺解析與執行期有界精靈圖集**：[art.js](../../js/world/art.js) 在 100% 維持 v1（17 組）與 059（37 組）相容前提下，新增 `resolveVisual(entity)`（靜態白名單／7 類模組／4 類世界事件徽章 `market`/`trail`/`harvest`/`festival`，拒收外部 URL）、`drawVisual()` 與 `createAtlas()` 有界精靈圖集快取（預設 `256×256`＝64 槽位、內容雜湊去重與 LRU 槽位淘汰；離線 Chrome 實裝 41/64 槽位、0 外部請求，證據 `team/art/061-preview.png`）。
+- **獨立審查**：唯讀審查員 `f11cbdaf-d195-4129-bb91-30793adcffe7` 核對 `dcd0926..8c75d7e` 回報 `PASS`（0 P0/P1，0 觸及核心經濟／NPC／DB／權限規則與首頁載入）。
+
 ## 2026-12-15 地標官方分層與可組合像素庫擴充 BRAWL-20261215-059 / 060（`1215zg`）
 
 接續 `8dbb2dd`（`1215zf`），合入 `team/art` `db2f9a4`（`BRAWL-20261215-059-world-art-geo.md`），回復點保留 `8dbb2dd` 與 Worker `2cc950f9-1439-49a4-ad9f-e5b336fd62fb`。
