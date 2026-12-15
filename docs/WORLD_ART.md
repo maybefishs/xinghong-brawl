@@ -6,19 +6,20 @@
 
 先載入 `js/world/contract.js`，再載入 `js/world/art.js`。主控負責載入順序，Life 的工作室呼叫 `Q.WorldArt.render(canvas, definition, frame = 0)`。失敗回傳 false，保留既有圖示。伺服器仍負責審核配方與功能。
 
-- `plan(definition, category = 'tool')` 只用分類、固定底座、公開名稱、木石用量重建種子。預覽不需要 ID。伺服器已核定的用途對應工具底座，不讀擁有者、時鐘、亂數或網址。木石比重相等時選木材，色盤沿用共用契約的材質色。其他色層包含輪廓、局部陰影、反光及點綴色。
-- `draw(canvas, plan, frame)` 在 32 × 32 透明像素畫布依序繪製底座及受限配件。接點以左上角原點的整數像素定位，像素圖用等比例放大。frame 只接受 0 到 3，主畫面不新增排程。呼叫端可依既有節拍切換，靜態列表固定第 0 格，支援高光粒子、眼睛、葉芽、車輪與燈光等局部變化。
+- `plan(definition, category = 'tool', opts)` 只用分類、固定底座、公開名稱、木石用量重建種子。預覽不需要 ID。伺服器已核定的用途對應工具底座，不讀擁有者、時鐘、亂數或網址。木石比重相等時選木材，色盤沿用共用契約的材質色。其他色層包含輪廓、局部陰影、反光及點綴色。未傳 `opts` 時固定選取各分類第 1 個底座，完全維持 v1 17 組預設變體相容；非工具分類可透過 `opts.base`／`opts.part` 選用擴充台灣在地底座與相容配件。
+- `draw(canvas, plan, frame)` 在 32 × 32 透明像素畫布依序繪製底座及受限配件，內建有界掃描線色塊快取（LRU 上限 256 筆）與 FNV-1a 內容雜湊去重。接點以左上角原點的整數像素定位，像素圖用等比例放大。frame 只接受 0 到 3，主畫面不新增排程。呼叫端可依既有節拍切換，靜態列表固定第 0 格，支援高光粒子、眼睛、葉芽、車輪、燈籠與招潮蟹揮螯等局部變化。
+- `catalog()` 回傳凍結的 7 類 20 底座 37 變體目錄；`fingerprint(plan, frame)` 回傳去重用內容雜湊；`validate(plan, frame)` 與 `validateAll(plan)` 執行自動化美術一致性檢核（32×32 邊界、二值化透明純色色碼、非空像素占比、色數上限 ≤24、4 格動畫動態變化與輪廓穩定性）；`cacheStats()`／`clearCache()` 供效能與快取控管。
 - 需要保留特殊款時可另存 `{v, category, base, part, material, seed}`，一般工具直接由定義重建，不為每張配方存 PNG。現有種子算法、底座及配件順序要保留。後續有破壞性變更須另訂版本並維護 v1 重建途徑。
 
-|分類|底座|相容零件|
+|分類|底座（首項為 v1 預設）|相容零件|
 |---|---|---|
 |tool|survey、visit、both、timber|放大鏡、羅盤、地圖配羅盤、環紋配單葉或幼苗|
-|weapon|wand|星或月造型配飾|
-|building|shop|瓦頂或山牆|
-|furniture|chest|木蓋或金邊蓋|
-|vehicle|tram|行李架或集電架|
-|person|hiker|便帽或頭巾|
-|monster|jelly|嫩芽或花朵|
+|weapon|wand、blade|星或月造型配飾；鍛鐵刃配護手或紅穗|
+|building|shop、temple、booth|瓦頂或山牆；紅磚古廟配燕尾脊或琉璃瓦；夜市攤車配紅白遮棚或燈籠串|
+|furniture|chest、table、lantern_post|木蓋或金邊蓋；小吃木桌配茶壺或肉圓碗；懷舊燈柱配紅燈籠或木製路牌|
+|vehicle|tram、bus、scooter|行李架或集電架；彰化客運配路線燈箱或車頂冷氣；台式速克達配擋風鏡或外送箱|
+|person|hiker、vendor、artisan|便帽或頭巾；夜市頭家配廚師帽或汗巾；鹿港匠師配斗笠或護目鏡|
+|monster|jelly、crab|嫩芽或花朵；伸港招潮蟹配巨螯或貝殼冠|
 
 ## 特殊美術與中斷
 
@@ -26,4 +27,4 @@
 
 ## 驗證
 
-`node --test test/art.test.js` 驗證種子、版本、畫布邊界、色碼、動畫、非法組合及佇列持久化。已配置本機 Chrome 與測試目錄 Playwright 時執行 `node test/art-preview.cjs`，於隔離 QA 目錄的 `team/art/056-preview.png` 檢查 17 組變體。預覽以 4:3 測試畫面排列六欄，保留每張圖相同的正方形像素尺度。最後一行含重複圖以檢查一致性。繪圖時間包含大量像素讀回，不代表遊戲幀率。
+`node --test test/art.test.js` 驗證種子、版本、畫布邊界、色碼、動畫、非法組合、37 組擴充部件一致性、有界點陣快取去重及佇列持久化。已配置本機 Chrome 與測試目錄 Playwright 時執行 `node test/art-preview.cjs`，於隔離 QA 目錄的 `team/art/056-preview.png`（17 組 v1 預設變體）與 `team/art/059-preview.png`（全 37 組 7 類 20 底座變體）離線檢查零外部請求與視覺品質。繪圖時間包含大量像素讀回，不代表遊戲幀率。

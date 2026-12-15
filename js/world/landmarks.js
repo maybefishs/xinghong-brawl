@@ -156,12 +156,46 @@
   const at = (x, y) => Number.isInteger(x) && Number.isInteger(y) && R.inWorld(x, y) ? protectedCells.get(key(x, y)) : undefined;
   const lotTouches = (lx, ly) => lots.has(R.lotKey(lx, ly));
   const checkedSource = 'docs/world-art/changhua-transit-geo-audit.md';
-  // 只宣告已有查核依據的交通來源。其餘沿用遊戲地理，不把縮尺座標或虛構商店當作實景認證。
+  const auditSource = 'docs/world-art/changhua-landmarks-audit.md';
+  // 已逐筆對照官方公開來源查核之 92 處彰化真實地標（未列於此且非交通／虛構者自動維持 unverified，不標實景認證）
+  const AUDITED_SECTIONS = Object.freeze({
+    // 古蹟、宗教廟宇、文化館與歷史聚落（28）
+    buddha: 'heritage', bagua_arch: 'heritage', confucius_temple: 'heritage', roundhouse: 'heritage',
+    'lukang-street': 'heritage', lukang_mazu: 'heritage', lukang_longshan: 'heritage', daodong: 'heritage',
+    shengang_fuan: 'heritage', clam_barracks: 'heritage', fuxing_granary: 'heritage', yiyuan_mansion: 'heritage',
+    hushanyan_temple: 'heritage', bagua_kiln: 'heritage', baozang_temple: 'heritage', xingxian_academy: 'heritage',
+    police_museum: 'heritage', yusan_hall: 'heritage', luocuo_church: 'heritage', shunze_temple: 'heritage',
+    gushan_temple: 'heritage', qingshuiyan_temple: 'heritage', beidou_dianan: 'heritage', beidou_redbrick_mkt: 'heritage',
+    erlin_cane_hall: 'heritage', erlin_renhe: 'heritage', zhutang_cihang: 'heritage', zhutang_banyan: 'heritage',
+    // 醫療院所（7）
+    cch_hospital: 'medical', showchwan_ch: 'medical', cb_showchwan: 'medical', lukang_cch: 'medical',
+    yl_cch_hospital: 'medical', changhua_mohw_hosp: 'medical', erlin_cch: 'medical',
+    // 大專院校與特色校園（4）
+    ncue_campus: 'campus', ctu_campus: 'campus', dayeh_uni: 'campus', cundong_library: 'campus',
+    // 產業園區與企業總部（7）
+    ind_quanxing: 'industry', ind_changbin: 'industry', ind_fuxing: 'industry', chengshin_hq: 'industry',
+    mingdao_greenway: 'industry', erlin_tech_park: 'industry', fangyuan_ind: 'industry',
+    // 觀光景點、濕地漁港、觀光工廠、夜市與步道（46）
+    skybridge_rail: 'tourism', jingcheng_nightmarket: 'tourism', glass_museum: 'tourism', karisen_rainbow: 'tourism',
+    white_dolphin_house: 'tourism', fiddler_crab_shore: 'tourism', rouzongjiao_beach: 'tourism', cookie_academy: 'tourism',
+    dairy_village: 'tourism', maxing_carousel: 'tourism', jasmine_hall: 'tourism', tiaoshui_trail: 'tourism',
+    lychee_park: 'tourism', baiguoshan_park: 'tourism', tengshan_trail: 'tourism', longdeng_park: 'tourism',
+    double_heart_pond: 'tourism', jinchang_cafe: 'tourism', chengmei_garden: 'tourism', mushroom_tribe: 'tourism',
+    sugar_factory: 'tourism', wu_dough_museum: 'tourism', military_plane_park: 'tourism', xihu_market: 'tourism',
+    nanxin_mural: 'tourism', tianzhong_kiln: 'tourism', loho_socks_museum: 'tourism', taiwan_socks_museum: 'tourism',
+    babao_canal_park: 'tourism', yuanquan_story_house: 'tourism', monkey_edu_hall: 'tourism', beidou_river_park: 'tourism',
+    flower_garden: 'tourism', yixin_garden: 'tourism', tenway_glasshouse: 'tourism', rice_castle: 'tourism',
+    baibao_village: 'tourism', xizhou_park: 'tourism', wanjing_garden: 'tourism', deer_world: 'tourism',
+    lighthouse: 'tourism', wanggong_bow_bridge: 'tourism', fangyuan_skywalk: 'tourism', taixi_mural: 'tourism',
+    xigang_harbor: 'tourism', zhutang_kapok: 'tourism',
+  });
+  // 只宣告已有查核依據的官方來源。虛構據點明確標為 fiction，未查核項目維持 unverified。
   const list = Object.freeze(landmarks.map(b => {
     const type = b.cat || (b.id.startsWith('gas_') ? 'fuel' : b.id);
     const transport = ['station', 'bus', 'minsheng'].includes(type);
     const fictional = type === 'fuel' || b.id.startsWith('lukang_shop_');
-    const source = transport ? checkedSource : 'geography.js@3c2c9ab';
+    const audited = !fictional && !transport && Object.hasOwn(AUDITED_SECTIONS, b.id);
+    const source = transport ? checkedSource : audited ? auditSource + '#' + AUDITED_SECTIONS[b.id] : 'geography.js@3c2c9ab';
     const interactions = ['visit'];
     if (b.enter) interactions.push('enter');
     if (type === 'bus' || type === 'station') interactions.push('transit');
@@ -169,7 +203,7 @@
       ...b, state: R.locked(...b.door) ? 'closed' : 'open', n: fictional ? b.n + '（虛構）' : b.n, door: Object.freeze([...b.door]), type, version: 1,
       zone: transport ? 'public' : 'protected', protection: 'fixed',
       expansion: Object.freeze([]), spawn: 'region-open', interactions: Object.freeze(interactions),
-      origin: fictional ? 'fiction' : transport ? 'geographic' : 'unverified', source
+      origin: fictional ? 'fiction' : (transport || audited) ? 'geographic' : 'unverified', source
     });
     if (ids.has(b.id)) throw new Error('地標 ID 重複 ' + b.id);
     ids.set(b.id, entry);
@@ -224,16 +258,93 @@
       default: return true;
     }
   }
-  // 候選版本搭配完整舊存檔跑預檢。呼叫端須先拒絕有衝突的版本，不能複寫玩家資料。
-  function conflicts(W) {
+  // 候選版本搭配完整舊存檔跑預檢（受保護格、同層物件互撞、出生點可通行）。呼叫端須先拒絕有衝突的版本，不能複寫玩家資料。
+  function conflicts(W, opts) {
     const issues = [];
-    for (const o of W.objs.values()) if (blockedObject(W, o)) issues.push({ kind: 'object', id: o.id });
-    for (const k of W.tiles.keys()) if (reserved(...k.split(',').map(Number))) issues.push({ kind: 'tile', id: k });
+    const seen = new Map();
+    const spawnList = [M.spawn, ...(Array.isArray(opts?.spawns) ? opts.spawns : [])];
+    const spawnKeys = new Set(spawnList.filter(p => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1])).map(p => p[0] + ',' + p[1]));
+    const reportedSpawn = new Set();
+    for (const o of W.objs.values()) {
+      if (blockedObject(W, o)) issues.push({ kind: 'object', id: o.id });
+      if (!o || !Object.hasOwn(W.defs, o.d)) continue;
+      const def = W.defs[o.d];
+      const layer = R.layerOf(def);
+      const isSolid = R.solidDef(def);
+      for (const [x, y] of R.cells(def, o.x, o.y)) {
+        const cell = x + ',' + y;
+        const lk = layer + ':' + cell;
+        if (seen.has(lk)) {
+          issues.push({ kind: 'overlap', id: o.id, other: seen.get(lk), cell });
+        } else {
+          seen.set(lk, o.id);
+        }
+        if (isSolid && spawnKeys.has(cell) && !reportedSpawn.has(cell + ':' + o.id)) {
+          reportedSpawn.add(cell + ':' + o.id);
+          issues.push({ kind: 'spawn', id: o.id, cell });
+        }
+      }
+    }
+    for (const [k, tv] of W.tiles.entries()) {
+      const [x, y] = k.split(',').map(Number);
+      if (reserved(x, y)) issues.push({ kind: 'tile', id: k });
+      if (spawnKeys.has(k) && typeof tv === 'number' && R.SOLID_T.has(tv)) {
+        issues.push({ kind: 'spawn', id: k, cell: k });
+      }
+    }
     for (const k of W.lots.keys()) {
       const [lx, ly] = k.split(',').map(Number);
       if (denies(W, { e: 'l', lx, ly })) issues.push({ kind: 'lot', id: k });
     }
+    if (Array.isArray(opts?.spawns)) {
+      for (const p of opts.spawns) {
+        if (!Array.isArray(p) || !Number.isInteger(p[0]) || !Number.isInteger(p[1]) || !R.inWorld(p[0], p[1])) {
+          issues.push({ kind: 'spawn', id: String(p), cell: String(p) });
+        } else if (typeof W.solid === 'function' && W.solid(p[0], p[1])) {
+          const cell = p[0] + ',' + p[1];
+          if (![...reportedSpawn].some(s => s.startsWith(cell + ':'))) issues.push({ kind: 'spawn', id: cell, cell });
+        }
+      }
+    }
     return issues;
   }
-  Q.LANDMARKS = Object.freeze({ list, at, discovery, zone, lotTouches, reserved, denies, conflicts, stop });
+  // 區域擴張離線預檢（依 LANDMARK_POLICY.md）：固定種子、區域版本、來源、合法可通行入口與保護／舊建地無衝突。
+  function auditRegion(spec, W) {
+    const issues = [];
+    if (!spec || typeof spec !== 'object') return Object.freeze({ ok: false, issues: Object.freeze(['invalid-spec']) });
+    if (typeof spec.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{1,31}$/.test(spec.id)) issues.push('invalid-id');
+    if (!Number.isSafeInteger(spec.seed) || spec.seed < 0) issues.push('invalid-seed');
+    if (!Number.isSafeInteger(spec.version) || spec.version < 1) issues.push('invalid-version');
+    if (typeof spec.source !== 'string' || !spec.source.trim()) issues.push('missing-source');
+    if (!Array.isArray(spec.entry) || spec.entry.length !== 2 || !Number.isInteger(spec.entry[0]) || !Number.isInteger(spec.entry[1])) {
+      issues.push('invalid-entry');
+    } else {
+      const [ex, ey] = spec.entry;
+      if (!R.inWorld(ex, ey)) issues.push('entry-out-of-world');
+      else if (R.SOLID_T.has(R.baseTile(ex, ey))) issues.push('entry-solid-terrain');
+      else if (at(ex, ey) && !at(ex, ey).ground) issues.push('entry-on-landmark');
+      else if (W && typeof W.solid === 'function' && W.solid(ex, ey)) issues.push('entry-blocked');
+    }
+    if (spec.bounds) {
+      const { x0, y0, x1, y1 } = spec.bounds;
+      if (![x0, y0, x1, y1].every(Number.isInteger) || x0 >= x1 || y0 >= y1) {
+        issues.push('invalid-bounds');
+      } else {
+        const overlapsOld = x0 < R.OLD.x1 && x1 > R.OLD.x0 && y0 < R.OLD.y1 && y1 > R.OLD.y0;
+        if (overlapsOld && !spec.allowOldOverlap) issues.push('bounds-overlaps-old-lots');
+      }
+    }
+    return Object.freeze({ ok: issues.length === 0, issues: Object.freeze(issues) });
+  }
+  const byId = id => ids.get(id) || null;
+  const summary = Object.freeze({
+    total: list.length,
+    geographic: list.filter(b => b.origin === 'geographic').length,
+    fiction: list.filter(b => b.origin === 'fiction').length,
+    unverified: list.filter(b => b.origin === 'unverified').length,
+    protectedCells: protectedCells.size,
+    protectedLots: lots.size,
+  });
+  const stats = () => summary;
+  Q.LANDMARKS = Object.freeze({ list, at, byId, stats, discovery, zone, lotTouches, reserved, denies, conflicts, auditRegion, stop });
 })(typeof window !== 'undefined' ? window.Q : globalThis.Q);
