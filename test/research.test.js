@@ -496,6 +496,7 @@ function industry(t) {
     send:s=>sent.push(JSON.parse(s)) };
   const gateway = { async fetch(url, options) {
     const delivery = url.endsWith('/resupply');
+    if (!delivery && typeof mode==='function') return mode();
     if (delivery) {
       calls.push(JSON.parse(options.body).receipts);
       if (mode==='slow') { t.mock.timers.tick(65000); throw Error('timeout'); }
@@ -807,5 +808,27 @@ test('休眠後錯站連發不啟動居民工作，仍受40ms限制，合法移�
   assert.equal(w.broadcast.filter(m=>m.t==='mv').length,1);
   assert.equal(w.calls.length,0);
   await move({x:24.5,y:28.5});
+  assert.equal(w.calls.length,1);
+});
+
+test('班次查詢超過一分鐘仍只排一次，失敗後再等完整冷卻',async t=>{
+  const w=industry(t);
+  w.registerDesign(); await w.wake(); w.empty(); w.due();
+  let count=0;
+  const gate=Promise.withResolvers();
+  w.mode=()=>{ ++count; return gate.promise; };
+  const move=()=>w.town.webSocketMessage(w.ws,JSON.stringify({t:'mv',x:24.5,y:28.5,d:1,m:0}));
+  const first=move();
+  await Promise.resolve();
+  t.mock.timers.tick(65000);
+  const other=move();
+  gate.resolve(Response.json({error:'server'},{status:503}));
+  await Promise.all([first,other]);
+  assert.equal(count,1);
+  assert.equal(w.town.nextShift,Date.now()+60000);
+  w.mode='';
+  t.mock.timers.tick(59960); await move();
+  assert.equal(w.calls.length,0);
+  t.mock.timers.tick(40); await move();
   assert.equal(w.calls.length,1);
 });

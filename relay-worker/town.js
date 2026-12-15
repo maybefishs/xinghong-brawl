@@ -165,11 +165,12 @@ export class Town {
       if (now - (a.saved || 0) > 5000) this.save(a);
       ws.serializeAttachment(a);
       // Hibernated sockets resume without another auth. Reconcile on first movement.
-      const wake = !invalid && (this.nextShift == null || now >= this.nextShift);
+      const wake = !invalid && !this.shiftPending && (this.nextShift == null || now >= this.nextShift);
       if (wake) {
-        this.nextShift = now + RETRY_MS;
+        this.shiftPending = true;
         this.chain = this.chain.then(() => this.exec(ws,a,{op:'research',request:{action:'sync'}},true))
-          .catch(() => console.error('resident sync deferred'));
+          .catch(() => console.error('resident sync deferred'))
+          .finally(() => { this.shiftPending = false; });
       }
       this.cast({ t: 'mv', id: a.id, x: a.x, y: a.y, d: a.d, m: a.m, ride }, ws);
       if (wake) return this.chain;
@@ -410,6 +411,7 @@ export class Town {
       for (const [w, a] of this.peers()) if (a.id !== who && wal[a.id]) try { w.send(JSON.stringify({ t: 'wal', wal: wal[a.id] })); } catch (e) { /* 關閉中 */ }
       if (P.ev.length) this.cast({ t: 'w', ev: P.ev, by: who });
     } catch (e) {
+      if (background) this.nextShift = Date.now() + RETRY_MS;
       if (!(e instanceof WErr)) console.error(e);
       reply({ t: 'err', op: m.op, e: e instanceof WErr ? e.code : 'server' });
     }
