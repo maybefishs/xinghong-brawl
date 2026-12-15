@@ -4,7 +4,7 @@
 
 ## 研究接口
 
-Town WebSocket 沿用 t=op、op=research、q、request。request 為以下互斥物件。Town 只傳認證得到的 actor 和原封 request 至 Players 的 POST /internal/research，外網不可直連。Players 回傳成功 {state,wallet?,draft?,replay?} 或非 2xx {error}。對本人回應 {t:'ok',q,research:state,wal:wallet,draft?,replay?}。同步以 {t:'research',catalog,events,offer} 廣播，不含私人庫存。重連送 sync。錯誤沿用 err 與 e。
+Town WebSocket 沿用 t=op、op=research、q、request。request 為以下互斥物件。Town 只傳認證得到的 actor 和原封 request 至 Players 的 POST /internal/research，外網不可直連。Players 回傳成功 {state,wallet?,draft?,replay?} 或非 2xx {error}。對本人回應 {t:'ok',q,research:state,wal:wallet,draft?,replay?}。同步以 {t:'research',catalog,events,offer,revision,before} 廣播，不含私人庫存。重連送 sync。錯誤沿用 err 與 e。
 
 - {action:'sync'} 讀取快照。可喚醒一次受冷卻限制的居民決策，只能消耗居民自己的庫存。
 - {action:'design',name,intent,budget} 只預覽。名稱 2 至 16 字中英數，intent 取 intents，budget 為 2 至 6 單位，both 至少 3。規劃器在預算內選材、組合效果與圖示。
@@ -14,7 +14,7 @@ Town WebSocket 沿用 t=op、op=research、q、request。request 為以下互斥
 - {action:'barter',id,rid} id 為當前居民報價的 iid，自願用明示材料交換該實例。
 - rid 由客戶端產生 12 至 64 位 ASCII 英數、底線或連字號，同人同請求重送只回最新狀態，異內容重用拒絕。
 
-state = {catalog:Definition[],instances:Instance[],active:{survey?:截止時間,visit?:截止時間},events:Event[],offer:null|{iid,defId,cost},now}。wallet 沿用 {coins,mats,bag}。整合驗證版暫限 61 筆玩家與 3 筆居民定義，每人 6 筆設計、24 件實例，公開最近 12 筆事件。達限拒絕新增，停用不刪紀錄。正式擴容前須改用分頁或增量同步。歷史分開持久化。Definition = {id,version,name,creator,intent,budget,cost,components,icons,createdAt,firstAt,enabled}。draft 至少提供 name,intent,budget,cost,components,icons。cost 為非空 {wood?:正整數,stone?:正整數}。components 為 [{kind,seconds}]，僅本人使用一次且無產出，icons 為 1 至 2 個現有道具鍵，依 items 圖集疊合，無碰撞。Instance = {iid,defId,version}，owner 由伺服器私有存放。Event = {at,source,reason,impact}，公開只呈現可公開資訊。定義 ID 獨立命名空間，實例固定版本，舊版不可原地覆寫。
+state = {catalog:Definition[],instances:Instance[],active:{survey?:截止時間,visit?:截止時間,timber?:截止時間},events:Event[],offer:null|{iid,defId,cost},now}。wallet 沿用 {coins,mats,bag}。容量以 WORLD_V1 為準，合計 2,048 筆，居民預留 4 個用途。每位創作者上限 12，背包 24 件，單頁 24 筆，最近 12 則公開事件。舊定義按原順序補索引，不改 ID、來源或實例。達限拒絕新增，停用保留紀錄。歷史分開持久化。Definition = {id,version,name,creator,intent,budget,cost,components,icons,createdAt,firstAt,enabled}。draft 至少提供 name,intent,budget,cost,components,icons。cost 為非空 {wood?:正整數,stone?:正整數}。components 為 [{kind,seconds}]，僅本人使用一次且無產出，icons 為 1 至 2 個現有道具鍵，依 items 圖集疊合，無碰撞。Instance = {iid,defId,version}，owner 由伺服器私有存放。Event = {at,source,reason,impact}，公開只呈現可公開資訊。定義 ID 獨立命名空間，實例固定版本，舊版不可原地覆寫。
 
 ## 世界資料與責任
 
@@ -32,3 +32,10 @@ Core 負責 relay-worker/worker.js、relay-worker/research.js 及 test/research*
 - state.catalog 為最新一頁加本人持有及報價必要定義。state.revision 為非負變更序號，state.before 為下一頁正整數游標或 null。唯讀 {action:'page',before} 查較舊頁，或 {action:'page',since} 依非負序號查增量。後者 state.revision 為已交付位置，state.more 表示尚有增量，停用以 enabled=false 表示。首次製作及啟停都算變更。廣播只傳公開欄位，所有人重連可重建。既有角色、物品與地圖不變。
 - Life 維護 relay-worker/society.js 匯出 advance(lab, now, policy = {})。主控於 Players 同步喚醒時在獨立 transactionSync 呼叫，有限批次依時間結算，不補無限步。policy 可選 need 為 survey/visit/both、event 為 market/trail，只能影響選擇。使用 lab.db.one/all、lab.sql.exec、lab.event、lab.craft/use、lab.definition。新增固定居民 npc:lin、npc:yu，Core 讓兩人共用 lab_resident 存量及原扣款使用機制。所有 NPC 不能由連線冒用。規則版仍能交易、使用玩家新定義與生產，保留小米管道。
 - Art 維護 js/world/art.js，工作室前才載入。Q.WorldArt.render(canvas, definition) 畫固定種子像素外觀，definition 可為無 id 預覽。Life 在工作室各卡呼叫，無模組保留原圖。Life 登錄傳預覽的 cost.wood，配方頁呼叫 mount 傳入的 async loadMore()，依 getState().before 判斷。主控負責 js/world/research.js、meta、Town、Players、Provider、契約、整合及 CI。
+
+### 讀取一致性
+
+- 最新頁前段為公用配方，補入報價後由 publicCount 劃界。其後僅附本人背包與最近登錄所需定義。廣播不得傳後段、實例、效果或錢包。舊頁和增量用 page='older' 或 'delta' 區分，不廣播。
+- 既有列表的 before 僅由 older 更新，補到 null 為止。增量以 revision 續傳並依 ID 覆蓋。工作室關閉時延後補抓。舊版無 revision 的連線只走原快照及原始選材。
+- 登錄仍由伺服器推導。選材 wood 是玩家可以指定的合法設計變數，不能注入價格、秒數、程式或身分。模型只協助挑選，不是登錄權限來源。
+- 模組外觀依 [WORLD_ART](WORLD_ART.md) 取原料、用途、種子與版本，沒有新增實例圖片欄位。

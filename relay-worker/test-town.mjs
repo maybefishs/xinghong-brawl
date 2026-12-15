@@ -600,6 +600,37 @@ t('研究工作室：兩人同步、權限、實例、帳本與重送', async ()
     }
   } finally { a.ws.close(); b.ws.close(); again?.ws.close(); }
 });
+t('八人同時同步與設計，公開新增不帶私有實例', async () => {
+  const clients = [];
+  try {
+    const tokens = await Promise.all(Array.from({length:8}, (_,i)=>reg('巡遊'+i,i)));
+    for (const token of tokens) clients.push(open(token));
+    const joined=await Promise.all(clients.map(c=>c.wait('init')));
+    assert.equal(new Set(joined.map(m=>m.you)).size,8);
+    const times=[];
+    const call=async(c,request)=>{
+      const start=performance.now();
+      const msg=await op(c,{op:'research',request});
+      assert.equal(msg.t,'ok',msg.e);
+      times.push(performance.now()-start);
+      return msg;
+    };
+    const states=await Promise.all(clients.map(c=>call(c,{action:'sync'})));
+    const spec={name:'巡林'+Date.now().toString(36),budget:4,intent:'timber'};
+    const designs=await Promise.all(clients.map(c=>call(c,{action:'design',...spec})));
+    for (const d of designs) assert.deepEqual(d.draft,designs[0].draft);
+    const posted=await call(clients[0],{action:'register',...spec,wood:designs[0].draft.cost.wood,rid:crypto.randomUUID()});
+    const peers=await Promise.all(clients.slice(1).map(c=>c.wait('research',3000,m=>m.revision===posted.research.revision)));
+    for (const m of peers) {
+      assert.ok(m.catalog.some(d=>d.name===spec.name));
+      assert.deepEqual(Object.keys(m).sort(),['before','catalog','events','offer','revision','t']);
+    }
+    times.sort((a,b)=>a-b);
+    console.log(JSON.stringify({connections:clients.length,commands:times.length,fanout:peers.length,
+      maxSyncBytes:Math.max(...states.map(m=>Buffer.byteLength(JSON.stringify(m)))),
+      p50Ms:Math.round(times[Math.floor(times.length/2)]),maxMs:Math.round(times.at(-1)),includesTestDelayMs:130}));
+  } finally { for (const c of clients) c.ws.close(); }
+});
 let fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, e.stack); }

@@ -115,14 +115,14 @@ test('timeout returns rules and consumes one reservation',async t=>{
   assert.deepEqual(p.worldAI.usage(),{attempts:1,accepted:0});
 });
 
-async function cycle(t,provider) {
+async function cycle(t,provider, budget=design.budget) {
   const {p,op,db}=setup(t,provider);
   // Enter town, trade the opening stock and advance the resident's market cooldown.
   const opening=await op({action:'sync'},B);
   await op(act('barter',opening.state.offer.iid),B);
   await op(act('use',opening.state.offer.iid),B);
   p.sql.exec("UPDATE lab_resident SET nextAt=nextAt-60001 WHERE id='npc:mi'");
-  const input={...design,name:'鹿港潮汐鏡'};
+  const input={...design,budget,name:'鹿港潮汐鏡'};
   const {draft}=await op(input);
   t.diagnostic(JSON.stringify(p.worldAI.usage()));
   assert.equal(p.worldAI.usage().accepted,1);
@@ -150,7 +150,36 @@ async function cycle(t,provider) {
   const report={draft,offline,usage:p.worldAI.usage(),dbBytes:db.prepare('PRAGMA page_count').get().page_count*db.prepare('PRAGMA page_size').get().page_size};
   t.diagnostic(JSON.stringify(report));
 }
+test('an expensive but legal design never gives the merchant extra stock',async t=>{
+  const {p,op}=setup(t,local(()=>good.replace('3','5')));
+  const start=await op({action:'sync'},B);
+  await op(act('barter',start.state.offer.iid),B);
+  p.sql.exec("UPDATE lab_resident SET nextAt=nextAt-60001 WHERE id='npc:mi'");
+  const {draft}=await op(design);
+  assert.equal(draft.cost.wood,5);
+  const added=await op({...design,wood:draft.cost.wood,action:'register',rid:crypto.randomUUID()});
+  const def=added.state.catalog.find(d=>d.name===design.name);
+  await op(act('craft',def.id));
+  const state=(await op({action:'sync'})).state;
+  assert.notEqual(state.offer?.defId,def.id);
+  assert.equal(p.one("SELECT COUNT(*) n FROM lab_units WHERE owner='npc:mi' AND defId=?",def.id).n,0);
+  assert.ok(p.one("SELECT wood FROM lab_resident WHERE id='npc:mi'").wood>=0);
+});
+
 test('Players design → craft → use → sync → resident trade → offline settlement',t=>cycle(t,local(()=>good)));
+
+test('free binding response format and disabled account expiry are enforced at boundary',async t=>{
+  const env = { WORLD_PROVIDER:'cloudflare', WORLD_FREE_ONLY:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    WORLD_BILLING:'disabled', WORLD_FREE_UNTIL:Date.now()+60000,
+    AI:{ async run(model, data) {
+      assert.equal(model,env.WORLD_FREE_ONLY);
+      assert.equal(data.max_tokens,80);
+      assert.equal(data.messages.length,1);
+      assert.doesNotMatch(data.messages[0].content,/鹿港潮汐鏡/);
+      return {choices:[{message:{content:'```json\n{"wood":3,"need":"visit","event":"trail"}\n```'}}]};
+    }} };
+  await cycle(t,env);
+});
 
 if (process.env.BRAWL_LOCAL_MODEL) test('offline model via real Players entry',async t=>{
   const child=require('node:child_process').spawn('python',['-X','utf8','dev/team/local-model.py',process.env.BRAWL_LOCAL_MODEL],{stdio:['pipe','pipe','inherit'],windowsHide:true});
@@ -158,10 +187,13 @@ if (process.env.BRAWL_LOCAL_MODEL) test('offline model via real Players entry',a
   const lines=require('node:readline').createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const read=async()=>JSON.parse((await lines.next()).value);
   t.diagnostic(JSON.stringify(await read()));
+  // The market owns three of each material. A total of four lets it
+  // fulfill every legal choice without minting stock or assuming a model answer.
+  const budget=4;
   await cycle(t,local(async prompt=>{
-    child.stdin.write(JSON.stringify(prompt)+'\n');
+    child.stdin.write(JSON.stringify({prompt,budget})+'\n');
     const generated=await read();
     t.diagnostic(JSON.stringify(generated));
     return generated.text;
-  }));
+  }),budget);
 });
