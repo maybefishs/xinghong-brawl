@@ -1,5 +1,13 @@
 # 星鴻物語交接紀錄
 
+## 2026-12-15 地標官方分層與可組合像素庫擴充 BRAWL-20261215-059 / 060（`1215zg`）
+
+接續 `8dbb2dd`（`1215zf`），合入 `team/art` `db2f9a4`（`BRAWL-20261215-059-world-art-geo.md`），回復點保留 `8dbb2dd` 與 Worker `2cc950f9-1439-49a4-ad9f-e5b336fd62fb`。
+
+- **真實地理與地標保護**：新增 [changhua-landmarks-audit.md](../../docs/world-art/changhua-landmarks-audit.md) 逐筆查核彰化 112 處地標（`103 geographic` / `9 fiction` / `0 unverified`，既有座標 SHA-256 `be764c4796...` 不變）；`Q.LANDMARKS.conflicts(W, opts)` 強化同層物件互撞與出生點阻塞偵測，新增只讀 `auditRegion(spec, W)`、`byId(id)`、`stats()`。
+- **可組合像素美術與快取**：[art.js](../../js/world/art.js) 在 100% 維持 v1 預設 17 組種子與像素相容的前提下，擴充至 7 類 20 底座 37 組台灣在地模組變體；新增 LRU 256 筆有界掃描線快取、`fingerprint()` 雜湊去重、`catalog()` 目錄與 `validate()`／`validateAll()` 自動一致性檢核（1,480 影格 0 錯誤，離線 Chrome 0 外部請求，證據 `team/art/059-preview.png`）。
+- **獨立審查**：唯讀審查員 `1face44f-e5d5-409e-b239-daad251514f7` 核對 `8dbb2dd..db2f9a4` 回報 `PASS`（0 P0/P1，0 觸及核心經濟／NPC／DB／權限規則與首頁載入）。
+
 ## 2026-12-15 居民外出與回放 BRAWL-20261215-058
 
 接續 e24f583，整合席依 [憲章](../../docs/WORLD_CHARTER.md)、[共用契約](../../docs/CONTENT_SCHEMA.md) 與 GUIDE 執行，僅推 team/integration，main 3c2c9ab 不變。未部署。新任務請重新取得租約。
