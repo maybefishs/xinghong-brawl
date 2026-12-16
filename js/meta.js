@@ -80,11 +80,9 @@ window.Q = window.Q || {};
   function prefetchTown() {
     if (prefetched || !Q.kaiOpen() || $('#title').hidden || navigator.connection?.saveData) return;
     prefetched = true;
-    for (const [path] of TOWN_STAGES.flat()) {
-      const l = document.createElement('link');
-      l.rel = 'prefetch'; l.crossOrigin = 'anonymous'; l.href = path + '?v=' + VER;   // 跟 loadOnce 同網址、同 CORS 模式，才會用到同一份快取
-      document.head.append(l);
-    }
+    // 用 fetch 不用 <link rel=prefetch>：預載失敗不能觸發 index.html 的「CDN 壞了就整頁重載」error 監聽，失敗就算了。
+    // 同網址、同 CORS 模式（跟 loadOnce 的 crossorigin=anonymous 一樣），HTTP 快取與 Service Worker 都會留給之後真的載入用。
+    for (const [path] of TOWN_STAGES.flat()) fetch(path + '?v=' + VER, { mode: 'cors', credentials: 'same-origin', priority: 'low' }).catch(() => {});
   }
   const idle = (f) => setTimeout(() => (window.requestIdleCallback || setTimeout)(f, { timeout: 4000 }), 5000);
   const worldLock = () => { const w = $('#btnWorld'), open = Q.kaiOpen(); w.classList.toggle('soon', !open); w.setAttribute('aria-disabled', String(!open)); $('#btnWorld small').textContent = open ? '小鎮開放中' : '劇情通關後解鎖'; };

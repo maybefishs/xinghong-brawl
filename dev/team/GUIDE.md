@@ -20,6 +20,7 @@
 - 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。3D 模型要先減面、壓縮，遠景用平面圖代替。
 - `.blend`、`.psd` 等原始檔與超過 10 MB 的檔案不進 repo，原始檔放 Google Drive `xinghong-art/`，repo 只收壓縮後的成品。
 - 超過預算先拆小或改按需載入，不直接調高數字。真的要調，在任務檔寫原因並經獨立審查。
+
 ## 開工前
 
 1. 用 git config --local --get brawl.workflowRoot 找共用目錄。依序讀 rules/README.md、社宅APP-backlog.md、tasks 中本專案未完成項目，再讀 rules/model-dispatch.md、shared-task-protocol.md 與本文件。核對原始需求、近期交接與實際分支，已發布的不重做。
