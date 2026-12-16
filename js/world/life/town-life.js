@@ -119,7 +119,8 @@
     function spot(r, key) {
       const p = P[key], i = RES.indexOf(r);
       if (p.hide || p.home) return p;
-      const q = p.sit ? { x: p.x + (i % 2 ? 0.45 : -0.45), y: p.y } : { x: p.x + Math.cos(i * 1.047) * 0.75, y: p.y + Math.sin(i * 1.047) * 0.45 };
+      // 同一地點錯開兩排（單號後排、雙號前排），同排相隔 1.6 格，頭上的名字標籤才不會疊在一起
+      const q = p.sit ? { x: p.x + (i % 2 ? 0.45 : -0.45), y: p.y } : { x: p.x + (i - 2.5) * 0.8, y: p.y + (i % 2 ? 0.5 : -0.3) };
       return grid.open(q.x, q.y) ? { ...p, ...q } : p;
     }
     function stateOf(r, c) {
