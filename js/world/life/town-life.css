@@ -1,0 +1,20 @@
+/* 星鴻小鎮生活面板（人物誌、反應力挑戰）。8pt 格線；字級 12/16/20（1.25 比例）；面板寬:高 ≈ 1.618:1 */
+.lifePanel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40;
+  width: min(648px, calc(100% - 32px)); max-height: min(400px, calc(100% - 32px)); display: flex; flex-direction: column;
+  background: #2b2a38; color: #f4ecd8; border: 4px solid #23222e; box-shadow: 0 0 0 4px #ffc93c, 0 16px 32px rgba(0,0,0,.4); font: 16px/24px system-ui, sans-serif; }
+.lifePanel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 16px; background: #23222e; }
+.lifePanel header b { font-size: 20px; line-height: 32px; color: #ffc93c; }
+.lifeX { width: 40px; height: 40px; border: 0; background: #3c3a4e; color: #f4ecd8; font-size: 16px; cursor: pointer; }
+.lifeX:focus-visible, .lifeLamp:focus-visible { outline: 4px solid #ffc93c; outline-offset: 0; }
+.lifeBook { list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; overflow: auto; }
+.lifeBook li { padding: 8px 16px; background: #35344a; border-left: 8px solid hsl(calc(32deg + var(--hue, 0deg)) 80% 60%); display: flex; flex-direction: column; gap: 4px; }
+.lifeBook b { font-size: 16px; }
+.lifeBook p { margin: 0; font-size: 12px; line-height: 16px; color: #d9cfb8; }
+.lifeBook small { font-size: 12px; line-height: 16px; color: #b9b1a0; }
+.lifeHearts { color: #ff7a8a; letter-spacing: 2px; font-size: 12px; line-height: 16px; }
+.lifeArcade { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; }
+.lifeArcade p { margin: 0; }
+.lifeLamp { width: 248px; height: 152px; border: 4px solid #23222e; background: #5a5870; color: #f4ecd8; font: 900 20px/32px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+.lifeLamp.wait { background: #b8434e; }
+.lifeLamp.go { background: #3fbf6a; color: #23222e; }
+@media (max-width: 599px) { .lifeBook { grid-template-columns: 1fr; } .lifePanel { max-height: calc(100% - 32px); } }
