@@ -15,10 +15,11 @@
     temple: { x: 29.5, y: 10.6, n: '土地公廟前' },
     museum: { x: 35.5, y: 10.6, n: '星鴻紀念館門口' },
     stall: { x: 19.5, y: 21.4, n: '阿春姨點心攤' },
-    stallFront: { x: 19.5, y: 23.6, n: '點心攤前' },
-    fountain: { x: 23.5, y: 27.6, n: '噴水池廣場' },
-    bench1: { x: 19.5, y: 28.6, n: '西邊長椅', sit: 1 },
-    bench2: { x: 28.5, y: 28.6, n: '東邊長椅', sit: 1 },
+    // out＝露天，下雨時居民會改去自己的躲雨處（RESIDENTS[].rain）
+    stallFront: { x: 19.5, y: 23.6, n: '點心攤前', out: 1 },
+    fountain: { x: 23.5, y: 27.6, n: '噴水池廣場', out: 1 },
+    bench1: { x: 19.5, y: 28.6, n: '西邊長椅', sit: 1, out: 1 },
+    bench2: { x: 28.5, y: 28.6, n: '東邊長椅', sit: 1, out: 1 },
     homeFu: { x: 5.5, y: 31.6, n: '阿福伯家', home: 1 },
     homeChun: { x: 10.5, y: 31.6, n: '阿春姨家', home: 1 },
     homeLin: { x: 14.5, y: 31.6, n: '阿林家', home: 1 },
@@ -34,13 +35,14 @@
     stroll: { n: '散步', wander: 2.2 }, rest: { n: '休息', wander: 0 }, pray: { n: '拜拜', wander: 0.5 },
     play: { n: '打電動', wander: 0.6 }, school: { n: '上學', hide: 1 }, scout: { n: '外出探路', hide: 1 },
     help: { n: '幫忙顧攤', wander: 0.4 }, draw: { n: '畫畫', wander: 0.3 },
+    shelter: { n: '躲雨', wander: 0.3 }, market: { n: '逛夜市', wander: 0.5 }, chess: { n: '下棋', wander: 0 }, party: { n: '慶生', wander: 0.4 },
   };
 
   // 喜好：loved/liked/disliked＝Q.ITEMS.ITEMS 的鍵，其他都是普通。birthday＝[月, 日]
   // week／weekend：[開始小時, 活動, 地點]，從 0 點開始、照時間排序；weekend 沒寫就用 week
   const RESIDENTS = [
     {
-      id: 'npc:mi', key: 'mi', n: '小米', title: '小鎮管理員', hue: 0, home: 'studio', birthday: [3, 14],
+      id: 'npc:mi', key: 'mi', n: '小米', title: '小鎮管理員', hue: 0, home: 'studio', rain: 'studio', birthday: [3, 14],
       personality: '熱心、愛做計畫，講話很快，什麼事都想先排進行事曆。',
       loved: ['rope', 'plank'], liked: ['berry', 'fiber', 'wood'], disliked: ['goo', 'tusk'],
       week: [[0, 'sleep', 'studio'], [7, 'home', 'studio'], [9, 'work', 'studio'], [12, 'lunch', 'stallFront'], [13, 'work', 'studio'],
@@ -49,7 +51,7 @@
         [14.5, 'work', 'studio'], [18, 'stroll', 'fountain'], [20, 'work', 'studio'], [23, 'sleep', 'studio']],
     },
     {
-      id: 'npc:lin', key: 'lin', n: '阿林', title: '木工師傅', hue: -136, home: 'homeLin', birthday: [10, 8],
+      id: 'npc:lin', key: 'lin', n: '阿林', title: '木工師傅', hue: -136, home: 'homeLin', rain: 'shop', birthday: [10, 8],
       personality: '話少、可靠，嘴上說「隨便啦」其實記得每個人的事；聊到木頭就停不下來。',
       loved: ['iron', 'plank'], liked: ['wood', 'ore', 'bento'], disliked: ['berry', 'goo'],
       week: [[0, 'sleep', 'homeLin'], [6, 'home', 'homeLin'], [7.5, 'work', 'shop'], [12, 'lunch', 'stallFront'], [13, 'work', 'shop'],
@@ -58,14 +60,14 @@
         [15, 'rest', 'bench1'], [18, 'home', 'homeLin'], [22, 'sleep', 'homeLin']],
     },
     {
-      id: 'npc:yu', key: 'yu', n: '小雨', title: '探路員兼導覽員', hue: 115, home: 'homeYu', birthday: [6, 21],
+      id: 'npc:yu', key: 'yu', n: '小雨', title: '探路員兼導覽員', hue: 115, home: 'homeYu', rain: 'museum', birthday: [6, 21],
       personality: '活潑好奇，口袋裡永遠有筆記本，喜歡把走過的路畫成地圖；有點路痴但死不承認。',
       loved: ['mushroom', 'skewer'], liked: ['berry', 'rope', 'fiber'], disliked: ['stone', 'brick'],
       week: [[0, 'sleep', 'homeYu'], [7, 'home', 'homeYu'], [8, 'scout', 'field'], [11.5, 'work', 'museum'], [12.5, 'lunch', 'stallFront'],
         [13.5, 'work', 'museum'], [17, 'shop', 'shop'], [18, 'stroll', 'fountain'], [20, 'home', 'homeYu'], [23, 'sleep', 'homeYu']],
     },
     {
-      id: 'npc:chun', key: 'chun', n: '阿春姨', title: '點心攤老闆娘', hue: 32, home: 'homeChun', birthday: [12, 24],
+      id: 'npc:chun', key: 'chun', n: '阿春姨', title: '點心攤老闆娘', hue: 32, home: 'homeChun', rain: 'stall', birthday: [12, 24],
       personality: '嘴硬心軟，嗓門大，誰沒吃飯她都知道；嘴上唸你，手上已經多舀一匙。',
       loved: ['mushroom', 'berry'], liked: ['bento', 'fiber', 'skewer'], disliked: ['goo', 'tusk'],
       week: [[0, 'sleep', 'homeChun'], [5, 'cook', 'stall'], [13, 'rest', 'bench2'], [14, 'pray', 'temple'], [15, 'cook', 'stall'],
@@ -74,14 +76,14 @@
         [19.5, 'home', 'homeChun'], [22, 'sleep', 'homeChun']],
     },
     {
-      id: 'npc:fu', key: 'fu', n: '阿福伯', title: '土地公廟廟公', hue: 200, home: 'homeFu', birthday: [2, 2],
+      id: 'npc:fu', key: 'fu', n: '阿福伯', title: '土地公廟廟公', hue: 200, home: 'homeFu', rain: 'temple', birthday: [2, 2],
       personality: '慢條斯理，愛講古，一句話可以拉三個故事；下棋輸了會說「這盤不算」。',
       loved: ['bento', 'skewer'], liked: ['stone', 'brick', 'mushroom'], disliked: ['goo'],
       week: [[0, 'sleep', 'homeFu'], [5.5, 'pray', 'temple'], [11.5, 'lunch', 'stallFront'], [12.5, 'rest', 'bench1'], [14, 'pray', 'temple'],
         [18, 'stroll', 'fountain'], [19, 'home', 'homeFu'], [21, 'sleep', 'homeFu']],
     },
     {
-      id: 'npc:kui', key: 'kui', n: '小葵', title: '國中生（阿春姨的孫女）', hue: 280, home: 'homeChun', birthday: [8, 19],
+      id: 'npc:kui', key: 'kui', n: '小葵', title: '國中生（阿春姨的孫女）', hue: 280, home: 'homeChun', rain: 'arcade', birthday: [8, 19],
       personality: '害羞但好勝，電玩反應超快，喜歡畫畫；熟了以後話很多。',
       loved: ['berry', 'tusk'], liked: ['goo', 'skewer', 'rope'], disliked: ['stone', 'ore'],
       week: [[0, 'sleep', 'homeChun'], [6.5, 'home', 'homeChun'], [7, 'school', 'school'], [16.5, 'play', 'arcade'], [18.2, 'help', 'stallFront'],
@@ -239,6 +241,26 @@
   const EXHIBITS = ['wood', 'stone', 'fiber', 'ore', 'iron', 'plank', 'rope', 'brick', 'berry', 'mushroom', 'skewer', 'bento', 'bandage', 'goo', 'tusk'];
   const EXHIBIT_MILESTONES = [[4, '見習策展人'], [8, '小鎮策展人'], [12, '星鴻首席策展人']];
 
+  // 小鎮活動（世界憲章第 1 條：自願參加，不來沒有任何懲罰）。時間＝台灣時間。
+  // wd＝星期幾（0 日）；birthday＝居民生日當天；who＝參加的人（'all' 全員）；roles＝某人在活動裡做別的事（[活動, 地點]）
+  const EVENTS = [
+    { id: 'market', n: '週六廣場夜市', wd: 6, h0: 19, h1: 22, act: 'market', place: 'fountain', who: 'all',
+      roles: { chun: ['cook', 'stall'], kui: ['help', 'stallFront'] }, desc: '阿春姨點心攤開到晚上，大家在廣場聊天。' },
+    { id: 'chess', n: '週日廟口下棋', wd: 0, h0: 8, h1: 11, act: 'chess', place: 'temple', who: ['fu', 'lin'], desc: '阿福伯和阿林在廟口下棋，可以猜這盤誰贏。' },
+    { id: 'birthday', n: '{name}的慶生會', birthday: 1, h0: 18, h1: 20, act: 'party', place: 'fountain', who: 'all', desc: '大家在噴水池幫{name}慶生。' },
+  ];
+  // 天氣、季節、活動時的通用台詞（居民自己的 TALK[k].act[活動] 優先）
+  const ENV_TALK = {
+    rain: ['雨好大，先在屋簷下躲一下。', '下雨了，廣場的長椅都濕了。', '這場雨應該一下就停了吧。'],
+    mist: ['霧好濃，走路小心喔。', '起霧了，八卦山都看不到了。'],
+    breeze: ['今天的風好舒服。', '風吹過來有點涼。'],
+    spring: ['春天了，田裡都綠起來了。'], summer: ['好熱……要多喝水。'], autumn: ['秋天的風最舒服了。'], winter: ['天氣冷，要多穿一點。', '這種天氣最適合吃熱呼呼的東西。'],
+    shelter: ['等雨停再出去。', '躲雨中……你也快找地方躲！'],
+    market: ['夜市好熱鬧！', '今天晚上整個廣場都是人。'],
+    chess: ['噓——下到關鍵的地方了。', '這一步……讓我想想。'],
+    party: ['生日快樂！大家都來了！', '蛋糕呢？誰負責買蛋糕？'],
+  };
+
   L.PLACES = PLACES; L.ACTS = ACTS; L.RESIDENTS = RESIDENTS; L.TALK = TALK; L.REQUESTS = REQUESTS;
-  L.STORIES = STORIES; L.EXHIBITS = EXHIBITS; L.EXHIBIT_MILESTONES = EXHIBIT_MILESTONES;
+  L.STORIES = STORIES; L.EXHIBITS = EXHIBITS; L.EXHIBIT_MILESTONES = EXHIBIT_MILESTONES; L.EVENTS = EVENTS; L.ENV_TALK = ENV_TALK;
 })(typeof window !== 'undefined' ? window : globalThis);

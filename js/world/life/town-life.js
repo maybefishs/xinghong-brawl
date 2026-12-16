@@ -10,7 +10,7 @@
   const WANDER_MS = 6000;
   // 好感度：0–1000 點，每 100 點一顆心。對話每天第一次、送禮每天一次；不會因為沒來而下降（世界憲章第 1 條：沒有懲罰）
   const AFF = { max: 1000, heart: 100, talk: 20, gift: { loved: 80, liked: 45, neutral: 20, disliked: -20 }, birthday: 3, lucky: 1.5,
-    request: 60, relayTarget: 15, visit: 15, exhibit: 15, exhibitCap: 3, story: 10, arcade: 30 };
+    request: 60, relayTarget: 15, visit: 15, exhibit: 15, exhibitCap: 3, story: 10, arcade: 30, event: 10, guess: 15 };
   const HEART_EVENTS = [3, 6, 9];
 
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -21,6 +21,17 @@
     const day = Math.floor((now + TZ) / DAY), d = new Date(now + TZ);
     const hour = Number.isFinite(hourOverride) ? clamp(hourOverride, 0, 23.999) : ((now + TZ) % DAY) / HOUR;
     return { day, hour, wd: (day + 4) % 7, month: d.getUTCMonth() + 1, date: d.getUTCDate(), at: day * DAY - TZ + hour * HOUR };
+  }
+  // ===== 小鎮環境：時間、天氣、光影、季節的唯一來源（town.js 晝夜光影與居民作息都用這個）=====
+  // 天氣每 6 分鐘換一格，同一時刻所有玩家一樣；序列沿用 1215 版 town.js 的設計
+  const WEATHER_SEQ = ['sunny', 'breeze', 'sunny', 'rain', 'sunny', 'mist'], WEATHER_MS = 360000;
+  const weatherAt = (ms) => WEATHER_SEQ[((Math.floor(ms / WEATHER_MS) % WEATHER_SEQ.length) + WEATHER_SEQ.length) % WEATHER_SEQ.length];
+  const seasonOf = (m) => m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
+  // env(伺服器時間, { hour, weather })：hour／weather 是測試覆寫（Q.townHour／Q.townWeather）
+  function env(ms, o = {}) {
+    const c = clock(ms, o.hour), hr = c.hour;
+    const night = hr >= 18.5 || hr < 5.5, dusk = !night && hr >= 16.5, dawn = !night && hr < 7.5;
+    return { ...c, ms, weather: o.weather || weatherAt(ms), night, dusk, dawn, season: seasonOf(c.month) };
   }
   const period = (h) => h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night';
   const tierOf = (pts) => { const h = Math.floor(pts / AFF.heart); return h >= 8 ? 3 : h >= 5 ? 2 : h >= 2 ? 1 : 0; };
@@ -60,7 +71,8 @@
     const M = opts.M, P = L.PLACES, ACTS = L.ACTS, TALK = L.TALK;
     const RES = L.RESIDENTS, byKey = Object.fromEntries(RES.map((r) => [r.key, r]));
     const grid = makeGrid(M, P);
-    const now = opts.now || (() => Date.now()), hourOverride = opts.hour || (() => undefined);
+    const now = opts.now || (() => Date.now()), hourOverride = opts.hour || (() => undefined), weatherOverride = opts.weather || (() => undefined);
+    const wx = (at) => weatherOverride() || weatherAt(at);
     const store = opts.store || { load: () => null, save: () => {} };
     const api = opts.api || {};
     const inv = opts.inv || (() => ({})), pos = opts.pos || (() => ({ x: -999, y: -999 })), player = opts.player || (() => 'local');
@@ -97,12 +109,54 @@
 
     // ===== 作息 → 位置 =====
     const sched = (r, wd) => (wd === 0 || wd === 6) && r.weekend ? r.weekend : r.week;
-    function segAt(r, c) {
+    function schedSeg(r, c) {
       const list = sched(r, c.wd);
       let i = 0; for (let j = 0; j < list.length; j++) if (list[j][0] <= c.hour) i = j;
       const prev = i > 0 ? list[i - 1] : (() => { const y = sched(r, (c.wd + 6) % 7); return y[y.length - 1]; })();
       const [h, act, place] = list[i];
       return { act, place, from: prev[2], start: c.day * DAY - TZ + h * HOUR };
+    }
+    // ===== 活動（第二層）：當天有活動、這位居民有參加，就蓋掉那段作息 =====
+    const bdayOf = (c) => RES.find((x) => x.birthday[0] === c.month && x.birthday[1] === c.date);
+    function eventsOn(c) {
+      const out = [];
+      for (const e of L.EVENTS || []) {
+        if (e.wd != null && e.wd !== c.wd) continue;
+        let name = '';
+        if (e.birthday) { const b = bdayOf(c); if (!b) continue; name = b.n; }
+        out.push({ ...e, n: e.n.replace('{name}', name), desc: e.desc.replace('{name}', name), start: c.day * DAY - TZ + e.h0 * HOUR, end: c.day * DAY - TZ + e.h1 * HOUR, day: c.day });
+      }
+      return out;
+    }
+    const joins = (e, r) => e.who === 'all' || e.who.includes(r.key);
+    const roleOf = (e, r) => (e.roles && e.roles[r.key]) || [e.act, e.place];
+    const atHour = (c, h) => ({ ...c, hour: h, at: c.day * DAY - TZ + h * HOUR });
+    function baseSeg(r, c) {
+      const s = schedSeg(r, c);
+      for (const e of eventsOn(c)) {
+        if (!joins(e, r)) continue;
+        const [act, place] = roleOf(e, r);
+        if (c.hour >= e.h0 && c.hour < e.h1) return { act, place, from: schedSeg(r, atHour(c, e.h0 - 1e-6)).place, start: e.start, ev: e.id };
+        if (c.hour >= e.h1 && s.start < e.end) return { ...s, from: place, start: e.end };   // 活動結束，從活動地點走回原本的行程
+      }
+      return s;
+    }
+    // ===== 天氣（第三層）：下雨時露天的人改去自己的躲雨處，雨停再回去 =====
+    // 某時刻「實際要去哪裡」：露天地點遇到雨 → 躲雨處
+    const shelterOf = (r) => r.rain && P[r.rain] ? r.rain : r.home;
+    const wet = (r, place, at) => P[place] && P[place].out && wx(at) === 'rain' && shelterOf(r) !== place;
+    function segAt(r, c) {
+      const b = baseSeg(r, c);
+      const fromAt = (at, place) => wet(r, place, at) ? shelterOf(r) : place;   // 出發點在當時是不是也在躲雨
+      if (!(P[b.place] && P[b.place].out)) return { ...b, from: fromAt(b.start - 1, b.from) };
+      const rainNow = wx(c.at) === 'rain';
+      // 從現在往回找，最後一次「下雨／沒下雨」切換的時刻（不早於這段行程開始）
+      let w = Math.floor(c.at / WEATHER_MS);
+      const w0 = Math.floor(b.start / WEATHER_MS);
+      if (!weatherOverride()) while (w > w0 && (wx((w - 1) * WEATHER_MS) === 'rain') === rainNow) w--;
+      const switched = !weatherOverride() && w > w0, start = switched ? w * WEATHER_MS : b.start;
+      const from = switched ? (rainNow ? b.place : shelterOf(r)) : fromAt(b.start - 1, b.from);
+      return rainNow ? { act: 'shelter', place: shelterOf(r), from, start, ev: b.ev, was: b.place } : { ...b, from, start };
     }
     function along(path, d) {
       const pts = path.pts; d = clamp(d, 0, path.len);
@@ -129,7 +183,7 @@
       c = c || clock(now(), hourOverride());
       const s = segAt(r, c), A = ACTS[s.act], to = spot(r, s.place), from = spot(r, s.from);
       const path = grid.path(from, to), travel = path.len / SPEED * 1000, el = c.at - s.start;
-      const base = { key: r.key, id: r.id, n: r.n, title: r.title, act: s.act, place: s.place, actN: A.n, placeN: to.n, hue: r.hue };
+      const base = { key: r.key, id: r.id, n: r.n, title: r.title, act: s.act, place: s.place, actN: A.n, placeN: to.n, hue: r.hue, ev: s.ev };
       if (el < travel) { const p = along(path, el / 1000 * SPEED); return { ...base, x: p.x, y: p.y, d: p.d, moving: true, hidden: false, walking: true }; }
       if (A.hide || to.hide) return { ...base, x: to.x, y: to.y, d: 0, moving: false, hidden: true };
       if (to.sit) return { ...base, x: to.x, y: to.y, d: 0, moving: false, hidden: false, sit: true };
@@ -167,6 +221,7 @@
     // 每 0.5 秒由畫面呼叫：檢查「去看看」有沒有走到
     function tick() {
       const p = pos(), out = [];
+      eventTick(p, out);
       for (const x of requests()) {
         if (x.status !== 'accepted' || x.q.kind !== 'visit') continue;
         const pl = P[x.q.place];
@@ -186,7 +241,9 @@
       if (!canTalk(s)) return spec(r.n, [`（${r.n}不在這裡。${r.n}${where(k, c)}）`], [['好', null]]);
       const lines = [], toasts = [];
       const salt = k + c.day + ':' + (R.n = (R.n || 0) + 1);
-      lines.push(R.talk === c.day ? pick(T.act[s.act] || T.greet[period(c.hour)], salt + 'a') : pick(T.greet[period(c.hour)], salt));
+      // 第一句：今天第一次見面打招呼（偶爾聊天氣、季節）；之後聊正在做的事（活動、躲雨用通用台詞）
+      const E = L.ENV_TALK || {}, w = wx(c.at), hello = E[w] && w !== 'sunny' && hash(salt + 'w') % 2 ? E[w] : hash(salt + 's') % 4 === 0 && E[seasonOf(c.month)] ? E[seasonOf(c.month)] : T.greet[period(c.hour)];
+      lines.push(R.talk === c.day ? pick(T.act[s.act] || E[s.act] || T.greet[period(c.hour)], salt + 'a') : pick(hello, salt));
       if (R.talk !== c.day) {
         R.talk = c.day; toasts.push(affText(r.n, addAff(k, AFF.talk)));
         lines.push(pick(T.tier[tier], salt + 't'));
@@ -210,6 +267,8 @@
       const R = rel(k), mine = reqOf(k), list = [];
       if (mine && mine.status === 'open') list.push([`委託：${mine.q.ask.slice(0, 14)}…`, () => offer(k)]);
       else if (mine && mine.status === 'accepted') list.push(['委託進度', () => spec(byKey[k].n, [`還記得嗎？${mine.q.ask}`, hint(mine)], [['好', null]])]);
+      const me = stateOf(byKey[k]), cc = clock(now(), hourOverride());
+      if (me.act === 'chess' && !me.walking && st().chess !== cc.day) list.push(['猜這盤誰會贏', () => chessGuess()]);
       list.push(['送禮', () => giftMenu(k)]);
       const ev = HEART_EVENTS.findIndex((h, i) => R.pts >= h * AFF.heart && R.seen <= i);
       if (ev >= 0) list.push([`♥ ${byKey[k].n}的心事`, () => heartEvent(k, ev)]);
@@ -259,6 +318,42 @@
       }, (e) => spec(r.n, [`（送禮失敗：${e && e.message || '連線問題'}）`], [['好', null]])).finally(() => { giving = false; });
     }
 
+    // ===== 活動：在活動地點附近就算參加，每場一次，參加的人好感 +10（自願，不來沒有懲罰）=====
+    function eventTick(p, out) {
+      const c = clock(now(), hourOverride()), S0 = st();
+      for (const e of eventsOn(c)) {
+        if (c.at < e.start || c.at >= e.end || wx(c.at) === 'rain') continue;   // 下雨大家都去躲雨了，等雨停再算
+        const pl = P[e.place]; if (Math.hypot(pl.x - p.x, pl.y - p.y) > 3) continue;
+        if (!obj(S0.evDone)) S0.evDone = {};
+        const id = e.day + ':' + e.id; if (S0.evDone[id]) continue;
+        const here = RES.filter((r) => joins(e, r)).map((r) => stateOf(r, c)).filter((s) => !s.hidden && !s.walking && s.ev === e.id && s.act !== 'shelter');
+        if (!here.length) continue;
+        for (const k of Object.keys(S0.evDone)) if (+k.split(':')[0] < c.day - 7) delete S0.evDone[k];
+        S0.evDone[id] = 1;
+        const up = here.map((s) => [s.n, addAff(s.key, AFF.event).n]).filter(([, n]) => n > 0);
+        save();
+        out.push({ toast: `參加了${e.n}！` + up.map(([n, g]) => `${n} +${g}`).join('、') });
+      }
+    }
+    // 下棋猜勝負：一天一次，結果由日期決定（所有玩家同一天看到同一盤）
+    function chessGuess() {
+      const c = clock(now(), hourOverride()), win = hash('chess#' + c.day) % 2 ? 'fu' : 'lin';
+      const pickWin = (k) => () => {
+        const S0 = st(); if (S0.chess === c.day) return spec('廟口棋局', ['今天已經猜過了，明天再來！'], [['好', null]]);
+        S0.chess = c.day; const ok = k === win, toasts = [];
+        if (ok) for (const x of ['fu', 'lin']) toasts.push(affText(byKey[x].n, addAff(x, AFF.guess)));
+        save();
+        return spec('廟口棋局', [`……將軍！這盤${byKey[win].n}贏了。`, ok ? `${byKey[win].n}：「你眼光不錯喔！」` : `${byKey[k].n}：「唉，下次一定贏。」`], [['好', null]], toasts);
+      };
+      return spec('廟口棋局', ['阿福伯和阿林下得正激烈。你覺得這盤誰會贏？'], [['阿福伯', pickWin('fu')], ['阿林', pickWin('lin')], ['不猜了', null]]);
+    }
+    const WD = '日一二三四五六';
+    function week(c) {
+      const out = [];
+      for (let d = 0; d < 7; d++) for (const e of eventsOn(clock(c.at + d * DAY))) out.push(`${d ? '週' + WD[(c.wd + d) % 7] : '今天'} ${fmtH(e.h0)} ${e.n}`);
+      return out;
+    }
+
     // ===== 建築玩法（每棟不一樣，都不是回血加速）=====
     const FORTUNES = ['大吉：今天說的話別人都聽得進去。', '吉：走路會撿到好心情。', '中吉：先做最小的那件事，其他會跟著順。', '小吉：午餐吃飽一點，下午有好事。',
       '吉：今天適合送禮給沒想到的人。', '中吉：繞一點遠路，會遇到老朋友。', '大吉：手上的工作今天特別順。', '小吉：記得喝水，土地公說的。'];
@@ -270,6 +365,7 @@
         return spec('星鴻總部・小鎮委託板', [
           rq.length ? rq.map((x) => `${x.n}：「${x.q.ask}」（${ST[x.status]}）`).join('\n') : '今天大家都沒有要拜託的事，自由行動吧！',
           '小鎮動態：' + RES.map((r) => `${r.n}${where(r.key, c)}`).join('；'),
+          '本週活動：' + (week(c).join('；') || '這週沒有活動'),
           '委託都是自願的，想幫就去找本人說話。'], [['打開人物誌', () => ({ panel: 'book' })], ['關閉', null]]);
       }
       if (id === 'hall') return { panel: 'book' };   // 人物誌（好感、生日、喜好、目前位置）
@@ -377,5 +473,6 @@
       state: st, reset: () => { S = null; }, AFF };
   }
 
-  L.town = { create, clock, hash, makeGrid, AFF, period, tierOf };
+  L.town = { create, clock, env, weatherAt, hash, makeGrid, AFF, period, tierOf, WEATHER_MS };
+  L.env = env;
 })(typeof window !== 'undefined' ? window : globalThis);

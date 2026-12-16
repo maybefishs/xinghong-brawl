@@ -18,6 +18,7 @@
       M: Q.TOWN_MAP,
       now: () => (Q.research && Q.research.now ? Q.research.now() : Date.now()),
       hour: () => Q.townHour,
+      weather: () => Q.townWeather,
       store: { load: () => { key = storeKey(); try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }, save: (s) => { try { localStorage.setItem(key, JSON.stringify(s)); } catch (e) { /* 存不了就只在這次有效 */ } } },
       inv: () => (Q.play && Q.play.inv ? Q.play.inv() : {}),
       pos: () => ({ x: Wd.me.x, y: Wd.me.y }),
