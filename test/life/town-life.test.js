@@ -193,3 +193,33 @@ test('審查修正：不在旁邊不能說話、收據要 ok:true、同步丟錯
   const d = make(); d.set(10.5); d.life.state().rel.lin = { pts: 990, talk: -1, gift: -1, seen: 3, likes: {} };
   assert.ok(d.talk('lin').toasts.some((x) => /好感 \+10/.test(x)), '990 加 20 只顯示實際 +10');
 });
+test('存檔跟著登入 id：進小鎮時還沒有 id，拿到 id 後讀回自己的檔，不會蓋掉', () => {
+  const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)) };
+  require(path.join(root, 'js/world/life/town-life-view.js'));
+  const old = { v: 1, rel: { lin: { pts: 500, talk: -1, gift: -1, seen: 0, likes: {} } }, req: { day: -1, list: {} }, stories: { n: 3, day: -1 }, exhibits: ['wood', 'stone'], exDay: -1, exGain: 0, fortune: -1, arcade: { best: 0, win: -1 }, knock: {} };
+  ls.set('qsj.life.v1:abc', JSON.stringify(old));
+  const toasts = [], me = { id: '', x: 24, y: 28 };
+  Q.research = { now: () => at(10.5) };
+  const W = { me, toast: (x) => toasts.push(x), say: () => {}, W: { node: () => '' } };
+  const v = Q.TownLifeView.create({ world: W, chars: {}, ok: () => false });
+  v.step(1);                                   // 第一幀：還沒有 id，讀到訪客空檔
+  me.id = 'abc';                               // ws 連上
+  const s = v.life.stateOf('lin'); Object.assign(me, { x: s.x + 0.5, y: s.y + 0.5 });
+  v.talk('lin');
+  const saved = JSON.parse(ls.get('qsj.life.v1:abc'));
+  assert.equal(saved.rel.lin.pts, 520, '舊好感 500 + 今天聊天 20'); assert.equal(saved.stories.n, 3); assert.equal(saved.exhibits.length, 2);
+  me.id = 'xyz'; v.step(1);                     // 換帳號：不能把 abc 的狀態寫進 xyz
+  assert.equal(v.life.state().rel.lin?.pts || 0, 0); assert.equal(JSON.parse(ls.get('qsj.life.v1:abc')).rel.lin.pts, 520);
+  delete Q.research;
+});
+
+test('存檔數值超出範圍也整份重來：講古、人物誌不會丟錯', () => {
+  const base = () => ({ v: 1, rel: {}, req: { day: -1, list: {} }, stories: { n: 0, day: -1 }, exhibits: [], exDay: -1, exGain: 0, fortune: -1, arcade: { best: 0, win: -1 }, knock: {} });
+  const bads = [{ stories: { n: 'x', day: -1 } }, { stories: { n: -1, day: -1 } }, { stories: { n: null, day: -1 } }, { stories: { n: 99, day: -1 } },
+    { rel: { lin: { pts: 5000, likes: {} } } }, { rel: { lin: { pts: -40, likes: {} } } }, { exhibits: [1, 2] }];
+  for (const b of bads) {
+    const life = L.town.create({ M, now: () => at(10.5), store: { load: () => ({ ...base(), ...b }), save: () => {} }, pos: () => ({ x: 29.5, y: 11.5 }) });
+    assert.doesNotThrow(() => { for (const r of life.book()) '♡'.repeat(10 - r.hearts); life.venue('temple'); }, JSON.stringify(b));
+    assert.equal(life.state().stories.n, 0, JSON.stringify(b));
+  }
+});

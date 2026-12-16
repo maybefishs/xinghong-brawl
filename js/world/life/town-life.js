@@ -80,7 +80,9 @@
     // 本機存檔可能被改壞：結構不對就整份重來（不會影響伺服器上的任何東西）
     function valid(s) {
       if (!obj(s) || s.v !== 1 || !obj(s.rel) || !obj(s.req) || !obj(s.req.list) || !obj(s.stories) || !Array.isArray(s.exhibits) || !obj(s.arcade) || !obj(s.knock)) return false;
-      return Object.values(s.rel).every((r) => obj(r) && Number.isFinite(r.pts) && obj(r.likes));
+      const int = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+      return int(s.stories.n, 0, L.STORIES.length) && s.exhibits.every((x) => typeof x === 'string') && Number.isFinite(s.arcade.best) &&
+        Object.values(s.rel).every((r) => obj(r) && int(r.pts, 0, AFF.max) && int(r.seen || 0, 0, 3) && obj(r.likes));
     }
     const save = () => store.save(S);
     const rel = (k) => st().rel[k] || (st().rel[k] = { pts: 0, talk: -1, gift: -1, seen: 0, likes: {} });
@@ -241,7 +243,7 @@
     // 共用經濟一律等伺服器明確收據 { ok: true }；同步丟錯、回傳 ok 不是 true、連線失敗都當失敗，不加好感
     const okReceipt = (x) => !!x && x.ok === true;
     const callApi = (f, payload) => Promise.resolve().then(() => f(payload)).then((x) => { if (!okReceipt(x)) throw new Error((x && x.error) || '伺服器沒有確認'); return x; });
-    let giving = false;
+    let giving = false, buying = false;
     // 回傳 Promise<spec>：伺服器扣掉 1 個再算好感。rid＝玩家:居民:日，重送由伺服器去重；一天一次、同時只送一份
     function give(k, item) {
       const r = byKey[k], c = clock(now(), hourOverride());
@@ -330,7 +332,8 @@
       if (!here) return spec('阿春姨點心攤', [`（攤子收起來了。阿春姨${where('chun', c)}）`, '營業時間：平日 5:00–13:00、15:00–19:00。'], [['關閉', null]]);
       lines.push(`今日推薦：${dish}`, '阿春姨：「要吃自己說！」', `小道消息：${fill(pick(TALK.chun.gossip, 'stall' + c.at), c)}`);
       const choices = [];
-      choices.push(api.buy ? ['點一份', () => callApi(api.buy, { dish, day: c.day, rid: `buy:${player()}:${c.day}:${Date.now()}` }).then(() => spec('阿春姨', ['拿去，趁熱吃！'], [['謝謝', null]]), (e) => spec('阿春姨', [`（點餐沒成功：${e && e.message || '連線問題'}）`], [['好', null]]))] : ['點一份（要等伺服器）', () => spec('阿春姨', ['（點餐會花金幣，要等伺服器支援。）'], [['好', null]])]);
+      choices.push(api.buy ? ['點一份', () => { if (buying) return spec('阿春姨', ['（上一份還在做）'], [['好', null]]); buying = true;   // rid 每次點餐一個，網路重送沿用同一個
+        return callApi(api.buy, { dish, day: c.day, rid: `buy:${player()}:${c.day}:${Date.now()}` }).then(() => spec('阿春姨', ['拿去，趁熱吃！'], [['謝謝', null]]), (e) => spec('阿春姨', [`（點餐沒成功：${e && e.message || '連線問題'}）`], [['好', null]])).finally(() => { buying = false; }); }] : ['點一份（要等伺服器）', () => spec('阿春姨', ['（點餐會花金幣，要等伺服器支援。）'], [['好', null]])]);
       choices.push(['跟阿春姨聊天', () => talk('chun')], ['關閉', null]);
       return spec('阿春姨點心攤', lines, choices);
     }
