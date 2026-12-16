@@ -147,6 +147,48 @@ Life 席，任務 BRAWL-20261216-063，分支 `team/life`，模組化版本，**
    建議把生活玩法做成門口對話的第一個選項，「進去」保留原本室內。這樣原本的室內功能（hq 咖啡、廟的祝福等）都還在。
 8. 版本號與快取清單照整合席流程更新。
 
+### 3.1 第二輪（BRAWL-20261216-065）：小鎮統一時鐘與天氣
+
+問題：1216b 的 `town.js` 有兩個時鐘。
+
+| 用途 | 時間來源 | 天氣 |
+|---|---|---|
+| `draw()` 晝夜光影 | 裝置本地時間 `new Date().getHours()` | `TR.now()` 每 6 分鐘輪替 |
+| 居民作息 | `Q.research.now()` 換成台灣時間 | 無 |
+
+不在台灣時區的玩家會看到天黑了居民還在上班。天氣公式寫在 `draw()` 裡，居民不知道在下雨。
+
+做法：`town-life.js` 新增 `Q.LIFE.env(ms, { hour, weather })`，這是唯一來源。
+
+- 回傳 `{ day, hour, wd, month, date, weather, night, dusk, dawn, season }`。
+- 時間一律台灣時間。
+- 天氣序列與 1215 版公式逐格一致，有測試鎖住。
+
+整合席把 `draw()` 開頭的兩行（`const hr = …`、`const WEATHER_SEQ = …; const weather = …`）和 `night/dusk/dawn` 換成：
+
+```js
+const E = Q.LIFE?.env ? Q.LIFE.env(Q.research?.now() ?? nowMs, { hour: Q.townHour, weather: Q.townWeather }) : null;
+const hr = E ? E.hour : (Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60);
+const weather = E ? E.weather : (Q.townWeather || 'sunny');
+const night = hr >= 18.5 || hr < 5.5, dusk = !night && hr >= 16.5, dawn = !night && hr < 7.5;
+```
+
+- 其他用到 `weather`、`night` 的地方（雨滴、霧、`Q.townEnv`、`Q.ambientRain`）不用改。
+- 光影時間改成台灣時間，這是刻意的：所有玩家看到同一個小鎮的白天和晚上，跟居民作息一致。
+
+居民的新行為（不需要整合席再改）：
+
+- **下雨**：在露天地點（點心攤前、噴水池、兩張長椅）的居民改去自己的躲雨處，雨停走回去。
+  - 小米：工作室。阿林：建材行。小雨：紀念館。阿福伯：廟。小葵：電玩遊樂場。
+  - 阿春姨在攤位遮棚下，不受影響。
+- **週六 19–22 廣場夜市**：全員到噴水池；阿春姨顧攤，小葵幫忙。
+- **週日 8–11 廟口下棋**：阿福伯、阿林在廟前下棋，跟他們說話可以「猜這盤誰會贏」，一天一次，猜對兩人好感 +15。
+- **居民生日 18–20 慶生會**：全員到噴水池。
+- **參加活動**：在活動地點 3 格內就算參加，在場的居民好感 +10，每場一次。下雨時不算，等雨停。
+  - 自願參加，不來沒有任何懲罰（世界憲章第 1 條）。
+- 總部委託板多一行「本週活動」。
+- 說話會依天氣、季節、正在做的事（躲雨、夜市、下棋、慶生）換台詞。
+
 ## 4. 交給 Codex 的伺服器與資料需求
 
 客戶端只做顯示和不涉及經濟的進度。下面這些要伺服器做，Life 席不碰 `relay-worker`。
