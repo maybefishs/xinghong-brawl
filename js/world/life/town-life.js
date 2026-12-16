@@ -136,8 +136,10 @@
       for (const e of eventsOn(c)) {
         if (!joins(e, r)) continue;
         const [act, place] = roleOf(e, r);
-        if (c.hour >= e.h0 && c.hour < e.h1) return { act, place, from: schedSeg(r, atHour(c, e.h0 - 1e-6)).place, start: e.start, ev: e.id };
-        if (c.hour >= e.h1 && s.start < e.end) return { ...s, from: place, start: e.end };   // 活動結束，從活動地點走回原本的行程
+        // 出發點＝活動開始前一刻「實際」在哪（前面可能還有另一場活動，例如週六生日慶生接夜市）
+        if (c.hour >= e.h0 && c.hour < e.h1) return { act, place, from: baseSeg(r, atHour(c, e.h0 - 1e-6)).place, start: e.start, ev: e.id };
+        // 活動結束，從活動地點走回原本的行程（行程剛好在散場那一刻開始也算，例如 22:00 回家睡覺）
+        if (c.hour >= e.h1 && s.start <= e.end) return { ...s, from: place, start: e.end };
       }
       return s;
     }
