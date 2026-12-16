@@ -25,17 +25,17 @@
     let tickT = 0, t = 0;
 
     // ===== 對話框：引擎回傳 spec → town.js 的 say() =====
-    function show(r) {
+    // key：從「跟某人說話」開啟時才帶，才會加上整合席給這位居民的額外選項（例如小米的研究工作室）
+    function show(r, key) {
       if (!r) return;
-      if (typeof r.then === 'function') return r.then(show, () => Wd.toast('連線問題，請再試一次'));
+      if (typeof r.then === 'function') return r.then((x) => show(x), () => Wd.toast('連線問題，請再試一次'));
       if (r.panel === 'book') return openBook();
       if (r.panel === 'arcade') return openArcade();
       if (r.toasts && r.toasts.length) Wd.toast(r.toasts.join('／'));
-      const key = Object.keys(extra).find((k) => Q.LIFE.RESIDENTS.find((x) => x.key === k && x.n === r.name));
-      const choices = [...(key ? extra[key] : []), ...r.choices].map(([label, f]) => [label, () => { if (f) show(f()); }]);
-      Wd.say(r.name, r.lines.flatMap((l) => l.split('\n')), false, choices);
+      const choices = [...((key && extra[key]) || []), ...r.choices].map(([label, f]) => [label, () => { if (f) show(f()); }]);
+      Wd.say(r.name, r.lines.flatMap((l) => l.split('\n')), r.name === '小米', choices);   // 目前只有小米有頭像
     }
-    const talk = (key) => show(life.talk(key));
+    const talk = (key) => show(life.talk(key), key);
     const venue = (id, ctx) => { const r = life.venue(id, { findNode, ...ctx }); if (!r) return false; show(r); return true; };
 
     // 阿林情報：用真實世界資料找最近還能採的樹或石頭（W.node：'' 沒有、'tree' 可採、'-tree' 採完還沒長回來）
@@ -72,23 +72,24 @@
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(sheet(s), fr * size, 0, size, size, x - size / 2, y - foot + (s.sit ? 3 : 0), size, size);
-      if (mark) {   // 委託泡泡：黃底「！」，跟著上下飄
-        const by = y - foot - 10 + Math.round(Math.sin(t * 4) * 1.5);
-        ctx.fillStyle = '#23222e'; ctx.fillRect(x - 5, by - 7, 10, 12); ctx.fillStyle = mark === 'open' ? '#ffc93c' : '#9fe6a0'; ctx.fillRect(x - 4, by - 6, 8, 10);
-        ctx.fillStyle = '#23222e'; ctx.fillRect(x - 1, by - 5, 2, 5); ctx.fillRect(x - 1, by + 1, 2, 2);
+      if (mark) {   // 委託泡泡：黃底「！」（回報中是綠底），在頭的右上方、不壓到名字標籤，跟著上下飄
+        const bx = x + 12, by = y - foot + 8 + Math.round(Math.sin(t * 4) * 1.5);
+        ctx.fillStyle = '#23222e'; ctx.fillRect(bx - 5, by - 7, 10, 12); ctx.fillStyle = mark === 'open' ? '#ffc93c' : '#9fe6a0'; ctx.fillRect(bx - 4, by - 6, 8, 10);
+        ctx.fillStyle = '#23222e'; ctx.fillRect(bx - 1, by - 5, 2, 5); ctx.fillRect(bx - 1, by + 1, 2, 2);
       }
       if (label) {   // 沒有整合席的名字標籤時自己畫（測試頁用）
         ctx.font = '900 7px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = '#23222e'; ctx.fillStyle = '#ffe9a8';
-        ctx.strokeText(s.n, x, y - foot - (mark ? 20 : 2)); ctx.fillText(s.n, x, y - foot - (mark ? 20 : 2));
+        ctx.strokeText(s.n, x, y - foot - 2); ctx.fillText(s.n, x, y - foot - 2);
       }
       ctx.restore();
     }
     // 跟 FieldTrips.visible 同介面：推進排序清單、回傳名字標籤 [{p:{rx,ry}, name, status}]
-    function visible(list, ctx, vx0, vy0, vx1, vy1, selfLabel) {
+    // skip：正在外出採集（伺服器重播走路）的居民名字，小鎮裡不再畫第二個
+    function visible(list, ctx, vx0, vy0, vx1, vy1, selfLabel, skip) {
       const marks = {}; for (const q of life.requests()) marks[q.key] = q.status === 'open' ? 'open' : (q.status === 'delivered' || q.status === 'found') ? 'back' : '';
       const tags = [];
       for (const s of life.all()) {
-        if (s.hidden || s.x < vx0 - 1 || s.x > vx1 + 1 || s.y < vy0 - 1 || s.y > vy1 + 2) continue;
+        if (s.hidden || (skip && skip.has(s.n)) || s.x < vx0 - 1 || s.x > vx1 + 1 || s.y < vy0 - 1 || s.y > vy1 + 2) continue;
         list.push([s.y, () => sprite(ctx, s, marks[s.key], selfLabel)]);
         tags.push({ p: { rx: s.x, ry: s.y }, name: s.n, status: s.walking ? '移動中' : s.actN, key: s.key });
       }

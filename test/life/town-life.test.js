@@ -14,7 +14,9 @@ function make(o = {}) {
   const bag = o.bag || {}, p = o.pos || { x: 24, y: 28 };
   const life = L.town.create({ M, now: () => t, store: { load: () => saved, save: (s) => { saved = JSON.parse(JSON.stringify(s)); } },
     inv: () => bag, pos: () => p, player: () => 'u1', api: o.api });
-  return { life, set: (h, d = 0) => { t = at(h, d); }, bag, p, saved: () => saved, reload: () => life.reset() };
+  // talk：先走到那位居民旁邊再說話（引擎只允許跟旁邊的人說話）
+  const talk = (k) => { const s = life.stateOf(k); Object.assign(p, { x: s.x + 0.5, y: s.y + 0.5 }); return life.talk(k); };
+  return { life, talk, set: (h, d = 0) => { t = at(h, d); }, bag, p, saved: () => saved, reload: () => life.reset() };
 }
 const runChoice = (spec, label) => { const c = spec.choices.find(([l]) => l.startsWith(label)); assert.ok(c, `找不到選項 ${label}：${spec.choices.map((x) => x[0])}`); return c[1](); };
 
@@ -62,13 +64,13 @@ test('走路速度合理：每 100 毫秒移動不超過 0.25 格', () => {
 
 test('對話：每天第一次聊天 +20 好感、同一天不重複加，存檔重開還在', () => {
   const a = make(); a.set(10.5);
-  const s1 = a.life.talk('lin');
+  const s1 = a.talk('lin');
   assert.equal(s1.name, '阿林'); assert.ok(s1.lines.length >= 2); assert.match(s1.toasts[0], /好感 \+20/);
-  const s2 = a.life.talk('lin'); assert.equal(s2.toasts.filter((x) => /好感/.test(x)).length, 0);
-  for (let i = 0; i < 12; i++) { const s = a.life.talk('lin'); assert.notEqual(s.lines[0], s.lines[1], '同一天再聊，兩句不能一樣'); }
+  const s2 = a.talk('lin'); assert.equal(s2.toasts.filter((x) => /好感/.test(x)).length, 0);
+  for (let i = 0; i < 12; i++) { const s = a.talk('lin'); assert.notEqual(s.lines[0], s.lines[1], '同一天再聊，兩句不能一樣'); }
   assert.equal(a.life.state().rel.lin.pts, 20);
   a.reload(); assert.equal(a.life.state().rel.lin.pts, 20, '重開後好感還在');
-  a.set(10.5, 1); a.life.talk('lin'); assert.equal(a.life.state().rel.lin.pts, 40, '隔天再 +20');
+  a.set(10.5, 1); a.talk('lin'); assert.equal(a.life.state().rel.lin.pts, 40, '隔天再 +20');
 });
 
 test('送禮：沒有伺服器 api 不扣東西也不加好感；有 api 才扣、照喜好加減、一天一次', async () => {
@@ -76,13 +78,13 @@ test('送禮：沒有伺服器 api 不扣東西也不加好感；有 api 才扣�
   const noApi = a.life.giftMenu('lin'); assert.match(noApi.lines[0], /伺服器/);
   assert.equal(a.life.state().rel.lin?.pts || 0, 0);
   const calls = [];
-  const b = make({ bag: { plank: 3, goo: 1 }, api: { gift: (x) => { calls.push(x); return { ok: 1 }; } } }); b.set(10.5);
+  const b = make({ bag: { plank: 3, goo: 1 }, api: { gift: (x) => { calls.push(x); return { ok: true }; } } }); b.set(10.5);
   const menu = b.life.giftMenu('lin');
   const done = await runChoice(menu, '木板');
   assert.equal(calls.length, 1); assert.equal(calls[0].npc, 'npc:lin'); assert.equal(calls[0].item, 'plank');
   assert.ok(b.life.state().rel.lin.pts >= 80, '阿林最愛木板'); assert.match(done.toasts[0], /好感 \+/);
   assert.match(b.life.giftMenu('lin').lines[0], /今天已經收過/);
-  const c2 = make({ bag: { goo: 1 }, api: { gift: () => ({ ok: 1 }) } }); c2.set(10.5);
+  const c2 = make({ bag: { goo: 1 }, api: { gift: () => ({ ok: true }) } }); c2.set(10.5);
   await runChoice(c2.life.giftMenu('mi'), '黏液'); assert.equal(c2.life.state().rel.mi.pts, 0, '討厭的禮物扣分但不低於 0');
   const fail = make({ bag: { plank: 1 }, api: { gift: () => Promise.reject(new Error('funds')) } }); fail.set(10.5);
   const f = await runChoice(fail.life.giftMenu('lin'), '木板'); assert.match(f.lines[0], /送禮失敗/); assert.equal(fail.life.state().rel.lin?.pts || 0, 0, '伺服器失敗不加好感');
@@ -94,21 +96,22 @@ test('自願委託：每天換一批、不接沒有懲罰、傳話與去看看�
     const a = make(); a.set(10.5, d);
     const list = a.life.requests();
     assert.ok(list.length <= L.RESIDENTS.length);
-    const relay = list.find((x) => x.q.kind === 'relay'), visit = list.find((x) => x.q.kind === 'visit' && !L.PLACES[x.q.place].hide);
+    const relay = list.find((x) => x.q.kind === 'relay' && !a.life.stateOf(x.key).hidden && !a.life.stateOf(x.q.to).hidden), visit = list.find((x) => x.q.kind === 'visit' && !L.PLACES[x.q.place].hide && !a.life.stateOf(x.key).hidden);
     if (relay && visit) found = { a, relay, visit, d };
   }
   assert.ok(found, '30 天內要有傳話跟去看看的委託');
   const { a, relay, visit } = found;
   // 接下傳話
-  const s = a.life.talk(relay.key); const acc = runChoice(s, '委託'); runChoice(acc, '好，交給我');
-  const t = a.life.talk(relay.q.to); assert.ok(t.lines.includes(relay.q.reply), '對方要回話');
-  const back = a.life.talk(relay.key); assert.ok(back.lines.includes(relay.q.done)); assert.ok(back.toasts.some((x) => /委託完成/.test(x)));
+  const s = a.talk(relay.key); const acc = runChoice(s, '委託'); runChoice(acc, '好，交給我');
+  const t = a.talk(relay.q.to); assert.ok(t.lines.includes(relay.q.reply), '對方要回話');
+  const back = a.talk(relay.key); assert.ok(back.lines.includes(relay.q.done)); assert.ok(back.toasts.some((x) => /委託完成/.test(x)));
   // 去看看：走到地點才算找到
-  runChoice(runChoice(a.life.talk(visit.key), '委託'), '好，交給我');
+  runChoice(runChoice(a.talk(visit.key), '委託'), '好，交給我');
+  Object.assign(a.p, { x: 2, y: 2 });
   assert.equal(a.life.tick().length, 0, '還沒走到');
   Object.assign(a.p, { x: L.PLACES[visit.q.place].x, y: L.PLACES[visit.q.place].y });
   assert.equal(a.life.tick().length, 1);
-  assert.ok(a.life.talk(visit.key).lines.includes(visit.q.done));
+  assert.ok(a.talk(visit.key).lines.includes(visit.q.done));
   // 隔天：重新一批、昨天沒接的消失，好感不變
   const pts = JSON.stringify(a.life.state().rel); a.set(10.5, found.d + 1);
   assert.ok(a.life.requests().every((x) => x.status === 'open'));
@@ -147,9 +150,9 @@ test('反應力挑戰：贏小葵且她在場才加好感，一天一次', () =>
 test('心事：好感到 3 顆心出現選項，看過就不再出現', () => {
   const a = make(); a.set(10.5);
   a.life.state().rel.lin = { pts: 300, talk: -1, gift: -1, seen: 0, likes: {} };
-  const s = a.life.talk('lin'); const ev = runChoice(s, '♥');
+  const s = a.talk('lin'); const ev = runChoice(s, '♥');
   assert.deepEqual(ev.lines, L.TALK.lin.heart[0]);
-  assert.ok(!a.life.talk('lin').choices.some(([l]) => l.startsWith('♥')));
+  assert.ok(!a.talk('lin').choices.some(([l]) => l.startsWith('♥')));
 });
 
 test('資料完整：每位居民的台詞、委託、喜好都對得上道具與地點', () => {
@@ -167,4 +170,26 @@ test('資料完整：每位居民的台詞、委託、喜好都對得上道具�
     }
   }
   for (const k of L.EXHIBITS) assert.ok(Q.ITEMS.ITEMS[k]);
+});
+
+test('審查修正：不在旁邊不能說話、收據要 ok:true、同步丟錯不加分、存檔壞掉重來、好感顯示實際加減', async () => {
+  const a = make(); a.set(10.5);
+  Object.assign(a.p, { x: 2, y: 2 });
+  const far = a.life.talk('lin'); assert.match(far.lines[0], /不在這裡/); assert.equal(a.life.state().rel.lin?.pts || 0, 0, '隔空說話不加好感');
+  a.set(3); assert.match(a.talk('lin').lines[0], /不在這裡/, '睡覺中的人不能說話');
+  for (const api of [{ gift: () => ({ ok: false }) }, { gift: () => ({ ok: 1 }) }, { gift: () => { throw new Error('壞掉'); } }, { gift: () => null }]) {
+    const b = make({ bag: { plank: 2 }, api }); b.set(10.5);
+    const r = await runChoice(b.talk('lin') && b.life.giftMenu('lin'), '木板');
+    assert.match(r.lines[0], /送禮失敗/); assert.equal(b.life.state().rel.lin?.gift ?? -1, -1, '沒有明確收據就不算送出');
+  }
+  const calls = []; const c = make({ bag: { plank: 2 }, api: { gift: (x) => { calls.push(x); return new Promise((ok) => setTimeout(() => ok({ ok: true }), 5)); } } }); c.set(10.5);
+  const [r1, r2] = await Promise.all([c.life.give('lin', 'plank'), c.life.give('lin', 'plank')]);
+  assert.equal(calls.length, 1, '同時連點只送一份'); assert.match(calls[0].rid, /^gift:u1:npc:lin:\d+$/); assert.match(r2.lines[0], /還在送/);
+  assert.match((await c.life.give('lin', 'plank')).lines[0], /今天已經收過/, 'give 本身也擋一天一次'); assert.equal(calls.length, 1);
+  for (const bad of [{ v: 1, rel: null }, { v: 1, rel: { lin: { pts: 'x' } } }, '壞', [1]]) {
+    const life = L.town.create({ M, now: () => at(10.5), store: { load: () => bad, save: () => {} }, pos: () => ({ x: 0, y: 0 }) });
+    assert.doesNotThrow(() => life.book(), JSON.stringify(bad));
+  }
+  const d = make(); d.set(10.5); d.life.state().rel.lin = { pts: 990, talk: -1, gift: -1, seen: 3, likes: {} };
+  assert.ok(d.talk('lin').toasts.some((x) => /好感 \+10/.test(x)), '990 加 20 只顯示實際 +10');
 });

@@ -71,18 +71,27 @@
     let S = null;
     function st() {
       if (S) return S;
-      const raw = store.load();
-      S = raw && raw.v === 1 ? raw : { v: 1, rel: {}, req: { day: -1, list: {} }, stories: { n: 0, day: -1 }, exhibits: [], exDay: -1, exGain: 0, fortune: -1, arcade: { best: 0, win: -1 }, knock: {} };
+      let raw = null; try { raw = store.load(); } catch (e) { raw = null; }
+      S = valid(raw) ? raw : fresh();
       return S;
+    }
+    const fresh = () => ({ v: 1, rel: {}, req: { day: -1, list: {} }, stories: { n: 0, day: -1 }, exhibits: [], exDay: -1, exGain: 0, fortune: -1, arcade: { best: 0, win: -1 }, knock: {} });
+    const obj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    // 本機存檔可能被改壞：結構不對就整份重來（不會影響伺服器上的任何東西）
+    function valid(s) {
+      if (!obj(s) || s.v !== 1 || !obj(s.rel) || !obj(s.req) || !obj(s.req.list) || !obj(s.stories) || !Array.isArray(s.exhibits) || !obj(s.arcade) || !obj(s.knock)) return false;
+      return Object.values(s.rel).every((r) => obj(r) && Number.isFinite(r.pts) && obj(r.likes));
     }
     const save = () => store.save(S);
     const rel = (k) => st().rel[k] || (st().rel[k] = { pts: 0, talk: -1, gift: -1, seen: 0, likes: {} });
+    // 回傳實際加減的點數（碰到 0 或 1000 上限時會比名目少）
     function addAff(k, n) {
-      const r = rel(k), before = Math.floor(r.pts / AFF.heart);
+      const r = rel(k), before = Math.floor(r.pts / AFF.heart), old = r.pts;
       r.pts = clamp(r.pts + Math.round(n), 0, AFF.max);
       const after = Math.floor(r.pts / AFF.heart);
-      return { hearts: after, up: after > before, n: Math.round(n) };
+      return { hearts: after, up: after > before, n: r.pts - old };
     }
+    const affText = (name, g) => `${name} 好感 ${g.n >= 0 ? '+' : ''}${g.n}${g.up ? `（♥${g.hearts}）` : ''}`;
 
     // ===== 作息 → 位置 =====
     const sched = (r, wd) => (wd === 0 || wd === 6) && r.weekend ? r.weekend : r.week;
@@ -166,13 +175,17 @@
     // ===== 對話 =====
     const pick = (arr, salt) => arr[hash(salt) % arr.length];
     function fill(line, c) { return line.replace(/\{(\w+)\}/g, (_, k) => byKey[k] ? `${byKey[k].n}現在${where(k, c)}` : ''); }
+    // 只能跟看得到、而且在旁邊的人說話（走路中可以，像在路上叫住對方）
+    const TALK_RANGE = 2.5;
+    function canTalk(s) { const p = pos(); return !s.hidden && Math.hypot(s.x - p.x, s.y - p.y) <= TALK_RANGE; }
     function talk(k) {
       const r = byKey[k], T = TALK[k], c = clock(now(), hourOverride()), s = stateOf(r, c), R = rel(k), tier = tierOf(R.pts);
+      if (!canTalk(s)) return spec(r.n, [`（${r.n}不在這裡。${r.n}${where(k, c)}）`], [['好', null]]);
       const lines = [], toasts = [];
       const salt = k + c.day + ':' + (R.n = (R.n || 0) + 1);
       lines.push(R.talk === c.day ? pick(T.act[s.act] || T.greet[period(c.hour)], salt + 'a') : pick(T.greet[period(c.hour)], salt));
       if (R.talk !== c.day) {
-        R.talk = c.day; const g = addAff(k, AFF.talk); toasts.push(`${r.n} 好感 +${g.n}${g.up ? `（♥${g.hearts}）` : ''}`);
+        R.talk = c.day; toasts.push(affText(r.n, addAff(k, AFF.talk)));
         lines.push(pick(T.tier[tier], salt + 't'));
       } else lines.push(hash(salt + 'g') % 2 ? fill(pick(T.gossip, salt + 'g'), c) : pick(T.tier[tier], salt + 'b'));   // 第二句換話題，不跟第一句重複
       // 委託：別人託你帶話給我、我自己的委託
@@ -189,7 +202,7 @@
       save();
       return spec(r.n, lines, choicesFor(k), toasts);
     }
-    function finishReq(k, toasts) { setReq(k, 'done'); const g = addAff(k, AFF.request); toasts.push(`委託完成！${byKey[k].n} 好感 +${g.n}${g.up ? `（♥${g.hearts}）` : ''}`); }
+    function finishReq(k, toasts) { setReq(k, 'done'); toasts.push('委託完成！' + affText(byKey[k].n, addAff(k, AFF.request))); }
     function choicesFor(k) {
       const R = rel(k), mine = reqOf(k), list = [];
       if (mine && mine.status === 'open') list.push([`委託：${mine.q.ask.slice(0, 14)}…`, () => offer(k)]);
@@ -224,16 +237,23 @@
       return spec(r.n, ['要送什麼呢？'], [...have.map((it) => [`${iname(it)}${R.likes[it] ? '（' + LIKEN[R.likes[it]] + '）' : ''}`, () => give(k, it)]), ['算了', null]]);
     }
     const LIKEN = { loved: '最愛', liked: '喜歡', neutral: '普通', disliked: '不喜歡' };
-    // 回傳 Promise<spec>：伺服器扣掉 1 個再算好感（重送由伺服器 rid 去重）
+    // 共用經濟一律等伺服器明確收據 { ok: true }；同步丟錯、回傳 ok 不是 true、連線失敗都當失敗，不加好感
+    const okReceipt = (x) => !!x && x.ok === true;
+    const callApi = (f, payload) => Promise.resolve().then(() => f(payload)).then((x) => { if (!okReceipt(x)) throw new Error((x && x.error) || '伺服器沒有確認'); return x; });
+    let giving = false;
+    // 回傳 Promise<spec>：伺服器扣掉 1 個再算好感。rid＝玩家:居民:日，重送由伺服器去重；一天一次、同時只送一份
     function give(k, item) {
       const r = byKey[k], c = clock(now(), hourOverride());
-      return Promise.resolve(api.gift({ npc: r.id, item, day: c.day })).then(() => {
+      if (rel(k).gift === c.day) return Promise.resolve(spec(r.n, ['今天已經收過你的禮物了，明天再說吧！'], [['好', null]]));
+      if (giving || !api.gift) return Promise.resolve(spec(r.n, [giving ? '（上一份禮物還在送）' : '（送禮要等伺服器支援才能用。）'], [['好', null]]));
+      giving = true;
+      return callApi(api.gift, { npc: r.id, item, day: c.day, rid: `gift:${player()}:${r.id}:${c.day}` }).then(() => {
         const R = rel(k), re = reactionOf(k, item), bday = r.birthday[0] === c.month && r.birthday[1] === c.date;
         let n = AFF.gift[re]; if (n > 0 && bday) n *= AFF.birthday; if (n > 0 && luckyOf(c) === k) n *= AFF.lucky;
         R.gift = c.day; R.likes[item] = re; const g = addAff(k, n); save();
         return spec(r.n, [bday && n > 0 ? TALK[k].gift.birthday[0] : pick(TALK[k].gift[re], k + item + c.day)], [['不客氣', null]],
-          [`送出${iname(item)}・${r.n} 好感 ${g.n >= 0 ? '+' : ''}${g.n}${g.up ? `（♥${g.hearts}）` : ''}`]);
-      }, (e) => spec(r.n, [`（送禮失敗：${e && e.message || '連線問題'}）`], [['好', null]]));
+          [`送出${iname(item)}・` + affText(r.n, g)]);
+      }, (e) => spec(r.n, [`（送禮失敗：${e && e.message || '連線問題'}）`], [['好', null]])).finally(() => { giving = false; });
     }
 
     // ===== 建築玩法（每棟不一樣，都不是回血加速）=====
@@ -267,7 +287,7 @@
         lines.push(`你出示了：${fresh.map(iname).join('、')}。小雨幫你把它們登錄成展品（東西還是你的）。`);
         const before = S0.exhibits.length - fresh.length;
         for (const [n, title] of L.EXHIBIT_MILESTONES) if (before < n && S0.exhibits.length >= n) { lines.push(`🎖 達成「${title}」！紀念館多了一面寫著你名字的牌子。`); toasts.push(`稱號：${title}`); }
-        if (yu) { const n = Math.min(fresh.length, AFF.exhibitCap - S0.exGain); if (n > 0) { S0.exGain += n; const g = addAff('yu', n * AFF.exhibit); toasts.push(`小雨 好感 +${g.n}`); } }
+        if (yu) { const n = Math.min(fresh.length, AFF.exhibitCap - S0.exGain); if (n > 0) { S0.exGain += n; const g = addAff('yu', n * AFF.exhibit); toasts.push(affText('小雨', g)); } }
       } else lines.push(L.EXHIBITS.some((k) => (have[k] || 0) > 0) ? '背包裡的東西都登錄過了。出去找找沒見過的吧！' : '背包裡沒有能登錄的東西。採集、打怪拿到的材料都可以拿來給小雨看（不會被拿走）。');
       const miss = L.EXHIBITS.filter((k) => !S0.exhibits.includes(k));
       lines.push(`館藏 ${S0.exhibits.length}/${L.EXHIBITS.length}${miss.length ? `。還缺：${miss.slice(0, 5).map(iname).join('、')}${miss.length > 5 ? '…' : ''}` : '，全部收齊了！'}`);
@@ -286,7 +306,7 @@
         else if (S0.stories.day === c.day) lines.push('阿福伯：「今天講過了，明天再來，故事要慢慢聽。」');
         else choices.push(['聽阿福伯講古', () => {
           const s = L.STORIES[S0.stories.n]; S0.stories.n++; S0.stories.day = c.day; const g = addAff('fu', AFF.story); save();
-          return spec(`阿福伯講古：${s.t}`, [...s.lines, `（講古集 ${S0.stories.n}/${L.STORIES.length}）`], [['謝謝阿福伯', null]], [`阿福伯 好感 +${g.n}`]);
+          return spec(`阿福伯講古：${s.t}`, [...s.lines, `（講古集 ${S0.stories.n}/${L.STORIES.length}）`], [['謝謝阿福伯', null]], [affText('阿福伯', g)]);
         }]);
       } else lines.push(`（阿福伯${where('fu', c)}，講古要等他在廟裡）`);
       choices.push(['關閉', null]); save();
@@ -309,7 +329,7 @@
       if (!here) return spec('阿春姨點心攤', [`（攤子收起來了。阿春姨${where('chun', c)}）`, '營業時間：平日 5:00–13:00、15:00–19:00。'], [['關閉', null]]);
       lines.push(`今日推薦：${dish}`, '阿春姨：「要吃自己說！」', `小道消息：${fill(pick(TALK.chun.gossip, 'stall' + c.at), c)}`);
       const choices = [];
-      choices.push(api.buy ? ['點一份', () => Promise.resolve(api.buy({ dish, day: c.day })).then(() => spec('阿春姨', ['拿去，趁熱吃！'], [['謝謝', null]]))] : ['點一份（要等伺服器）', () => spec('阿春姨', ['（點餐會花金幣，要等伺服器支援。）'], [['好', null]])]);
+      choices.push(api.buy ? ['點一份', () => callApi(api.buy, { dish, day: c.day, rid: `buy:${player()}:${c.day}:${Date.now()}` }).then(() => spec('阿春姨', ['拿去，趁熱吃！'], [['謝謝', null]]), (e) => spec('阿春姨', [`（點餐沒成功：${e && e.message || '連線問題'}）`], [['好', null]]))] : ['點一份（要等伺服器）', () => spec('阿春姨', ['（點餐會花金幣，要等伺服器支援。）'], [['好', null]])]);
       choices.push(['跟阿春姨聊天', () => talk('chun')], ['關閉', null]);
       return spec('阿春姨點心攤', lines, choices);
     }
@@ -321,7 +341,7 @@
         if (s.place === placeKey && s.act === 'sleep' && !s.walking) lines.push(`（${r.n}在裡面睡覺，傳來打呼聲……）`);
         else if (s.place === placeKey && !s.walking) {
           lines.push(`${r.n}開了門：「${pick(TALK[r.key].greet[period(c.hour)], r.key + c.day + 'k')}」`);
-          if (S0.knock[r.key] !== c.day) { S0.knock[r.key] = c.day; addAff(r.key, AFF.visit); lines.push(`（拜訪 ${r.n}，好感 +${AFF.visit}）`); }
+          if (S0.knock[r.key] !== c.day) { S0.knock[r.key] = c.day; lines.push(`（拜訪 ${affText(r.n, addAff(r.key, AFF.visit))}）`); }
         } else lines.push(`門上貼著紙條：「${r.n}${where(r.key, c)}，有事去那邊找我。」`);
       }
       save();
@@ -335,7 +355,7 @@
       const best = !A.best || ms < A.best; if (best) A.best = ms;
       let msg = ms < target ? `${ms} 毫秒！比小葵今天的 ${target} 毫秒還快！` : `${ms} 毫秒。小葵今天是 ${target} 毫秒，再試一次？`;
       const toasts = [];
-      if (ms < target && A.win !== c.day && kui) { A.win = c.day; const g = addAff('kui', AFF.arcade); toasts.push(`小葵 好感 +${g.n}`); msg += ' 小葵：「……下次我一定贏回來！」'; }
+      if (ms < target && A.win !== c.day && kui) { A.win = c.day; const g = addAff('kui', AFF.arcade); toasts.push(affText('小葵', g)); msg += ' 小葵：「……下次我一定贏回來！」'; }
       else if (ms < target && !kui) msg += '（小葵不在，她回來會看到排行榜的。）';
       save();
       return { msg, best: A.best, target, toasts };

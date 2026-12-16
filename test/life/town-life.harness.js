@@ -7,7 +7,7 @@
   if (!document.querySelector('link[data-life]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/js/world/life/town-life.css'; l.dataset.life = 1; document.head.append(l); }
   const Wd = Q.town.world, atlas = Wd.img('art/town/chars1.png');
   // 測試頁沒有伺服器送禮 op：用明確標示的本機假 api（只在實驗室，正式版不給 api＝按鈕顯示「要等伺服器」）
-  const devApi = { gift: ({ item }) => { const P = Q.prof.get(); const b = P.bag || {}; if (!(b[item] > 0) && !((P.mats || {})[item] > 0)) throw new Error('背包沒有'); return { ok: 1, dev: 1 }; } };
+  const devApi = { gift: ({ item }) => { const P = Q.prof.get(); const b = P.bag || {}; if (!(b[item] > 0) && !((P.mats || {})[item] > 0)) throw new Error('背包沒有'); return { ok: true, dev: true }; } };
   const life = Q.TownLifeView.create({ world: Wd, chars: atlas, size: 32, foot: 31, row: 9, api: location.search.includes('lifegift') ? devApi : undefined });
   window.__life = life;
   const ctx = Wd.canvas().getContext('2d'), P = Q.play;
