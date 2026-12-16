@@ -34,7 +34,7 @@ window.Q = window.Q || {};
     world: Q.town.world, chars: A.chars, ok, size: TS, foot: FOOT, row: XIAOMI, api: Q.lifeApi,
     extra: { mi: [
       ['研究工作室與交換', () => Q.research.open()],
-      ['小鎮怎麼玩？', () => say('小米', [Q.LIFE.schedule(Q.research.now()).dialogue, ...XIAOMI_LINES], true)],
+      ['小鎮怎麼玩？', () => say('小米', XIAOMI_LINES, true)],
       ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
     ] },
   }) : null);
@@ -379,6 +379,7 @@ window.Q = window.Q || {};
     '小鎮外面的荒地可以認領！點「建造」→「土地」認領一塊，就能鋪地、砌牆、擺家具，蓋自己的房子。',
     '小鎮裡是公共土地：大家可以擺長椅、路燈、樹這些公共設施，但別人的東西只有他自己能動。',
     '電玩遊樂場可以回到星鴻快打、玩命關頭和爆爆樂；榮譽殿堂看排行，紀念館看圖鑑。',
+    '小鎮住了六位居民，每個人都有自己的作息。常聊天會變熟；大家拜託的事都是自願的，想幫再幫。建築門口也各有玩法，走過去看看！',
   ];
   const FORTUNES = ['上上籤：今天的補刀全部命中，下午茶有人請。', '上籤：甩尾過彎特別順，記得多存幾瓶 N₂O。', '中籤：水球放太多會困到自己，留條退路。',
     '中籤：會議很長，但便當很好吃。', '上籤：必殺時機剛剛好，連沛董都誇你。', '下籤（不要緊）：今天適合練習，不適合打排位。', '上上籤：揪團成功，四人到齊。', '中籤：香蕉皮要丟在彎道後面才有效。'];
@@ -1176,7 +1177,7 @@ window.Q = window.Q || {};
       list.push([v.y - 0.05, () => v.kind === 'train' ? drawTrain(v) : drawBus(v)]);
     }
     const workers = trips?.visible(list,ctx,Q.research?.now() ?? nowMs,vx0,vy0,vx1,vy1) || [];
-    lifeSkip = new Set(workers.map((w) => w.name));
+    lifeSkip = trips?.away ? trips.away(Q.research?.now() ?? nowMs) : new Set(workers.map((w) => w.name));   // 不論在不在畫面裡
     const residents = life()?.visible(list, ctx, vx0, vy0, vx1, vy1, false, lifeSkip) || [];
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
