@@ -54,31 +54,42 @@ window.Q = window.Q || {};
     resources.set(path, task.catch(err => { resources.delete(path); throw err; }));
     return resources.get(path);
   }
+  // 進小鎮要下載的檔案：唯一清單（loadTown、閒置預載、test/perf-budget.test.js 的大小預算都讀這裡）。
+  // 一層一層載：同一層平行，上一層全部就緒才執行下一層相依程式，斷線不會留下半個 Q.town。
+  const TOWN_STAGES = [
+    [['css/town.css'], ['art/world/assets.json'],
+      ['js/town-map.js', 'TOWN_MAP'], ['js/world/items.js', 'ITEMS'],
+      ['js/world/regions.js', 'regions'], ['js/world/highways.js', 'highways'],
+      ['js/world/transit.js', 'TRANSIT'], ['js/world/contract.js', 'WORLD_V1'],
+      ['js/world/life/forage.js', 'FORAGE'], ['js/world/life/field.js', 'FieldTrips'],
+      ['js/world/life/schedule.js', 'LIFE'], ['js/world/life/studio.css'],
+      // 小鎮居民作息、好感、自願委託、建築玩法（Life 063）
+      ['js/world/life/residents.js'], ['js/world/life/town-life.js'],
+      ['js/world/life/town-life-view.js', 'TownLifeView'], ['js/world/life/town-life.css']],
+    [['js/world/rules.js', 'WR']], [['js/world/landmarks.js', 'LANDMARKS']], [['js/world/geography.js', 'geography']],
+    [['js/world/interior.js', 'interior']], [['js/town.js', 'town']], [['js/world/art.js', 'WorldArt']],
+    [['js/world/life/studio.js']], [['js/world/research.js', 'research']],
+    [['js/world/build.js', 'build'], ['js/world/play.js', 'play'], ['js/world/map.js', 'map']],
+  ];
   async function loadTown() {
-    await Promise.all([
-      loadOnce('css/town.css'), loadOnce('art/world/assets.json'),
-      loadOnce('js/town-map.js', 'TOWN_MAP'), loadOnce('js/world/items.js', 'ITEMS'),
-      loadOnce('js/world/regions.js', 'regions'), loadOnce('js/world/highways.js', 'highways'),
-      loadOnce('js/world/transit.js', 'TRANSIT'), loadOnce('js/world/contract.js', 'WORLD_V1'),
-      loadOnce('js/world/life/forage.js', 'FORAGE'), loadOnce('js/world/life/field.js', 'FieldTrips'),
-      loadOnce('js/world/life/schedule.js', 'LIFE'), loadOnce('js/world/life/studio.css'),
-      // 小鎮居民作息、好感、自願委託、建築玩法（Life 063）：按需載入，首頁不下載
-      loadOnce('js/world/life/residents.js'), loadOnce('js/world/life/town-life.js'),
-      loadOnce('js/world/life/town-life-view.js', 'TownLifeView'), loadOnce('js/world/life/town-life.css'),
-    ]);
-    // 上一層全部就緒才執行相依程式，斷線不會留下半個 Q.town。
-    await loadOnce('js/world/rules.js', 'WR');
-    await loadOnce('js/world/landmarks.js', 'LANDMARKS');
-    await loadOnce('js/world/geography.js', 'geography');
-    await loadOnce('js/world/interior.js', 'interior');
-    await loadOnce('js/town.js', 'town');
-    await loadOnce('js/world/art.js', 'WorldArt');
-    await loadOnce('js/world/life/studio.js');
-    await loadOnce('js/world/research.js', 'research');
-    await Promise.all([loadOnce('js/world/build.js', 'build'), loadOnce('js/world/play.js', 'play'), loadOnce('js/world/map.js', 'map')]);
+    for (const stage of TOWN_STAGES) await Promise.all(stage.map(([path, ready]) => loadOnce(path, ready)));
   }
+  // 已解鎖的玩家停在標題畫面、瀏覽器閒下來時，用原生 prefetch 先把小鎮檔案抓進快取：只下載不執行，
+  // 點「星鴻物語」就不用等網路。省流量模式、不在標題畫面（對戰中）都不做；每次開頁最多一次。（BRAWL-20261217-069）
+  let prefetched = false;
+  function prefetchTown() {
+    if (prefetched || !Q.kaiOpen() || $('#title').hidden || navigator.connection?.saveData) return;
+    prefetched = true;
+    for (const [path] of TOWN_STAGES.flat()) {
+      const l = document.createElement('link');
+      l.rel = 'prefetch'; l.crossOrigin = 'anonymous'; l.href = path + '?v=' + VER;   // 跟 loadOnce 同網址、同 CORS 模式，才會用到同一份快取
+      document.head.append(l);
+    }
+  }
+  const idle = (f) => setTimeout(() => (window.requestIdleCallback || setTimeout)(f, { timeout: 4000 }), 5000);
   const worldLock = () => { const w = $('#btnWorld'), open = Q.kaiOpen(); w.classList.toggle('soon', !open); w.setAttribute('aria-disabled', String(!open)); $('#btnWorld small').textContent = open ? '小鎮開放中' : '劇情通關後解鎖'; };
-  worldLock(); new MutationObserver(() => { if (!$('#title').hidden) worldLock(); }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
+  worldLock(); idle(prefetchTown);
+  new MutationObserver(() => { if (!$('#title').hidden) { worldLock(); idle(prefetchTown); } }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
   $('#btnWorld').onclick = () => {
     if (!Q.kaiOpen()) { const b = $('#btnWorld small'); b.textContent = '先把劇情模式打通吧！'; setTimeout(worldLock, 2400); return; }
     if (townLoading) return;

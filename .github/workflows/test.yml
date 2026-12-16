@@ -13,6 +13,8 @@ jobs:
       - run: node --test test/pop.test.js
       - run: node --test test/achv.test.js
       - run: node --test test/town.test.js
+      - name: 效能預算（首頁、進小鎮、美術大小、居民每幀）
+        run: node --test test/perf-budget.test.js
       - name: 星鴻物語共用契約、權限與居民
         run: |
           node --test test/world-contract.test.js test/world-ai.test.js test/art.test.js test/research*.js test/landmark*.js test/life/*.test.js
