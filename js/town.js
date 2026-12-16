@@ -1191,7 +1191,7 @@ window.Q = window.Q || {};
     const E = Q.LIFE?.env ? Q.LIFE.env(Q.research?.now() ?? nowMs, { hour: Q.townHour, weather: Q.townWeather }) : null;
     const hr = E ? E.hour : (Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60);
     const weather = E ? E.weather : (Q.townWeather || 'sunny');
-    const night = hr >= 18.5 || hr < 5.5, dusk = !night && hr >= 16.5, dawn = !night && hr < 7.5;
+    const night = E ? E.night : (hr >= 18.5 || hr < 5.5), dusk = E ? E.dusk : (!night && hr >= 16.5), dawn = E ? E.dawn : (!night && hr < 7.5);
     // 1. 晝夜環境色溫漸層
     if (night) {
       const g = ctx.createLinearGradient(0, 0, 0, H);
