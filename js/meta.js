@@ -62,6 +62,9 @@ window.Q = window.Q || {};
       loadOnce('js/world/transit.js', 'TRANSIT'), loadOnce('js/world/contract.js', 'WORLD_V1'),
       loadOnce('js/world/life/forage.js', 'FORAGE'), loadOnce('js/world/life/field.js', 'FieldTrips'),
       loadOnce('js/world/life/schedule.js', 'LIFE'), loadOnce('js/world/life/studio.css'),
+      // 小鎮居民作息、好感、自願委託、建築玩法（Life 063）：按需載入，首頁不下載
+      loadOnce('js/world/life/residents.js'), loadOnce('js/world/life/town-life.js'),
+      loadOnce('js/world/life/town-life-view.js', 'TownLifeView'), loadOnce('js/world/life/town-life.css'),
     ]);
     // 上一層全部就緒才執行相依程式，斷線不會留下半個 Q.town。
     await loadOnce('js/world/rules.js', 'WR');

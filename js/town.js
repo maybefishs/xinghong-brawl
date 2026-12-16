@@ -27,7 +27,23 @@ window.Q = window.Q || {};
   // m：0 站著、1 走、2 跑；vx/vy：目前速度（格/秒，有加速度）；hurt：受擊閃到什麼時候
   const me = { x: M.spawn[0] + 0.5, y: M.spawn[1] + 0.5, d: 0, m: 0, vx: 0, vy: 0, c: 0, rx: 0, ry: 0, say: '', sayT: 0, id: '', hurt: 0 };
   const others = new Map();   // id → { n, av, tt, x, y, d, m, rx, ry, say, sayT }
-  const npc = { x: 8.5, y: 17.5, d: 0, m: 0, tx: 8.5, ty: 17.5, wait: 2, ph: 0.4 };   // 小米（第一批：在小鎮裡散步，第三批改由後端排程驅動）
+  // 小鎮居民（小米、阿林、小雨、阿春姨、阿福伯、小葵）：作息、好感、自願委託、建築玩法都在 js/world/life/town-life*.js。
+  // 等 Q.town.world 建好才建立；送禮、點餐要伺服器 api（Q.lifeApi），沒有就顯示「要等伺服器」。
+  let lifeView = null;
+  const life = () => lifeView || (lifeView = Q.TownLifeView && Q.town?.world ? Q.TownLifeView.create({
+    world: Q.town.world, chars: A.chars, ok, size: TS, foot: FOOT, row: XIAOMI, api: Q.lifeApi,
+    extra: { mi: [
+      ['研究工作室與交換', () => Q.research.open()],
+      ['小鎮怎麼玩？', () => say('小米', [Q.LIFE.schedule(Q.research.now()).dialogue, ...XIAOMI_LINES], true)],
+      ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
+    ] },
+  }) : null);
+  // 建築門口：先問要用生活玩法還是進去（原本室內功能都保留）
+  const LIFE_DOOR = { hq: ['hq', '小鎮委託板'], hall: ['hall', '小鎮人物誌'], museum: ['museum', '展品登錄'], temple: ['temple', '今日籤詩・聽講古'],
+    games: ['arcade', '小葵的反應力挑戰'], shop: ['shop', '問阿林哪裡有好木頭'] };
+  const HOME_OF = { '5,31': 'homeFu', '10,31': 'homeChun', '14,31': 'homeLin', '34,32': 'homeYu' };
+  const STALL = { x: 19.5, y: 23.1 };   // 阿春姨點心攤前（攤位本身是實心道具）
+  let lifeSkip = new Set();   // 正在外出採集（伺服器重播）的居民，小鎮裡就不再畫一個
   const keys = new Set(), joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
   let runTog = Q.store.get('qsj.townRun') === '1';   // 手機「跑」鈕：切換常跑（桌機按住 Shift）
   let ws = null, wsTry = 0, wsTimer = 0, sentAt = 0, sent = '', online = false, talk = null, near = null, tipNow = null;
@@ -391,7 +407,12 @@ window.Q = window.Q || {};
     for (const [id, o] of others) {
       if (Math.hypot(o.rx - me.x, o.ry - me.y) < 2.2) list.push({ x: o.rx, y: o.ry, peer: { id, ...o } });
     }
-    list.push({ x: npc.x, y: npc.y, npc: 1 });
+    // 居民（站著、走著都能搭話）與阿春姨點心攤
+    const lv = life();
+    if (lv) {
+      for (const s of lv.life.all()) if (!s.hidden && !lifeSkip.has(s.n) && Math.abs(s.x - me.x) < 3 && Math.abs(s.y - me.y) < 3) list.push({ x: s.x, y: s.y, res: s.key, rn: s.n, pri: 0.2 });
+      list.push({ x: STALL.x, y: STALL.y, stall: 1 });
+    }
     for (const o of W.objs.values()) {
       const d = DEFS[o.d];
       const isDoor = o.d === 'door';
@@ -544,12 +565,8 @@ window.Q = window.Q || {};
     ]);
     if (n.station) return enterRoom(n.station.id, n.station.n, n.station.exit);
     if (n.o) return useObj(n.o, n.d);
-    if (n.npc) return say('小米', [Q.LIFE.schedule(Q.research.now()).dialogue, ...XIAOMI_LINES], true, [
-      ['研究工作室與交換', () => Q.research.open()],
-      ['打開彰化全縣地圖', () => Q.map?.open('changhua')],
-      ['跟大家說話…', openSay],
-      ['沒事了', () => {}],
-    ]);
+    if (n.res) return life().talk(n.res);
+    if (n.stall) return life().venue('stall');
     const b = n.b;
     if (b.enter) return enterRoom(b.enter, b.n, b.door);
     if (b.id === 'bus') return openBusMenu('bus', '彰化客運總站');
@@ -663,15 +680,25 @@ window.Q = window.Q || {};
       ]);
     }
     if (b.act === 'landmark') return say(b.n, [b.note], false, [['說話', openSay], ['關閉', () => {}]]);
-    if (b.act === 'games') return enterRoom('arcade', b.n, b.door);
-    if (b.act === 'hall') return enterRoom('hall', b.n, b.door);
-    if (b.act === 'museum') return enterRoom('museum', b.n, b.door);
-    if (b.act === 'temple') return enterRoom('temple', b.n, b.door);
+    if (b.act === 'games') return lifeDoor(b, 'arcade');
+    if (b.act === 'hall') return lifeDoor(b, 'hall');
+    if (b.act === 'museum') return lifeDoor(b, 'museum');
+    if (b.act === 'temple') return lifeDoor(b, 'temple');
     if (b.act === 'xiaomi') return enterRoom('studio', b.n, b.door);
-    if (b.act === 'hq') return enterRoom('hq', b.n, b.door);
-    if (b.act === 'shop') return enterRoom('shop', b.n, b.door);
-    if (b.act === 'home') return enterRoom('home', b.n, b.door);
+    if (b.act === 'hq') return lifeDoor(b, 'hq');
+    if (b.act === 'shop') return lifeDoor(b, 'shop');
+    if (b.act === 'home') return lifeDoor(b, 'home');
     if (b.act === 'site') return say(b.n, ['這塊地要蓋什麼，之後由大家提案、投票決定！小鎮外面的荒地現在就能認領來蓋。']);
+  }
+  function lifeDoor(b, roomId) {
+    const lv = life(), home = b.act === 'home' ? HOME_OF[b.door.join(',')] : '', d = LIFE_DOOR[b.act];
+    if (!lv || (!d && !home)) return enterRoom(roomId, b.n, b.door);
+    const label = home ? `敲門拜訪${Q.LIFE.PLACES[home].n.replace(/家$/, '')}` : d[1];
+    say(b.n, ['要做什麼呢？'], false, [
+      [label, () => lv.venue(home ? 'home:' + home : d[0])],
+      [home ? '進去（休息、合成）' : '進去逛逛', () => enterRoom(roomId, b.n, b.door)],
+      ['離開', () => {}],
+    ]);
   }
   function leaveTo(mode) { close(); Q.show('title'); const b = document.querySelector(`#title [data-mode=${mode}]`); if (b) b.click(); }
   function openMeta(btn) { close(); Q.backTo = 'town'; const b = $(btn); if (b) b.click(); }
@@ -1149,7 +1176,8 @@ window.Q = window.Q || {};
       list.push([v.y - 0.05, () => v.kind === 'train' ? drawTrain(v) : drawBus(v)]);
     }
     const workers = trips?.visible(list,ctx,Q.research?.now() ?? nowMs,vx0,vy0,vx1,vy1) || [];
-    list.push([npc.y, () => drawChar({ ...npc, rx: npc.x, ry: npc.y }, XIAOMI)]);
+    lifeSkip = new Set(workers.map((w) => w.name));
+    const residents = life()?.visible(list, ctx, vx0, vy0, vx1, vy1, false, lifeSkip) || [];
     for (const o of others.values()) list.push([o.ry, () => drawChar(o, Q.CHARS[o.av] ? o.av : 0)]);
     list.push([me.ry, () => drawChar(me, me.c)]);
     if (Q.play) Q.play.draw(list, vx0, vy0, vx1, vy1);   // 採集點、怪物、掉落物（js/world/play.js）
@@ -1341,7 +1369,7 @@ window.Q = window.Q || {};
     };
     Q.research?.draw(label, sx, sy, fs, Wd, H);
     for (const worker of workers) tag(worker.p,worker.name,worker.status);
-    tag({ rx: npc.x, ry: npc.y }, '小米', '小鎮管理員');
+    for (const r of residents) tag(r.p, r.name, r.status);
     for (const o of others.values()) tag(o, o.n || '玩家', (Q.achvById[o.tt] || {}).title);
     const P = Q.prof.get(); tag(me, P.nick || '我', (Q.achvById[P.title] || {}).title);
   }
@@ -1451,16 +1479,12 @@ window.Q = window.Q || {};
     me.rx = me.x; me.ry = me.y;
     for (const o of others.values()) { const k = Math.min(1, dt * 10); o.rx += (o.x - o.rx) * k; o.ry += (o.y - o.ry) * k; }
     // 小米散步（只在客戶端；第三批改後端）
-    if (npc.wait > 0) { npc.wait -= dt; npc.m = 0; } else {
-      const dx = npc.tx - npc.x, dy = npc.ty - npc.y, d = Math.hypot(dx, dy);
-      if (d < 0.1) { npc.wait = 2 + Math.random() * 3; const a = Math.random() * Math.PI * 2; const tx = 8.5 + Math.cos(a) * 3, ty = 18.5 + Math.sin(a) * 1.2; if (!hit(tx, ty)) [npc.tx, npc.ty] = [tx, ty]; }
-      else { const s = Math.min(d, 1.6 * dt); npc.x += dx / d * s; npc.y += dy / d * s; npc.m = 1; npc.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
-    }
+    life()?.step(dt);   // 居民位置由伺服器時間決定；這裡只檢查「去看看」委託有沒有走到
     if (Q.play) Q.play.step(dt, t);
     if (Q.map) Q.map.step(dt);
     sendMove();
     const n = findNear();
-    if (n !== near && !(n && near && n.b === near.b && n.npc === near.npc && n.o === near.o && n.spot === near.spot && n.transit?.id === near.transit?.id && n.peer?.id === near.peer?.id && n.bridge?.id === near.bridge?.id && n.station?.id === near.station?.id && n.exit === near.exit)) near = n;
+    if (n !== near && !(n && near && n.b === near.b && n.res === near.res && n.stall === near.stall && n.o === near.o && n.spot === near.spot && n.transit?.id === near.transit?.id && n.peer?.id === near.peer?.id && n.bridge?.id === near.bridge?.id && n.station?.id === near.station?.id && n.exit === near.exit)) near = n;
     // 提示：搭車狀態 → 室內互動 → 附近公車／人／建築／橋梁／物件 → 採集／攻擊
     const tv = transitId && TR ? TR.vehicleById(transitId) : null;
     const actHint = Q.isTouch ? '・點「互動」' : '・按 E';
@@ -1468,7 +1492,7 @@ window.Q = window.Q || {};
     if (tv) {
       tip = `搭乘中：${tv.name}｜${tv.stop ? '停靠 ' + tv.stop.n : '下一站 ' + (tv.nextStop ? tv.nextStop.n + '（' + tv.etaSec + '秒）' : '')}（按 V／互動下車）`;
     } else if (near) {
-      const labelTxt = near.spot ? near.spot.n : near.exit ? '離開建築' : near.transit ? `搭上 ${near.transit.code} ${near.transit.name}` : near.peer ? `和 ${near.peer.n || '夥伴'} 互動／說話` : near.bridge ? `${near.bridge.n}（台中交界）` : near.station ? `進入 ${near.station.n}` : near.npc ? '和小米互動／說話' : near.o ? (near.isDoor ? '進入屋內' : (near.o.n || near.d.name)) : (near.b.enter || ['games','hall','museum','temple','xiaomi','hq','shop','home'].includes(near.b.act) ? '進入 ' + near.b.n : near.b.n);
+      const labelTxt = near.spot ? near.spot.n : near.exit ? '離開建築' : near.transit ? `搭上 ${near.transit.code} ${near.transit.name}` : near.peer ? `和 ${near.peer.n || '夥伴'} 互動／說話` : near.bridge ? `${near.bridge.n}（台中交界）` : near.station ? `進入 ${near.station.n}` : near.res ? `和${near.rn}說話` : near.stall ? '阿春姨點心攤' : near.o ? (near.isDoor ? '進入屋內' : (near.o.n || near.d.name)) : (near.b.enter || ['games','hall','museum','temple','xiaomi','hq','shop','home'].includes(near.b.act) ? '進入 ' + near.b.n : near.b.n);
       tip = labelTxt + actHint;
     } else if (!room) {
       tip = (Q.play && Q.play.tip()) || '';
@@ -1515,6 +1539,7 @@ window.Q = window.Q || {};
     sample++; run = false; cancelAnimationFrame(gameFrame); resetInput(); talk = null; renderTalk(); clearTimeout(wsTimer);
     if (Q.map) { Q.map.close(); Q.map.saveFog(); }
     trips?.clear();
+    lifeView?.closePanel();
     Q.research?.reset();
     Q.play?.panel('');
     $('#townSay').hidden = true;
