@@ -1187,9 +1187,10 @@ window.Q = window.Q || {};
     if (Q.build) Q.build.over(ctx, TS);
     // ===== 彰化晝夜、動態天氣與光影系統（依統一時間決定性同步，支援 Q.townHour / Q.townWeather 測試覆寫）=====
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const hr = Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60;
-    const WEATHER_SEQ = ['sunny', 'breeze', 'sunny', 'rain', 'sunny', 'mist'];
-    const weather = Q.townWeather || WEATHER_SEQ[Math.floor(nowMs / 360000) % WEATHER_SEQ.length];
+    // 時間與天氣只有一個來源：Q.LIFE.env（台灣時間＋伺服器時間），跟居民作息、避雨一致（BRAWL-20261216-065）
+    const E = Q.LIFE?.env ? Q.LIFE.env(Q.research?.now() ?? nowMs, { hour: Q.townHour, weather: Q.townWeather }) : null;
+    const hr = E ? E.hour : (Q.townHour ?? new Date().getHours() + new Date().getMinutes() / 60);
+    const weather = E ? E.weather : (Q.townWeather || 'sunny');
     const night = hr >= 18.5 || hr < 5.5, dusk = !night && hr >= 16.5, dawn = !night && hr < 7.5;
     // 1. 晝夜環境色溫漸層
     if (night) {
