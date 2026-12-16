@@ -1,0 +1,79 @@
+// 效能護欄（BRAWL-20261217-069）：星鴻物語可以一直變大，但不能拖慢大亂鬥首頁、對戰，也不能拖慢進小鎮。
+// 超過預算時，先把東西改成「用到才下載」或拆小，不要直接調高數字（真的要調，在 PR 說明為什麼）。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const root = path.resolve(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const size = (f) => fs.statSync(path.join(root, f)).size;
+const KB = 1024, MB = 1024 * KB;
+
+const BUDGET = {
+  home: 1450 * KB,       // 首頁同步載入的程式＋樣式（2026-12-17 約 1320 KB）
+  town: 640 * KB,        // 點「星鴻物語」要下載的程式＋樣式＋資料（約 512 KB）
+  townImg: 384 * KB,     // 小鎮單張圖（目前最大 chars1.png 約 255 KB）
+  townArt: 2 * MB,       // art/town＋art/world 合計（約 1.45 MB）
+  file: 10 * MB,         // repo 裡任何一個檔案（目前最大 art/kart/scene/changhua.bin 約 8.5 MB）
+  lifeFrame: 0.5,        // 每幀算全部居民的平均毫秒數（目前約 0.035）
+};
+
+// index.html 裡同步載入的 <script src>、<link rel=stylesheet>
+const html = read('index.html');
+const homeFiles = [...html.matchAll(/<(?:script[^>]*\ssrc|link[^>]*rel="stylesheet"[^>]*\shref)="([^"?#]+)/g)].map((m) => m[1]).filter((f) => !/^https?:/.test(f));
+// meta.js 的 TOWN_STAGES：進小鎮下載的唯一清單
+const meta = read('js/meta.js');
+const stages = meta.slice(meta.indexOf('const TOWN_STAGES'), meta.indexOf('async function loadTown'));
+const townFiles = [...stages.matchAll(/\['([^']+\.(?:js|css|json))'/g)].map((m) => m[1]);
+const kb = (n) => Math.round(n / KB) + ' KB';
+
+test('首頁：同步載入總量不超過預算', () => {
+  assert.ok(homeFiles.length > 10, '讀不到 index.html 的 script 清單');
+  const total = homeFiles.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.home, `首頁同步載入 ${kb(total)}，超過 ${kb(BUDGET.home)}：只在某個畫面才用到的東西改成用到才下載（參考 Q.vendor、meta.js loadOnce）`);
+});
+
+test('首頁：不載入星鴻物語、多人連線套件', () => {
+  const bad = homeFiles.filter((f) => /^js\/(world\/|town)|^css\/town|^art\/world\/|vendor\/(peerjs|qrcode)/.test(f));
+  assert.deepEqual(bad, [], `這些只能按需載入：${bad}`);
+});
+
+test('進小鎮：下載總量不超過預算，清單裡每個檔案都存在', () => {
+  assert.ok(townFiles.length > 20, '讀不到 meta.js 的 TOWN_STAGES');
+  for (const f of townFiles) assert.ok(fs.existsSync(path.join(root, f)), `TOWN_STAGES 列了不存在的檔案 ${f}`);
+  const total = townFiles.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.town, `進小鎮要下載 ${kb(total)}，超過 ${kb(BUDGET.town)}：新地區、新玩法的資料改成走到附近才載，不要全塞進 TOWN_STAGES`);
+  const dup = townFiles.filter((f, i) => townFiles.indexOf(f) !== i);
+  assert.deepEqual(dup, [], 'TOWN_STAGES 重複列了檔案');
+});
+
+test('小鎮美術：單張與合計不超過預算', () => {
+  const walk = (d) => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
+  const files = [...walk('art/town'), ...walk('art/world')];
+  const big = files.filter((f) => size(f) > BUDGET.townImg).map((f) => `${f} ${kb(size(f))}`);
+  assert.deepEqual(big, [], `單張超過 ${kb(BUDGET.townImg)}：先縮小、合併成圖集或改 WebP`);
+  const total = files.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.townArt, `art/town＋art/world 共 ${kb(total)}，超過 ${kb(BUDGET.townArt)}：改成按地區分包`);
+});
+
+test('repo：沒有超大檔，也不收美術原始檔（原始檔放 Google Drive xinghong-art/）', () => {
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)));
+  const raw = files.filter((f) => /\.(blend\d?|fbx|psd|psb|kra|max|mb|ma|xcf|aseprite)$/i.test(f));
+  assert.deepEqual(raw, [], '美術原始檔不要進 repo，只放壓縮後的成品');
+  const big = files.filter((f) => size(f) > BUDGET.file).map((f) => `${f} ${kb(size(f))}`);
+  assert.deepEqual(big, [], `超過 ${BUDGET.file / MB} MB 的檔案：jsDelivr 抓不了、每次 clone 都變慢，先壓縮或拆開`);
+});
+
+test('居民：每幀計算全部居民不超過預算', () => {
+  global.window = global;
+  for (const f of ['js/town-map.js', 'js/world/items.js', 'js/world/life/residents.js', 'js/world/life/town-life.js']) require(path.join(root, f));
+  const { Q } = global;
+  let t = Date.UTC(2026, 11, 19, 11);   // 週六晚上 19:00（台灣），夜市＝居民最忙
+  const life = Q.LIFE.town.create({ M: Q.TOWN_MAP, now: () => t, weather: () => undefined });
+  for (let i = 0; i < 200; i++) { t += 50; life.all(); }   // 暖機
+  const N = 2000, t0 = performance.now();
+  for (let i = 0; i < N; i++) { t += 50; life.all(); }
+  const ms = (performance.now() - t0) / N;
+  assert.ok(ms < BUDGET.lifeFrame, `每幀算居民平均 ${ms.toFixed(3)} ms，超過 ${BUDGET.lifeFrame} ms：遠處居民改成降頻更新`);
+});
