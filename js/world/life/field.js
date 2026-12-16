@@ -76,12 +76,14 @@
       }
       c.restore();
     }
+    // Before the first research snapshot a device clock can be far off.
+    function at(trip,now) { const age=performance.now()-trip.received, delta=now-trip.at; return sample(trip,Math.abs(delta-age)>1000 ? age : Math.max(0,delta)); }
+    // 正在外出（不論在不在畫面裡）的居民名字：小鎮居民層據此不再畫第二個
+    function away(now) { const s=new Set(); for(const trip of records.values()) if(at(trip,now)) s.add(trip.name); return s; }
     function visible(list,ctx,now,left,top,right,bottom) {
       const tags=[];
       for(const trip of records.values()) {
-        // Before the first research snapshot a device clock can be far off.
-        const age=performance.now()-trip.received, delta=now-trip.at;
-        const p=sample(trip,Math.abs(delta-age)>1000 ? age : Math.max(0,delta));
+        const p=at(trip,now);
         if(!p || p.rx<left-1 || p.rx>right+1 || p.ry<top-1 || p.ry>bottom+1) continue;
         list.push([p.ry,()=>sprite(ctx,trip,p)]);
         tags.push({p,name:trip.name,status:p.active?'採集中':p.carrying?'帶料回程':'外出採集'});
@@ -148,7 +150,7 @@
       }
       requestAnimationFrame(draw);
     }
-    return {receive,visible,preview,clear:()=>records.clear(),available:()=>records.size>0};
+    return {receive,visible,away,preview,clear:()=>records.clear(),available:()=>records.size>0};
   }
   Q.FieldTrips=Object.freeze({create,sample});
 })(globalThis);

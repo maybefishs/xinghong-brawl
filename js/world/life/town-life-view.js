@@ -10,12 +10,15 @@
 
   function create(o) {
     const Wd = o.world, size = o.size || 32, foot = o.foot || 31, row = o.row ?? 9, chars = o.chars, ok = o.ok || ((i) => i && i.complete && i.naturalWidth);
+    // 存檔跟著登入 id：進小鎮時 ws 還沒給 id（''），之後拿到 id 或換帳號就重新讀那個 id 的檔。
+    // 寫入一律寫回「讀進來的那個鍵」，不會把訪客或上一個帳號的狀態蓋到新帳號上。
     const storeKey = () => 'qsj.life.v1:' + (Wd.me.id || 'guest');
+    let key = storeKey();
     const life = Q.LIFE.town.create({
       M: Q.TOWN_MAP,
       now: () => (Q.research && Q.research.now ? Q.research.now() : Date.now()),
       hour: () => Q.townHour,
-      store: { load: () => { try { return JSON.parse(localStorage.getItem(storeKey()) || 'null'); } catch (e) { return null; } }, save: (s) => { try { localStorage.setItem(storeKey(), JSON.stringify(s)); } catch (e) { /* 存不了就只在這次有效 */ } } },
+      store: { load: () => { key = storeKey(); try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }, save: (s) => { try { localStorage.setItem(key, JSON.stringify(s)); } catch (e) { /* 存不了就只在這次有效 */ } } },
       inv: () => (Q.play && Q.play.inv ? Q.play.inv() : {}),
       pos: () => ({ x: Wd.me.x, y: Wd.me.y }),
       player: () => Wd.me.id || 'guest',
@@ -35,8 +38,10 @@
       const choices = [...((key && extra[key]) || []), ...r.choices].map(([label, f]) => [label, () => { if (f) show(f()); }]);
       Wd.say(r.name, r.lines.flatMap((l) => l.split('\n')), r.name === '小米', choices);   // 目前只有小米有頭像
     }
-    const talk = (key) => show(life.talk(key), key);
-    const venue = (id, ctx) => { const r = life.venue(id, { findNode, ...ctx }); if (!r) return false; show(r); return true; };
+    // 登入 id 跟讀進來的存檔不一樣了（剛拿到 id、換帳號）：丟掉記憶體狀態，下次用到時讀新 id 的檔
+    const sync = () => { if (storeKey() !== key) { key = storeKey(); life.reset(); } };
+    const talk = (key) => { sync(); show(life.talk(key), key); };
+    const venue = (id, ctx) => { sync(); const r = life.venue(id, { findNode, ...ctx }); if (!r) return false; show(r); return true; };
 
     // 阿林情報：用真實世界資料找最近還能採的樹或石頭（W.node：'' 沒有、'tree' 可採、'-tree' 採完還沒長回來）
     function findNode(kind, x0, y0) {
@@ -49,7 +54,7 @@
 
     // ===== 每張：0.5 秒檢查一次委託（走到地點），提示用 toast =====
     function step(dt) {
-      t += dt;
+      t += dt; sync();
       if ((tickT -= dt) > 0) return;
       tickT = 0.5;
       for (const e of life.tick()) Wd.toast(e.toast);
@@ -86,6 +91,7 @@
     // 跟 FieldTrips.visible 同介面：推進排序清單、回傳名字標籤 [{p:{rx,ry}, name, status}]
     // skip：正在外出採集（伺服器重播走路）的居民名字，小鎮裡不再畫第二個
     function visible(list, ctx, vx0, vy0, vx1, vy1, selfLabel, skip) {
+      sync();
       const marks = {}; for (const q of life.requests()) marks[q.key] = q.status === 'open' ? 'open' : (q.status === 'delivered' || q.status === 'found') ? 'back' : '';
       const tags = [];
       for (const s of life.all()) {
@@ -111,6 +117,7 @@
     function closePanel() { if (panelEl) { panelEl.remove(); panelEl = null; } }
     const LIKEN = { loved: '最愛', liked: '喜歡', neutral: '普通', disliked: '不喜歡' };
     function openBook() {
+      sync();
       const list = $el('ul', 'lifeBook');
       for (const r of life.book()) {
         const li = $el('li'); li.style.setProperty('--hue', r.hue + 'deg');
@@ -125,6 +132,7 @@
 
     // ===== 反應力挑戰（電玩遊樂場，小葵）：燈變綠就按，量毫秒 =====
     function openArcade() {
+      sync();
       const box = $el('div', 'lifeArcade'), lamp = $el('button', 'lifeLamp', '準備'), info = $el('p', '', `小葵今天的紀錄：${life.arcadeTarget()} 毫秒。燈變綠就按！`);
       lamp.type = 'button';
       let state = 'idle', go = 0, timer = 0;
