@@ -613,7 +613,7 @@
     const qr = $('#qr');
     if (room.host && location.protocol.startsWith('http') && window.qrcode && qr.dataset.code !== room.code) {
       const q = qrcode(0, 'M'); q.addData(url); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); qr.dataset.code = room.code;
-    }
+    } else if (room.host && location.protocol.startsWith('http') && !window.qrcode) Q.vendor('qrcode-generator-1.4.4.js', 'qrcode').then(renderLobby, () => {});   // 首頁不載 QR 套件：第一次開房才下載，到了再補畫
     qr.hidden = !room.host || !location.protocol.startsWith('http');
     $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
     // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己

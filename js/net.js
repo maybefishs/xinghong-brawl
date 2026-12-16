@@ -23,6 +23,16 @@ window.Q = window.Q || {};
   const newCode = () => String(1000 + Math.floor(Math.random() * 9000));
   const relayUrl = (code, q) => Q.NET.relay.replace(/\/$/, '') + '/r/' + code + '?' + q;
   // 中繼上的每個玩家包成跟 PeerJS 連線一樣的介面（on / send / close / open），房主後面的流程兩種共用
+  // 只有多人遊玩才用到的套件（PeerJS 91 KB、房間 QR code 55 KB）：第一次要用才下載，首頁不載（BRAWL-20261217-068）。
+  // 相對路徑跟著 <base>（jsDelivr @版號），Service Worker 照常快取；失敗不留快取，下次再試。
+  const vendors = {};
+  Q.vendor = (file, name) => window[name] ? Promise.resolve() : vendors[file] || (vendors[file] = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.src = 'vendor/' + file;
+    s.onload = () => (window[name] ? ok() : no(new Error(file)));
+    s.onerror = () => { s.remove(); no(new Error(file)); };
+    document.head.append(s);
+  }).catch((e) => { delete vendors[file]; throw e; }));
+  const PEERJS = 'peerjs-1.5.4.min.js', LOADFAIL = '連線元件載入失敗，請確認網路後重新整理';
   const fake = (sendRaw, closeFn) => { const L = {}; return { open: true, on(k, f) { (L[k] = L[k] || []).push(f); }, emit(k, v) { for (const f of L[k] || []) f(v); }, send: sendRaw, close: closeFn }; };
 
   // 手機房主切去 LINE 傳房號時瀏覽器會暫停，回來後立刻重新向配對伺服器報到，別人才找得到房間
@@ -138,7 +148,7 @@ window.Q = window.Q || {};
 
   // ===== PeerJS 直連 =====
   function peerHost(h, o, tries = 0) {
-    if (!window.Peer) return h.error('連線元件載入失敗，請確認網路後重新整理');
+    if (!window.Peer) { const my = gen; return Q.vendor(PEERJS, 'Peer').then(() => { if (my === gen) peerHost(h, o, tries); }, () => { if (my === gen) h.error(LOADFAIL); }); }
     const code = o?.code || newCode(), my = gen;
     peer = new Peer(PREFIX + code, OPT);
     let up = false;
@@ -157,7 +167,7 @@ window.Q = window.Q || {};
     hostBeat(h);
   }
   function peerJoin(code, h) {
-    if (!window.Peer) return h.error('連線元件載入失敗，請確認網路後重新整理');
+    if (!window.Peer) { const my = gen; return Q.vendor(PEERJS, 'Peer').then(() => { if (my === gen) peerJoin(code, h); }, () => { if (my === gen) h.error(LOADFAIL); }); }
     clearInterval(hb);
     peer = new Peer(OPT);
     const t0 = performance.now();
