@@ -97,3 +97,20 @@ test('夜市與慶生大家聚在一起也不疊在同一格', () => {
     }
   }
 });
+test('活動前後走得連續：週六散場走回家、生日遇週六慶生接夜市，不瞬移、不原地消失', () => {
+  const bday = Date.UTC(2031, 5, 21) - TZ;   // 小雨生日，週六
+  for (const [d0, weather] of [[at(0, 3), 'sunny'], [bday, 'sunny'], [bday, 'rain'], [at(0, 3), undefined]]) {
+    const a = make({ weather }); let prev = null;
+    for (let ms = d0 + 17.5 * 3600000; ms < d0 + 23 * 3600000; ms += 1000) {
+      a.set(ms); const now = Object.fromEntries(a.life.all().map((s) => [s.key, s]));
+      if (prev) for (const k in now) {
+        const p = prev[k], s = now[k];
+        // 每秒最多走 1.9 格；換行程時從站位重新出發，最多再差一個閒晃半徑（既有行為）。瞬移是 5–20 格
+        const lim = 1.95 + (L.ACTS[p.act].wander || 0) + 0.3;
+        if (!p.hidden && !s.hidden) assert.ok(Math.hypot(s.x - p.x, s.y - p.y) < lim, `${new Date(ms + TZ).toISOString()} ${s.n} 瞬移 ${p.place}→${s.place}`);
+        if (!p.hidden && s.hidden) { const t = L.PLACES[s.place]; assert.ok(Math.hypot(t.x - p.x, t.y - p.y) < 1.2, `${new Date(ms + TZ).toISOString()} ${s.n} 在 ${p.place} 原地消失`); }
+      }
+      prev = now;
+    }
+  }
+});
