@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { execFileSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -12,7 +13,8 @@ const KB = 1024, MB = 1024 * KB;
 
 const BUDGET = {
   home: 1450 * KB,       // 首頁同步載入的程式＋樣式（2026-12-17 約 1320 KB）
-  town: 640 * KB,        // 點「星鴻物語」要下載的程式＋樣式＋資料（約 512 KB）
+  homeArt: 768 * KB,     // 首頁角色圖：各角色待機＋揮手＋笑臉＋預設地圖（2026-12-17 約 674 KB；對戰圖、表情由 Q.charArt 選到才下載）
+  town: 640 * KB,       // 點「星鴻物語」要下載的程式＋樣式＋資料（約 512 KB）
   townImg: 384 * KB,     // 小鎮單張圖（目前最大 chars1.png 約 255 KB）
   townArt: 2 * MB,       // art/town＋art/world 合計（約 1.45 MB）
   file: 10 * MB,         // repo 裡任何一個檔案（目前最大 art/kart/scene/changhua.bin 約 8.5 MB）
@@ -37,6 +39,20 @@ test('首頁：同步載入總量不超過預算', () => {
 test('首頁：不載入星鴻物語、多人連線套件', () => {
   const bad = homeFiles.filter((f) => /^js\/(world\/|town)|^css\/town|^art\/world\/|vendor\/(peerjs|qrcode)/.test(f));
   assert.deepEqual(bad, [], `這些只能按需載入：${bad}`);
+});
+
+test('首頁角色圖：只載待機、揮手、笑臉，其餘等選到角色才下載', () => {
+  const w3 = read('js/world3d.js'), boot = w3.slice(w3.indexOf('Q.artReady = '), w3.indexOf('// 地圖背景圖'));
+  assert.match(w3, /const MENU_POSES = \['idle', 'wave'\];/);
+  assert.match(boot, /MENU_POSES\.map\(\(k\) => loadPose\(c, k\)\), loadFace\(c, 'smile'\)/, '首頁的 Q.artReady 只能載 MENU_POSES 和笑臉');
+  assert.doesNotMatch(boot, /Object\.(keys|entries|values)\(Q\.(POSES|FACESET)/, '首頁不能載整組動作或表情（改用 Q.charArt）');
+  const ctx = { window: {} }; ctx.window.Q = ctx.Q = {}; vm.createContext(ctx);
+  for (const f of ['js/sprites.js', 'js/poses.js', 'js/poses_xiaogeng.js']) vm.runInContext(read(f), ctx);
+  const { POSES, FACESET, SPRITES } = ctx.Q;
+  const files = [...Object.values(POSES).flatMap((P) => [P.idle.url, P.wave.url]),
+    ...Object.values(FACESET).map((F) => F.smile), ...SPRITES.filter((s, c) => !FACESET[c]?.smile).map((s) => s.url), 'maps/map_01.webp'];
+  const total = files.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.homeArt, `首頁角色圖 ${kb(total)}，超過 ${kb(BUDGET.homeArt)}：待機／揮手圖縮小，或把圖移到 Q.charArt`);
 });
 
 test('進小鎮：下載總量不超過預算，清單裡每個檔案都存在', () => {
