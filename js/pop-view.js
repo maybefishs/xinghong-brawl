@@ -40,7 +40,7 @@
       .then((manifest) => { art = manifest; return manifest; }).catch(() => null);
     return manifestTask.then((m) => {
       if (!m) return;
-      if (m.cover) document.documentElement.style.setProperty('--pop-cover', `url("${root}${m.cover}${v}")`);
+      if (m.cover) document.documentElement.style.setProperty('--pop-cover', `url("${root}${m.cover}")`);   // 跟標題卡片（style.css）同一個網址，不重複下載
       if (!team.length) return;
       for (const set of [m.tiles, m.items, m.enemies, m.effects]) for (const s of Object.values(set || {})) loadImage(s.file);
       loadImage(m.characters.kai?.file); loadImage(m.balloons.kai?.file);   // 劇情 Boss：凱哥剪影與他的水球
