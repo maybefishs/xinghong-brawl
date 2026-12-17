@@ -289,7 +289,7 @@
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
     const list = localPlayers(); act = Math.min(act, list.length - 1);
     const cur = list[act], fighter = preview ?? cur.c;
-    for (const p of list) if (Q.CHARS[p.c]) Q.charArt(p.c);   // 選好的角色先在背景下載對戰圖（「？」等開打再抽）
+    if (!noArt(selectedGame)) for (const p of list) if (Q.CHARS[p.c]) Q.charArt(p.c);   // 選好的角色先在背景下載對戰圖（「？」等開打再抽）
     const pop = selectedGame === 'pop';
     $('#selMode').textContent = `${MODES[selectedGame].name}・${cfg.vsCpu ? '單人' : '同機雙人'}`;
     $('#optLv').parentElement.hidden = kart;
@@ -325,7 +325,8 @@
     b.disabled = true; b.textContent = '角色載入中…';
     Q.artFor(cs).then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
   };
-  const fightLocal = (btn) => { const list = roll(localPlayers()); afterArt(btn, () => startLocal(list), list.map((p) => p.c)); };   // 先抽「？」，只等上場的角色
+  const noArt = (k) => k === 'kart' || k === 'pop';   // 卡丁車、爆爆樂有自己的圖，不用角色對戰圖
+  const fightLocal = (btn) => { const list = roll(localPlayers()); afterArt(btn, () => startLocal(list), noArt(selectedGame) ? [] : list.map((p) => p.c)); };   // 先抽「？」，只等上場的角色
   function startLocal(list) {
     if (lockedGame(selectedGame) && !Q.kaiOpen()) return show('title');
     mode = 'local';
@@ -563,6 +564,7 @@
         if (m.t === 'start') {
           if (Q.okMap(m.map)) Q.setMap(m.map);
           room.phase = 'battle'; mode = 'client'; snaps = []; lastBits = -1;
+          if (Q.CHAPTERS[m.ch]?.k === 'boss') Q.charArt(Q.KAI);   // 客戶端：魔王戰的凱哥（大廳沒先載到時）
           begin(null, !!m.coop, Number.isInteger(m.ch) && Q.CHAPTERS[m.ch] ? m.ch : undefined, m.pop);
           if (m.pop === 1 || m.ch === POP_CH) Q.popView.preload(room.players);
         }
@@ -603,7 +605,7 @@
 
   function renderLobby() {
     if (!room || screen !== 'lobby') return;
-    Q.artFor(room.players.map((p) => p.c));   // 等人時先下載房裡角色的對戰圖（有人選「？」就全載）
+    if (!noArt(room.game)) Q.artFor([...room.players.map((p) => p.c), ...(room.game === 'story' || room.recruit ? [Q.KAI] : [])]);   // 等人時先下載房裡角色的對戰圖（有人選「？」就全載；劇情、找隊友會打到凱哥）
     $('#roomCode').textContent = room.code || '----';
     const pop = room.game === 'pop', locked = lockedGame(room.game), needUpdate = (locked || room.recruit) && !popCompat();
     const needUnlock = locked && !popUnlocked();
@@ -1016,7 +1018,7 @@
         Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map, coop: 1, ch });
       }
       begin(s);
-    }, [...t.map((p) => p.c), ...(Q.CHAPTERS[ch].k === 'boss' ? [Q.KAI] : [])]);   // 魔王戰多等凱哥
+    }, noArt(Q.CHAPTERS[ch].k) ? [] : [...t.map((p) => p.c), ...(Q.CHAPTERS[ch].k === 'boss' ? [Q.KAI] : [])]);   // 魔王戰多等凱哥
   }
 
   // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
@@ -1559,7 +1561,7 @@
     $('#modeUnlockHint').hidden = open;
     $('#modeChoices').hidden = !open;
     const art = $('#modeMenu .pop-menu-art');
-    if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover + assetVersion}")`);
+    if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover}")`);   // 跟標題卡片（style.css）同一個網址，不重複下載
     else art.style.removeProperty('--mode-cover');
     show('modeMenu');
     if (open) $('#modeSolo').focus({ preventScroll: true });
@@ -1582,7 +1584,7 @@
   });
   on('#btnStart', () => {
     if (room && room.host && room.resume) { const r = room.resume; room.resume = null; mode = 'host'; return startChapter(r.team, r.ch, r.carry, '#btnStart'); }   // 房主重開房間：從斷掉的那一章接著打
-    if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart, room.players.map((p) => p.c)); });
+    if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart, noArt(room.game) ? [] : room.players.map((p) => p.c)); });
   on('#btnLeave', () => {
     if (room && room.host && room.recruit && loot) { leaveRoom(); mode = 'local'; show('twist'); $('#twistTap').hidden = true; twistChoices(1); return; }   // 招募房不找了：回到神秘任務的選項
     leaveRoom(); show('online'); msg('');
@@ -1623,7 +1625,7 @@
     if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist();
   });
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
-  on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : afterArt('#btnHostAgain', hostStart, room.players.map((p) => p.c))));
+  on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : afterArt('#btnHostAgain', hostStart, noArt(room.game) ? [] : room.players.map((p) => p.c))));
   on('#btnHostLobby', hostToLobby);
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); if (Q.backTo === 'town' && Q.town && b.closest('#town') === null) { Q.backTo = null; return Q.town.open(); } Q.backTo = null; show('title'); }; });   // 從小鎮打開的圖鑑／排行榜，按返回回小鎮
   Q.initTouch($('#touch'));

@@ -45,8 +45,8 @@ window.Q = window.Q || {};
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
   // 首頁和選角只載入待機、揮手、笑臉；其餘動作圖、表情由 Q.charArt(c) 在選到該角色時才下載（每張圖只下載一次）。
   const MENU_POSES = ['idle', 'wave'];
-  const once = {};
-  const loadOnce = (key, url, put) => url ? once[key] || (once[key] = loadImg(url).then((img) => { if (img) put(img); })) : Promise.resolve();
+  const once = {}, failed = new Set();   // failed：下載失敗的圖，下次 Q.charArt 再重試（不在每幀重試）
+  const loadOnce = (key, url, put) => url ? once[key] || (once[key] = loadImg(url).then((img) => { if (img) put(img); else failed.add(key); return !!img; })) : Promise.resolve(true);
   const loadPose = (c, k) => { const p = k !== 'stand' && Q.POSES?.[c]?.[k]; return loadOnce(`p${c}.${k}`, p && p.url, (img) => { (poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }; }); };
   const loadFace = (c, k) => loadOnce(`f${c}.${k}`, Q.FACESET?.[c]?.[k], (img) => { (faceImg[c] = faceImg[c] || {})[k] = img; });
   const loadSprite = (c) => loadOnce(`s${c}`, Q.SPRITES[c]?.url, (img) => { sprImg[c] = img; sprTex[c] = toTex(img); });   // 單張全身圖：只在動作圖或笑臉缺的時候補
@@ -72,12 +72,20 @@ window.Q = window.Q || {};
   Q.charArt = (c) => {
     if (!Q.CHARS[c]) return Promise.resolve();
     cineAsset(Q.CHARS[c].id);   // 必殺命中動畫的影片／圖（有的角色才有）：不等它，命中前下載完就好
-    return charP[c] || (charP[c] = Q.artReady.then(() => Promise.all([
+    if (charP[c]) return charP[c];
+    for (const k of failed) delete once[k];   // 之前失敗的圖（網路斷一下）這次重抓
+    failed.clear();
+    return (charP[c] = Q.artReady.then(() => Promise.all([
       ...Object.keys(Q.POSES?.[c] || {}).map((k) => loadPose(c, k)),
       ...Object.keys(Q.FACESET?.[c] || {}).map((k) => loadFace(c, k)),
-      Q.CHARS[c].sp === 'pei' && loadPose(2, 'cheer').then(() => poseTex[2]?.cheer || loadSprite(2)),
-      Q.kitOf(c).s1.belle && loadOnce('belles', 'art/belles.webp', (img) => { belleTex = toTex(img); }),
-    ])).then(() => { charOK[c] = true; }));
+      Q.CHARS[c].sp !== 'pei' || loadPose(2, 'cheer').then((ok) => ok || loadSprite(2)),
+      !Q.kitOf(c).s1.belle || loadOnce('belles', 'art/belles.webp', (img) => { belleTex = toTex(img); }),
+    ])).then((ok) => {
+      const bad = ok.includes(false);
+      if (charOK[c] && !bad) dropRigs(c);   // 上次缺圖、這次補齊：對戰角色重建（rig 建好就不會再補圖）
+      charOK[c] = true;                     // 缺圖也照樣開打（缺的動作退回待機圖），不讓玩家卡在載入中
+      if (bad) delete charP[c];             // 下次選到這個角色再試
+    }));
   };
   const who = (cs) => cs.some((c) => !Q.CHARS[c]) ? Q.CHARS.map((C, i) => i) : cs;   // 有人選「？」：開戰才抽，只好全部先載
   Q.artFor = (cs) => Promise.all(who(cs).map(Q.charArt));
@@ -1210,6 +1218,9 @@ window.Q = window.Q || {};
     let r = rigs.get(id);
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
     r.used = true; return r;
+  }
+  function dropRigs(c) {   // 丟掉這個角色的對戰 rig，下一格用補齊的圖重建（選單 rig 只用待機／揮手，不動）
+    for (const [id, r] of rigs) if (r.c === c && !id.startsWith('menu')) { scene.remove(r.root); if (r.lock) scene.remove(r.lock); rigs.delete(id); }
   }
   const sweep = () => { for (const r of rigs.values()) { if (!r.used) { r.root.visible = false; if (r.lock) r.lock.visible = false; } r.used = false; } };
   const tmpV = new T.Vector3();   // 每格重複使用，不在迴圈裡 new
