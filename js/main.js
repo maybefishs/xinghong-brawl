@@ -289,6 +289,7 @@
     cfg.n = Math.max(nMin, Math.min(nMax, cfg.n));
     const list = localPlayers(); act = Math.min(act, list.length - 1);
     const cur = list[act], fighter = preview ?? cur.c;
+    for (const p of list) if (Q.CHARS[p.c]) Q.charArt(p.c);   // 選好的角色先在背景下載對戰圖（「？」等開打再抽）
     const pop = selectedGame === 'pop';
     $('#selMode').textContent = `${MODES[selectedGame].name}・${cfg.vsCpu ? '單人' : '同機雙人'}`;
     $('#optLv').parentElement.hidden = kart;
@@ -316,18 +317,18 @@
     for (const p of list) if (p.c === -1) p.c = freeChar(list);
     return list;
   };
-  // 對戰動作圖已到齊就直接開打；還在下載就讓按鈕顯示「角色載入中…」，下載完自動開打
-  const afterArt = (btn, go) => {
-    if (Q.battleReady) return go();
-    if (!btn) return Q.battleArt.then(go);   // 自動接下一章：沒有按鈕可以顯示載入中
+  // 上場角色（cs）的對戰圖已到齊就直接開打；還在下載就讓按鈕顯示「角色載入中…」，下載完自動開打
+  const afterArt = (btn, go, cs) => {
+    if (Q.artOK(cs)) return go();
+    if (!btn) return Q.artFor(cs).then(go);   // 自動接下一章：沒有按鈕可以顯示載入中
     const b = $(btn), label = b.textContent, at = screen;
     b.disabled = true; b.textContent = '角色載入中…';
-    Q.battleArt.then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
+    Q.artFor(cs).then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
   };
-  function startLocal() {
+  const fightLocal = (btn) => { const list = roll(localPlayers()); afterArt(btn, () => startLocal(list), list.map((p) => p.c)); };   // 先抽「？」，只等上場的角色
+  function startLocal(list) {
     if (lockedGame(selectedGame) && !Q.kaiOpen()) return show('title');
     mode = 'local';
-    const list = roll(localPlayers());
     if (selectedGame === 'kart') { loot = null; return startChapter(list, 0, {}, '#btnFight'); }   // 不帶劇情寶物
     cpus = Object.fromEntries(list.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(cfg.lv)]));
     begin(selectedGame === 'pop' ? Q.pop.newGame(list) : Q.newGame(list));
@@ -602,6 +603,7 @@
 
   function renderLobby() {
     if (!room || screen !== 'lobby') return;
+    Q.artFor(room.players.map((p) => p.c));   // 等人時先下載房裡角色的對戰圖（有人選「？」就全載）
     $('#roomCode').textContent = room.code || '----';
     const pop = room.game === 'pop', locked = lockedGame(room.game), needUpdate = (locked || room.recruit) && !popCompat();
     const needUnlock = locked && !popUnlocked();
@@ -1014,7 +1016,7 @@
         Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map, coop: 1, ch });
       }
       begin(s);
-    });
+    }, [...t.map((p) => p.c), ...(Q.CHAPTERS[ch].k === 'boss' ? [Q.KAI] : [])]);   // 魔王戰多等凱哥
   }
 
   // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
@@ -1567,7 +1569,7 @@
   on('#modeLocal', () => { if (modeOpen()) selectLocal(false); });
   on('#modeOnline', () => { if (modeOpen()) openOnline(); });
   on('#btnSettings', () => show('settings'));
-  on('#btnFight', () => afterArt('#btnFight', startLocal));
+  on('#btnFight', () => fightLocal('#btnFight'));
   on('#btnHost2', () => hostRoom(2));
   on('#btnHost4', () => hostRoom(4));
   on('#btnJoin', () => joinRoom($('#codeInput').value.trim()));
@@ -1580,7 +1582,7 @@
   });
   on('#btnStart', () => {
     if (room && room.host && room.resume) { const r = room.resume; room.resume = null; mode = 'host'; return startChapter(r.team, r.ch, r.carry, '#btnStart'); }   // 房主重開房間：從斷掉的那一章接著打
-    if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart); });
+    if (room && room.host && room.recruit) recruitGo(); else if (room && room.host && room.players.length >= 2) afterArt('#btnStart', hostStart, room.players.map((p) => p.c)); });
   on('#btnLeave', () => {
     if (room && room.host && room.recruit && loot) { leaveRoom(); mode = 'local'; show('twist'); $('#twistTap').hidden = true; twistChoices(1); return; }   // 招募房不找了：回到神秘任務的選項
     leaveRoom(); show('online'); msg('');
@@ -1609,7 +1611,7 @@
     if (room) leaveRoom();
     show('title');
   });
-  on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : afterArt('#btnAgain', startLocal)));
+  on('#btnAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnAgain') : fightLocal('#btnAgain')));
   on('#btnLoot', startLoot);
   on('#btnLootH', startLoot);
   const continueStory = () => st?.pop?.story && st.winTeam === 0 ? (ksStart('stage') || advanceChapter()) : continueWithoutLoot();   // 爆爆樂通關：確認前往 → 先演魔王宣戰
@@ -1621,7 +1623,7 @@
     if (screen === 'loot' && mode !== 'client' && loot && lootTurn() === undefined) twist();
   });
   on('#btnRepick', () => { act = 0; show('select'); renderSelect(); });
-  on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : hostStart()));
+  on('#btnHostAgain', () => (st && st.ch !== undefined && chap ? startChapter(chap.team, chap.ch, chap.carry, '#btnHostAgain') : afterArt('#btnHostAgain', hostStart, room.players.map((p) => p.c))));
   on('#btnHostLobby', hostToLobby);
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => { if (room) leaveRoom(); if (Q.backTo === 'town' && Q.town && b.closest('#town') === null) { Q.backTo = null; return Q.town.open(); } Q.backTo = null; show('title'); }; });   // 從小鎮打開的圖鑑／排行榜，按返回回小鎮
   Q.initTouch($('#touch'));

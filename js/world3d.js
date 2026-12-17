@@ -43,17 +43,15 @@ window.Q = window.Q || {};
     img.src = ART_VERSION && url.startsWith('art/') ? url + '?v=' + ART_VERSION : url;
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
-  // 首頁和選角先載入待機、揮手；其餘動作圖由 Q.battleArt 在背景載入。
+  // 首頁和選角只載入待機、揮手、笑臉；其餘動作圖、表情由 Q.charArt(c) 在選到該角色時才下載（每張圖只下載一次）。
   const MENU_POSES = ['idle', 'wave'];
-  const posesWhere = (want) => Object.entries(Q.POSES || {}).flatMap(([c, P]) => Object.entries(P).filter(([k]) => k !== 'stand' && want(k)).map(([k, p]) =>
-    loadImg(p.url)
-      .then((img) => { if (img) ((poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }); })));
-  Q.artReady = Promise.all([
-    ...Q.SPRITES.map((s, i) => loadImg(s.url).then((img) => { if (img) { sprImg[i] = img; sprTex[i] = toTex(img); } })),
-    ...posesWhere((k) => MENU_POSES.includes(k)),
-    ...Object.entries(Q.FACESET || {}).flatMap(([c, F]) => Object.entries(F).map(([k, url]) =>
-      loadImg(url).then((img) => { if (img) (faceImg[c] = faceImg[c] || {})[k] = img; }))),
-  ]);
+  const once = {};
+  const loadOnce = (key, url, put) => url ? once[key] || (once[key] = loadImg(url).then((img) => { if (img) put(img); })) : Promise.resolve();
+  const loadPose = (c, k) => { const p = k !== 'stand' && Q.POSES?.[c]?.[k]; return loadOnce(`p${c}.${k}`, p && p.url, (img) => { (poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }; }); };
+  const loadFace = (c, k) => loadOnce(`f${c}.${k}`, Q.FACESET?.[c]?.[k], (img) => { (faceImg[c] = faceImg[c] || {})[k] = img; });
+  const loadSprite = (c) => loadOnce(`s${c}`, Q.SPRITES[c]?.url, (img) => { sprImg[c] = img; sprTex[c] = toTex(img); });   // 單張全身圖：只在動作圖或笑臉缺的時候補
+  Q.artReady = Promise.all(Q.CHARS.map((C, c) => Promise.all([...MENU_POSES.map((k) => loadPose(c, k)), loadFace(c, 'smile')])
+    .then(() => (poseTex[c]?.idle && faceImg[c]?.smile) || loadSprite(c))));
   // 地圖背景圖：預設那張跟角色圖一起載完才進標題，其他張選到才下載
   const mapTex = {};
   // 背景就是場地：把圖中的地面調到畫面下方 1/3（地平線在三分線上），角色直接走在圖裡的地面上。
@@ -69,9 +67,20 @@ window.Q = window.Q || {};
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
   let belleTex = null;   // 沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
   Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
-  Q.battleReady = false;
-  Q.battleArt = Q.artReady.then(() => Promise.all([...posesWhere((k) => !MENU_POSES.includes(k)),
-    loadImg('art/belles.webp').then((img) => { belleTex = img && toTex(img); })])).then(() => { Q.battleReady = true; });
+  // 一位角色上場要的圖：整組動作、整組表情，加上必殺技借用的圖（雯雯叫出沛董的歡呼圖、沛董佳麗團）
+  const charOK = {}, charP = {};
+  Q.charArt = (c) => {
+    if (!Q.CHARS[c]) return Promise.resolve();
+    return charP[c] || (charP[c] = Q.artReady.then(() => Promise.all([
+      ...Object.keys(Q.POSES?.[c] || {}).map((k) => loadPose(c, k)),
+      ...Object.keys(Q.FACESET?.[c] || {}).map((k) => loadFace(c, k)),
+      Q.CHARS[c].sp === 'pei' && loadPose(2, 'cheer').then(() => poseTex[2]?.cheer || loadSprite(2)),
+      Q.kitOf(c).s1.belle && loadOnce('belles', 'art/belles.webp', (img) => { belleTex = toTex(img); }),
+    ])).then(() => { charOK[c] = true; }));
+  };
+  const who = (cs) => cs.some((c) => !Q.CHARS[c]) ? Q.CHARS.map((C, i) => i) : cs;   // 有人選「？」：開戰才抽，只好全部先載
+  Q.artFor = (cs) => Promise.all(who(cs).map(Q.charArt));
+  Q.artOK = (cs) => who(cs).every((c) => charOK[c]);
   const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
   const DARK_TINT = [0.42, 0.28, 0.58], SOFA_SEAT = 0.26;
   const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
@@ -1196,7 +1205,7 @@ window.Q = window.Q || {};
   let artOK = false; Q.artReady.then(() => { artOK = true; });   // 選單用圖到齊才建選單角色
   function rigFor(key, c) {
     if (!artOK || !(sprTex[c] || hasPoses(c))) return null;   // 有動作組就不需要單張全身照（琪琪只有動作組）
-    if (!key.startsWith('menu') && !Q.battleReady) return null;   // 對戰角色要整組動作圖到齊才建（建好就快取、不會再補圖）；加入別人房間時角色晚一點出現
+    if (!key.startsWith('menu') && !charOK[c]) { Q.charArt(c); return null; }   // 對戰角色要整組動作圖到齊才建（建好就快取、不會再補圖）；沒先載到的角色（加入別人房間）晚一點出現
     const id = key + ':' + c;
     let r = rigs.get(id);
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
@@ -1979,11 +1988,13 @@ window.Q = window.Q || {};
   // ===== 大頭像（選單卡片、血量面板、結算）=====
   // 有表情組的角色（沛董）用表情圖，並依戰況換表情；其他角色從全身圖裁頭部
   const drawHead = (el, c, key) => {
-    const g = el.getContext('2d'), n = el.width, F = faceImg[c];
+    const g = el.getContext('2d'), n = el.width, F = faceImg[c], k = key || 'smile', pic = F && (F[k] || F.smile);
     g.clearRect(0, 0, n, n);
-    if (F && F[key || 'smile']) g.drawImage(F[key || 'smile'], 0, 0, n, n);
+    if (pic) g.drawImage(pic, 0, 0, n, n);
     else if (sprImg[c]) { const [hx, hy, hs] = Q.SPRITES[c].head; g.drawImage(sprImg[c], hx, hy, hs, hs, 0, 0, n, n); }
-    el.dataset.face = key || 'smile';
+    const wait = F && !F[k] && Q.FACESET?.[c]?.[k];   // 這個表情還沒下載：先用笑臉，下載好下次 setFace 再換
+    if (wait) loadFace(c, k);
+    el.dataset.face = wait ? '' : k;
   };
   Q.headEl = (c, size, key) => {
     if (c === Q.RND) {   // 選角的「？」
@@ -1993,7 +2004,7 @@ window.Q = window.Q || {};
     }
     const el = document.createElement('canvas'); el.className = 'head';
     el.width = el.height = size * 2; el.style.width = el.style.height = size + 'px';
-    Q.artReady.then(() => drawHead(el, c, key));
+    Q.artReady.then(() => loadFace(c, key || 'smile')).then(() => drawHead(el, c, key));
     return el;
   };
   // 戰況 → 表情（只有有表情組的角色會變）
@@ -2010,10 +2021,10 @@ window.Q = window.Q || {};
     return 'smile';
   };
   Q.setFace = (el, c, key) => { if (faceImg[c] && el.dataset.face !== key) drawHead(el, c, key); };
-  // 全身圖：選角卡用待機、結算畫面用歡呼（待機／揮手首頁就有，其他動作要等對戰圖）
+  // 全身圖：選角卡用待機、結算畫面用歡呼（待機／揮手首頁就有，其他動作用到才下載那一張）
   Q.bodyEl = (c, pose, h) => {
     const el = document.createElement('canvas'); el.className = 'body';
-    (MENU_POSES.includes(pose) ? Q.artReady : Q.battleArt).then(() => {
+    Q.artReady.then(() => loadPose(c, pose)).then(() => poseTex[c]?.[pose] || loadSprite(c)).then(() => {
       const P = poseTex[c] && poseTex[c][pose], img = P ? P.img : sprImg[c];
       if (!img) return;
       el.height = h * 2; el.width = Math.round(img.width * h * 2 / img.height);
