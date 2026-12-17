@@ -71,6 +71,7 @@ window.Q = window.Q || {};
   const charOK = {}, charP = {};
   Q.charArt = (c) => {
     if (!Q.CHARS[c]) return Promise.resolve();
+    cineAsset(Q.CHARS[c].id);   // 必殺命中動畫的影片／圖（有的角色才有）：不等它，命中前下載完就好
     return charP[c] || (charP[c] = Q.artReady.then(() => Promise.all([
       ...Object.keys(Q.POSES?.[c] || {}).map((k) => loadPose(c, k)),
       ...Object.keys(Q.FACESET?.[c] || {}).map((k) => loadFace(c, k)),
@@ -793,8 +794,7 @@ window.Q = window.Q || {};
       m.src = A.video || A.img; m.className = 'cmedia'; cineMedia[id] = m;
     }
     return cineMedia[id];
-  };
-  Q.artReady.then(() => Q.CHARS.forEach((C) => cineAsset(C.id)));
+  };   // 由 Q.charArt 在角色選到時建立（提早下載）
   function cine(n) {
     if (!n || (cineEl && cineEl.isConnected)) return;
     const C = Q.CHARS[n.c], A = Q.CINE && Q.CINE[C.id], box = document.createElement('div');
