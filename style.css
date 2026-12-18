@@ -1210,6 +1210,10 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
 .kLap { position: absolute; left: var(--s1); top: 0; font-size: 1.25rem; font-weight: 900; font-style: italic; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--kink); }
 .kLap small { font-size: .8rem; }
 .kHint { position: fixed; left: 50%; bottom: 104px; translate: -50% 0; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.72); color: #fff; font-size: 1rem; width: max-content; max-width: calc(100vw - 128px); text-align: center; }
+/* 混亂版（kart-chaos.js）：前方事件預警、載具狀態 */
+.kWarn, .kCar { position: absolute; left: 50%; translate: -50% 0; margin: 0; width: max-content; max-width: calc(100vw - 128px); padding: var(--s1) var(--s2); border-radius: 16px; text-align: center; font-weight: 900; }
+.kWarn { top: 96px; background: #ffd54f; color: #23222e; font-size: 1rem; box-shadow: 0 4px 0 #0004; }
+.kCar { top: 144px; background: var(--kglass); color: #fff; font-size: .8rem; }
 /* 道具格（上方中間，視線不用離開賽道）：半透明框裡放 Colab 畫的 3D 道具圖，拿到道具時框變金色 */
 .kItem { position: absolute; left: 50%; top: 0; translate: -50% 0; width: 64px; height: 64px; display: grid; place-items: center; border: 2px solid #ffffff6b; border-radius: 8px;
   background: var(--kglass); }
@@ -1299,6 +1303,7 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
   .kMe { width: 104px; height: 104px; }
   .kLap { font-size: 1rem; }
   .kHint { bottom: auto; top: 104px; font-size: .8rem; }
+  .kWarn { top: 80px; font-size: .8rem; } .kCar { top: 128px; }
   .kItem { width: 48px; height: 48px; } .kItem .ic { width: 32px; height: 32px; } .kItem .nm { font-size: .64rem; margin-top: 4px; }
   .kSpd { width: 160px; height: 56px; padding-top: 4px; }
   .kSpeed { font-size: 1.953rem; }
