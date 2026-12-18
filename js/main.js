@@ -1130,6 +1130,7 @@
   });
   $('#invNo').onclick = () => { $('#invBox').hidden = true; };
   $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
+  const pk = (p, a) => Q.keys.txt(p, a)[0], mv = (p) => Q.keys.txt(p, 'U', 'L', 'D', 'R').join('');   // 目前按鍵的顯示名（設定頁可改）
   // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
   let keysView = null;
   const keysBox = $('#keysBox');
@@ -1137,9 +1138,10 @@
     Q.resetTouch();
     if (e.newState !== 'open') return;
     const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
-    const rows = v.kart
-      ? [['前進', ['W'], ['↑']], ['倒車（往前開時先煞停）', ['S'], ['↓']], ['轉向', ['A', 'D'], ['←', '→']], ['甩尾（按住＋轉彎，放開衝刺）', ['空白鍵'], ['J']], ['加速（用掉一格）', ['左 Shift'], ['I']], ['丟道具', ['F'], ['K']]]
-      : [['移動', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['跳', ['空白鍵'], ['J']], ['攻擊', ['F'], ['K']], ['技能一／技能二', ['R', 'T'], ['O', 'P']], ['必殺', ['G'], ['L']], ['防禦', ['H'], [';']], ['閃避（滑鏟）', ['左 Shift'], ['I']]];
+    const rows = (v.kart
+      ? [['前進', 'U'], ['倒車（往前開時先煞停）', 'D'], ['轉向', 'L', 'R'], ['甩尾（按住＋轉彎，放開衝刺）', 'J'], ['加速（用掉一格）', 'V'], ['丟道具', 'A']]
+      : [['移動', 'U', 'L', 'D', 'R'], ['跳', 'J'], ['攻擊', 'A'], ['技能一／技能二', 'Q', 'E'], ['必殺', 'S'], ['防禦', 'B'], ['閃避（滑鏟）', 'V']])
+      .map(([name, ...as]) => [name, Q.keys.txt(0, ...as), Q.keys.txt(1, ...as)]);   // 按鍵從 Q.keys 讀，設定頁改過就跟著變
     const close = el('button', 'keysClose', '✕ 關閉');
     close.setAttribute('popovertarget', 'keysBox'); close.setAttribute('popovertargetaction', 'hide');
     const renderHelp = (title, ...content) => {
@@ -1151,8 +1153,8 @@
     if (v.pop) {
       renderHelp('操作說明・爆爆樂',
         el('p', '', '手機：方向環移動。右側按鈕可放水球、切換和使用道具。'),
-        el('p', 'pop-copy', 'P1　', el('span', '', 'WASD 移動'), '、', el('span', '', 'F 放水球'), '、', el('span', '', 'R 切換'), '、', el('span', '', 'G 使用'),
-          el('br', ''), 'P2　', el('span', '', '方向鍵移動'), '、', el('span', '', 'K 放水球'), '、', el('span', '', 'O 切換'), '、', el('span', '', 'L 使用')),
+        el('p', 'pop-copy', ...[0, 1].flatMap((p) => [p ? el('br', '') : '', `P${p + 1}　`, el('span', '', `${mv(p)} 移動`), '、', el('span', '', `${pk(p, 'A')} 放水球`), '、',
+          el('span', '', `${pk(p, 'Q')} 切換`), '、', el('span', '', `${pk(p, 'S')} 使用`)])),
         el('p', '', '亮水柱會困住踩進去的角色，淡色殘影可以通過。水柱一碰到其他水球就會連鎖引爆。'),
         el('p', '', '鋼筆遠距引爆，彈簧鞋越過障礙，香蕉皮使人滑行，圖釘引爆碰到的水球，手套將水球往面向方向拋八格。'),
         el('p', '', v.pop.story ? '靠近並按道具鍵，或碰觸隊友的泡泡，就能救援。單人只有一次自救。消滅小怪後，找到藏在紙箱下的出口。'
@@ -1170,7 +1172,7 @@
     renderHelp(v.puz ? '操作說明・敲門' : v.kart ? '操作說明・卡丁車' : '操作說明',
       ...(v.puz ? [el('p', '', '選選項：按 1～4，或直接點選項。看反應時：按 Enter、空白鍵，或點畫面繼續。')] : [
         el('table', '', el('tr', '', el('th', '', '動作'), el('th', '', '玩家 1'), el('th', '', '玩家 2')), ...rows.map(([n, a, b]) => el('tr', '', el('td', '', n), td(a), td(b)))),
-        el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。')]));
+        el('p', '', '單人或線上：兩組按鍵都能操作自己。同機雙人：玩家 1 用左邊那組、玩家 2 用右邊那組。按鍵可到首頁「設定」更改。')]));
   });
   // 瀏覽器會在 click 前收起外點的操作說明，先記下同一次按壓開始時的狀態。
   let quitPressedWithKeys = false, quitArmed = false;
@@ -1193,7 +1195,7 @@
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
       el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
-        : 'W／S 前進、倒車　A D 轉向　空白鍵 甩尾　Shift 加速　F 道具　（P2：方向鍵、J、I、K）'));
+        : `${pk(0, 'U')}／${pk(0, 'D')} 前進、倒車　${pk(0, 'L')} ${pk(0, 'R')} 轉向　${pk(0, 'J')} 甩尾　${pk(0, 'V')} 加速　${pk(0, 'A')} 道具　（P2：${mv(1)}、${pk(1, 'J')}、${pk(1, 'V')}、${pk(1, 'A')}）`));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
@@ -1528,6 +1530,34 @@
     r.oninput = () => { Q.unlockAudio(); Q.vol(k, r.value); show(); };
     if (k === 'sfx') r.onchange = () => Q.sfx('hit', { n: 300 });
   }
+  // 設定：電腦按鍵。點格子 → 等下一個按鍵（Esc 取消）；鍵已被別的動作用掉就對調。選角頁那行提示也跟著更新
+  const KEY_ACTS = [['U', '上／前進'], ['D', '下／倒車'], ['L', '左'], ['R', '右'], ['J', '跳／甩尾'], ['A', '攻擊／道具／放水球'], ['Q', '技能一／切換道具'],
+    ['E', '技能二'], ['S', '必殺／使用道具'], ['B', '防禦'], ['V', '閃避／加速']];
+  let keyWait = null;
+  const keysetHint = $('#keysetHint'), keysetTip = keysetHint.textContent;
+  function renderKeys(msg) {
+    $('#keysetBody').replaceChildren(...KEY_ACTS.map(([a, name]) => el('tr', '', el('th', '', name), ...[0, 1].map((p) => {
+      const b = el('button', 'keycap', keyWait && keyWait.p === p && keyWait.a === a ? '按一個鍵…' : pk(p, a));
+      b.type = 'button'; b.dataset.k = p + a; b.setAttribute('aria-label', `玩家 ${p + 1} ${name}：${pk(p, a)}`);
+      if (b.textContent === '按一個鍵…') b.classList.add('wait');
+      b.onclick = () => { keyWait = { p, a }; renderKeys(); $('#keysetBody').querySelector('.wait').focus(); };
+      return el('td', '', b);
+    }))));
+    keysetHint.textContent = msg || keysetTip;
+    $('#keysetReset').disabled = Q.keys.isDefault();
+    const k = (a) => `${pk(0, a)} 或 ${pk(1, a)}`;
+    $('#keysLine').textContent = `鍵盤：${mv(0)} 或 ${mv(1)} 移動　${k('J')} 跳　${k('A')} 攻擊　${pk(0, 'Q')}／${pk(0, 'E')} 或 ${pk(1, 'Q')}／${pk(1, 'E')} 技能　${k('S')} 必殺　${k('B')} 防禦　${k('V')} 閃避（滑鏟）`;
+  }
+  document.addEventListener('keydown', (e) => {   // 捕獲階段先攔：改鍵時這一下不會被當成遊戲操作或「離開」
+    if (!keyWait) return;
+    const { p, a } = keyWait; keyWait = null;
+    if (screen !== 'settings') return renderKeys();   // 已離開設定頁：取消，這一下照常
+    e.preventDefault(); e.stopImmediatePropagation();
+    renderKeys(e.code === 'Escape' || Q.keys.set(p, a, e.code) ? '' : `「${Q.keys.label(e.code)}」不能用，換一個鍵。`);
+    $(`#keysetBody [data-k="${p}${a}"]`).focus();
+  }, true);
+  $('#keysetReset').onclick = () => { keyWait = null; Q.keys.reset(); renderKeys('已恢復預設按鍵。'); };
+  renderKeys();
   // Esc：對戰中離開，其他畫面按「返回／離開」
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || screen === 'title' || $('#keysBox').matches(':popover-open')) return;   // 操作說明開著：Esc 只關說明

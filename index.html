@@ -9,12 +9,12 @@
 <title>星鴻彰化大亂鬥</title>
 <!-- 12/11 載入加速：GitHub Pages 每個檔案常卡 8～12 秒才回應，圖片、音樂、程式改從 jsDelivr 拿（同一份 repo、釘在這版的 tag，CI 會自動打 tag）。
      base 直接寫在 HTML：瀏覽器預先抓檔時就走 CDN，不會兩邊各抓一次；下面的程式在本機、版號對不上或 CDN 掛掉時改回自己站上 -->
-<base href="https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl@1217b/">
-<link rel="manifest" href="app.webmanifest?v=1217b">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1217b">
+<base href="https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl@1218d/">
+<link rel="manifest" href="app.webmanifest?v=1218d">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1218d">
 <script>
 (function () {
-  var b = document.querySelector('base'), v = '?v=1217b'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  var b = document.querySelector('base'), v = '?v=1218d'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
   var cdn = sessionStorage.cdnBase || /\.github\.io$/.test(location.hostname) && b.href.indexOf('@' + v + '/') > 0 && b.href;   // cdnBase：本機測試跨網域用
   if (!cdn || sessionStorage.noCdn) { b.href = here; return; }
   b.href = cdn;
@@ -25,7 +25,7 @@
   }, true);
 })();
 </script>
-<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1217b">
+<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1218d">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -202,6 +202,12 @@
       <label for="volMusic">背景音樂</label><input id="volMusic" type="range" min="0" max="100" step="5"><output for="volMusic"></output>
       <label for="volSfx">音效</label><input id="volSfx" type="range" min="0" max="100" step="5"><output for="volSfx"></output>
     </div>
+    <section class="keyset" aria-labelledby="keysetTitle">
+      <h3 id="keysetTitle">電腦按鍵</h3>
+      <table><thead><tr><th scope="col">動作</th><th scope="col">玩家 1</th><th scope="col">玩家 2</th></tr></thead><tbody id="keysetBody"></tbody></table>
+      <p id="keysetHint" class="sub" role="status">點一個按鍵，再按想用的鍵；Esc 取消。鍵已被用掉時兩個動作會對調。</p>
+      <button id="keysetReset" type="button">恢復預設按鍵</button>
+    </section>
     <p class="sub">自動儲存在這台裝置。</p>
     <p id="buildInfo" class="sub"></p>
     <div class="row"><button id="installApp" type="button" class="installApp" aria-haspopup="dialog">安裝手機 App</button><button data-back>完成</button></div>
@@ -285,7 +291,7 @@
       </div>
       <div id="players" class="slots"></div>
       <div id="invite" class="opts invite" hidden><span>邀請在線玩家</span><div id="invList" class="chips invList"></div></div>
-      <p class="sub keys">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
+      <p class="sub keys" id="keysLine">鍵盤：WASD 或方向鍵移動　空白鍵或 J 跳　F 或 K 攻擊　R／T 或 O／P 技能　G 或 L 必殺　H 或 ; 防禦　左 Shift 或 I 閃避（滑鏟）</p>
       <p class="sub tkeys">左下搖桿上下左右走，右下按鈕：攻擊、技能、必殺、跳、閃避、防禦</p>
       <div id="cpuCtl" class="opts">
         <span>電腦難度</span><div id="optLvL" class="chips"></div>
@@ -446,27 +452,27 @@
 <!-- 12/11：整個遊戲（從首頁開始）只做橫向；手機直拿時蓋住全部畫面，Android 點一下就自動轉 -->
 <div id="rotate" role="button" tabindex="0">請把手機轉成橫向<small>點這裡自動轉（iPhone 請直接把手機轉橫）</small></div>
 
-<script crossorigin="anonymous" src="js/mobile.js?v=1217b"></script>
+<script crossorigin="anonymous" src="js/mobile.js?v=1218d"></script>
 <!-- 第三方程式庫放自己站上（12/10：不再等 unpkg，離線快取也收得到） -->
 <script crossorigin="anonymous" src="vendor/three-r149.min.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script crossorigin="anonymous" src="js/data.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/game.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/ai.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/pop.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/pop-ai.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/sprites.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/poses.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/world3d.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/io.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/net.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/icons.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/chat.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/pop-view.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/achv.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/profile.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/main.js?v=1217b"></script>
-<script crossorigin="anonymous" src="js/meta.js?v=1217b"></script>
+<script crossorigin="anonymous" src="js/data.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/game.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/ai.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/pop.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/pop-ai.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/sprites.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/poses.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/world3d.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/io.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/net.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/icons.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/chat.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/pop-view.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/achv.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/profile.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/main.js?v=1218d"></script>
+<script crossorigin="anonymous" src="js/meta.js?v=1218d"></script>
 </body>
 </html>

@@ -3,9 +3,38 @@ window.Q = window.Q || {};
 (function (Q) {
   const K = { L: 1, R: 2, U: 4, D: 8, A: 16, S: 32, B: 64, Q: 128, E: 256, J: 512, V: 1024 };   // 與 game.js 相同；U／D = 往裡／往外走、J = 跳、V = 滑鏟閃避
   // P1 與 P2 各自一組按鍵，互不共用 → 不會互相卡鍵（實體鍵盤本身的同按上限除外）
-  const MAP = {
-    KeyA: [0, K.L], KeyD: [0, K.R], KeyW: [0, K.U], KeyS: [0, K.D], KeyF: [0, K.A], KeyR: [0, K.Q], KeyT: [0, K.E], KeyG: [0, K.S], KeyH: [0, K.B], Space: [0, K.J], ShiftLeft: [0, K.V],
-    ArrowLeft: [1, K.L], ArrowRight: [1, K.R], ArrowUp: [1, K.U], ArrowDown: [1, K.D], KeyK: [1, K.A], KeyO: [1, K.Q], KeyP: [1, K.E], KeyL: [1, K.S], Semicolon: [1, K.B], KeyJ: [1, K.J], KeyI: [1, K.V],
+  // 12/18：設定頁可改鍵，存本機 xh.keys；所有操控說明都從 Q.keys 讀，不再寫死
+  const ACTS = ['U', 'D', 'L', 'R', 'J', 'A', 'Q', 'E', 'S', 'B', 'V'];
+  const DEF = [
+    { U: 'KeyW', D: 'KeyS', L: 'KeyA', R: 'KeyD', J: 'Space', A: 'KeyF', Q: 'KeyR', E: 'KeyT', S: 'KeyG', B: 'KeyH', V: 'ShiftLeft' },
+    { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight', J: 'KeyJ', A: 'KeyK', Q: 'KeyO', E: 'KeyP', S: 'KeyL', B: 'Semicolon', V: 'KeyI' },
+  ];
+  const BLOCK = new Set(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'ContextMenu', 'F5', 'F11', 'F12']);   // Esc 是離開對戰、其他是瀏覽器或系統鍵
+  const NAMES = { Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
+    BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backspace: '⌫', CapsLock: 'Caps', IntlRo: 'ろ', IntlYen: '¥' };
+  const valid = (b) => {
+    const all = b.flatMap((x) => ACTS.map((a) => x[a]));
+    return all.every((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !BLOCK.has(c)) && new Set(all).size === all.length;
+  };
+  let bind, MAP;
+  const build = () => { MAP = {}; bind.forEach((b, p) => ACTS.forEach((a) => { MAP[b[a]] = [p, K[a]]; })); };
+  try { const s = JSON.parse(localStorage.getItem('xh.keys')); bind = DEF.map((d, p) => ({ ...d, ...(s && s[p]) })); } catch (e) { bind = null; }
+  if (!bind || !valid(bind)) bind = DEF.map((d) => ({ ...d }));   // 壞掉或重複就回預設，不會讓人卡在按不動
+  build();
+  const save = () => { build(); resetKeys(); try { localStorage.setItem('xh.keys', JSON.stringify(bind)); } catch (e) { /* 無痕模式：這次有效，不存 */ } };
+  Q.keys = {
+    ACTS, label: (c) => NAMES[c] || c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, '數字鍵 '),
+    get: (p, a) => bind[p][a],
+    txt: (p, ...as) => as.map((a) => Q.keys.label(bind[p][a])),
+    // 換成已被用掉的鍵：兩個動作對調，永遠不會重複
+    set(p, a, code) {
+      if (BLOCK.has(code) || !/^[A-Za-z0-9]+$/.test(code)) return false;
+      for (const [q, b] of bind.entries()) for (const x of ACTS) if (b[x] === code && !(q === p && x === a)) b[x] = bind[p][a];
+      bind[p][a] = code; save(); return true;
+    },
+    reset() { bind = DEF.map((d) => ({ ...d })); save(); try { localStorage.removeItem('xh.keys'); } catch (e) { /* 同上 */ } },
+    isDefault: () => DEF.every((d, p) => ACTS.every((a) => d[a] === bind[p][a])),
   };
   const kb = [0, 0], popKeys = [0, 0];
   addEventListener('keydown', (e) => {
