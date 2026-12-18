@@ -11,6 +11,7 @@ jobs:
         with: { node-version: 24 }
       - run: node test/sim.test.js
       - run: node --test test/pop.test.js
+      - run: node --test test/kart-chaos.test.js
       - run: node --test test/achv.test.js
       - run: node --test test/town.test.js
       - name: 效能預算（首頁、進小鎮、美術大小、居民每幀）
