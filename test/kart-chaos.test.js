@@ -110,6 +110,33 @@ test('臨檢：超速被攔、照限速沒事；哨音讓附近山豬暴衝（�
   assert.ok(!slow.s.cx.clog.some((l) => l.k === 'stop'), '照限速沒事');
 });
 
+test('攔停優先：被攔的山豬不會自己暴衝、步輪車不能用衝刺或咖啡脫身', () => {
+  const E = Q.KEVENTS.police, lim = E.limit * Q.KART.vmax;
+  for (const car of ['boar', 'walker']) {
+    const { s, f, run } = lab(car, { v: lim + 5 });
+    f.it = 'coffee';
+    s.cx.ev.push({ id: 98, k: 'police', s: f.prog + 2, lat: 9, x: 0, y: 0, z: 0, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    run(20, K.U);
+    assert.ok(f.hold > 0 && !(f.bolt > 0), car + ' 被攔、沒暴衝');
+    run(20, (i) => K.U | (i % 2 ? K.V | K.A : 0));
+    assert.ok(f.v < 3 && f.it === 'coffee', car + ' 攔停中按衝刺／道具無效 v=' + f.v.toFixed(1));
+  }
+});
+
+test('連鎖第二層：暴衝山豬撞倒三寶記 dep 2，山豬不打轉；打轉中不被肉拉', () => {
+  const { s, f, run } = lab('boar', { v: 15 });
+  f.bolt = 1; f.boltDep = 1; f.boltFrom = 50;
+  const p = Q.trackPt(f.prog + 6, 0);
+  s.cx.ev.push({ id: 51, k: 'sanbao', s: f.prog + 6, lat: 0.5, x: p.x, y: p.y, z: p.z, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+  run(40, K.U);
+  const fall = s.cx.clog.find((l) => l.k === 'fall');
+  assert.ok(fall && fall.dep === 2 && fall.from === 50 && !(f.spin > 0), JSON.stringify(s.cx.clog));
+  const L = lab('boar', { v: 12 });
+  const q = Q.trackPt(L.f.prog + 10, 5); L.s.cx.food.push({ x: q.x, y: q.y, z: q.z, t1: 1e9, src: -1 });
+  L.f.spin = 1; const before = Q.chaos.input(L.s, L.f, 0);
+  assert.equal(before & (K.L | K.R), 0, '打轉中不轉向');
+});
+
 test('連鎖上限：深度超過就不再連鎖', () => {
   const { s } = lab('kart');
   assert.ok(Q.chaos.chainOK(s, Q.KDIR.chainDepth));

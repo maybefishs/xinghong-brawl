@@ -66,6 +66,7 @@ window.Q = window.Q || {};
     // 規則前處理玩家按鍵：暴衝、攔停、吃東西、山豬被食物拉、加速鍵改意義。回傳給經典規則用的按鍵
     input(st, f, raw) {
       const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart, press = raw & ~(f.cprev | 0); f.cprev = raw;
+      if (f.hold > 0) return raw & ~(K.U | K.V | K.A);   // 攔停優先：不能踩油門、衝刺、用道具（咖啡）
       let b = raw;
       if (V.v !== 'nitro') {
         b &= ~K.V;
@@ -75,8 +76,8 @@ window.Q = window.Q || {};
         }
       }
       if (f.bolt > 0) return K.U;   // 暴衝：方向盤沒用、一路往前
-      if (f.hold > 0 || f.eat > 0) b &= ~(K.U | K.V);
-      if (V.lure && f.wild && !(f.eat > 0)) {
+      if (f.eat > 0) b &= ~(K.U | K.V);
+      if (V.lure && f.wild && !(f.eat > 0) && !(f.spin > 0)) {   // 打轉中不被肉拉
         const m = this.lureOf(st, f);
         if (m && (Math.round(st.t / DT) % 5) < 3) {   // 約六成時間被肉拉著走，玩家還搶得回來
           const d = Math.atan2(Math.sin(Math.atan2(m.x - f.x, m.z - f.z) - f.h), Math.cos(Math.atan2(m.x - f.x, m.z - f.z) - f.h));
@@ -234,7 +235,7 @@ window.Q = window.Q || {};
         log(st, { k: 'stop', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
         for (const b of st.fighters) {   // 連鎖：哨音驚動附近山豬
           const V = Q.VEHICLES[b.car];
-          if (!V || !V.bolt || b.gone || b.fin || b.bolt > 0 || Math.hypot(b.x - f.x, b.z - f.z) > Q.KDIR.whistle || !this.chainOK(st, e.dep + 1)) continue;
+          if (b === f || !V || !V.bolt || b.gone || b.fin || b.bolt > 0 || Math.hypot(b.x - f.x, b.z - f.z) > Q.KDIR.whistle || !this.chainOK(st, e.dep + 1)) continue;
           b.bolt = V.bolt.t * (b.wild ? 1 : 0.5); b.boltDep = e.dep + 1;
           b.boltFrom = this.chain(st, 'bolt', e.id, b.boltDep, b.slot); fx(st, 'kbolt', b, b.slot);
         }
