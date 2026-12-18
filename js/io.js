@@ -9,7 +9,7 @@ window.Q = window.Q || {};
     { U: 'KeyW', D: 'KeyS', L: 'KeyA', R: 'KeyD', J: 'Space', A: 'KeyF', Q: 'KeyR', E: 'KeyT', S: 'KeyG', B: 'KeyH', V: 'ShiftLeft' },
     { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight', J: 'KeyJ', A: 'KeyK', Q: 'KeyO', E: 'KeyP', S: 'KeyL', B: 'Semicolon', V: 'KeyI' },
   ];
-  const BLOCK = new Set(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'ContextMenu', 'F5', 'F11', 'F12']);   // Esc 是離開對戰、其他是瀏覽器或系統鍵
+  const BLOCK = new Set(['Escape', 'Tab', 'Enter', 'NumpadEnter', 'MetaLeft', 'MetaRight', 'ContextMenu', 'F5', 'F11', 'F12']);   // Esc 離開對戰、Enter 點按鈕，其他是瀏覽器或系統鍵
   const NAMES = { Space: '空白鍵', ShiftLeft: '左 Shift', ShiftRight: '右 Shift', ControlLeft: '左 Ctrl', ControlRight: '右 Ctrl', AltLeft: '左 Alt', AltRight: '右 Alt',
     ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
     BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backspace: '⌫', CapsLock: 'Caps', IntlRo: 'ろ', IntlYen: '¥' };

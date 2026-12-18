@@ -1130,7 +1130,7 @@
   });
   $('#invNo').onclick = () => { $('#invBox').hidden = true; };
   $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
-  const pk = (p, a) => Q.keys.txt(p, a)[0], mv = (p) => Q.keys.txt(p, 'U', 'L', 'D', 'R').join('');   // 目前按鍵的顯示名（設定頁可改）
+  const pk = (p, a) => Q.keys.txt(p, a)[0], mv = (p) => { const l = Q.keys.txt(p, 'U', 'L', 'D', 'R'); return l.join(l.some((s) => s.length > 1) ? ' ' : ''); };   // 目前按鍵的顯示名（設定頁可改）
   // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
   let keysView = null;
   const keysBox = $('#keysBox');
@@ -1556,6 +1556,7 @@
     renderKeys(e.code === 'Escape' || Q.keys.set(p, a, e.code) ? '' : `「${Q.keys.label(e.code)}」不能用，換一個鍵。`);
     $(`#keysetBody [data-k="${p}${a}"]`).focus();
   }, true);
+  $('#settings [data-back]').addEventListener('click', () => { if (keyWait) { keyWait = null; renderKeys(); } });   // 離開設定頁就取消等待
   $('#keysetReset').onclick = () => { keyWait = null; Q.keys.reset(); renderKeys('已恢復預設按鍵。'); };
   renderKeys();
   // Esc：對戰中離開，其他畫面按「返回／離開」
