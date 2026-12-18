@@ -1820,10 +1820,10 @@ window.Q = window.Q || {};
           put(`限速 ${Math.round(E.limit * Q.KART.vmax * 3.6)}`, p.x, p.y + 1.6, p.z, 1.6, '#ffd54f');
         }
       }
-      for (const m of cx.food) put('🍖', m.x, m.y, m.z, 1.2);
+      for (const m of cx.food) put('🍖', m.x, m.y, m.z, 1.6);
       for (const f of st.fighters) {   // 載具標記：步輪車、山豬，狀態（暴衝、喘、吃）換圖示
         if (f.gone || !f.car || f.car === 'kart') continue;
-        put(f.bolt > 0 ? '💢' : f.pant > 0 ? '💦' : f.eat > 0 ? '😋' : Q.VEHICLES[f.car].ic, f.x, f.y + 1.9, f.z, 0.9);
+        put(f.bolt > 0 ? '💢' : f.pant > 0 ? '💦' : f.eat > 0 ? '😋' : Q.VEHICLES[f.car].ic, f.x, f.y + 2.9, f.z, 0.8);   // 角色頭頂上方，不蓋住臉
       }
     }
     for (let i = n; i < pool.length; i++) pool[i].visible = false;
