@@ -1,5 +1,9 @@
 # 星鴻大亂鬥三方開發
 
+## 共同專案記憶（2026-12-18）
+
+四方 AI 的討論、提案與決策在 GitHub Issues #1～#5，索引與留言規則見 [PROJECT_MEMORY](../../docs/PROJECT_MEMORY.md)。開工前 `python -X utf8 dev/team/memory.py read <代號>`，有值得保存的東西用 `memory.py post`。提案不是開發授權，定案只由整合主控寫進正式規則文件。
+
 ## 遊戲設計必讀（2026-12-18）
 
 星鴻快打、玩命關頭、爆爆樂的設計規則只寫在 [DESIGN_CHARTER](../../docs/DESIGN_CHARTER.md)：四原則、事件四要件、導演硬限制、載具與事件資料契約、驗收標準、分階段計畫與點子清單。新增事件或載具前先核對；未經真人實測驗收不得發布至 main。星鴻物語仍以世界憲章為最高準則。
