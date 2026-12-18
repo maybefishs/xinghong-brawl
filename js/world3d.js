@@ -1791,6 +1791,43 @@ window.Q = window.Q || {};
     g.add(jet, spark, shd); K3.s.add(g);
     return { c, g, spr, sh, fire, jet, spark, shd, h0: null, tilt: 0, bst: 0 };
   }
+  // 混亂版（kart-chaos.js）佔位圖：emoji／文字畫成貼圖，正式美術由任務 076 換掉
+  const chaosTexes = {};
+  const chaosTex = (txt, bg) => chaosTexes[txt] || (chaosTexes[txt] = (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = bg ? 256 : 128; c.height = 128;
+    if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(8, 8, 240, 112, 24); g.fill(); g.lineWidth = 8; g.strokeStyle = '#23222e'; g.stroke(); }
+    g.font = `900 ${bg ? 56 : 96}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#23222e'; g.fillText(txt, c.width / 2, 68);
+    const tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding; return tx;
+  })());
+  function chaosRender(K3, st, t) {
+    const pool = K3.cxPool || (K3.cxPool = []); let n = 0;
+    const put = (txt, x, y, z, size, bg) => {
+      let sp = pool[n++];
+      if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false })); sp.center.set(0.5, 0); K3.s.add(sp); pool.push(sp); }
+      const tex = chaosTex(txt, bg); if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
+      sp.visible = true; sp.position.set(x, y, z); sp.scale.set(size * (bg ? 2 : 1), size, 1);
+    };
+    const cx = st.cx, blink = S(t * 12) > 0;
+    if (cx) {
+      for (const e of cx.ev) {
+        const E = Q.KEVENTS[e.k], warn = st.t < e.t0;
+        if (warn && blink) put('⚠️', e.x, e.y + 3.2, e.z, 1.6);
+        if (e.k === 'sanbao') put(e.down ? '💥' : '🛵', e.x, e.y, e.z, e.down ? 1.8 : 2.4);
+        else if (e.k === 'food') { if (st.t < e.t1) put('🚚', e.x, e.y, e.z, 3.2); }
+        else if (e.k === 'police') {
+          put('🚓', e.x, e.y, e.z, 2.4);
+          const p = Q.trackPt(e.s - 16, e.lat);
+          put(`限速 ${Math.round(E.limit * Q.KART.vmax * 3.6)}`, p.x, p.y + 1.6, p.z, 1.6, '#ffd54f');
+        }
+      }
+      for (const m of cx.food) put('🍖', m.x, m.y, m.z, 1.6);
+      for (const f of st.fighters) {   // 載具標記：步輪車、山豬，狀態（暴衝、喘、吃）換圖示
+        if (f.gone || !f.car || f.car === 'kart') continue;
+        put(f.bolt > 0 ? '💢' : f.pant > 0 ? '💦' : f.eat > 0 ? '😋' : Q.VEHICLES[f.car].ic, f.x, f.y + 2.9, f.z, 0.8);   // 角色頭頂上方，不蓋住臉
+      }
+    }
+    for (let i = n; i < pool.length; i++) pool[i].visible = false;
+  }
   function kartRender(st, t, dt, me) {
     const K3 = kart || (kart = kartBuild()), { s, cam } = K3, fs = st.fighters, KC = Q.KART, E = Q.BOSS.entry;
     // 跟拍自己的車（本機兩人：上下分割畫面）；看不到自己的車（觀戰、斷線）就跟第一名
@@ -1839,6 +1876,7 @@ window.Q = window.Q || {};
     const pool = (arr, n, tex, size) => { while (arr.length < n) { const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.center.set(0.5, 0); sp.scale.setScalar(size); s.add(sp); arr.push(sp); } arr.forEach((sp, i) => { sp.visible = i < n; }); return arr; };
     pool(K3.peels, (st.kp || []).length, K3.peelT, 1.2).forEach((sp, i) => { const p = st.kp[i]; if (p) sp.position.set(p.x, p.y, p.z); });
     pool(K3.tickets, (st.kt || []).length, K3.ticketT, 1.1).forEach((sp, i) => { const p = st.kt[i]; if (p) { sp.position.set(p.x, p.y - 0.5, p.z); sp.material.rotation = S(t * 12 + i) * 0.4; } });
+    chaosRender(K3, st, t);
     const W = viewWidth, H = viewHeight, split = follow.length > 1, vh = split ? H / 2 : H;
     renderer.setScissorTest(split);
     follow.forEach((F, k) => {
@@ -1896,7 +1934,7 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump']);
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame']);
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;

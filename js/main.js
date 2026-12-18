@@ -24,6 +24,8 @@
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
+  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：?chaos=1&car=walker|boar&seed=123；劇情章節不開
+  const CHAOS = (() => { const u = new URLSearchParams(location.search); return u.has('chaos') ? { car: u.get('car') || 'kart', seed: u.has('seed') ? +u.get('seed') : 0 } : null; })();
   const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let ks = null;                    // 進行中的劇情過場（ksStart）
@@ -1010,6 +1012,7 @@
     if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
+      if (s.kart && CHAOS && kartOnly()) Q.chaos.init(s, { car: CHAOS.car, seed: CHAOS.seed || (Math.random() * 2 ** 32) >>> 0 });   // 只有房主／本機跑，客戶端從快照拿到
       Q.setMap(map);
       if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
       if (host) {
@@ -1194,6 +1197,7 @@
       })), el('p', 'kTime', ''), el('div', 'kMe', map, el('span', 'kLap', '')),
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
+      el('p', 'kWarn', ''), el('p', 'kCar', ''),   // 混亂版：前方事件預警、自己載具的狀態
       el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
         : `${pk(0, 'U')}／${pk(0, 'D')} 前進、倒車　${pk(0, 'L')} ${pk(0, 'R')} 轉向　${pk(0, 'J')} 甩尾　${pk(0, 'V')} 加速　${pk(0, 'A')} 道具　（P2：${mv(1)}、${pk(1, 'J')}、${pk(1, 'V')}、${pk(1, 'A')}）`));
       if (!kMap) {   // 小地圖的賽道線只算一次
@@ -1212,8 +1216,19 @@
     setTxt(box.querySelector('.kTime'), [Math.floor(cs / 6000), Math.floor(cs / 100) % 60, cs % 100].map((v) => String(v).padStart(2, '0')).join(':'));
     setTxt(box.querySelector('.kSpeed span'), (Math.abs(F.v || 0) * 3.6).toFixed(1));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `${Q.trackLap(F.prog)}/${KC.laps}圈`);
-    const I = F.it && Q.KITEMS[F.it], ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
-    const itemPic = I ? `art/ui/i_${F.it}.webp${assetVersion}` : '';   // 道具圖：Colab 畫的 3D Q 版（香蕉皮、罰單、咖啡、公文）
+    const I = F.it && (Q.KITEMS[F.it] || Q.CHAOS_ITEMS?.[F.it]), ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
+    const itemPic = !I ? '' : Q.KITEMS[F.it] ? `art/ui/i_${F.it}.webp${assetVersion}`   // 道具圖：Colab 畫的 3D Q 版（香蕉皮、罰單、咖啡、公文）
+      : 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="32" y="50" font-size="48" text-anchor="middle">${I.ic}</text></svg>`);   // 混亂版道具先用圖示（任務 076 換正式圖）
+    const cxs = s.cx, kw = box.querySelector('.kWarn'), kc = box.querySelector('.kCar');
+    let warn = '';
+    if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
+      const d = e.s - F.prog, E = Q.KEVENTS[e.k];
+      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} 前方 ${Math.max(0, Math.round(d))} 公尺：${E.n}${e.k === 'police' ? `，限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : ''}`; break; }
+    }
+    setTxt(kw, warn); kw.hidden = !warn;
+    const V = cxs && Q.VEHICLES[F.car], vk = Q.isTouch ? 'N₂O 鍵' : pk(0, 'V');   // 依設定頁的按鍵
+    const ct = !V ? '' : V.sta ? `${V.ic} 體力 ${Math.round(F.sta)}${F.pant > 0 ? '，喘不過氣' : ''}　${vk} 衝刺` : V.v === 'tame' ? `${V.ic} ${F.wild ? '野性：會追豬肉' : '收韁：不追肉、較慢'}　${vk} 切換` : '';
+    setTxt(kc, ct); kc.hidden = !ct;
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
     if (Q.isTouch) {

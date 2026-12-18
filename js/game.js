@@ -830,23 +830,25 @@ window.Q = window.Q || {};
     return {...eye,y:clamp(nominal,floor+1.0,ceiling),s:near.s};
   };
   // 拿道具：名次越後面，odds 越偏向最後一名那欄
-  const rollItem = (rank, n) => {
+  const rollItem = (rank, n, st) => {
     const u = n > 1 ? (rank - 1) / (n - 1) : 0, E = Object.entries(Q.KITEMS), w = E.map(([, I]) => I.odds[0] * (1 - u) + I.odds[1] * u);
-    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    let r = (st.cx ? Q.chaos.rand(st) : Math.random()) * w.reduce((a, b) => a + b, 0);   // 混亂版走局內種子，可重現
     for (let i = 0; i < E.length; i++) if ((r -= w[i]) < 0) return E[i][0];
     return E[0][0];
   };
   // 被香蕉皮或罰單打中：有護身公文就擋掉，不然打轉（不能操作、掉速）
   const kHit = (st, f) => {
     if (f.ksh > 0) { f.ksh = 0; ev(st, 'kblock', f.x, f.y, f.z, f.slot); return; }
-    Object.assign(f, { spin: Q.KART.spin, v: f.v * 0.3, dr: 0, dc: 0, boost: 0 }); ev(st, 'khit', f.x, f.y, f.z, f.slot);
+    Object.assign(f, { spin: Q.KART.spin * (st.cx ? Q.chaos.car(st, f).spinX : 1), v: f.v * 0.3, dr: 0, dc: 0, boost: 0 }); ev(st, 'khit', f.x, f.y, f.z, f.slot);
   };
+  Q.kHit = kHit;
   function useItem(st, f) {
     const KC = Q.KART, fx = Math.sin(f.h), fz = Math.cos(f.h), k = f.it; f.it = '';
     if (k === 'peel') { st.kp.push({ x: f.x - fx * 2.6, y: f.gy, z: f.z - fz * 2.6, arm: st.t + 0.4 }); if (st.kp.length > KC.peel.max) st.kp.shift(); }
     else if (k === 'ticket') { const tg = st.fighters.find((t) => t.rank === f.rank - 1 && !t.gone); st.kt.push({ x: f.x + fx * 2, y: f.y + 1, z: f.z + fz * 2, h: f.h, tg: tg ? tg.slot : -1, o: f.slot, life: KC.ticket.life }); }
     else if (k === 'coffee') { f.boost = Math.max(f.boost, KC.coffee); ev(st, 'kboost', f.x, f.y, f.z, f.slot); return; }
     else if (k === 'shield') f.ksh = KC.shield;
+    else if (k === 'meat') return Q.chaos.throwMeat(st, f);
     ev(st, 'kuse', f.x, f.y, f.z, f.slot);
   }
   // team = 玩家隊（[{ slot, c, cpu, item }]）；沒被選的角色（不含凱哥）補成電腦對手到 KART.n 台，對手排在前面
@@ -868,7 +870,10 @@ window.Q = window.Q || {};
     for (const f of fs) {
       if (f.gone || f.fin) continue;   // 斷線或抵達紅門的車停在原地。
       for (const k of ['spin', 'ksh', 'boost', 'wall']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
-      const inp = f.spin > 0 ? 0 : inputs[f.slot] | 0, press = inp & ~(f.prev | 0); f.prev = inp;   // 打轉中不能操作
+      let inp = f.spin > 0 ? 0 : inputs[f.slot] | 0;   // 打轉中不能操作
+      const cm = st.cx ? Q.chaos.car(st, f) : null;   // 混亂版：載具倍率、暴衝／攔停／被食物拉走先改按鍵
+      if (cm) inp = Q.chaos.input(st, f, inp);
+      const press = inp & ~(f.prev | 0); f.prev = inp;
       const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
       const tuning = f.cpu ? KC : KC.driver;
@@ -877,14 +882,14 @@ window.Q = window.Q || {};
       // 甩尾：按住甩尾鍵＋轉向就開始甩，方向鎖住；放開時甩夠久就加速。甩尾中氮氣漲得快
       if (inp & K.J && (steer || f.dr) && f.v > KC.driftMin && !air) { if (!f.dr) { f.dr = steer; ev(st, 'kdrift', f.x, f.y, f.z, f.slot); } f.dc += DT; }
       else { if (f.dr && f.dc >= KC.driftCharge) { f.boost = Math.max(f.boost, KC.driftBoost); ev(st, 'kboost', f.x, f.y, f.z, f.slot); } f.dr = 0; f.dc = 0; }
-      if (f.nb < NI.max) { f.n += (NI.fill + (f.dr ? NI.drift : 0)) * DT; if (f.n >= 1) { f.n = 0; f.nb++; } }
+      if (f.nb < NI.max && (!cm || cm.v === 'nitro')) { f.n += (NI.fill + (f.dr ? NI.drift : 0)) * DT; if (f.n >= 1) { f.n = 0; f.nb++; } }
       if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
       const sv = Math.abs(f.v), fast = clamp((sv - KC.vmax * .5) / (KC.vmax * .5), 0, 1);
       const grip = f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast;
-      const turn = tuning.turn * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
+      const turn = tuning.turn * (cm ? cm.turn : 1) * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
-      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (off ? KC.offX : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
+      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
         f.boost = 0;
@@ -892,7 +897,7 @@ window.Q = window.Q || {};
         else f.v = Math.max(-KC.rev * (off ? KC.offX : 1), f.v - KC.revAcc * DT);
       } else if (inp & K.U || f.boost > 0) {   // 油門（加速中不踩也會往前衝）
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
-        else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * DT * (f.boost > 0 ? 3 : 1));
+        else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * (cm ? cm.acc : 1) * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
       } else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
       if (!air && !(inp & K.D)) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
@@ -952,7 +957,7 @@ window.Q = window.Q || {};
       BOXES.forEach((b, j) => {
         if (st.kb[j] > 0 || (b.x - f.x) ** 2 + (b.z - f.z) ** 2 > KC.box.r ** 2 || f.y - b.y > 2) return;
         st.kb[j] = KC.box.respawn;
-        if (!f.it) { f.it = rollItem(f.rank, fs.length); ev(st, 'kitem', f.x, f.y, f.z, f.slot); }
+        if (!f.it) { f.it = rollItem(f.rank, fs.length, st); ev(st, 'kitem', f.x, f.y, f.z, f.slot); }
       });
       st.kp = st.kp.filter((p) => { if (st.t < p.arm || (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > KC.peel.r ** 2 || f.y - p.y > 1) return true; kHit(st, f); return false; });
       f.prog = n.s; f.ti = n.i;
@@ -971,6 +976,7 @@ window.Q = window.Q || {};
       if (hit) kHit(st, hit);
       return !hit && t.life > 0;
     });
+    if (st.cx) Q.chaos.step(st, inputs);   // 混亂版：事件、食物、體力、導演（房主權威）
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
       if (a.gone || b.gone || a.fin || b.fin || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
@@ -987,8 +993,8 @@ window.Q = window.Q || {};
       }
       const va = (Math.sin(a.h) * a.v + a.kx) * nx + (Math.cos(a.h) * a.v + a.kz) * nz, vb = (Math.sin(b.h) * b.v + b.kx) * nx + (Math.cos(b.h) * b.v + b.kz) * nz, c = va - vb;
       if (c <= 0) continue;   // 已經在分開
-      const J = (c + KC.bump) / 2;
-      a.kx -= nx * J; a.kz -= nz * J; b.kx += nx * J; b.kz += nz * J;
+      const J = (c + KC.bump) / 2, ma = st.cx ? Q.chaos.car(st, a).mass : 1, mb = st.cx ? Q.chaos.car(st, b).mass : 1, ja = J * 2 * mb / (ma + mb), jb = J * 2 * ma / (ma + mb);   // 混亂版：重的車撞不開
+      a.kx -= nx * ja; a.kz -= nz * ja; b.kx += nx * jb; b.kz += nz * jb;
       if (va > 0) a.v -= Math.min(Math.abs(a.v), c * 0.4) * Math.sign(a.v); if (vb < 0) b.v -= Math.min(Math.abs(b.v), c * 0.4) * Math.sign(b.v);
       if (c > 2) { ev(st, 'kbump', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, a.slot); ev(st, 'kbump', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, b.slot); }
     }
@@ -1019,7 +1025,7 @@ window.Q = window.Q || {};
     st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad']);
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'cprev', 'stk', 'gcdT']);   // 後八個：混亂版導演內部狀態
   Q.snapshot = (st) => {
     const precision = st?.pop ? 1000 : 10;
     return JSON.stringify(st, (k, v) =>
