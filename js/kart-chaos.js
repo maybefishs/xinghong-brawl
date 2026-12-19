@@ -39,6 +39,11 @@ window.Q = window.Q || {};
 
   Q.chaos = {
     rand,
+    // 線上相容版本：客戶端在 popReady 回報 chaos: V。快照或事件格式改了就加一；房主開混亂版時，沒回報同一版的真人（舊版）不能開局
+    V: 1,
+    ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
+    // 選單「規則」：網址 ?chaos=1&car= 優先，否則本機上次選的；回傳 '' 經典或載具名，未知載具當普通卡丁車
+    rule: (q, saved) => { const k = q.has('chaos') ? q.get('car') || 'kart' : saved || ''; return k && (Q.VEHICLES[k] ? k : 'kart'); },
     // opt: { seed, car（真人載具）, cars（電腦依序輪用） }
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;

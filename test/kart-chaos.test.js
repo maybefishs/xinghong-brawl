@@ -152,3 +152,25 @@ test('卡住救援：按著油門 4 秒不動就拖回路中央', () => {
   assert.ok(s.cx.clog.some((l) => l.k === 'tow'), '拖吊');
   assert.ok(Math.abs(Q.trackNear(f.x, f.z, f.ti).lat) < 0.5, '回到中央');
 });
+
+test('選單規則：網址優先、本機沿用、未知載具當卡丁車、種子不影響規則', () => {
+  const r = (q, saved) => Q.chaos.rule(new URLSearchParams(q), saved);
+  assert.equal(r('', null), '', '沒選過＝經典');
+  assert.equal(r('', ''), '', '選過經典');
+  assert.equal(r('', 'boar'), 'boar', '重新整理沿用上次選的');
+  assert.equal(r('', 'nope'), 'kart');
+  assert.equal(r('chaos=1', ''), 'kart', '網址只寫 chaos');
+  assert.equal(r('chaos=1&car=walker', 'boar'), 'walker', '網址優先');
+  assert.equal(r('chaos=1&car=nope', ''), 'kart');
+  assert.equal(r('seed=5', 'walker'), 'walker', '只有種子不改規則');
+  assert.equal(r('seed=5', ''), '');
+});
+
+test('線上相容：混亂版房要每位真人回報同一版 Q.chaos.V，舊版（沒回報）不能開局；房主與電腦不算', () => {
+  const V = Q.chaos.V;
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: V }]));
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1 }]), '舊版客戶端');
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: V }, { slot: 2, chaos: V - 1 }]), '版本不同');
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 2, cpu: true }]), '電腦');
+  assert.ok(Q.chaos.ok([{ slot: 0 }]));
+});

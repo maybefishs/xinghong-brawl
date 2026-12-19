@@ -11,9 +11,10 @@
   const POP_CH = Q.CHAPTERS.findIndex((c) => c.k === 'pop');
   document.documentElement.style.setProperty('--pzKai', Q.PZ.kai + 's');   // 敲門答對的穿越秒數：CSS 動畫跟規則同一個數字
   const POP_VERSION = 3;
-  const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady);
+  const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady) && (!chaosRoom() || Q.chaos.ok(room.players));   // 混亂版房：舊版客戶端（沒回報 Q.chaos.V）不能開局
   const popUnlocked = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popUnlocked);
-  const popUpdateText = '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。';
+  const popUpdateText = () => (chaosRoom() ? '有隊友的版本太舊，不能玩混亂版。請他重新整理遊戲；或離開房間，在玩命關頭選單把規則改回經典版。'
+    : '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。');
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。lock：戰勝凱哥才開放
   const MODES = {
     story: { name: '劇情模式', cover: 'art/story/ch1.webp' },
@@ -24,8 +25,12 @@
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
-  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：玩命關頭選單「規則」選（預設經典），或網址 ?chaos=1&car=walker|boar&seed=123 預先選好；劇情章節不開
-  let CHAOS = (() => { const u = new URLSearchParams(location.search); return u.has('chaos') ? { car: u.get('car') || 'kart', seed: u.has('seed') ? +u.get('seed') : 0 } : null; })();
+  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：玩命關頭選單「規則」選（預設經典，存本機，重新整理沿用），或網址 ?chaos=1&car=walker|boar&seed=123 預先選好；劇情章節不開
+  // 種子只來自網址（重現用），跟規則分開：改回經典再改回混亂版不丟；不存本機，免得以後每場都同一套事件
+  const KQ = new URLSearchParams(location.search), KRULE = 'qsj.kartRule', CHAOS_SEED = KQ.has('seed') ? +KQ.get('seed') : 0;
+  const chaosOf = (k) => (k ? { car: k, seed: CHAOS_SEED } : null);
+  let CHAOS = chaosOf(Q.chaos.rule(KQ, Q.store.get(KRULE)));
+  const chaosRoom = () => !!CHAOS && room?.game === 'kart';   // 房主開的是混亂版房（客戶端不知道，只看快照）
   const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let ks = null;                    // 進行中的劇情過場（ksStart）
@@ -455,7 +460,7 @@
         if (!p) return;
         if (m.t === 'bye') { p.bye = 1; return; }   // 自己按離開：斷線時不保留位子
         if (m.t === 'popReady' && m.v === POP_VERSION) {
-          p.popReady = true; p.popUnlocked = m.unlocked === true; renderLobby();
+          p.popReady = true; p.popUnlocked = m.unlocked === true; p.chaos = m.chaos; renderLobby();
         }
         if (m.t === 'in') {
           const bits = m.b | 0;
@@ -553,7 +558,7 @@
       hello: () => ({ t: 'hi', re }),
       data(m) {
         if (!room) return;
-        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen() }); }
+        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen(), chaos: Q.chaos.V }); }
         if (m.t === 'bye') { dropTicket(); leaveRoom(); show('online'); msg('房主關閉了房間'); return; }
         if (m.t === 'full') { dropTicket(); leaveRoom(); show('online'); msg(re ? '那一場已經結束了' : '房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
@@ -647,7 +652,7 @@
     $('#cpuCtl').hidden = !room.host || !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
-    $('#lobbyWait').textContent = needUpdate ? popUpdateText : locked && !Q.kaiOpen()
+    $('#lobbyWait').textContent = needUpdate ? popUpdateText() : locked && !Q.kaiOpen()
       ? `這是${MODES[room.game].name}房。完成劇情並戰勝${Q.STORY.anon}後就能參加。`
       : needUnlock ? '有人尚未完成劇情，通關後才能一起開打。' : room.recruit
       ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : `等房主出發，一起闖${Q.STORY.anon}的關卡…`)
@@ -1001,9 +1006,9 @@
   function startChapter(team, ch = 0, carry = {}, btn = '#twistBtns button') {
     const host = mode === 'host' && room, t = coopTeam(host ? team.filter((p) => room.players.some((r) => r.slot === p.slot)) : team);
     if (host && !popCompat()) {
-      if (screen === 'lobby') $('#lobbyWait').textContent = popUpdateText;
-      else if (screen === 'twist') $('#twistLine').textContent = popUpdateText;
-      else if (screen === 'result') $('#resLine').textContent = popUpdateText;
+      if (screen === 'lobby') $('#lobbyWait').textContent = popUpdateText();
+      else if (screen === 'twist') $('#twistLine').textContent = popUpdateText();
+      else if (screen === 'result') $('#resLine').textContent = popUpdateText();
       return;
     }
     chap = { team: t, ch, carry };
@@ -1616,8 +1621,11 @@
   // 玩命關頭「規則」：經典或混亂版＋自己的載具（同機雙人同一台、線上由房主選；選項名稱取自 Q.VEHICLES）
   const rule = $('#modeRule');
   rule.append(new Option('經典版', ''), ...Object.entries(Q.VEHICLES).map(([k, V]) => new Option(`混亂版（實驗）${V.ic} ${V.n}`, k)));
-  rule.value = CHAOS ? (Q.VEHICLES[CHAOS.car] ? CHAOS.car : 'kart') : '';
-  rule.onchange = () => { CHAOS = rule.value ? { car: rule.value, seed: CHAOS?.seed || 0 } : null; };
+  rule.value = CHAOS ? CHAOS.car : '';
+  rule.onchange = () => {   // 存本機；網址的 chaos／car 拿掉（種子留著），重新整理才會是剛選的，不被網址蓋回去
+    CHAOS = chaosOf(rule.value); Q.store.set(KRULE, rule.value);
+    if (KQ.has('chaos') || KQ.has('car')) { KQ.delete('chaos'); KQ.delete('car'); try { history.replaceState(history.state, '', location.pathname + (String(KQ) && '?' + KQ) + location.hash); } catch { /* 內嵌框架可能不允許 */ } }
+  };
   const modeOpen = () => !lockedGame(selectedGame) || Q.kaiOpen();
   on('#modeSolo', () => { if (modeOpen()) selectLocal(true); });
   on('#modeLocal', () => { if (modeOpen()) selectLocal(false); });
