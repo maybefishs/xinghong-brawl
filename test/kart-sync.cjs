@@ -15,6 +15,7 @@ const [, url, , , labDir] = execFileSync('python', ['-X', 'utf8', 'dev/team/lab.
 const BASE = new URL(url).origin + '/';
 const SEED = 20261220, LIMIT = { D1: 20000, D2: 10000, D3: 8000, D4: 25000 };   // 接回上限（毫秒）：D1 含 8 秒斷線後的重試
 const results = [], errors = [];
+let browsers = [];
 const ok = (name, cond, info = '') => { results.push(`${cond ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); return cond; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms, step = 250) => { const t0 = Date.now(); for (;;) { const v = await f().catch(() => false); if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(step); } };
@@ -54,7 +55,7 @@ const driveClient = () => {
 (async () => {
   try { await fetch(BASE); } catch (e) { console.error('lab 沒開：先在本席目錄執行 python -X utf8 dev/team/lab.py'); process.exit(2); }
   const ARGS = ['--enable-unsafe-swiftshader', '--host-resolver-rules=MAP localhost 127.0.0.1,MAP * ~NOTFOUND,EXCLUDE 127.0.0.1'];
-  const [hb, gb] = await Promise.all([0, 1].map(() => chromium.launch({ channel: 'chrome', headless: true, args: ARGS })));   // 兩個獨立瀏覽器程序
+  const [hb, gb] = browsers = await Promise.all([0, 1].map(() => chromium.launch({ channel: 'chrome', headless: true, args: ARGS })));   // 兩個獨立瀏覽器程序
   const hc = await hb.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   const gc = await gb.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block' });
   await hc.addInitScript(boot, 'host'); await gc.addInitScript(boot, 'phone');
@@ -67,10 +68,11 @@ const driveClient = () => {
   };
   const h = await page(hc, `&chaos=1&car=kart&seed=${SEED}`), g = await page(gc, '');
   const hostTx = [], cliRx = [], wins = [];
-  const pull = async () => {
+  let queue = Promise.resolve();
+  const pull = () => (queue = queue.then(async () => {   // 排隊一次一個：定時讀和斷線前讀不會交錯，順序不亂
     hostTx.push(...await h.evaluate(() => window.__tx ? window.__tx.splice(0) : []).catch(() => []));
     cliRx.push(...await g.evaluate(() => window.__rx.splice(0)).catch(() => []));
-  };
+  }));
 
   // ---- 開房：房主混亂版（網址 chaos=1、種子固定），客戶端手機加入選山豬，房主加一台電腦 ----
   await h.evaluate(() => { document.querySelector('#title [data-mode=kart]').click(); document.querySelector('#modeOnline').click(); document.querySelector('#btnHost4').click(); });
@@ -140,7 +142,7 @@ const driveClient = () => {
   ok('3b 斷線重連過的客戶端跑完也進結算（不卡在終點等房主）', res, JSON.stringify({ host: await h.evaluate(() => Q._debug().screen), phone: await g.evaluate(() => Q._debug().screen) }));
   clearInterval(poller); await sleep(300); await pull();
   await h.screenshot({ path: path.join(labDir, 'kart-sync-host.png') }); await g.screenshot({ path: path.join(labDir, 'kart-sync-phone-result.png') });
-  const rank = (p) => p.evaluate(() => [...document.querySelectorAll('#rankList li')].map((li) => li.style.getPropertyValue('--pc')));
+  const rank = (p) => p.evaluate(() => [...document.querySelectorAll('#rankList li')].map((li) => li.textContent));
   const hp = await h.evaluate(() => Q._debug().st.fighters.map((f) => [f.slot, f.place]).sort((a, b) => a[0] - b[0]));
   const gp = await g.evaluate(() => Q._debug().snaps.at(-1).st.fighters.map((f) => [f.slot, f.place]).sort((a, b) => a[0] - b[0]));
   const hr = await rank(h), gr = await rank(g);
@@ -160,11 +162,14 @@ const driveClient = () => {
   const diff = [...gev].filter(([id, s]) => hev.get(id) !== s).length, lost = [...want.keys()].filter((id) => !gev.has(id));
   ok('7 混亂事件雙方一致（id、種類、目標車、出現時間、位置）', hev.size >= 4 && Object.keys(kinds).length >= 2 && diff === 0 && lost.length === 0,
     `房主 ${hev.size} 件 ${JSON.stringify(kinds)}，客戶端看到 ${gev.size} 件，內容不同 ${diff}，沒看到 ${lost.length}`);
-  const hfx = hostTx.filter((d, i) => !d.to && outside(d)).flatMap((d) => d.fx).length, gfx = cliRx.flatMap((d) => d.fx).length;
-  ok('8 事件特效（臨檢、摔車、豬肉、暴衝…）客戶端都有收到', hfx > 0 && gfx >= hfx, `房主（斷線期間以外）${hfx} 個、客戶端 ${gfx} 個`);
+  const hfx = hostTx.filter((d) => !d.to && outside(d)).flatMap((d) => d.fx).length, gfx = cliRx.flatMap((d) => d.fx).length, sent = [...got].flatMap((i) => hostTx[i].fx).length;
+  ok('8 事件特效（臨檢、摔車、豬肉、暴衝…）客戶端收到的＝房主送的那幾筆，斷線期間以外都有', hfx > 0 && gfx === sent && gfx >= hfx, `房主（斷線期間以外）${hfx} 個、客戶端 ${gfx} 個、對應房主那幾筆 ${sent} 個`);
+  // 每次斷線都要真的斷到：斷線開始到接回之間，客戶端至少 0.5 秒沒收到畫面（平常約 33 毫秒一筆；不然這次斷線等於沒測）
+  const gaps = wins.map((w) => { const at = [w.start, ...cliRx.map((d) => d.at).filter((t) => t > w.start && t <= w.rec + 500)]; return Math.max(...at.slice(1).map((t, i) => t - at[i])); });
+  ok('10 每次斷線客戶端畫面都真的中斷過（≥0.5 秒）', gaps.every((x) => x >= 500), wins.map((w, i) => `${w.name} ${gaps[i]}ms`).join('、'));
   ok('9 客戶端電腦駕駛沒出錯、兩頁 0 錯誤', !(await g.evaluate(() => window.__aiErr)) && errors.length === 0, errors.join(' | '));
   console.log(results.join('\n'));
   console.log('斷線時間軸（相對開局毫秒）：' + wins.map((w) => `${w.name} ${w.start - wins[0].start}→${w.end - wins[0].start}→接回 ${w.rec - wins[0].start}`).join('；'));
   await hb.close(); await gb.close();
   process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
-})().catch((e) => { console.log(results.join('\n')); console.error('CRASH', e); process.exit(2); });
+})().catch(async (e) => { console.log(results.join('\n')); console.error('CRASH', e); for (const b of browsers) await b.close().catch(() => {}); process.exit(2); });
