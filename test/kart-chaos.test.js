@@ -162,6 +162,8 @@ test('選單規則：網址優先、本機沿用、未知載具當卡丁車、�
   assert.equal(r('chaos=1', ''), 'kart', '網址只寫 chaos');
   assert.equal(r('chaos=1&car=walker', 'boar'), 'walker', '網址優先');
   assert.equal(r('chaos=1&car=nope', ''), 'kart');
+  assert.equal(r('chaos=1&car=constructor', ''), 'kart', '原型鍵不算載具');
+  assert.equal(r('', 'toString'), 'kart');
   assert.equal(r('seed=5', 'walker'), 'walker', '只有種子不改規則');
   assert.equal(r('seed=5', ''), '');
 });

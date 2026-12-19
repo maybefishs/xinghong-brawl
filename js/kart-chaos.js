@@ -43,7 +43,7 @@ window.Q = window.Q || {};
     V: 1,
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
     // 選單「規則」：網址 ?chaos=1&car= 優先，否則本機上次選的；回傳 '' 經典或載具名，未知載具當普通卡丁車
-    rule: (q, saved) => { const k = q.has('chaos') ? q.get('car') || 'kart' : saved || ''; return k && (Q.VEHICLES[k] ? k : 'kart'); },
+    rule: (q, saved) => { const k = q.has('chaos') ? q.get('car') || 'kart' : saved || ''; return k && (Object.hasOwn(Q.VEHICLES, k) ? k : 'kart'); },
     // opt: { seed, car（真人載具）, cars（電腦依序輪用） }
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;
