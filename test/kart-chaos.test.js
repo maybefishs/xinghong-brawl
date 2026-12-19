@@ -175,4 +175,27 @@ test('線上相容：混亂版房要每位真人回報同一版 Q.chaos.V，舊�
   assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: V }, { slot: 2, chaos: V - 1 }]), '版本不同');
   assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 2, cpu: true }]), '電腦');
   assert.ok(Q.chaos.ok([{ slot: 0 }]));
+  assert.ok(V >= 2 && !Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 1 }]), '第 1 版不會送 {t:car}（不能自己選載具）也算舊版');
+});
+
+test('合法載具名：只認字串、Q.VEHICLES 自己的鍵（房主驗證客戶端 {t:car} 用）', () => {
+  for (const k of Object.keys(Q.VEHICLES)) assert.ok(Q.chaos.isCar(k), k);
+  for (const k of ['', 'nope', 'constructor', 'toString', '__proto__', ['kart'], { toString: () => 'kart' }, 1, null, undefined]) assert.ok(!Q.chaos.isCar(k), String(k));
+});
+
+test('大廳每人選載具：開局照房主驗證過的 by 寫進每台車並隨快照送出；沒選的用預設、非法值當卡丁車、電腦對手照輪用', () => {
+  const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }];
+  const carOf = (s) => Object.fromEntries(s.fighters.map((f) => [f.slot, f.car]));
+  const base = carOf(Q.chaos.init(Q.newChapter(team, 0, {}), { seed: 7, car: 'boar' }));
+  assert.deepEqual([base[0], base[1], base[2]], ['boar', 'boar', 'boar'], '沒有 by：全隊用房主選單那台（舊行為）');
+  const s = Q.chaos.init(Q.newChapter(team, 0, {}), { seed: 7, car: 'boar', by: { 0: 'kart', 1: 'walker', 2: undefined } });
+  const got = carOf(s);
+  assert.deepEqual([got[0], got[1], got[2]], ['kart', 'walker', 'boar'], '房主、客戶端各自的；電腦隊友沒選用預設');
+  const rivals = (c) => Object.entries(c).filter(([k]) => k >= 4);
+  assert.ok(rivals(got).length >= 3);
+  assert.deepEqual(rivals(got), rivals(base), '電腦對手輪用不受影響');
+  assert.equal(s.fighters.find((f) => f.slot === 1).sta, Q.VEHICLES.walker.sta.max, '步輪車開局體力滿');
+  assert.deepEqual(JSON.parse(Q.snapshot(s)).fighters.map((f) => f.car), s.fighters.map((f) => f.car), '客戶端從快照拿到每台車');
+  const bad = carOf(Q.chaos.init(Q.newChapter(team, 0, {}), { car: 'walker', by: { 0: 'constructor', 1: 'nope' } }));
+  assert.deepEqual([bad[0], bad[1], bad[2]], ['kart', 'kart', 'walker'], '非法值當卡丁車');
 });

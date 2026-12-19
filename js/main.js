@@ -30,7 +30,9 @@
   const KQ = new URLSearchParams(location.search), KRULE = 'qsj.kartRule', CHAOS_SEED = KQ.has('seed') ? +KQ.get('seed') : 0;
   const chaosOf = (k) => (k ? { car: k, seed: CHAOS_SEED } : null);
   let CHAOS = chaosOf(Q.chaos.rule(KQ, Q.store.get(KRULE)));
-  const chaosRoom = () => !!CHAOS && room?.game === 'kart';   // 房主開的是混亂版房（客戶端不知道，只看快照）
+  const chaosRoom = () => !!CHAOS && room?.game === 'kart';   // 房主開的是混亂版房（客戶端看大廳訊息的 chaos，比賽中只看快照）
+  const carOf = (p) => p.car || CHAOS?.car || 'kart';   // 混亂版房每人的載具：沒選過＝房主選單選的那台
+  let myCar = '';   // 線上客戶端自己選的載具：斷線接回大廳時再送一次
   const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let ks = null;                    // 進行中的劇情過場（ksStart）
@@ -193,7 +195,8 @@
   function slotCards(box, players, cur, h) {
     const cards = players.map((p) => {
       // 玩家卡：角色卡圖（名字畫在圖上）；隨機用玩家色底圖＋「？ 隨機」
-      const rnd = p.c === Q.RND, who = (!p.cpu && typeof p.n === 'string' && p.n ? p.n.slice(0, 12) : Q.label(p)) + (p.you ? '（你）' : ''),
+      const car = Q.chaos.isCar(p.car) && Q.VEHICLES[p.car];   // 混亂版房：名字後面標載具
+      const rnd = p.c === Q.RND, who = (!p.cpu && typeof p.n === 'string' && p.n ? p.n.slice(0, 12) : Q.label(p)) + (p.you ? '（你）' : '') + (car ? ` ${car.ic}` : ''),
         d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who, !p.cpu && typeof p.tt === 'string' && p.tt ? el('small', 'tt', p.tt.slice(0, 8)) : ''), rnd ? el('b', 'rnd', '？ 隨機') : '', el('span', 'nm', Q.nameOf(p.c)));   // nm：手機縮成小籤時才顯示（大卡的名字畫在圖上）
       d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
       d.style.backgroundImage = `url(art/cards/${rnd ? 'p' + (p.slot + 1) : Q.CHARS[p.c].id}.webp)`;
@@ -234,6 +237,7 @@
     }));
   }
   const lvOpts = Object.entries(Q.AI_LEVELS).map(([v, t]) => [+v, t]);
+  const carOpts = Object.entries(Q.VEHICLES).map(([k, V]) => [k, `${V.ic} ${V.n}`]);   // 混亂版房選載具
   // 地圖縮圖按鈕；onPick = null 時只顯示（線上客戶端看房主選的）
   function mapPick(box, cur, onPick) {
     if (!box.childElementCount) box.append(...Q.MAPS.map((m) => {
@@ -474,6 +478,7 @@
         if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
         if (m.t === 'me') { const s = (v, k) => typeof v === 'string' ? v.trim().slice(0, k) : ''; p.nick = s(m.n, 12); p.tt = s(m.tt, 8); pushLobby(); renderLobby(); }
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
+        if (m.t === 'car' && room.phase === 'lobby' && chaosRoom() && Q.chaos.isCar(m.car) && m.car !== p.car) { p.car = m.car; pushLobby(); renderLobby(); }   // 每人選載具：房主驗證才寫入，開局交給 Q.chaos.init
       },
       leave(slot) {
         if (!room) return;
@@ -511,7 +516,8 @@
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
   const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
-    game: room.game, players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號（舊版客戶端不認得，會略過）
+    game: room.game, ...(chaosRoom() ? { chaos: 1 } : {}),
+    players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(chaosRoom() ? { car: carOf(p) } : {}), ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號；chaos／car：混亂版房才有（舊版客戶端不認得，會略過）
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
@@ -558,11 +564,11 @@
       hello: () => ({ t: 'hi', re }),
       data(m) {
         if (!room) return;
-        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen(), chaos: Q.chaos.V }); }
+        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: Q.kaiOpen(), chaos: Q.chaos.V }); if (myCar) Q.net.send({ t: 'car', car: myCar }); }
         if (m.t === 'bye') { dropTicket(); leaveRoom(); show('online'); msg('房主關閉了房間'); return; }
         if (m.t === 'full') { dropTicket(); leaveRoom(); show('online'); msg(re ? '那一場已經結束了' : '房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
-          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story' });
+          Object.assign(room, { phase: 'lobby', players: m.players, max: m.max, recruit: !!m.recruit, game: MODES[m.game] ? m.game : 'story', chaos: m.chaos === 1 });
           mode = null; st = null; msg('');
           if (Q.okMap(m.map)) { room.map = m.map; Q.setMap(m.map); }   // 地圖以房主為準
           if (!room.meSent) { room.meSent = 1; Q.net.send({ t: 'me', ...Q.prof.badge() }); }   // 只送一次：房主收到後會再廣播 lobby
@@ -628,7 +634,8 @@
     qr.hidden = !room.host || !location.protocol.startsWith('http');
     $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
     // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己
-    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
+    const kc = room.host ? chaosRoom() : !!room.chaos;   // 混亂版房：卡片標出每人的載具，下面多一排選載具
+    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, car: kc ? carOf(p) : '', ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
     if (!room.host || !list.some((p) => p.slot === act && (p.you || p.cpu))) act = room.you;
     const cur = list.find((p) => p.slot === act) || me;
     slotCards($('#players'), list, cur, !room.host ? {} : {
@@ -642,6 +649,14 @@
       if (!room || !cur) return;
       const p = room.players.find((x) => x.slot === cur.slot);
       if (room.host) { p.c = i; pushLobby(); } else { Q.net.send({ t: 'pick', c: i }); p.c = i; }
+      renderLobby();
+    });
+    // 載具跟選角一樣：房主選自己和電腦的，客戶端選自己的送房主驗證（照房主廣播的為準）
+    $('#carCtl').hidden = !kc || !cur;
+    if (kc && cur) chips($('#optCarL'), carOpts, cur.car, (k) => {
+      const p = room?.players.find((x) => x.slot === cur.slot);
+      if (!p) return;
+      if (room.host) { p.car = k; pushLobby(); } else { Q.net.send({ t: 'car', car: k }); p.car = myCar = k; }
       renderLobby();
     });
     $('#btnStart').hidden = !room.host;
@@ -1017,7 +1032,7 @@
     if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
-      if (s.kart && CHAOS && kartOnly()) Q.chaos.init(s, { car: CHAOS.car, seed: CHAOS.seed || (Math.random() * 2 ** 32) >>> 0 });   // 只有房主／本機跑，客戶端從快照拿到
+      if (s.kart && CHAOS && kartOnly()) Q.chaos.init(s, { car: CHAOS.car, by: host ? Object.fromEntries(room.players.map((p) => [p.slot, p.car])) : null, seed: CHAOS.seed || (Math.random() * 2 ** 32) >>> 0 });   // 只有房主／本機跑，客戶端從快照拿到（每台車的 f.car）；線上照大廳每人選的
       Q.setMap(map);
       if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
       if (host) {
