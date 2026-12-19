@@ -553,7 +553,7 @@
     if (!/^\d{4}$/.test(code)) return msg('請輸入 4 位數房號');
     leaveRoom();
     const b = ticket(), re = b && b.as === 'guest' && b.code === code ? { slot: b.slot, key: b.key, c: b.c } : null;
-    room = { host: false, code, you: -1, phase: 'lobby', players: [] };
+    room = { host: false, code, you: -1, phase: 'lobby', players: [], game: re && MODES[b.game] ? b.game : undefined };   // 比賽中接回收不到大廳訊息：遊戲種類沿用憑證，否則玩命關頭跑完會當成劇情、卡在終點等房主
     msg(re ? '回到遊戲中…' : '連線中…');
     const retry = (t) => {   // 回到遊戲：房主可能也在重開房間，GRACE 內每 3 秒再試一次
       leaveRoom(); show('online');
