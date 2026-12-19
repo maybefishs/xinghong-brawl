@@ -24,8 +24,8 @@
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
-  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：?chaos=1&car=walker|boar&seed=123；劇情章節不開
-  const CHAOS = (() => { const u = new URLSearchParams(location.search); return u.has('chaos') ? { car: u.get('car') || 'kart', seed: u.has('seed') ? +u.get('seed') : 0 } : null; })();
+  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：玩命關頭選單「規則」選（預設經典），或網址 ?chaos=1&car=walker|boar&seed=123 預先選好；劇情章節不開
+  let CHAOS = (() => { const u = new URLSearchParams(location.search); return u.has('chaos') ? { car: u.get('car') || 'kart', seed: u.has('seed') ? +u.get('seed') : 0 } : null; })();
   const lockedGame = (g) => !!MODES[g]?.lock;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let ks = null;                    // 進行中的劇情過場（ksStart）
@@ -1606,12 +1606,18 @@
     $('#modeHeading').textContent = M.name;
     $('#modeUnlockHint').hidden = open;
     $('#modeChoices').hidden = !open;
+    $('#modeRuleRow').hidden = g !== 'kart';   // 只有玩命關頭有混亂版
     const art = $('#modeMenu .pop-menu-art');
     if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover}")`);   // 跟標題卡片（style.css）同一個網址，不重複下載
     else art.style.removeProperty('--mode-cover');
     show('modeMenu');
     if (open) $('#modeSolo').focus({ preventScroll: true });
   }; });
+  // 玩命關頭「規則」：經典或混亂版＋自己的載具（同機雙人同一台、線上由房主選；選項名稱取自 Q.VEHICLES）
+  const rule = $('#modeRule');
+  rule.append(new Option('經典版', ''), ...Object.entries(Q.VEHICLES).map(([k, V]) => new Option(`混亂版（實驗）${V.ic} ${V.n}`, k)));
+  rule.value = CHAOS ? (Q.VEHICLES[CHAOS.car] ? CHAOS.car : 'kart') : '';
+  rule.onchange = () => { CHAOS = rule.value ? { car: rule.value, seed: CHAOS?.seed || 0 } : null; };
   const modeOpen = () => !lockedGame(selectedGame) || Q.kaiOpen();
   on('#modeSolo', () => { if (modeOpen()) selectLocal(true); });
   on('#modeLocal', () => { if (modeOpen()) selectLocal(false); });
