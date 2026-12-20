@@ -78,23 +78,22 @@ window.Q = window.Q || {};
   // 點「星鴻物語」就不用等網路。省流量模式、不在標題畫面（對戰中）都不做；每次開頁最多一次。（BRAWL-20261217-069）
   let prefetched = false;
   function prefetchTown() {
-    if (prefetched || !Q.kaiOpen() || $('#title').hidden || navigator.connection?.saveData) return;
+    if (prefetched || $('#title').hidden || navigator.connection?.saveData) return;
     prefetched = true;
     // 用 fetch 不用 <link rel=prefetch>：預載失敗不能觸發 index.html 的「CDN 壞了就整頁重載」error 監聽，失敗就算了。
     // 同網址、同 CORS 模式（跟 loadOnce 的 crossorigin=anonymous 一樣），HTTP 快取與 Service Worker 都會留給之後真的載入用。
     for (const [path] of TOWN_STAGES.flat()) fetch(path + '?v=' + VER, { mode: 'cors', credentials: 'same-origin', priority: 'low' }).catch(() => {});
   }
   const idle = (f) => setTimeout(() => (window.requestIdleCallback || setTimeout)(f, { timeout: 4000 }), 5000);
-  const worldLock = () => { const w = $('#btnWorld'), open = Q.kaiOpen(); w.classList.toggle('soon', !open); w.setAttribute('aria-disabled', String(!open)); $('#btnWorld small').textContent = open ? '小鎮開放中' : '劇情通關後解鎖'; };
+  const worldLock = () => { $('#btnWorld small').textContent = '小鎮開放中'; };   // 12/20 起不用劇情通關
   worldLock(); idle(prefetchTown);
   new MutationObserver(() => { if (!$('#title').hidden) { worldLock(); idle(prefetchTown); } }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
   $('#btnWorld').onclick = () => {
-    if (!Q.kaiOpen()) { const b = $('#btnWorld small'); b.textContent = '先把劇情模式打通吧！'; setTimeout(worldLock, 2400); return; }
     if (townLoading) return;
     $('#btnWorld small').textContent = '載入中…';
     townLoading = loadTown().then(() => {
       worldLock();
-      if (!$('#title').hidden && Q.kaiOpen()) Q.town.open();
+      if (!$('#title').hidden) Q.town.open();
     }, () => { $('#btnWorld small').textContent = '載入失敗，再點一次'; })
       .finally(() => { townLoading = null; });
   };
@@ -260,4 +259,45 @@ window.Q = window.Q || {};
     page.replaceChildren(...(ok ? it.page() : [el('div', 'cpArt locked', it.pic ? img(it.pic) : el('i', 'badge big')), el('div', 'cpTx', el('h3', '', '？？？'), el('p', '', '還沒解鎖。繼續遊玩、推進劇情就會出現。'))]), nav);
     page.dataset.cat = cdx.k;
   }
+  // ===== 首頁氛圍（12/20）：暖色光點往上飄、少數星星閃爍，滑鼠移動時光點與標題有視差（近的動得多）。
+  // 只在首頁顯示、分頁在前景時跑；系統「減少動態」只畫一張靜止的；手機光點減半、解析度上限 1.5 倍
+  (() => {
+    const T = $('#title'), logo = $('#title .logo'), cv = el('canvas', 'titleFx'), g = cv.getContext('2d');
+    if (!g) return;
+    cv.setAttribute('aria-hidden', 'true'); T.prepend(cv);
+    const CALM = matchMedia('(prefers-reduced-motion: reduce)'), N = matchMedia('(pointer: coarse)').matches ? 24 : 48;
+    const sprite = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); return c; };
+    const GLOW = sprite((x) => { const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,244,200,1)'); r.addColorStop(.3, 'rgba(255,190,50,.75)'); r.addColorStop(1, 'rgba(255,150,30,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); });
+    const STAR = sprite((x) => { x.fillStyle = '#fff'; x.shadowColor = '#ffb21e'; x.shadowBlur = 12; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 6 : 24; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.fill(); });
+    const spawn = (p, any) => Object.assign(p, { x: Math.random(), y: any ? Math.random() : 1.04, z: 0.3 + Math.random() * 0.7, w: Math.random() * 6.28, star: Math.random() < 0.16 });
+    const P = Array.from({ length: N }, () => spawn({}, true));
+    let W = 0, H = 0, dpr = 1, raf = 0, last = 0, px = 0, py = 0, tx = 0, ty = 0;
+    const size = () => { dpr = Math.min(devicePixelRatio || 1, 1.5); W = T.clientWidth; H = T.clientHeight; cv.width = W * dpr | 0; cv.height = H * dpr | 0; };
+    function draw(dt) {
+      px += (tx - px) * Math.min(1, dt * 4); py += (ty - py) * Math.min(1, dt * 4);
+      logo.style.setProperty('--px', px.toFixed(3)); logo.style.setProperty('--py', py.toFixed(3));
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);   // 背景是明亮的辦公室：用一般疊加，lighter 會加到全白看不見
+      for (const p of P) {
+        p.y -= (0.012 + p.z * 0.02) * dt; p.w += dt * (0.6 + p.z); if (p.y < -0.04) spawn(p);
+        const s = (p.star ? 24 : 12 + 20 * p.z) * (0.8 + 0.2 * Math.sin(p.w * 2)), x = (p.x + Math.sin(p.w) * 0.012) * W + px * 32 * p.z, y = p.y * H + py * 16 * p.z;
+        g.globalAlpha = p.star ? Math.max(0, Math.sin(p.w * 1.3)) ** 4 : (0.5 + 0.3 * Math.sin(p.w * 1.7)) * (0.4 + 0.6 * p.z);
+        g.drawImage(p.star ? STAR : GLOW, x - s / 2, y - s / 2, s, s);
+      }
+      g.globalAlpha = 1;
+    }
+    const frame = (now) => { raf = requestAnimationFrame(frame); draw(Math.min(0.05, (now - last) / 1000)); last = now; };
+    const run = () => {
+      const on = !T.hidden && !document.hidden;
+      if (on && !raf) { size(); if (CALM.matches) return draw(0); last = performance.now(); raf = requestAnimationFrame(frame); }
+      else if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
+    new MutationObserver(run).observe(T, { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('visibilitychange', run); addEventListener('resize', () => { if (!T.hidden) { size(); if (CALM.matches) draw(0); } });
+    T.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }
+      const b = e.target.closest('.entry'); if (!b) return;   // 卡片聚光跟著游標
+      const r = b.getBoundingClientRect(); b.style.setProperty('--mx', (e.clientX - r.left | 0) + 'px'); b.style.setProperty('--my', (e.clientY - r.top | 0) + 'px');
+    });
+    run();
+  })();
 })(window.Q);

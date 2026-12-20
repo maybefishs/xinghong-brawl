@@ -1314,6 +1314,7 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
   .kLap { font-size: 1rem; }
   .kHint { bottom: auto; top: 104px; font-size: .8rem; }
   .kWarn { top: 80px; font-size: .8rem; } .kCar { top: 128px; }
+  #hud:has(.kCar:not([hidden])) .kHint { top: 192px; }   /* 混亂版有載具狀態列：開場提示排到它下面，不疊在一起 */
   .kItem { width: 48px; height: 48px; } .kItem .ic { width: 32px; height: 32px; } .kItem .nm { font-size: .64rem; margin-top: 4px; }
   .kSpd { width: 160px; height: 56px; padding-top: 4px; }
   .kSpeed { font-size: 1.953rem; }
@@ -1368,7 +1369,7 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 .meBar { height: 8px; border-radius: 4px; background: #ffffff33; overflow: hidden; }
 .meBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--yellow), #fff6b0); }
 .entry { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
-  min-height: 56px; padding: var(--s1) var(--s2); text-align: start; color: #fff; background: var(--ink) var(--cover, none) center / cover no-repeat; }
+  min-height: 56px; padding: var(--s1) var(--s2); text-align: start; color: #fff; }
 .entry::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(20,18,32,.82), rgba(20,18,32,.2) 61.8%, transparent); }
 .entry .nm { font-size: 1.25rem; line-height: 1.25; paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink); }
 .entry small { font-size: .8rem; font-weight: 700; color: #fff6b0; }
@@ -1379,8 +1380,6 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 .entry[data-mode=brawl] { --cover: url(art/brawl/cover.webp); }
 .entry[data-mode=kart] { --cover: url(art/kart/cover.webp); }
 .entry[data-mode=pop] { --cover: url(art/pop/cover.webp); }
-.entry.soon { --cover: url(art/meta/world.webp); cursor: default; }
-.entry.soon small { padding: 0 var(--s1); border-radius: 8px; background: var(--yellow); color: var(--ink); line-height: 24px; }
 .entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); }
 .subNav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); }
 .subNav button { min-height: 40px; padding: 0; font-size: 1rem; }
@@ -1499,5 +1498,51 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 }
 @media (orientation: portrait) and (max-width: 680px) { .codexBody, .profBody { grid-template-columns: 1fr; overflow: auto; } .codexPage { grid-template-columns: 1fr; } }.cdx img.sheet { object-fit: cover; object-position: 0 0; }   /* 雜念是三格連圖，只露第一格 */
 .slot em .tt { display: block; font-size: .8rem; font-style: normal; color: var(--yellow); }
-.entry#btnWorld:not(.soon) { --cover: url(art/meta/world.webp); }
+.entry#btnWorld { --cover: url(art/meta/world.webp); }
 @keyframes tbLow { 50% { opacity: .4; } }
+
+/* ===== 首頁生命力（12/20）：環境氛圍＋互動回饋。全部只動 transform／opacity，系統「減少動態」時全停 =====
+   氛圍：標題後方三分線交點的暖光＋慢轉光芒、canvas 光點往上飄（meta.js）、五張玩法卡封面慢慢推近（Ken Burns）、標題漂浮與滑鼠視差
+   回饋：卡片懸停上浮＋游標聚光＋掃光、按下壓扁、進首頁時左欄依序滑入；點擊光圈沿用 .clickfx */
+#title::before { content: ''; position: absolute; left: 66.7%; top: 33.3%; width: 1024px; height: 1024px; margin: -512px 0 0 -512px; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255,214,110,.42), rgba(255,180,60,.14) 38.2%, transparent 61.8%),
+    repeating-conic-gradient(from 0deg, rgba(255,236,170,.16) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(closest-side, #000 24%, transparent 100%); mask: radial-gradient(closest-side, #000 24%, transparent 100%);
+  animation: tSpin 96s linear infinite, tBreath 8s ease-in-out infinite; }
+.titleFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#title .logo { translate: calc(var(--px, 0) * -16px) calc(var(--py, 0) * -8px); animation: tLogoIn .64s cubic-bezier(.2,.9,.3,1.3) backwards, tFloat 6s ease-in-out .64s infinite; }
+#title .logo h1 .l1 { display: inline-block; animation: tGlint 5s ease-in-out 1.2s infinite; }
+#title:not([hidden]) .home > * { animation: tIn .4s cubic-bezier(.2,.8,.2,1) backwards; }
+#title .home > :nth-child(2) { animation-delay: .06s; } #title .home > :nth-child(3) { animation-delay: .12s; }
+#title .home > :nth-child(4) { animation-delay: .18s; } #title .home > :nth-child(n+5) { animation-delay: .24s; }
+.entry { background: var(--ink); transition: transform .16s ease-out, box-shadow .16s ease-out; }
+.entry::after { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--cover, none) center / cover no-repeat; animation: tKen 24s ease-in-out infinite alternate; transition: scale .4s ease-out; }
+.entries > :nth-child(2)::after { animation-delay: -6s; } .entries > :nth-child(3)::after { animation-delay: -12s; } .entries > :nth-child(4)::after { animation-delay: -18s; }
+.entry::before { background:
+    radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255,240,180,var(--spot, 0)), transparent 61.8%),
+    linear-gradient(105deg, transparent 38.2%, rgba(255,255,255,.36) 50%, transparent 61.8%) var(--shine, 150%) 0 / 250% 100% no-repeat,
+    linear-gradient(90deg, rgba(20,18,32,.82), rgba(20,18,32,.2) 61.8%, transparent);
+  transition: background-position .64s ease-out; }
+.entry.story::before { animation: tShine 4.8s ease-in-out 1.6s infinite; }
+@media (hover: hover) {
+  .entry:hover { transform: translateY(-4px); box-shadow: 0 8px 0 var(--ink), 0 0 24px rgba(255,201,60,.5); --spot: .4; --shine: -50%; }
+  .entry.story:hover { box-shadow: 0 0 0 4px var(--yellow), 0 8px 0 var(--ink), 0 0 32px rgba(255,201,60,.7); }
+  .entry:hover::after { scale: 1.08; }
+}
+.entry:focus-visible { --spot: .4; --shine: -50%; }
+.entry:active { transform: translateY(4px) scale(.98); box-shadow: 0 0 0 var(--ink); transition-duration: .06s; }
+.entry.story:active { box-shadow: 0 0 0 4px var(--yellow); }
+.subNav button, .meCard { transition: transform .16s ease-out; }
+.subNav button:active, .meCard:active { transform: translateY(4px); box-shadow: none; transition-duration: .06s; }
+@keyframes tSpin { to { rotate: 360deg; } }
+@keyframes tBreath { 50% { opacity: .62; } }
+@keyframes tIn { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes tLogoIn { from { opacity: 0; transform: translateY(-24px) scale(.8); } }
+@keyframes tFloat { 50% { transform: translateY(-8px); } }
+@keyframes tGlint { 0%, 88%, 100% { filter: none; } 92% { filter: brightness(1.32) drop-shadow(0 0 8px rgba(255,236,170,.9)); } }
+@keyframes tKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-2%, -2%); } }
+@keyframes tShine { 0%, 61.8% { background-position: 50% 50%, 150% 0, 0 0; } 100% { background-position: 50% 50%, -50% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #title::before, #title .logo, #title .logo h1 .l1, #title:not([hidden]) .home > *, .entry::after, .entry.story::before { animation: none; }
+  #title .logo { translate: none; }
+}

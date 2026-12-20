@@ -40,7 +40,7 @@ window.Q = window.Q || {};
     P = merge(P, prof); P.achv = achv; P.srv = { ...prof.achv };   // srv：伺服器已確認的成就
     if (prof.bag) P.bag = { ...prof.bag };   // 背包整包以伺服器為準（用完的道具伺服器會刪 key，深合併會留舊值）
     if (prof.nick && prof.nick !== Q.store.get('qsj.nick')) Q.store.set('qsj.nick', prof.nick);
-    if (prof.story && prof.story.clear && !Q.kaiOpen()) Q.store.set('qsj.kai', '1');   // 換裝置還原：劇情通關（解鎖凱哥、玩命關頭、爆爆樂）跟著回來
+    if (prof.story && prof.story.clear && !Q.kaiOpen()) Q.store.set('qsj.kai', '1');   // 換裝置還原：劇情通關（解鎖凱哥）跟著回來
     save();
   };
   async function sync() {
