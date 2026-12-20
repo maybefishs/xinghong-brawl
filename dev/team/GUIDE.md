@@ -60,7 +60,7 @@ python -X utf8 $t note '進度與 SHA｜檔案｜測試結果及證據｜待辦�
 每次寫入前、長測試結束後、提交前和恢復工作時都 check，失敗立即停寫。每個可驗證里程碑立刻 note，重要節點只 stage 自己核對過的路徑並 commit，再 note SHA。認領與 note 續租兩小時，長作業在期限前記錄實況。狀態更新經共用 OS 檔鎖、原檔比對和原子替換。不要手動覆寫租約或併發編輯同一 task。
 
 - 主動交給下一位：先停止寫入程式，盤點已暫存、未暫存、未追蹤、忽略檔及測試程序，再執行 python -X utf8 $t handoff claude-code '上述六項及交接清單'。可指定其他工具或 open。接手人查看紀錄、核對檔案，從原目錄 claim，成功後才接續。
-- 突然中斷：先確認原程序不會繼續寫入，閱讀任務及實際差異，重要未提交內容另存於本機私有區（git diff --binary、git diff --cached --binary，另存未追蹤的工作檔，不含金鑰）。勿 pull、reset、clean、stash、覆蓋或另開副本重做。租約過期後用 python -X utf8 $t recover antigravity unknown 舊owner_session '停寫依據、進度、測試、阻塞及下一步'。若尚未到期，須有原方或 Jeremy 明確確認已停寫，才可在該次命令前設 $env:BRAWL_STOP_CONFIRMED 為舊 ID，用後移除。取回失敗就停止。原方恢復額度也必須重新 check，不得沿用舊權限。
+- 突然中斷：先確認原程序不會繼續寫入，閱讀任務及實際差異，重要未提交內容另存於本機私有區（git diff --binary、git diff --cached --binary，另存未追蹤的工作檔，不含金鑰）。勿 pull、reset、clean、stash、覆蓋或另開副本重做。租約過期後用 python -X utf8 $t recover antigravity unknown 舊owner_session '停寫依據、進度、測試、阻塞及下一步'。若尚未到期但任務紀錄與該席分支都已閒置 20 分鐘、且該席工作區乾淨（`team.py status` 會標 `idle-recoverable`），視同原方已停（例如額度用完），可直接 recover，不必等兩小時。其他未到期情況須有原方或 Jeremy 明確確認已停寫，才可在該次命令前設 `` 為舊 ID，用後移除。所以長作業每 20 分鐘內要 note 一次，否則可能被接手。取回失敗就停止。原方恢復額度也必須重新 check，不得沿用舊權限。
 - 主控轉交同樣操作整合席，額外記錄已合入 SHA、待審內容、遠端狀態、部署與回復點。新主控須重做發布確認。其餘席不自動換人。沒有背景排程或額度偵測，需由接手方執行。
 
 ## 隔離測試

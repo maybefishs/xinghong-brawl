@@ -8,6 +8,7 @@ from layout import COMMON, ROOT, SEATS, TOOLS, branch, current, folder, git, por
 TASKS = Path(git('config','--local','--get','brawl.workflowRoot'))/'tasks'
 NOW = lambda: datetime.now(timezone.utc).astimezone().replace(microsecond=0)
 TTL = timedelta(hours=2)
+IDLE = timedelta(minutes=20)   # 租約未到期但閒置這麼久且工作區乾淨，別的工具可直接 recover
 
 def need(ok, msg):
     if not ok: raise SystemExit(msg)
@@ -39,13 +40,22 @@ class Task:
              self.get('branch')==branch(seat),'Wrong project/branch in task')
         self.seat=seat
 
+    def when(self,key):
+        # PowerShell may include seven fractional digits, Python 3.10 takes six.
+        raw=re.sub(r'\.(\d+)',lambda m:'.'+m[1][:6].ljust(6,'0'),self.get(key))
+        t=datetime.fromisoformat(raw.replace('Z','+00:00'))
+        need(t.tzinfo is not None,'Lease needs a time zone')
+        return t
+
     def live(self):
         if self.get('status')!='in_progress' or not self.get('lease_until'): return False
-        # PowerShell may include seven fractional digits, Python 3.10 takes six.
-        raw=re.sub(r'\.(\d+)',lambda m:'.'+m[1][:6].ljust(6,'0'),self.get('lease_until'))
-        until=datetime.fromisoformat(raw.replace('Z','+00:00'))
-        need(until.tzinfo is not None,'Lease needs a time zone')
-        return until>NOW()
+        return self.when('lease_until')>NOW()
+
+    def idle(self):
+        # 額度用完的工具不會自己交接：任務紀錄與本席分支都 IDLE 沒動、工作區乾淨，就當已停止
+        if not self.get('updated_at'): return False
+        last=max(self.when('updated_at'),datetime.fromisoformat(git('log','-1','--format=%cI',cwd=folder(self.seat))))
+        return NOW()-last>=IDLE and not git('status','--porcelain','--untracked-files=all',cwd=folder(self.seat))
 
     def reviewed(self):
         if self.get('risk_level')=='high': return self.get('cross_review')=='done'
@@ -78,7 +88,8 @@ def state():
     for s in SEATS:
         t=Task(s)
         print(s,branch(s),*ports(s),t.get('status'),t.get('owner_tool') or '-',
-              'until',t.get('lease_until') or '-', 'next',t.get('handoff_to') or '-', t.path)
+              'until',t.get('lease_until') or '-', 'next',t.get('handoff_to') or '-',
+              *(['idle-recoverable'] if t.live() and t.idle() else []), t.path)
     print(git('status','--short','--branch'))
 
 def acquire(t,cmd,args):
@@ -91,8 +102,9 @@ def acquire(t,cmd,args):
     else:
         need(len(args)>=4 and t.get('status')=='in_progress' and args[2]==t.get('owner_session') and ' '.join(args[3:]).strip(),
              'Check previous owner, session and task state first')
-        if t.live():
-            need(os.environ.get('BRAWL_STOP_CONFIRMED')==args[2],'Active owner: explicit stopped-session confirmation required')
+        if t.live() and not t.idle():
+            need(os.environ.get('BRAWL_STOP_CONFIRMED')==args[2],
+                 f'Active owner (last activity under {IDLE.seconds//60} min or dirty tree): explicit stopped-session confirmation required')
         print(git('status','--short','--branch','--untracked-files=all'),file=sys.stderr)
         print(git('ls-remote','origin','refs/heads/main'),file=sys.stderr)
     sid=secrets.token_hex(12)
