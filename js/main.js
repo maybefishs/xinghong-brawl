@@ -1237,8 +1237,7 @@
     setTxt(box.querySelector('.kSpeed span'), (Math.abs(F.v || 0) * 3.6).toFixed(1));
     setTxt(box.querySelector('.kLap'), F.fin ? `完賽！護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `${Q.trackLap(F.prog)}/${KC.laps}圈`);
     const I = F.it && (Q.KITEMS[F.it] || Q.CHAOS_ITEMS?.[F.it]), ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
-    const itemPic = !I ? '' : Q.KITEMS[F.it] ? `art/ui/i_${F.it}.webp${assetVersion}`   // 道具圖：Colab 畫的 3D Q 版（香蕉皮、罰單、咖啡、公文）
-      : 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="32" y="50" font-size="48" text-anchor="middle">${I.ic}</text></svg>`);   // 混亂版道具先用圖示（任務 076 換正式圖）
+    const itemPic = I ? `art/ui/i_${F.it}.webp${assetVersion}` : '';
     const cxs = s.cx, kw = box.querySelector('.kWarn'), kc = box.querySelector('.kCar');
     let warn = '';
     if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
