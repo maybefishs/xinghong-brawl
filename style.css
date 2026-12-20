@@ -1229,7 +1229,10 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
   padding: 8px 16px; min-height: 48px; color: #172033; font-size: 1rem; font-weight: 900; background: #ffda5a;
   border: 4px solid var(--ink); border-radius: 24px; box-shadow: 0 4px var(--ink); pointer-events: auto; touch-action: manipulation; }
 .kWatch.upper { bottom: calc(50% + 8px); }
-body.kartOn:has(.kWatch:only-of-type:not([hidden])) :is(#touch, .kSpd, .kItem) { display: none; }
+#hud.kart:has(.kWatch:only-of-type:not([hidden]), .kWatch.upper:not([hidden])) :is(.kSpd, .kItem),
+body.kartOn:has(.kWatch:only-of-type:not([hidden])) #touch { display: none; }
+.kWatch.upper + .kWatch { left: 25%; }
+@media (pointer: fine) { #hud.kart .kTime { left: 48px; } }
 @keyframes kWarnPulse { to { scale: 1.06; } }
 .kCar { position: fixed; top: 168px; max-width: min(480px, calc(100vw - 384px)); text-wrap: balance;   /* 預警條下面、畫面中間 kpop 大字上面；夾在名次表和小地圖中間，太長就折兩行 */
   font-size: 1.563rem; line-height: 1.25; font-style: italic; letter-spacing: .04em; color: #ffe14a;
