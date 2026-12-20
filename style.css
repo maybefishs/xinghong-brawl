@@ -757,6 +757,12 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .kit .kHead b { font-size: 1.563rem; line-height: 1.25; }
 .kit .weak { color: #ef9a9a; margin: var(--s1) 0 0; } #lobby .kit .weak { color: #c62828; }
 .kit .kRnd { margin: var(--s1) 0 0; }
+/* 卡丁車模式的個人技介紹：左邊技能徽章、右邊技名＋說明＋冷卻 */
+.kit .kSkillInfo { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s2); align-items: start; margin: var(--s2) 0 0; }
+.kit .kSkillInfo .skIc { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 #0003); }
+.kit .kSkillInfo h4 { margin: 0; font-size: 1.25rem; }
+.kit .kSkillInfo p { margin: 4px 0 0; }
+.kit .kSkillInfo small { display: block; margin-top: 4px; opacity: .8; }
 .kit dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); margin: var(--s2) 0 0; }
 .kit dt { align-self: start; padding: 0 var(--s1); border-radius: 8px; background: var(--yellow); color: var(--ink); font-size: .8rem; font-weight: 900; line-height: 1.5rem; }
 .kit dd { margin: 0; } .kit dd i { margin-right: var(--s1); font-weight: 900; }
@@ -794,6 +800,8 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   box-shadow: 0 4px 0 rgba(0,0,0,.78), 0 0 var(--s2) hsl(var(--fighter-hue) 68% 70% / .4); }
 .fighter-figure { position: absolute; inset: 0 0 4%; }
 .fighter-figure img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.fighter-figure.kart-spin { inset: 8% 8% 8%; cursor: grab; touch-action: pan-y; user-select: none; }   /* 專車旋轉圖：左右拖轉，上下照樣捲頁 */
+.fighter-figure.kart-spin:active { cursor: grabbing; }
 .fighter-random { position: absolute; display: grid; place-items: center; inset: 0 0 8%; color: var(--paper);
   font-size: 3.052rem; text-shadow: 0 4px 0 var(--ink); }
 .fighter-motion { position: absolute; top: 4px; right: 4px; min-height: var(--s5); min-width: var(--s6); padding: 0 4px;
@@ -1247,6 +1255,26 @@ body.kartOn:has(.kWatch:only-of-type:not([hidden])) #touch { display: none; }
 .kItem .ic { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 4px 0 #0004); }
 .kItem:not(.has) .ic { visibility: hidden; }
 .kItem .nm { position: absolute; top: 100%; margin-top: 8px; white-space: nowrap; color: #fff; font-size: .8rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--kink); }
+/* 個人技（鍵盤）：道具格右邊一格，冷卻中蓋暗色扇形＋秒數，好了發光並標按鍵 */
+.kSkill { position: absolute; left: calc(50% + 48px); top: 0; width: 64px; height: 64px; border-radius: 50%; }
+.kSkill .ic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 0 #0004); }
+.kSkill i { position: absolute; inset: 4px; border-radius: 50%; background: conic-gradient(rgba(10,18,36,.72) calc(var(--cd, 0) * 360deg), transparent 0); }
+.kSkill b { position: absolute; left: 50%; bottom: -8px; translate: -50% 0; min-width: 24px; padding: 0 4px; border-radius: 8px; background: #0b1424d9; color: #fff; font-size: .8rem; font-weight: 900; line-height: 24px; text-align: center; }
+.kSkill .nm { position: absolute; top: 100%; left: 50%; translate: -50% 0; margin-top: 16px; white-space: nowrap; color: #fff; font-size: .64rem; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 4px var(--kink); }
+.kSkill.ready { filter: drop-shadow(0 0 8px #ffd23c); } .kSkill.ready b { background: #ffd23c; color: #23222e; }
+.kSkill.on { animation: kGot .4s ease-out; }
+/* 被別人的技能影響：畫面中間偏上一枚大徽章（論命吉凶、補件章、被電到），出現時蓋章般落下 */
+.kHex { position: fixed; left: 50%; top: 38.2%; translate: -50% -50%; display: grid; justify-items: center; gap: 0; pointer-events: none; animation: kStampIn .5s cubic-bezier(.2,1.6,.4,1) both; }
+.kHex[hidden] { display: none; }
+.kHex .ic { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 4px 8px #0008); }
+.kHex b { margin-top: -8px; font-size: 1.953rem; font-weight: 900; font-style: italic; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke: 8px #23222e; text-shadow: 0 4px 0 #23222e; }
+.kHex.good b { color: #ffe14a; } .kHex.even b { color: #fff; } .kHex.bad b { color: #c9a7ff; } .kHex.qi b { color: #ff8acb; }
+.kHex.stamp b { color: #e5262f; rotate: -12deg; padding: 0 16px; border: 6px double #e5262f; border-radius: 8px; background: #fff8e8e6; -webkit-text-stroke: 0; text-shadow: none; font-style: normal; letter-spacing: .2em; }
+@keyframes kStampIn { 0% { opacity: 0; scale: 2.2; } 100% { opacity: 1; scale: 1; } }
+/* 車膜強光：整片白幕（名次、時速等 HUD 照樣在上面）；一次漸入、最後漸退，不連續閃 */
+.kFlash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #fff, #fffbe8); opacity: var(--a, 0); transition: opacity .15s linear; pointer-events: none; visibility: hidden; }
+.kFlash.on { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .kHex, .kSkill.on { animation: none; } .kFlash { transition: none; } }
 /* 下方中間：N₂O 條（兩格，存滿的格子發光、正在充的照 --f 比例）＋大字時速 */
 .kSpd { position: fixed; left: 50%; bottom: env(safe-area-inset-bottom); translate: -50% 0; width: 208px; height: 72px; padding-top: var(--s1);
   display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
@@ -1295,14 +1323,21 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
   box-shadow: inset 0 0 0 6px rgba(10,18,36,.28), inset 0 0 0 8px #ffffff29, 0 0 16px color-mix(in srgb, var(--me-cc, #fff) 40%, transparent); }
 .kartPad .kGas svg { position: absolute; inset: 0; margin: auto; width: 61.8%; height: 61.8%; fill: none; stroke: #ffffff4d; stroke-width: 4; stroke-linecap: round; pointer-events: none; }
 .kartPad .kGas b { position: relative; font-size: 1.25rem; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 2px 0 #0b1424; pointer-events: none; }
-/* N₂O：紅色方牌；存了幾格亮幾顆，沒存到的灰掉 */
+/* 加速：一看就懂的火焰箭頭圖；存了兩格右下角標 2，沒存到灰掉。個人技：角色技能徽章，冷卻中蓋一圈暗色、好了會發光 */
 .kartPad .kN2o { left: var(--knx1); top: var(--kny); }
-.kartPad .kN2o.k2 { left: var(--knx2); }
+.kartPad .kN2o .ic, .kartPad .kSk .ic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.kartPad .kN2o em { position: absolute; right: -4px; bottom: -4px; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; background: #e5262f; color: #fff; font-size: .8rem; font-weight: 900; font-style: normal; line-height: 24px; text-align: center; pointer-events: none; }
+.kartPad .kN2o em:empty { display: none; }
+.kartPad .kSk { left: var(--knx2); top: var(--kny); }
+.kartPad .kSk[hidden] { display: none; }
+.kartPad .kSk i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(10,18,36,.72) calc(var(--cd, 0) * 360deg), transparent 0); pointer-events: none; }
+.kartPad .kSk.ready { box-shadow: 0 0 16px #ffd23c; animation: kHas 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .kartPad .kSk.ready { animation: none; } }
 .kartPad .kN2o b { display: flex; align-items: center; justify-content: center; width: 72%; height: 56%; border-radius: 8px; font-size: .8rem; font-weight: 900; font-style: italic; line-height: 1; pointer-events: none;
   background: linear-gradient(#ff7a5c, #e5262f 61.8%, #a3121d); border: 2px solid #ffd2c4; box-shadow: 0 0 8px #ff6a3d99; text-shadow: 0 2px 0 #6d0c14; }
 .kartPad .kN2o sub { font-size: .64rem; }
 .kartPad .kN2o.none { opacity: .62; }
-.kartPad .kN2o.none b { filter: grayscale(1) brightness(.7); box-shadow: none; }
+.kartPad .kN2o.none .ic { filter: grayscale(1) brightness(.7); }
 .kartPad .kIt { left: var(--kix); top: var(--kiy); width: var(--ki); height: var(--ki); opacity: .72; }
 .kartPad .kIt.has { opacity: 1; border-color: #ffe14a; animation: kHas 1s ease-in-out infinite; }   /* 有道具：一閃一閃提醒可以丟 */
 @keyframes kHas { 50% { box-shadow: 0 0 0 8px #ffe14a59; } }
@@ -1328,6 +1363,7 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
   .kMe { width: 104px; height: 104px; }
   .kLap { font-size: 1rem; }
   .kWarn { top: 80px; padding: 4px 16px; font-size: 1rem; border-width: 4px; } .kCar { top: 144px; max-width: calc(100vw - 256px); font-size: 1.25rem; -webkit-text-stroke: 4px #23222e; text-shadow: 0 2px 0 #23222e; }
+  .kSkill { left: calc(50% + 40px); width: 48px; height: 48px; } .kSkill .nm { display: none; } .kHex .ic { width: 64px; height: 64px; } .kHex b { font-size: 1.25rem; -webkit-text-stroke: 6px #23222e; }
   .kItem { width: 48px; height: 48px; } .kItem .ic { width: 32px; height: 32px; } .kItem .nm { font-size: .64rem; margin-top: 4px; }
   .kSpd { width: 160px; height: 56px; padding-top: 4px; }
   .kSpeed { font-size: 1.953rem; }

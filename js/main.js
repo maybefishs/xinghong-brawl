@@ -98,11 +98,11 @@
   let pauseFighterMotion = false;
   const fighterPlayback = new Map();
 
-  function renderFighterStage(stage, fighter) {
-    if (stage.dataset.fighter === String(fighter)) return;
+  function renderFighterStage(stage, fighter, kart = false) {
+    if (stage.dataset.fighter === fighter + (kart ? 'k' : '')) return;
     fighterPlayback.get(stage)?.stopLoop();
     fighterPlayback.delete(stage);
-    stage.dataset.fighter = fighter;
+    stage.dataset.fighter = fighter + (kart ? 'k' : '');
     stage.hidden = fighter < 0;
     if (fighter === Q.RND || fighter < 0) {
       stage.replaceChildren(...(fighter === Q.RND ? [el('span', 'fighter-random', '？')] : []));
@@ -111,6 +111,7 @@
     }
     const id = Q.CHARS[fighter].id;
     stage.style.setProperty('--fighter-hue', fighterTones[fighter]);
+    if (kart) return kartStage(stage, id);
     const still = new Image(288, 384);
     still.src = selectArt(id, 'still');
     still.alt = '';
@@ -145,6 +146,32 @@
       image.src = selectArt(id, 'idle');
     };
     motion.onclick = () => { pauseFighterMotion = !pauseFighterMotion; sync(); };
+    fighterPlayback.set(stage, { sync, stopLoop });
+    sync();
+  }
+  // 卡丁車模式：角色坐在自己專屬車上，八個角度自己慢慢轉；手指／滑鼠左右拖可以轉著看
+  function kartStage(stage, id) {
+    const V = Q.KART.views, pics = V.map(([v]) => `art/kart/${id}-${v}.webp`), img = new Image(288, 288);
+    for (const p of new Set(pics)) new Image().src = p;   // 五張先載好，轉起來不閃
+    img.alt = Q.CHARS.find((C) => C.id === id).def + '的專屬卡丁車'; img.draggable = false;
+    let k = 0, drag = null, timer = 0;
+    const show = () => { img.src = pics[k]; img.style.scale = V[k][1] ? '-1 1' : ''; };
+    const figure = el('div', 'fighter-figure kart-spin', img), motion = el('button', 'fighter-motion', '暫停');
+    motion.type = 'button';
+    figure.onpointerdown = (e) => { drag = { x: e.clientX, k }; figure.setPointerCapture(e.pointerId); };
+    figure.onpointermove = (e) => { if (drag) { k = (((drag.k - Math.round((e.clientX - drag.x) / 32)) % 8) + 8) % 8; show(); } };
+    figure.onpointerup = figure.onpointercancel = () => { drag = null; };
+    const stopLoop = () => { clearInterval(timer); timer = 0; };
+    const sync = () => {
+      if (!stage.contains(figure)) return stopLoop();
+      motion.hidden = stillMotion.matches;
+      motion.textContent = pauseFighterMotion ? '播放' : '暫停';
+      motion.setAttribute('aria-label', pauseFighterMotion ? '播放卡丁車旋轉' : '暫停卡丁車旋轉');
+      if (pauseFighterMotion || stillMotion.matches || document.hidden) return stopLoop();
+      if (!timer) timer = setInterval(() => { if (!drag) { k = (k + 1) % 8; show(); } }, 400);
+    };
+    motion.onclick = () => { pauseFighterMotion = !pauseFighterMotion; sync(); };
+    show(); stage.replaceChildren(figure, motion);
     fighterPlayback.set(stage, { sync, stopLoop });
     sync();
   }
@@ -219,6 +246,17 @@
     box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', C.role)),
       el('dl', '', ...row('攻擊', C.atk.n, C.atk.d), ...row('技一', C.s1.n, C.s1.d), ...row('技二', C.s2.n, C.s2.d), ...row('必殺', C.spName, C.spDesc)),
       el('p', 'weak', '弱點：' + C.weak));
+  }
+  // 卡丁車模式：介紹角色的個人技（技能徽章、名稱、說明、冷卻）
+  function kartKit(box, i) {
+    if (i < 0) return box.replaceChildren();
+    const head = (...k) => el('div', 'kHead', ...k);
+    if (i === Q.RND) return box.replaceChildren(head(el('b', '', '隨機')), el('p', 'kRnd', '開戰時從場上還沒有的角色裡抽一位，每局重抽。'));
+    const P = Q.KPOWERS[Q.CHARS[i].id], ic = new Image(96, 96);
+    if (!P) return box.replaceChildren(head(el('b', '', Q.nameOf(i))));
+    ic.src = `art/kart/powers/${P.ic}.webp`; ic.alt = ''; ic.className = 'skIc';
+    box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', '個人技')),
+      el('div', 'kSkillInfo', ic, el('div', '', el('h4', '', P.n), el('p', '', P.d), el('small', '', `冷卻 ${P.cd} 秒・開跑 3 秒後可用・取代第二顆加速鍵`))));
   }
   function popKit(box, i) {
     box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))));
@@ -302,10 +340,10 @@
     $('#optLv').parentElement.hidden = kart;
     $('#selHint').textContent = `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => { picks[act] = i; if (act < list.length - 1) act++; renderSelect(i); }, fighter);   // 選完輪到下一位，畫面仍展示剛選的角色
-    if (pop) popKit(selectKit, fighter); else kitInfo(selectKit, fighter);
+    (pop ? popKit : kart ? kartKit : kitInfo)(selectKit, fighter);
     selectKit.scrollTop = 0;
     syncKitCue();
-    renderFighterStage($('#selectFighter'), fighter);
+    renderFighterStage($('#selectFighter'), fighter, kart);
     slotCards($('#slots'), list, cur, {
       pick: (p, test) => test || ((act = p.slot), renderSelect()),
       del: (p, test) => (test ? p.cpu && p.slot === list.length - 1 && cfg.n > nMin : (cfg.n--, renderSelect())),   // 從最後一台電腦開始拿掉
@@ -636,8 +674,8 @@
       del: (p, test) => (test ? p.cpu : delCpu(p.slot)),
       add: room.players.length < room.max ? addCpu : null,
     });
-    (pop ? popKit : kitInfo)($('#kitL'), cur ? cur.c : -1);
-    renderFighterStage($('#lobbyFighter'), cur ? cur.c : -1);
+    (pop ? popKit : room.game === 'kart' ? kartKit : kitInfo)($('#kitL'), cur ? cur.c : -1);
+    renderFighterStage($('#lobbyFighter'), cur ? cur.c : -1, room.game === 'kart');
     roster($('#lobbyPick'), list, cur, (i) => {
       if (!room || !cur) return;
       const p = room.players.find((x) => x.slot === cur.slot);
@@ -1145,7 +1183,7 @@
     if (e.newState !== 'open') return;
     const v = keysView || {}, td = (ks) => el('td', '', ...ks.map((k) => el('kbd', '', k)));
     const rows = (v.kart
-      ? [['前進', 'U'], ['倒車（往前開時先煞停）', 'D'], ['轉向', 'L', 'R'], ['甩尾（按住＋轉彎，放開衝刺）', 'J'], ['加速（用掉一格）', 'V'], ['丟道具', 'A']]
+      ? [['前進', 'U'], ['倒車（往前開時先煞停）', 'D'], ['轉向', 'L', 'R'], ['甩尾（按住＋轉彎，放開衝刺）', 'J'], ['加速（用掉一格）', 'V'], ['個人技', 'S'], ['丟道具', 'A']]
       : [['移動', 'U', 'L', 'D', 'R'], ['跳', 'J'], ['攻擊', 'A'], ['技能一／技能二', 'Q', 'E'], ['必殺', 'S'], ['防禦', 'B'], ['閃避（滑鏟）', 'V']])
       .map(([name, ...as]) => [name, Q.keys.txt(0, ...as), Q.keys.txt(1, ...as)]);   // 按鍵從 Q.keys 讀，設定頁改過就跟著變
     const close = el('button', 'keysClose', '✕ 關閉');
@@ -1206,11 +1244,13 @@
     if (key !== hudKey) {
       hudKey = key; kSay = null; box.classList.remove('many'); box.classList.add('kart');
       const map = document.createElement('canvas'); map.className = 'kMap'; map.width = map.height = 320;
-      box.replaceChildren(el('ol', 'kRank', ...s.fighters.map((f) => {
+      box.replaceChildren(el('div', 'kFlash', ''), el('ol', 'kRank', ...s.fighters.map((f) => {
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
         li.dataset.slot = f.slot; li.style.setProperty('--pc', Q.PCOLORS[f.slot] || '#546e7a'); li.style.setProperty('--pt', Q.PTEXT[f.slot] || '#fff'); return li;
       })), el('p', 'kTime', ''), el('div', 'kMe', map, el('span', 'kLap', '')),
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
+      el('div', 'kSkill', el('img', 'ic'), el('i', '', ''), el('b', '', ''), el('span', 'nm', '')),   // 個人技（鍵盤）：道具格右邊，冷卻轉一圈
+      el('div', 'kHex', el('img', 'ic'), el('b', '', '')),   // 被別人的技能影響：論命吉凶、補件章、被電到
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
       el('p', 'kWarn', ''), el('p', 'kCar', ''));   // 前方事件／坐騎盲盒預警、自己載具的狀態
       meSlots(s).forEach((slot, i) => {
@@ -1269,12 +1309,15 @@
     // 狀態廣播：狀態「一變」才用口語短句喊一次、2.6 秒後收掉；常駐的體力／野性改顯示在下方速度表的量條
     const V = cxs && Q.VEHICLES[F.car], now = performance.now();
     const gangHold = F.hold > 0 && F.car === 'jiao' && cxs?.ev.some((e) => e.k === 'gang' && Math.abs(e.s - F.prog) < 20);
-    const cur = { car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
+    const hex = F.kmT > 0 ? F.kmk : '';
+    const cur = { hex: hex && hex + F.fate, flash: F.blind > 0, slip: F.slip > 0 && F.spin > 0, car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
       lure: !!(V?.lure && F.wild && !(F.eat > 0) && cxs && Q.chaos.lureOf(s, F)), wild: !!F.wild, low: !!(V?.sta && F.sta < 30) };
     if (kSay && !s.over) {
       const p = kSay.p, on = (k) => cur[k] && !p[k];
       // 變身、被 8+9 攔轎、起飛、落地、神明保佑：world3d 的 kpop 已經在畫面中間跳大字，這裡不重複喊
       const say = cur.car !== p.car ? ''
+        : cur.hex && cur.hex !== p.hex ? (hex === 'fate' ? `沛董幫你論命：${Q.KFATE[F.fate]}！` : hex === 'stamp' ? '靖雯超車！被蓋「補件」章，慢一格' : '被琪琪電到，腳軟慢一格～')
+        : on('flash') ? '車膜強光！眼睛都花了～' : on('slip') ? '踩到豆花芋圓，滑倒啦～'
         : on('rush') ? '前方有信徒！轎班控制不住衝過去啦～' : on('lure') ? '是肉！山豬不聽騎士使喚啦！' : on('bolt') ? '哨子一響！山豬暴衝啦！'
         : on('eat') ? '山豬埋頭狂吃，走不動啦…' : on('cop') ? '警察攔車！乖乖停一下～' : on('spin') ? '打滑啦！轉圈圈～'
         : on('pant') ? '腳軟了！步輪車喘一下…' : on('low') ? '體力快沒了，省著點踩！'
@@ -1284,6 +1327,26 @@
     }
     kSay = { ...(kSay || {}), p: cur };
     kc.hidden = F.fin || !!crash || !(kSay.until > now);
+    // 個人技格、受影響標記、強光白幕
+    const PW = cxs && Q.kpow && Q.kpow.of(F), skd = PW && F.ksk > 0 ? F.ksk / PW.cd : 0, sk = box.querySelector('.kSkill');
+    sk.hidden = !PW || Q.isTouch;
+    if (PW) {
+      const src = `art/kart/powers/${PW.ic}.webp${assetVersion}`;
+      if (sk.firstChild.getAttribute('src') !== src) sk.firstChild.src = src;
+      setVar(sk.children[1], 'cd', skd.toFixed(3));
+      sk.classList.toggle('ready', !skd && !F.fin); sk.classList.toggle('on', F.ksa > 0);
+      setTxt(sk.children[2], skd ? String(Math.ceil(F.ksk)) : pk(0, 'S')); setTxt(sk.lastChild, PW.n);
+    }
+    const hx = box.querySelector('.kHex'), hk = hex === 'fate' ? (F.fate > 0 ? 'good' : F.fate < 0 ? 'bad' : 'even') : hex;
+    hx.hidden = !hk || !!F.fin;
+    if (hk && hx.dataset.k !== hk + F.fate) {
+      hx.dataset.k = hk + F.fate; hx.className = 'kHex ' + (hex === 'fate' ? 'fate ' : '') + hk;
+      hx.firstChild.src = `art/kart/powers/${hex === 'fate' ? 'fate' : hex === 'stamp' ? 'stamp' : 'heart'}.webp${assetVersion}`;
+      setTxt(hx.lastChild, hex === 'fate' ? `${Q.KFATE[F.fate]}　${F.fate ? (F.fate > 0 ? '+' : '−') + Math.abs(F.fate) : '速度不變'}` : hex === 'stamp' ? '補件' : '被電到 −1');
+    }
+    if (!hk) delete hx.dataset.k;
+    const kf = box.querySelector('.kFlash'), fa = F.blind > 0 && !F.fin ? Math.min(0.94, F.blind / 0.4) : 0;   // 一次漸入、最後 0.4 秒漸退，不連續閃
+    setVar(kf, 'a', fa.toFixed(2)); kf.classList.toggle('on', fa > 0);
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     const kn = box.querySelector('.kNitro');   // 量條：卡丁車＝兩格氮氣；步輪車＝體力（兩格各 50）；山豬＝野性亮／收韁暗；神轎沒有
     setTxt(kn.firstChild, !V || V.v === 'nitro' ? 'N₂O' : V.sta ? '體力' : V.v === 'tame' ? (F.wild ? '野性' : '收韁') : '神轎');
@@ -1301,7 +1364,14 @@
       item.classList.toggle('has', !!I); if (ip.getAttribute('src') !== want) ip.setAttribute('src', want);
       const itemName = I ? `使用道具，${I.n}` : '道具';
       if (item.getAttribute('aria-label') !== itemName) item.setAttribute('aria-label', itemName);
-      pad.querySelectorAll('.kN2o').forEach((b, i) => b.classList.toggle('none', !(F.nb > i)));   // 兩顆 N₂O：存了幾格亮幾顆
+      const nb = pad.querySelector('.kN2o'); nb.classList.toggle('none', !(F.nb > 0)); setTxt(nb.lastChild, F.nb > 1 ? String(F.nb) : '');   // 加速：存兩格就標 2
+      const skb = pad.querySelector('.kSk'); skb.hidden = !PW;
+      if (PW) {
+        const src = `art/kart/powers/${PW.ic}.webp${assetVersion}`, ic = skb.firstChild;
+        if (ic.getAttribute('src') !== src) ic.setAttribute('src', src);
+        setVar(skb, 'cd', skd.toFixed(3)); skb.classList.toggle('ready', !skd && !F.fin);
+        if (skb.getAttribute('aria-label') !== '個人技：' + PW.n) skb.setAttribute('aria-label', '個人技：' + PW.n);
+      }
       pad.querySelector('.kDrive').classList.toggle('hot', !!F.dr && F.dc >= KC.driftCharge);   // 甩夠久（放開會加速）：外圈變橘
     }
     const g = box.querySelector('.kMap').getContext('2d'), M = kMap;

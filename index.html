@@ -9,12 +9,12 @@
 <title>星鴻彰化大亂鬥</title>
 <!-- 12/11 載入加速：GitHub Pages 每個檔案常卡 8～12 秒才回應，圖片、音樂、程式改從 jsDelivr 拿（同一份 repo、釘在這版的 tag，CI 會自動打 tag）。
      base 直接寫在 HTML：瀏覽器預先抓檔時就走 CDN，不會兩邊各抓一次；下面的程式在本機、版號對不上或 CDN 掛掉時改回自己站上 -->
-<base href="https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl@1220n/">
-<link rel="manifest" href="app.webmanifest?v=1220n">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1220n">
+<base href="https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl@1220o/">
+<link rel="manifest" href="app.webmanifest?v=1220o">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1220o">
 <script>
 (function () {
-  var b = document.querySelector('base'), v = '?v=1220n'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  var b = document.querySelector('base'), v = '?v=1220o'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
   var cdn = sessionStorage.cdnBase || /\.github\.io$/.test(location.hostname) && b.href.indexOf('@' + v + '/') > 0 && b.href;   // cdnBase：本機測試跨網域用
   if (!cdn || sessionStorage.noCdn) { b.href = here; return; }
   b.href = cdn;
@@ -25,7 +25,7 @@
   }, true);
 })();
 </script>
-<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1220n">
+<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1220o">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -433,8 +433,8 @@
       <svg class="kDr r" aria-hidden="true" viewBox="0 0 12 16"><path d="M3 2l6 6-6 6"/></svg>
       <button type="button" class="kGas" aria-label="油門（往外滑到左右外圈就往那邊甩尾）"><svg aria-hidden="true" viewBox="0 0 64 64"><path d="M50 22a22 22 0 1 0 4 18M50 22l2-12M50 22l-12 0"/><circle cx="32" cy="32" r="8"/></svg><b>DRIVE</b></button>
     </div>
-    <button type="button" data-k="V" class="kN2o" aria-label="加速"><b>N<sub>2</sub>O</b></button>
-    <button type="button" data-k="V" class="kN2o k2" aria-label="加速（第二格）"><b>N<sub>2</sub>O</b></button>
+    <button type="button" data-k="V" class="kN2o" aria-label="加速"><img class="ic" src="art/kart/powers/boost.webp" alt=""><em></em></button>
+    <button type="button" data-k="S" class="kSk" aria-label="個人技" hidden><img class="ic" src="art/kart/powers/wen.webp" alt=""><i></i></button>   <!-- 個人技（kart-powers.js）：取代原本第二顆加速鍵；冷卻中蓋一圈暗色 -->
     <button type="button" data-k="A" class="kIt" aria-label="道具"><img class="ic" src="art/ui/k_item.webp" alt="" loading="lazy"></button>
     <button type="button" data-k="D" class="kRev" aria-label="倒車（往前開時先煞停）"><img class="ic" src="art/ui/k_brake.webp" alt="" loading="lazy"></button>
   </div>
@@ -451,28 +451,29 @@
 <!-- 12/11：整個遊戲（從首頁開始）只做橫向；手機直拿時蓋住全部畫面，Android 點一下就自動轉 -->
 <div id="rotate" role="button" tabindex="0">請把手機轉成橫向<small>點這裡自動轉（iPhone 請直接把手機轉橫）</small></div>
 
-<script crossorigin="anonymous" src="js/mobile.js?v=1220n"></script>
+<script crossorigin="anonymous" src="js/mobile.js?v=1220o"></script>
 <!-- 第三方程式庫放自己站上（12/10：不再等 unpkg，離線快取也收得到） -->
 <script crossorigin="anonymous" src="vendor/three-r149.min.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔 -->
-<script crossorigin="anonymous" src="js/data.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/game.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/ai.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/kart-chaos.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/pop.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/pop-ai.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/sprites.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/poses.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/world3d.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/io.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/net.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/icons.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/chat.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/pop-view.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/achv.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/profile.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/main.js?v=1220n"></script>
-<script crossorigin="anonymous" src="js/meta.js?v=1220n"></script>
+<script crossorigin="anonymous" src="js/data.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/game.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/ai.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/kart-chaos.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/kart-powers.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/pop.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/pop-ai.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/sprites.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/poses.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/world3d.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/io.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/net.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/icons.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/chat.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/pop-view.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/achv.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/profile.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/main.js?v=1220o"></script>
+<script crossorigin="anonymous" src="js/meta.js?v=1220o"></script>
 </body>
 </html>

@@ -59,7 +59,7 @@ window.Q = window.Q || {};
 
   Q.ai = (st, slot, m) => {
     const f = st.fighters.find((x) => x.slot === slot);
-    if (st.kart) return !f ? 0 : st.cx ? Q.chaos.ai(st, f, m, aiKart(st, f, m)) : aiKart(st, f, m);
+    if (st.kart) return !f ? 0 : st.cx ? (Q.kpow ? Q.kpow.ai(st, f, m, Q.chaos.ai(st, f, m, aiKart(st, f, m))) : Q.chaos.ai(st, f, m, aiKart(st, f, m))) : aiKart(st, f, m);
     if (!f || f.out) return 0;
     if (st.t < m.next) return m.move;   // 按鈕只在「想」的那一格按下，其餘時間只維持方向
     m.next = st.t + m.lv.think * (0.7 + Math.random() * 0.6);

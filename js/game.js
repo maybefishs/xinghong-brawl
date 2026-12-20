@@ -838,6 +838,7 @@ window.Q = window.Q || {};
   };
   // 被香蕉皮或罰單打中：有護身公文就擋掉，不然打轉（不能操作、掉速）
   const kHit = (st, f) => {
+    if (f.kinv > 0 || f.khov > 0) return;   // 個人技：酒駕無敵、飛天特斯拉不會被打中
     if (f.ksh > 0) { f.ksh = 0; ev(st, 'kblock', f.x, f.y, f.z, f.slot); return; }
     Object.assign(f, { spin: Q.KART.spin * (st.cx ? Q.chaos.car(st, f).spinX : 1), v: f.v * 0.3, dr: 0, dc: 0, boost: 0 }); ev(st, 'khit', f.x, f.y, f.z, f.slot);
   };
@@ -878,6 +879,7 @@ window.Q = window.Q || {};
       let inp = f.spin > 0 ? 0 : inputs[f.slot] | 0;   // 打轉中不能操作
       const cm = st.cx ? Q.chaos.car(st, f) : null;   // 混亂版：載具倍率、暴衝／攔停／被食物拉走先改按鍵
       if (cm) inp = Q.chaos.input(st, f, inp);
+      if (st.cx && Q.kpow) inp = Q.kpow.input(st, f, inp);   // 個人技（kart-powers.js）：技能鍵、AI 代跑、超速審件接管方向盤
       const press = inp & ~(f.prev | 0); f.prev = inp;
       const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
@@ -898,7 +900,8 @@ window.Q = window.Q || {};
       const grade = air ? 0 : k0 * Math.cos(f.h - Math.atan2(n0.fx, n0.fz));
       const gravity = clamp(grade * KC.slopeG, -5.6, 5.6);
       const off = Math.abs(n0.lat) > HW && !under(n0.s);
-      const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
+      const pw = st.cx && Q.kpow ? Math.max(0.25, 1 + 0.125 * Q.kpow.cells(st, f)) : 1;   // 個人技的格數照這台載具的極速比例加減
+      const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * pw + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
       const fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
@@ -994,6 +997,7 @@ window.Q = window.Q || {};
       return !hit && t.life > 0;
     });
     if (st.cx) Q.chaos.step(st, inputs);   // 混亂版：事件、食物、體力、導演（房主權威）
+    if (st.cx && Q.kpow) Q.kpow.step(st);    // 個人技：計時、豆花、補件章
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
       if (a.gone || b.gone || a.fin || b.fin || st.t < a.stopUntil || st.t < b.stopUntil || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
@@ -1008,6 +1012,7 @@ window.Q = window.Q || {};
         Object.assign(f,{x:q.x,z:q.z,gy:q.y+rampH(n.s,lane),prog:n.s,ti:q.i});
         f.y=f.gy+above;
       }
+      if (st.cx && Q.kpow && Q.kpow.ram(st, a, b, nx, nz)) continue;   // 酒駕上路：撞飛對方、自己不掉速
       const va = (Math.sin(a.h) * a.v + a.kx) * nx + (Math.cos(a.h) * a.v + a.kz) * nz, vb = (Math.sin(b.h) * b.v + b.kx) * nx + (Math.cos(b.h) * b.v + b.kz) * nz, c = va - vb;
       if (c <= 0) continue;   // 已經在分開
       const J = (c + KC.bump) / 2, ma = st.cx ? Q.chaos.car(st, a).mass : 1, mb = st.cx ? Q.chaos.car(st, b).mass : 1, ja = J * 2 * mb / (ma + mb), jb = J * 2 * ma / (ma + mb);   // 混亂版：重的車撞不開
@@ -1042,7 +1047,7 @@ window.Q = window.Q || {};
     st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'cprev', 'stk', 'gcdT']);   // 後八個：混亂版導演內部狀態
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'cprev', 'stk', 'gcdT', 'kprev', 'jq']);   // 後八個：混亂版導演內部狀態
   Q.snapshot = (st) => {
     const precision = st?.pop ? 1000 : 10;
     return JSON.stringify(st, (k, v) =>

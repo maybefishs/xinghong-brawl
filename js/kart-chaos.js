@@ -92,6 +92,7 @@ window.Q = window.Q || {};
         this.ride(f, Q.chaos.isCar(want) ? want : 'kart');
         Object.assign(f, { hold: 0, stk: 0, cprev: 0 });
       }
+      if (Q.kpow) Q.kpow.init(st);   // 九人個人技
       return st;
     },
     // 換載具：體力回滿、野性、清掉暴衝與吃東西（攔停、打轉照舊）
@@ -300,9 +301,9 @@ window.Q = window.Q || {};
       }
       const a = Q.trackPt(p.s, p.lat);
       for (const f of st.fighters) {
-        if (f.gone || f.fin || f.fly || Math.abs(f.y - a.y) > 1.6 || Math.hypot(f.x - a.x, f.z - a.z) > Q.KART.r + 0.48) continue;
+        if (f.gone || f.fin || f.fly || f.khov > 0 || Math.abs(f.y - a.y) > 1.6 || Math.hypot(f.x - a.x, f.z - a.z) > Q.KART.r + 0.48) continue;
         p.hitBy = f.slot; p.fellAt = st.t; p.speed = 0;
-        Object.assign(f, { v: 0, kx: 0, kz: 0, boost: 0, bolt: 0, rush: 0, dc: 0, dr: 0, stopUntil: st.t + 1.2 });
+        if (!(f.kinv > 0)) Object.assign(f, { v: 0, kx: 0, kz: 0, boost: 0, bolt: 0, rush: 0, dc: 0, dr: 0, stopUntil: st.t + 1.2 });
         fx(st, 'kwall', f, f.slot);
         break;
       }
@@ -310,7 +311,7 @@ window.Q = window.Q || {};
     // 翻車當下只波及緊鄰車，之後車輛直接碰到倒車才會受影響，每車最多一次。
     pileup(st, e, first) {
       for (const f of st.fighters) {
-        if (f.gone || f.fin || f.fly || e.hit.includes(f.slot) || Math.abs(f.y - e.y) > 1.6) continue;
+        if (f.gone || f.fin || f.fly || f.khov > 0 || e.hit.includes(f.slot) || Math.abs(f.y - e.y) > 1.6) continue;
         const a = first || e, dx = f.x - a.x, dz = f.z - a.z, dist = Math.hypot(dx, dz);
         if (dist > (first ? Q.KART.r * 2 + 0.6 : 1.6)) continue;
         e.hit.push(f.slot);
@@ -328,7 +329,7 @@ window.Q = window.Q || {};
       const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z;
       if (Math.abs(e.lat) > W && Math.sign(e.lat) === -e.side) { e.t1 = st.t; return; }
       for (const f of st.fighters) {
-        if (f.gone || f.fin || f.fly || Math.abs(f.y - e.y) > 2) continue;
+        if (f.gone || f.fin || f.fly || f.khov > 0 || Math.abs(f.y - e.y) > 2) continue;   // 飛天特斯拉從頭上飛過
         const d = Math.hypot(f.x - e.x, f.z - e.z);
         if (d < R) {
           Object.assign(e, { down: true, fellAt: st.t, hitBy: f.slot, hit: [f.slot], t1: st.t + 3 });
@@ -365,7 +366,7 @@ window.Q = window.Q || {};
       if (st.t < e.t0) return;
       const E = Q.KEVENTS.gang;
       for (const f of st.fighters) {
-        if (f.gone || f.fin || f.car !== 'jiao' || e.pass.includes(f.slot) || Math.abs(f.prog - e.s) > E.gap + 4) continue;
+        if (f.gone || f.fin || f.car !== 'jiao' || f.kinv > 0 || e.pass.includes(f.slot) || Math.abs(f.prog - e.s) > E.gap + 4) continue;
         if (!e.men.some((m) => (m.x - f.x) ** 2 + (m.z - f.z) ** 2 < E.r ** 2 && Math.abs(f.y - m.y) < 2)) continue;
         e.pass.push(f.slot);
         f.v = Math.min(f.v, 2); f.hold = E.stop; f.boost = 0; f.rush = 0; fx(st, 'kgang', f, f.slot);
@@ -378,7 +379,7 @@ window.Q = window.Q || {};
       for (const f of st.fighters) {
         if (f.gone || f.fin || e.pass.includes(f.slot) || f.prog < e.s - 2 || f.prog > e.s + E.len) continue;
         e.pass.push(f.slot);
-        if (f.v <= lim) continue;
+        if (f.v <= lim || f.kinv > 0) continue;   // 酒駕無敵：警察也攔不住
         if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); continue; }
         f.v = Math.min(f.v, 3); f.hold = E.stop; f.boost = 0; f.bolt = 0; fx(st, 'kcop', f, f.slot);
         log(st, { k: 'stop', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });

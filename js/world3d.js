@@ -1417,7 +1417,7 @@ window.Q = window.Q || {};
   }
   // ===== 第二章：稅務局卡丁車（同一個 renderer 換一個場景，像漩渦那樣）。座標直接用規則的公尺：x、z 平面，h = 車頭方向 =====
   // 車子是使用者畫的平面圖：依鏡頭看車的角度換 8 方向；右半邊用左半邊的圖左右翻（fl 斜前、l 左側、br 右後）
-  const KV = ['f', 'fl', 'l', 'br', 'b', 'br', 'l', 'fl'], KFLIP = [0, 0, 0, 1, 0, 0, 1, 1];   // 鏡頭在車的 0°、45°…315°（往左為正）
+  const KV = Q.KART.views.map((v) => v[0]), KFLIP = Q.KART.views.map((v) => v[1]);   // 鏡頭在車的 0°、45°…315°（往左為正）
   const KH = { f: 2.3, fl: 2.3, l: 1.9, b: 2.3, br: 2.3 };   // 各角度圖的顯示高度（公尺）：12/11 車圖改成頭大車小（頭佔上半），整張加高，車身才不會縮太小；側面圖比較扁，給矮一點
   const kTex = {};
   const kartTex = (c, v) => {
@@ -1847,6 +1847,7 @@ window.Q = window.Q || {};
     for (const role of ['rider', 'ped']) for (let i = 0; i < 6; i++) cxImage(cxRoot + role + i + '.webp');
     for (const key of [ 'warn','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])
       cxImage(cxRoot + key + '.webp');
+    for (const key of ['wing', 'guard', 'foam', 'bot', 'fate', 'heart', 'stamp', 'tofu', 'jet', 'portal', 'star', 'prism']) cxImage('art/kart/powers/' + key + '.webp');
   }
   function cxTexture(image, key) {
     const tx = new T.CanvasTexture(image);
@@ -1857,7 +1858,7 @@ window.Q = window.Q || {};
   function cxSign(key, limit) {
     const id = key + (limit ?? '');
     if (cxSigns.has(id)) return cxSigns.get(id);
-    let image = cxImage(cxRoot + key + '.webp');
+    let image = cxImage((key[0] === '@' ? 'art/kart/powers/' + key.slice(1) : cxRoot + key) + '.webp');   // @開頭＝個人技特效圖
     if (!image) return null;
     if (key === 'sign-limit') {
       const canvas = document.createElement('canvas');
@@ -2057,6 +2058,24 @@ window.Q = window.Q || {};
         m.userData.body.rotation.set(t * 0.6, t * 1.1 + j, 0); m.position.set(b.x, b.y + 1.6 + S(t * 2.6 + j) * 0.18, b.z);
       });
     }
+    if (st.cx) {   // 個人技：飛天翅膀、酒駕護罩＋啤酒泡、AI 代跑機器人、超速噴射、頭上的吉凶／補件／愛心、路上的豆花
+      for (const f of st.fighters) {
+        if (f.gone) continue;
+        const hv = K3.cars.get(f.slot)?.hov || 0;   // 飛天浮起的高度（只是畫面），特效跟著車
+        if (f.khov > 0) put('@wing', '🪽', f.x, f.y + hv + 0.2, f.z, 2.4);
+        if (f.kinv > 0) { put('@guard', '🛡️', f.x, f.y - 0.4, f.z, 3.6); put('@foam', '🍺', f.x, f.y + 2.2, f.z, 1.4); }
+        if (f.ksa > 0 && Q.CHARS[f.c].id === 'ami') put('@bot', '🤖', f.x, f.y + 2.4, f.z, 1.6);
+        if (f.ksa > 0 && Q.CHARS[f.c].id === 'jing') put('@jet', '💨', f.x, f.y, f.z, 2);
+        if (f.kmT > 0 && !kartMe.includes(f.slot)) put(f.kmk === 'fate' ? '@fate' : f.kmk === 'stamp' ? '@stamp' : '@heart', f.kmk === 'fate' ? Q.KFATE[f.fate] : f.kmk === 'stamp' ? '補件' : '💗', f.x, f.y + 2.4, f.z, 1.6);
+      }
+      for (const p of st.ktofu || []) put('@tofu', '🍮', p.x, p.y, p.z, 0.9);
+      const now = performance.now() / 1000;   // 一次性的特效圖（傳送門、撞飛星星、強光、受害者驚嚇臉）跟著那台車
+      K3.pfx = (K3.pfx || []).filter((q) => now < q.t1);
+      for (const q of K3.pfx) {
+        const f = q.slot != null && st.fighters.find((g) => g.slot === q.slot), k = (q.t1 - now) / q.life;
+        put(q.key, '✨', f && !q.fixed ? f.x : q.x, (f && !q.fixed ? f.y : q.y) + q.dy, f && !q.fixed ? f.z : q.z, q.size * (q.grow ? 1 + (1 - k) * 0.6 : 1));
+      }
+    }
     for (let i = n; i < pool.length; i++) pool[i].visible = false;
   }
   function kartRender(st, t, dt, me) {
@@ -2079,6 +2098,8 @@ window.Q = window.Q || {};
       o.tilt += (Math.max(-0.18, Math.min(0.18, -wr * 0.06 - f.dr * 0.08)) - o.tilt) * Math.min(1, dt * 8);   // 轉彎、甩尾時車身往外傾
       const G = st.cx && CXGAIT[f.car], ph = G ? f.prog / G.len * PI * G.fr.length / 2 : 0;   // 坐騎：每一步跳一下（跟換幀同步）
       o.spr.position.y = up + (f.v > 1 ? Math.abs(S(G ? ph : t * 18 + f.slot)) * (G ? G.bob : 0.04) : 0);
+      o.hov = (o.hov || 0) + ((f.khov > 0 ? 1.2 + S(t * 5) * 0.15 : 0) - (o.hov || 0)) * Math.min(1, dt * 6);   // 飛天特斯拉：整台車浮起來、上下飄
+      o.spr.position.y += o.hov;
       // 神轎一直左搖右晃、前後晃（停著也晃，走起來跟步伐同步再加一層）；加速、衝信徒、被撞時晃得更誇張
       if (G && G.sway) {   // 不是神轎（含下一場換回卡丁車）就整個歸零，車物件會跨場沿用
         const amp = 1 + ((f.boost > 0 || f.rush) ? 1.5 : 0) + ((f.spin > 0 || f.hold > 0) ? 2.5 : 0);
@@ -2219,6 +2240,21 @@ window.Q = window.Q || {};
       if (o) o.sqv = (o.sqv || 0) + 6;
       const V = f && Q.VEHICLES[f.car];
       if (mine && V) { kart.shake = Math.max(kart.shake, 0.2); kpop(`變身！${V.ic} ${V.n}`); }
+    }
+    // 個人技事件：放技能的人跳技能名，受害者頭上冒驚嚇臉＋畫面大字由 HUD 廣播
+    if (e.k.startsWith('kp_') && Q.kpow) {
+      const id = e.k.slice(3), P = Q.KPOWERS[id], px = (key, dy, size, life, extra) => (kart.pfx = kart.pfx || []).push({ key, slot: e.n, x: e.x, y: e.y, z: e.z, dy, size, life, t1: performance.now() / 1000 + life, ...extra });
+      kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1, e.z, 14, ['#ffd54f', '#fff', Q.CH_COL[Q.CHARS.findIndex((C) => C.id === id)] || '#40c4ff'], 6);
+      if (id === 'xin') px('@prism', 0.6, 4.8, 0.6, { grow: 1 });
+      if (id === 'qi') px('@heart', 1.2, 3.2, 0.8, { grow: 1 });
+      if (id === 'geng') px('@fate', 1.2, 3.2, 0.8, { grow: 1 });
+      if (mine && P) { kpop(P.n + '！'); if (!CALM) kart.kick = 1; }
+    }
+    if (e.k === 'kport') (kart.pfx = kart.pfx || []).push({ key: '@portal', fixed: 1, x: e.x, y: e.y, z: e.z, dy: -0.4, size: 3.6, life: 0.7, t1: performance.now() / 1000 + 0.7, grow: 1 });
+    if (['kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate'].includes(e.k) && f && !(e.k === 'kfate' && f.fate > 0)) {   // 被技能打到：頭上冒自己的驚嚇臉（論命拿到吉的不冒；自己的車不冒，免得擋前方）
+      if (!mine) (kart.pfx = kart.pfx || []).push({ key: '@hit-' + Q.CHARS[f.c].id, slot: e.n, dy: 2.2, size: 1.6, life: 1.2, t1: performance.now() / 1000 + 1.2 });
+      if (e.k === 'kram') { kBurst(e.x, e.y + 1, e.z, 16, ['#ffd54f', '#ff6d00', '#fff'], 8); (kart.pfx).push({ key: '@star', fixed: 1, x: e.x, y: e.y, z: e.z, dy: 0.2, size: 2.8, life: 0.5, t1: performance.now() / 1000 + 0.5, grow: 1 }); }
+      if (mine) kart.shake = Math.max(kart.shake, e.k === 'kram' ? 0.5 : 0.25);
     }
     if (e.k === 'kland' && o) {
       o.sqv = (o.sqv || 0) - (o.ramp ? 7 : 3);
