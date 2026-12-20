@@ -1,0 +1,56 @@
+# 玩命關頭混亂版美術交件 076
+
+![裸背山豬、步輪車的兩個跑步相位、街頭事件與圖示](kart-chaos-overview.webp)
+
+## 角色和載具對位
+
+依 2026-12-20 最新美術指示，山豬裸背，眼睛微凸，沒有鞍、頭巾、護目鏡或改裝配件。步輪車由角色扛著車殼用腳跑。輪蓋只是紙箱上的裝飾。車身不含角色上半身。
+
+- 以 [seats.json](../../art/kart/chaos/seats.json) 為唯一腰部定位來源。座標是原圖左上起算的像素，向右和向下為正，地面以畫布底部中央為準，車身與跑鞋下緣留 5 px。勿自動裁掉上方空間。
+- 角度、鏡像沿用 world3d 的 KV 和 KFLIP。先完成合成再整張翻轉，避免重複鏡像腰點。角色上半身依腰點向上延伸，試合高度約 220 px。山豬正面及左前方先放角色再放山豬，讓鬃毛遮住腰部。側背視角則先放山豬。步輪車上半身落在開口內，前緣遮住衣襬。勿將原卡丁車整張疊上去。
+- 步輪車共用兩幀錨點。移動時依行進距離在原檔及 -2 間輪替，停止時固定。山豬五個視角各一幀。角色、裝備、載具效果與物理尺寸由既有規則決定。
+- 限速牌的黃色圓心約在寬 50%、高 29% 處，限速值取既有規則。看板須依各檔比例縮放，路面豬肉與 HUD 豬肉圖分開用。預警三類共用驚嘆牌，搭配對應事件外觀。
+- 載入限定混亂版。請勿預載總覽圖。音效另見[需求清單](kart-chaos-sfx.md)。
+
+## 檔案
+
+以下路徑相對於專案根目錄。尺寸單位為像素，大小為原始檔案位元組。
+
+| 檔案 | 寬 × 高 | Bytes |
+|---|---:|---:|
+| `art/kart/chaos/badge-boar.webp` | 128 × 128 | 19,726 |
+| `art/kart/chaos/badge-walker.webp` | 128 × 128 | 16,494 |
+| `art/kart/chaos/boar-b.webp` | 356 × 512 | 58,548 |
+| `art/kart/chaos/boar-br.webp` | 356 × 512 | 69,552 |
+| `art/kart/chaos/boar-f.webp` | 356 × 512 | 64,040 |
+| `art/kart/chaos/boar-fl.webp` | 356 × 512 | 71,336 |
+| `art/kart/chaos/boar-l.webp` | 356 × 512 | 75,194 |
+| `art/kart/chaos/fx-bolt.webp` | 128 × 128 | 19,774 |
+| `art/kart/chaos/fx-eat.webp` | 128 × 128 | 19,052 |
+| `art/kart/chaos/fx-pant.webp` | 128 × 128 | 19,730 |
+| `art/kart/chaos/meat.webp` | 552 × 433 | 182,506 |
+| `art/kart/chaos/police.webp` | 552 × 417 | 167,640 |
+| `art/kart/chaos/scooter-down.webp` | 552 × 416 | 176,114 |
+| `art/kart/chaos/scooter.webp` | 387 × 512 | 159,578 |
+| `art/kart/chaos/sign-limit.webp` | 302 × 512 | 111,802 |
+| `art/kart/chaos/truck.webp` | 552 × 461 | 229,998 |
+| `art/kart/chaos/walker-b-2.webp` | 356 × 512 | 88,644 |
+| `art/kart/chaos/walker-b.webp` | 356 × 512 | 87,894 |
+| `art/kart/chaos/walker-br-2.webp` | 356 × 512 | 94,146 |
+| `art/kart/chaos/walker-br.webp` | 356 × 512 | 100,588 |
+| `art/kart/chaos/walker-f-2.webp` | 356 × 512 | 82,568 |
+| `art/kart/chaos/walker-f.webp` | 356 × 512 | 82,666 |
+| `art/kart/chaos/walker-fl-2.webp` | 356 × 512 | 96,174 |
+| `art/kart/chaos/walker-fl.webp` | 356 × 512 | 99,978 |
+| `art/kart/chaos/walker-l-2.webp` | 356 × 512 | 92,990 |
+| `art/kart/chaos/walker-l.webp` | 356 × 512 | 93,894 |
+| `art/kart/chaos/warn.webp` | 320 × 320 | 80,680 |
+| `art/ui/i_meat.webp` | 192 × 192 | 38,714 |
+
+合計 28 張無損透明 WebP，含定位 JSON 共 2,500,451 bytes。原圖與加工程式留在 Google Drive 的 xinghong-art/kart076-1220。pigB.jpg 為採用版本，舊款 boar.jpg 及 pigA.jpg 只留作比稿。最後三個山豬腰點已按試合修正，重製時以專案的 JSON 為準。
+
+## 驗收範圍
+
+2d5ea4b 測試快照只加入本批遊戲資源。perf-budget、kart-chaos、sim、achv、town、pop 共 94 項通過。每張檢查檔名、尺寸、透明邊界、容量及腳底高度。五組步態都只在腿部區域改變。
+
+桌機 Chrome 以 844 × 390 觸控視窗各開一局，攔截測試圖請求，把同款載具套在全場檢查遠近比例。兩款各取 30 次畫面更新，間隔中位數均為 18.0 ms、P95 為 18.1 ms。此測量限測試機，含合成好的角色貼圖，沒有測正式的動態圖層效能。尚待整合席接線、驗收不同車種同場、連線同步、實機手機幀時間及快取更新。未改遊戲程式、入口或正式站。
