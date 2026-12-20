@@ -1707,7 +1707,7 @@ window.Q = window.Q || {};
     // 香蕉皮、罰單：Colab 畫的 3D Q 版道具圖（art/ui/i_*.webp）
     const itemTex = (k) => { const t = new T.TextureLoader().load(`art/ui/i_${k}.webp?v=${ART_VERSION}`); t.encoding = T.sRGBEncoding; return t; };
     const bubble = radial([[0, 'rgba(129,212,250,0)'], [0.72, 'rgba(129,212,250,.12)'], [0.9, 'rgba(225,245,254,.7)'], [1, 'rgba(129,212,250,0)']]);
-    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, arrowTex, peelT: itemTex('peel'), ticketT: itemTex('ticket'), bubble, peels: [], tickets: [], pp: [], rings: [] };
+    const track={ s, cam, cars: new Map(), summit, buddha, summitLight, turnBoard, officeBoard, officeProps, signPost, barrier, tunnelLight, windowLight, hemi, sun, glowT, h: null, shake: 0, boxes, boxGeo, arrowTex, peelT: itemTex('peel'), ticketT: itemTex('ticket'), bubble, peels: [], tickets: [], pp: [], rings: [] };
     loadTrackArt().then((model) => {
       if (model) { track.art=model; s.add(model); s.remove(fallback); splitCovers(track,model); }
     });
@@ -1794,6 +1794,14 @@ window.Q = window.Q || {};
   // 076：只在混亂版讀圖，缺檔時沿用原車或提示圖。跨網域貼圖必須能讀回透明度。
   const cxImages = new Map(), cxRides = new Map(), cxSigns = new Map();
   const cxRoot = 'art/kart/chaos/';
+  // 坐騎步態：fr 一個步伐週期的幀（檔名後綴），len 週期長度（公尺，照行進距離換幀，停下就停在第一幀），bob 每步跳多高，sway 左右搖（神轎），h 顯示高度倍率
+  // seat 角色上半身最高幾 px；back 哪些角度角色畫在坐騎後面（山豬正面鬃毛遮腰、神轎背面椅背遮身體）
+  const CXGAIT = {
+    walker: { fr: ['', '-3', '-2', '-4'], len: 5.2, bob: 0.1, sway: 0, h: 1, seat: 220, back: [] },
+    boar: { fr: ['', '-2', '-3', '-4'], len: 4.4, bob: 0.13, sway: 0, h: 1, seat: 220, back: ['f', 'fl'] },
+    jiao: { fr: ['', '-2'], len: 3.4, bob: 0.06, sway: 0.07, h: 1.45, seat: 150, back: ['b', 'br'] },
+  };
+  const cxFrame = (f) => { const G = CXGAIT[f.car]; return Math.abs(f.v) > 0.1 ? Math.floor(((f.prog % G.len) + G.len) % G.len / G.len * G.fr.length) : 0; };
   let cxSeats, cxLoading;
   function cxImage(path) {
     if (!cxImages.has(path)) {
@@ -1811,12 +1819,8 @@ window.Q = window.Q || {};
       .then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
       .then(data => { cxSeats = data; })
       .catch(() => { cxSeats = {}; });
-    for (const angle of new Set(KV)) for (const prefix of ['walker', 'boar']) {
-      const frame = prefix + '-' + angle;
-      if (prefix === 'walker') cxImage(cxRoot + frame + '-2.webp');
-      cxImage(cxRoot + frame + '.webp');
-    }
-    for (const key of [ 'warn','scooter','scooter-down','truck','police','sign-limit','meat','fx-bolt','fx-pant','fx-eat','badge-boar','badge-walker'])
+    for (const angle of new Set(KV)) for (const [car, G] of Object.entries(CXGAIT)) for (const sfx of G.fr) cxImage(cxRoot + car + '-' + angle + sfx + '.webp');
+    for (const key of [ 'warn','scooter','scooter-down','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])
       cxImage(cxRoot + key + '.webp');
   }
   function cxTexture(image, key) {
@@ -1866,9 +1870,9 @@ window.Q = window.Q || {};
     return poses[row] = [w + left, row * h + top, right - left + 1, Math.round((bottom - top + 1) * 0.78)];
   }
   function cxRide(f, view) {
-    if (f.car !== 'walker' && f.car !== 'boar') return null;
-    const second = f.car === 'walker' && Math.abs(f.v) > 0.1 && (Math.floor(f.prog / 3) & 1);
-    const key = f.car + '-' + view + (second ? '-2' : '');
+    const G = CXGAIT[f.car]; if (!G) return null;
+    let key = f.car + '-' + view + G.fr[cxFrame(f)];
+    if (!cxImage(cxRoot + key + '.webp')) key = f.car + '-' + view;   // 這幀還沒載到：先用第一幀
     const id = Q.CHARS[f.c].id, cacheKey = id + '/' + key;
     if (cxRides.has(cacheKey)) {
       const tx = cxRides.get(cacheKey);
@@ -1880,16 +1884,22 @@ window.Q = window.Q || {};
     if (!base || !sheet || !seat) return null;
     const crop = cxDriver(sheet, view);
     if (!crop) return null;
-    const [x, y] = seat, h = Math.min(y - 6, 220), w = Math.round(crop[2] * h / crop[3]);
+    // seats.json：[腰點 x, y]；神轎多四個數 [x0, y0, x1, y1]＝轎窗，只在窗裡畫角色（第五個數＝這個角度角色多高）；空陣列＝這個角度看不到人（背面）
+    const [x, y, ...win] = seat, h = Math.min(y - 6, win[4] || G.seat), w = Math.round(crop[2] * h / crop[3]);
     const canvas = document.createElement('canvas');
     canvas.width = base.width; canvas.height = base.height;
-    const g = canvas.getContext('2d'), behind = f.car === 'boar' && (view === 'f' || view === 'fl');
+    const g = canvas.getContext('2d'), behind = G.back.includes(view);
     if (!behind) g.drawImage(base, 0, 0);
-    g.drawImage(sheet, ...crop, Math.round(x - w / 2), y - h, w, h);
+    if (seat.length) {
+      g.save();
+      if (win.length === 4) { g.beginPath(); g.rect(win[0], win[1], win[2] - win[0], win[3] - win[1]); g.clip(); }
+      g.drawImage(sheet, ...crop, Math.round(x - w / 2), y - h, w, h);
+      g.restore();
+    }
     if (behind) g.drawImage(base, 0, 0);
     const tx = cxTexture(canvas, cacheKey);
     cxRides.set(cacheKey, tx);
-    if (cxRides.size > 24) {
+    if (cxRides.size > 48) {   // 6 台 × 4 幀 × 換角度：太小會一直重畫
       const oldest = cxRides.keys().next().value;
       cxRides.get(oldest).dispose(); cxRides.delete(oldest);
     }
@@ -1897,6 +1907,15 @@ window.Q = window.Q || {};
   }
 
   const chaosTexes = {};
+  let mountT = null;
+  const mountTex = () => mountT || (mountT = canvasTex(128, 128, (g) => {   // 坐騎盲盒面：金→橘→紫漸層＋白框＋四角小星
+    const gr = g.createLinearGradient(0, 0, 128, 128);
+    ['#ffe082', '#ffb300', '#ff6e40', '#e040fb', '#7c4dff'].forEach((c, i) => gr.addColorStop(i / 4, c));
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(0, 40); g.lineTo(40, 0); g.lineTo(64, 0); g.lineTo(0, 64); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeRect(6, 6, 116, 116);
+    g.fillStyle = '#fff'; for (const [x, y] of [[24, 24], [104, 24], [24, 104], [104, 104]]) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 3 : 9; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.fill(); }
+  }));
   const chaosTex = (txt, bg) => chaosTexes[txt] || (chaosTexes[txt] = (() => {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = bg ? 256 : 128; c.height = 128;
     if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(8, 8, 240, 112, 24); g.fill(); g.lineWidth = 8; g.strokeStyle = '#23222e'; g.stroke(); }
@@ -1919,6 +1938,7 @@ window.Q = window.Q || {};
         if (warn && blink) put('warn', '⚠️', e.x, e.y + 3.2, e.z, 1.6);
         if (e.k === 'sanbao') put(e.down ? 'scooter-down' : 'scooter', e.down ? '💥' : '🛵', e.x, e.y, e.z, e.down ? 1.8 : 2.4);
         else if (e.k === 'food') { if (st.t < e.t1) put('truck', '🚚', e.x, e.y, e.z, 3.2); }
+        else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 1.9));   // 兩種造型輪流
         else if (e.k === 'police') {
           put('police', '🚓', e.x, e.y, e.z, 2.4);
           const p = Q.trackPt(e.s - 16, e.lat);
@@ -1927,11 +1947,24 @@ window.Q = window.Q || {};
         }
       }
       for (const m of cx.food) put('meat', '🍖', m.x, m.y, m.z, 1.6);
-      for (const f of st.fighters) {   // 載具標記：步輪車、山豬，狀態（暴衝、喘、吃）換圖示
-        if (f.gone || !f.car || f.car === 'kart') continue;
-        const badge = f.bolt > 0 ? 'fx-bolt' : f.pant > 0 ? 'fx-pant' : f.eat > 0 ? 'fx-eat' : 'badge-' + f.car;
-        put(badge, f.bolt > 0 ? '💢' : f.pant > 0 ? '💦' : f.eat > 0 ? '😋' : Q.VEHICLES[f.car].ic, f.x, f.y + 2.9, f.z, 0.8);   // 角色頭頂上方，不蓋住臉
-      }
+      for (const d of cx.pray || []) if (!(d.t > 0)) put('pray', '🙏', d.x, d.y, d.z, 2.2);   // 路邊膜拜的信徒（神轎到了就起身離開）
+      // 坐騎盲盒：金紫色的圓角方塊（跟道具箱同形狀、大一點）＋裡面輪流亮山豬／步輪車徽章＋紫色光暈；被吃掉時藏起來
+      const M = K3.mbM || (K3.mbM = []);
+      (cx.mb || []).forEach((b, j) => {
+        let m = M[j];
+        if (!m) {
+          if (!K3.mbMat) { const tx = mountTex(); K3.mbMat = new T.MeshStandardMaterial({ map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: 0.5, roughness: 0.2, metalness: 0.3, transparent: true, opacity: 0.86, depthWrite: false }); }
+          m = new T.Group();
+          const body = new T.Mesh(K3.boxGeo, K3.mbMat), icon = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false }));
+          const halo = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#f3a6ff', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
+          body.scale.setScalar(1.2); body.renderOrder = 1; icon.scale.setScalar(1); icon.renderOrder = 2; halo.scale.setScalar(3.2);
+          m.add(halo, icon, body); m.userData = { body, icon }; K3.s.add(m); M[j] = m;
+        }
+        m.visible = !(b.t > 0);
+        const ic = m.userData.icon, tex = cxSign('badge-' + Q.KMOUNT.mounts[Math.floor(t * 1.5 + j) % Q.KMOUNT.mounts.length]);
+        ic.visible = !!tex; if (tex && ic.material.map !== tex) { ic.material.map = tex; ic.material.needsUpdate = true; }
+        m.userData.body.rotation.set(t * 0.6, t * 1.1 + j, 0); m.position.set(b.x, b.y + 1.2 + S(t * 2.6 + j) * 0.18, b.z);
+      });
     }
     for (let i = n; i < pool.length; i++) pool[i].visible = false;
   }
@@ -1953,7 +1986,15 @@ window.Q = window.Q || {};
       o.shd.visible = f.ksh > 0; if (o.shd.visible) { o.shd.position.y = 1.8; o.shd.material.opacity = f.ksh < 1.5 ? 0.5 + 0.5 * S(t * 20) : 1; }
       const wr = o.h0 === null || !(dt > 0) ? 0 : wrapA(f.h - o.h0) / dt; o.h0 = f.h;
       o.tilt += (Math.max(-0.18, Math.min(0.18, -wr * 0.06 - f.dr * 0.08)) - o.tilt) * Math.min(1, dt * 8);   // 轉彎、甩尾時車身往外傾
-      o.spr.position.y = up + (f.v > 1 ? Math.abs(S(t * 18 + f.slot)) * 0.04 : 0);
+      const G = st.cx && CXGAIT[f.car], ph = G ? f.prog / G.len * PI * G.fr.length / 2 : 0;   // 坐騎：每一步跳一下（跟換幀同步）
+      o.spr.position.y = up + (f.v > 1 ? Math.abs(S(G ? ph : t * 18 + f.slot)) * (G ? G.bob : 0.04) : 0);
+      // 神轎一直左搖右晃、前後晃（停著也晃，走起來跟步伐同步再加一層）；加速、衝信徒、被撞時晃得更誇張
+      const amp = G && G.sway ? 1 + ((f.boost > 0 || f.rush) ? 1.5 : 0) + ((f.spin > 0 || f.hold > 0) ? 2.5 : 0) : 0;
+      o.swA = (o.swA ?? amp) + (amp - (o.swA ?? amp)) * Math.min(1, dt * 4);
+      const mv = f.v > 1 ? S(f.prog / G?.len * PI) : 0;
+      o.sway = o.swA ? (S(t * 2.4 + f.slot) * 0.5 + mv * 0.8) * G.sway * o.swA : 0;
+      o.pitch = o.swA ? (S(t * 3.3 + f.slot * 1.7) * 0.5 + mv * 0.5) * 0.035 * o.swA : 0;
+      if (o.pitch) o.spr.position.y += o.pitch * 2;
       o.sh.scale.setScalar(Math.max(0.25, 1 - up * 0.15));
       // 跳台飛行：air 0→1 平滑（鏡頭、拉長用）；sq 彈簧（起飛拉長、落地壓扁）；空中拖一條光尾
       const fly2 = f.fly === 2 && !f.gone;
@@ -2018,9 +2059,10 @@ window.Q = window.Q || {};
         c.spr.visible = !!(img && img.width);
         if (!c.spr.visible) continue;
         if (c.spr.material.map !== tex) { c.spr.material.map = tex; c.spr.material.needsUpdate = true; }
-        const h = KH[KV[i]], w = h * img.width / img.height;
+        const h = KH[KV[i]] * ((st.cx && CXGAIT[f.car]?.h) || 1), w = h * img.width / img.height;
         const sq = Math.max(-0.3, Math.min(0.3, c.sq || 0));   // 起飛拉長、落地壓扁；空中輕輕晃
-        c.spr.scale.set((KFLIP[i] ? -w : w) * (1 - sq * 0.6), h * (1 + sq), 1); c.spr.material.rotation = c.tilt * (i === 0 || i === 4 ? 1 : 0.5) + (c.air || 0) * S(t * 5 + f.slot) * 0.1;
+        const pz = 1 + (c.pitch || 0);   // 神轎前後晃：往鏡頭傾就變大一點
+        c.spr.scale.set((KFLIP[i] ? -w : w) * (1 - sq * 0.6) * pz, h * (1 + sq) * pz, 1); c.spr.material.rotation = c.tilt * (i === 0 || i === 4 ? 1 : 0.5) + (c.air || 0) * S(t * 5 + f.slot) * 0.1 + (c.sway || 0);
       }
       if (split) { const y = k ? 0 : vh; renderer.setViewport(0, y, W, vh); renderer.setScissor(0, y, W, vh); }
       renderer.render(s, cam);
@@ -2041,7 +2083,7 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame']);
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang']);
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
@@ -2076,6 +2118,14 @@ window.Q = window.Q || {};
       if (o) { o.sqv = (o.sqv || 0) + 5; o.ramp = 1; }
       kBurst(e.x, e.y + 0.5, e.z, 26, ['#ffd54f', '#ff4081', '#40c4ff', '#69f0ae'], 9);
       if (mine) { kart.shake = Math.max(kart.shake, 0.25); kpop('起飛！'); }
+    }
+    if (e.k === 'kbless') { kBurst(e.x, e.y + 1.4, e.z, 18, ['#ffd54f', '#fff8e1', '#ff8f00'], 5); if (mine) kpop('神明保佑！加速 🙏'); }
+    if (e.k === 'kgang') { kBurst(e.x, e.y + 1, e.z, 12, ['#90a4ae', '#fff'], 4); if (o) o.sqv = (o.sqv || 0) - 5; if (mine) { kart.shake = Math.max(kart.shake, 0.35); kpop('被 8+9 攔轎！'); } }
+    if (e.k === 'kmount') {   // 坐騎盲盒變身：一圈光環＋彩色亮片，自己的再跳大字
+      kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);
+      if (o) o.sqv = (o.sqv || 0) + 6;
+      const V = f && Q.VEHICLES[f.car];
+      if (mine && V) { kart.shake = Math.max(kart.shake, 0.2); kpop(`變身！${V.ic} ${V.n}`); }
     }
     if (e.k === 'kland' && o) {
       o.sqv = (o.sqv || 0) - (o.ramp ? 7 : 3);

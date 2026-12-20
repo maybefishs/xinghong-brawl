@@ -1,4 +1,5 @@
-// kart-chaos.js — 玩命關頭混亂版（第一階段實驗，網址 ?chaos=1）：載具、事件、導演。
+// kart-chaos.js — 玩命關頭的載具、街頭事件、導演、坐騎盲盒。
+// 2026-12-20 起玩命關頭只有一版：大家都從普通卡丁車出發，路上兩排坐騎盲盒，吃到就變山豬、步輪車或神轎（網址 ?car= 只給測試用）。
 // 規則依 docs/DESIGN_CHARTER.md。只在房主／本機跑；客戶端只畫快照。劇情章節不呼叫 init，維持經典規則。
 window.Q = window.Q || {};
 (function (Q) {
@@ -14,6 +15,10 @@ window.Q = window.Q || {};
     boar: { n: '山豬', ic: '🐗', vmax: 1.04, acc: 0.8, turn: 0.85, offX: 0.95, mass: 1.8, spinX: 0.8, v: 'tame',
       lure: { r: 14, eat: 0.6, boost: 1.2 }, bolt: { t: 1.2, x: 1.3 },
       strong: '極速高、很重撞不開、野地照跑', weak: '看到肉會被拉走、哨音一響就暴衝', counter: '丟豬肉引開；收韁可不受吸引但變慢', road: '寬路、野地' },
+    // 神轎：四個轎班抬著走，比步輪車快、比山豬慢，沒有體力；看到路邊膜拜的信徒就衝過去（方向盤沒用），到了給一點加速
+    jiao: { n: '神轎', ic: '🏮', vmax: 1.02, acc: 0.95, turn: 0.9, offX: 0.85, mass: 1.5, spinX: 0.7, v: 'none',
+      pray: { r: 30, x: 1.15, bless: 0.8 },
+      strong: '比步輪車快、沒有體力問題、很重', weak: '看到路邊膜拜的信徒就失控衝過去', counter: '民生地下道前 8+9 攔轎，沒閃過被迫停下', road: '直線' },
   };
   // 事件：warn 預警秒數、ttl 生效後秒數、cd 冷卻、pri 優先、grp 互斥群組、cost 預算
   Q.KEVENTS = {
@@ -21,11 +26,18 @@ window.Q = window.Q || {};
       avoid: '看到路邊閃燈就換線或減速', exploit: '近身閃過送一點氮氣／體力；暴衝山豬撞倒他會留下路障', recover: '被撞打轉 1 秒多；摔車的路障 3 秒後消失' },
     food: { n: '肉販掉豬肉', ic: '🚚', warn: 2, ttl: 0.6, cd: 20, pri: 1, grp: 'drop', cost: 1,
       avoid: '從豬肉旁邊開過', exploit: '撿起豬肉當道具，丟在後面引開山豬；山豬吃了會加速', recover: '豬肉 14 秒後消失' },
-    police: { n: '警察臨檢', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 0.62, len: 16, stop: 1,
+    police: { n: '警察臨檢', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 60 / 3.6 / Q.KART.vmax, len: 16, stop: 1,   // 限速時速 60
       avoid: '看到限速牌就減速，照限速通過沒事', exploit: '攔人時吹哨，附近山豬受驚暴衝（山豬玩家可以拿來衝刺）', recover: '攔停 1 秒；護身公文可擋' },
+    // pri 0：導演不抽，神轎開近民生地下道才出現（step）；六個人排兩排交錯，只攔神轎
+    gang: { n: '8+9 攔轎', ic: '💪', warn: 1.5, ttl: 8, cd: 0, pri: 0, grp: 'gang', cost: 0, at: 26, rows: [[-4.5, 0, 4.5], [-6.2, -2.25, 2.25]], gap: 6, r: 1.3, stop: 2,
+      avoid: '從人牆的空隙鑽過去', exploit: '其他載具不受影響', recover: '被攔停 2 秒' },
   };
   // 混亂版專用道具（不進 Q.KITEMS，經典道具箱抽不到）
   Q.CHAOS_ITEMS = { meat: { n: '豬肉', ic: '🥩', d: '丟在車後，附近的山豬會被吸過去' } };
+  // 坐騎盲盒：兩排（目標落在一圈的 at 附近、避開道具箱與不安全路段），每排 lat 三個；吃到換成另一種坐騎，respawn 秒後長回來
+  Q.KMOUNT = { at: [0.22, 0.72], lat: [-3.2, 0, 3.2], r: 1.8, respawn: 8, mounts: ['boar', 'walker', 'jiao'] };
+  // 路邊膜拜的信徒：一圈幾個固定位置（左右輪流，路邊內側），神轎到了就起身離開，respawn 秒後換人回來
+  Q.KPRAY = { at: [0.1, 0.36, 0.5, 0.86], lat: 5.6, r: 2.2, respawn: 12 };
   // 導演硬限制
   Q.KDIR = { tick: 0.5, quiet: 8, gcd: 7, live: 2, perLap: 3, perRace: 7, chainDepth: 2, chainPerMin: 4,
     ahead: 26, foodMax: 8, foodTTL: 14, stuck: 4, whistle: 25, near: [1.6, 3.6] };
@@ -41,25 +53,52 @@ window.Q = window.Q || {};
     rand,
     // 線上相容版本：客戶端在 popReady 回報 chaos: V。快照、事件或大廳欄位改了就加一；房主開混亂版時，沒回報同一版的真人（舊版）不能開局
     // 2：大廳每人選載具（客戶端送 {t:'car'}，舊版不會送）
-    V: 2,
+    // 3：合成一版、大廳不選載具；快照多坐騎盲盒 cx.mb，載具會在比賽中變
+    // 4：神轎、路邊信徒 cx.pray、8+9 攔轎事件
+    V: 4,
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
     // 合法載具名：只認字串、Q.VEHICLES 自己的鍵（constructor 等原型鍵、陣列都不算）。選單、大廳、開局共用
     isCar: (k) => typeof k === 'string' && Object.hasOwn(Q.VEHICLES, k),
-    // 選單「規則」：網址 ?chaos=1&car= 優先，否則本機上次選的；回傳 '' 經典或載具名，未知載具當普通卡丁車
-    rule: (q, saved) => { const k = q.has('chaos') ? q.get('car') || 'kart' : saved || ''; return k && (Q.chaos.isCar(k) ? k : 'kart'); },
-    // opt: { seed, car（真人預設載具）, by（{slot: 載具}，線上大廳每人選的、房主已驗證）, cars（電腦對手依序輪用） }
+    // 坐騎盲盒的位置：一圈上的實體位置，每圈都在同一處（跟道具箱一樣）。只看賽道，不看種子
+    mountRows() {
+      const P = Q.trackPath, M = Q.KMOUNT, far = (s) => Q.TRACK.boxes.every((b) => Math.abs(s - b.at * P.L) > 24);
+      return M.at.map((a) => {
+        for (let d = 0; d < P.L / 4; d += 4) for (const s of [a * P.L + d, a * P.L - d]) if (this.safe(s, 8) && far(s)) return s;
+        return null;
+      }).filter((s) => s !== null);
+    },
+    // 信徒位置：跟坐騎盲盒一樣只看賽道
+    prayRows() {
+      const P = Q.trackPath, A = Q.KPRAY;
+      return A.at.map((a, i) => {
+        for (let d = 0; d < P.L / 8; d += 4) for (const s of [a * P.L + d, a * P.L - d]) if (this.safe(s, 4)) { const side = i % 2 ? 1 : -1, p = Q.trackPt(s, side * A.lat); return { s, side, x: p.x, y: p.y, z: p.z, t: 0 }; }
+        return null;
+      }).filter(Boolean);
+    },
+    // opt: { seed, car（真人起始載具，預設普通卡丁車）, cars（電腦對手依序輪用，沒給就跟真人一樣） }
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;
-      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [] };
-      const cpu = opt.cars || ['boar', 'walker', 'kart', 'boar', 'walker', 'kart'];
+      const mb = this.mountRows().flatMap((s, row) => Q.KMOUNT.lat.map((lat) => { const p = Q.trackPt(s, lat); return { row, s, x: p.x, y: p.y, z: p.z, t: 0 }; }));
+      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {} };
       let i = 0;
       for (const f of st.fighters) {
-        const want = f.cpu && f.team === 1 ? cpu[i++ % cpu.length] : opt.by?.[f.slot] || opt.car;
-        f.car = Q.chaos.isCar(want) ? want : 'kart';
-        const V = Q.VEHICLES[f.car];
-        Object.assign(f, { sta: V.sta ? V.sta.max : 0, pant: 0, wild: 1, bolt: 0, hold: 0, eat: 0, stk: 0, cprev: 0 });
+        const want = f.cpu && f.team === 1 && opt.cars ? opt.cars[i++ % opt.cars.length] : opt.car;
+        this.ride(f, Q.chaos.isCar(want) ? want : 'kart');
+        Object.assign(f, { hold: 0, stk: 0, cprev: 0 });
       }
       return st;
+    },
+    // 換載具：體力回滿、野性、清掉暴衝與吃東西（攔停、打轉照舊）
+    ride(f, car) {
+      const V = Q.VEHICLES[car];
+      Object.assign(f, { car, sta: V.sta ? V.sta.max : 0, pant: 0, wild: 1, bolt: 0, eat: 0, rush: 0 });
+      delete f.boltFrom;
+    },
+    // 吃到坐騎盲盒：抽一種跟現在不同的坐騎（走局內種子，可重現）
+    mount(st, f) {
+      const opts = Q.KMOUNT.mounts.filter((k) => k !== f.car), car = opts[Math.floor(rand(st) * opts.length) % opts.length];
+      this.ride(f, car); f.mcd = 3;   // 3 秒內不再吃：開過兩個盒子中間不會連變兩次
+      fx(st, 'kmount', f, f.slot); log(st, { k: 'mount', id: ++cx(st).n, from: -1, dep: 0, who: f.slot, car });
     },
     // 這一格的載具數值（含喘、暴衝、吃東西、收韁）
     car(st, f) {
@@ -69,6 +108,7 @@ window.Q = window.Q || {};
       if (f.eat > 0) vmax *= 0.3;
       if (f.bolt > 0) vmax *= V.bolt ? V.bolt.x : 1;
       else if (V.v === 'tame' && !f.wild) vmax *= 0.92;
+      if (f.rush && V.pray) vmax *= V.pray.x;
       return { vmax, acc: V.acc, turn: V.turn, offX: V.offX, mass: V.mass, spinX: V.spinX, v: V.v };
     },
     // 規則前處理玩家按鍵：暴衝、攔停、吃東西、山豬被食物拉、加速鍵改意義。回傳給經典規則用的按鍵
@@ -84,6 +124,11 @@ window.Q = window.Q || {};
         }
       }
       if (f.bolt > 0) return K.U;   // 暴衝：方向盤沒用、一路往前
+      if (V.pray) {   // 神轎看到信徒：油門踩到底、方向自己轉過去（打轉中不算）
+        const d = !(f.spin > 0) && this.prayOf(st, f);
+        f.rush = d ? 1 : 0;
+        if (d) { const a = Math.atan2(Math.sin(Math.atan2(d.x - f.x, d.z - f.z) - f.h), Math.cos(Math.atan2(d.x - f.x, d.z - f.z) - f.h)); return (b & ~(K.L | K.R | K.D)) | K.U | (Math.abs(a) > 0.04 ? (a > 0 ? K.L : K.R) : 0); }
+      }
       if (f.eat > 0) b &= ~(K.U | K.V);
       if (V.lure && f.wild && !(f.eat > 0) && !(f.spin > 0)) {   // 打轉中不被肉拉
         const m = this.lureOf(st, f);
@@ -101,6 +146,17 @@ window.Q = window.Q || {};
         if (st.t < (m.arm || 0)) continue;
         const dx = m.x - f.x, dz = m.z - f.z, d = dx * dx + dz * dz;
         if (d < bd && dx * Math.sin(f.h) + dz * Math.cos(f.h) > 0.2 * Math.sqrt(d)) { bd = d; best = m; }
+      }
+      return best;
+    },
+    // 前方 r 公尺內、還在跪拜的信徒（最近的那位）
+    prayOf(st, f) {
+      const V = Q.VEHICLES[f.car]; if (!V || !V.pray) return null;
+      let best = null, bd = V.pray.r ** 2;
+      for (const d of cx(st).pray || []) {
+        if (d.t > 0) continue;
+        const dx = d.x - f.x, dz = d.z - f.z, q = dx * dx + dz * dz;
+        if (q < bd && dx * Math.sin(f.h) + dz * Math.cos(f.h) > 0.5 * Math.sqrt(q)) { bd = q; best = d; }
       }
       return best;
     },
@@ -123,7 +179,13 @@ window.Q = window.Q || {};
       for (const f of fs) {
         if (f.gone || f.fin) continue;
         const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart, raw = inputs[f.slot] | 0;
-        for (const k of ['pant', 'hold', 'bolt']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+        for (const k of ['pant', 'hold', 'bolt', 'mcd']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+        if (V.pray) {
+          for (const d of c.pray || []) if (!(d.t > 0) && (d.x - f.x) ** 2 + (d.z - f.z) ** 2 < Q.KPRAY.r ** 2) {   // 到了信徒面前：起身離開，神轎得到加速
+            d.t = Q.KPRAY.respawn; f.rush = 0; f.boost = Math.max(f.boost, V.pray.bless); fx(st, 'kbless', f, f.slot); log(st, { k: 'bless', id: ++c.n, from: -1, dep: 0, who: f.slot });
+          }
+          this.gangNear(st, f);
+        }
         if (f.bolt <= 0 && f.boltFrom !== undefined) delete f.boltFrom;
         if (f.bolt > 0 && f.wall > 0.35) f.bolt = 0;   // 暴衝撞牆就停
         if (f.eat > 0 && (f.eat -= DT) <= 0) { f.eat = 0; f.boost = Math.max(f.boost, V.lure.boost); fx(st, 'keat', f, f.slot); }
@@ -150,6 +212,12 @@ window.Q = window.Q || {};
         });
       }
       c.food = c.food.filter((m) => st.t < m.t1);
+      for (const d of c.pray || []) if (d.t > 0) d.t = Math.max(0, d.t - DT);
+      for (const b of c.mb || []) {   // 坐騎盲盒：長回來之前不能吃；同一格只給最先碰到的那台
+        if (b.t > 0) { b.t = Math.max(0, b.t - DT); continue; }
+        const f = fs.find((g) => !g.gone && !g.fin && !(g.mcd > 0) && (b.x - g.x) ** 2 + (b.z - g.z) ** 2 < Q.KMOUNT.r ** 2 && Math.abs(g.y - b.y) < 2);
+        if (f) { b.t = Q.KMOUNT.respawn; this.mount(st, f); }
+      }
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
@@ -163,7 +231,7 @@ window.Q = window.Q || {};
       if ((c.laps[lap] || 0) >= D.perLap) return;
       const can = st.fighters.filter((f) => !f.gone && !f.fin).sort((a, b) => (c.caff[a.slot] ?? -1) - (c.caff[b.slot] ?? -1) || a.slot - b.slot);
       for (const f of can) {
-        const kinds = Object.entries(Q.KEVENTS).filter(([k, E]) => t >= (c.ccd[k] || 0) && !c.ev.some((e) => Q.KEVENTS[e.k].grp === E.grp));
+        const kinds = Object.entries(Q.KEVENTS).filter(([k, E]) => E.pri > 0 && t >= (c.ccd[k] || 0) && !c.ev.some((e) => Q.KEVENTS[e.k].grp === E.grp));
         if (!kinds.length) return;
         let r = rand(st) * kinds.reduce((a, [, E]) => a + E.pri, 0), pick = kinds[0];
         for (const kv of kinds) if ((r -= kv[1].pri) < 0) { pick = kv; break; }
@@ -175,6 +243,16 @@ window.Q = window.Q || {};
         log(st, { k, id: e.id, from: -1, dep: 0, who: f.slot });
         return;
       }
+    },
+    // 神轎開到民生地下道前 60～110 公尺：這一圈還沒出現過就在地下道口前 at 公尺排人牆（每圈最多一次，誰先到算誰的）
+    gangNear(st, f) {
+      const c = cx(st), E = Q.KEVENTS.gang, L = Q.trackPath.L, lap = Q.trackLap(f.prog), here = f.prog - (lap - 1) * L, s0 = Q.kartUnder.s0;
+      if (here < s0 - 110 || here > s0 - 60 || c.gl[lap] || st.intro > 0) return;
+      c.gl[lap] = 1;
+      const s = (lap - 1) * L + s0 - E.at, flip = rand(st) < 0.5 ? -1 : 1, p = Q.trackPt(s, 0);
+      const men = E.rows.flatMap((row, r) => row.map((lat) => { const q = Q.trackPt(s + r * E.gap, lat * flip); return { lat: lat * flip, r, x: q.x, y: q.y, z: q.z }; }));
+      const e = { id: ++c.n, k: 'gang', s, lat: 0, x: p.x, y: p.y, z: p.z, h: p.h, born: st.t, t0: st.t + E.warn, t1: st.t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side: 1, pass: [], men };
+      c.ev.push(e); log(st, { k: 'gang', id: e.id, from: -1, dep: 0, who: f.slot });
     },
     // 只放在一般街道：避開起點、地下道、跳台、辦公室支線與終點
     safe(s, len) {
@@ -231,6 +309,17 @@ window.Q = window.Q || {};
       while (cx(st).food.length > Q.KDIR.foodMax) cx(st).food.shift();
       st.events.push({ k: 'kmeat', x: Math.round(e.x), y: Math.round(e.y), z: Math.round(e.z), n: -1 });
     },
+    gang(st, e) {   // 人牆：只攔神轎，撞到任何一位就被迫停下（每場人牆一台車只攔一次）
+      if (st.t < e.t0) return;
+      const E = Q.KEVENTS.gang;
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.car !== 'jiao' || e.pass.includes(f.slot) || Math.abs(f.prog - e.s) > E.gap + 4) continue;
+        if (!e.men.some((m) => (m.x - f.x) ** 2 + (m.z - f.z) ** 2 < E.r ** 2 && Math.abs(f.y - m.y) < 2)) continue;
+        e.pass.push(f.slot);
+        f.v = Math.min(f.v, 2); f.hold = E.stop; f.boost = 0; f.rush = 0; fx(st, 'kgang', f, f.slot);
+        log(st, { k: 'block', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+      }
+    },
     police(st, e) {
       if (st.t < e.t0) return;
       const E = Q.KEVENTS.police, lim = E.limit * Q.KART.vmax;
@@ -255,6 +344,12 @@ window.Q = window.Q || {};
       for (const e of c.ev) {
         const ahead = e.s - f.prog;
         if (e.k === 'police' && ahead > -2 && ahead < 30 + f.v && st.t > e.t0 - 1.5 && !e.pass.includes(f.slot) && f.v > Q.KEVENTS.police.limit * Q.KART.vmax - 1.5) bits = (bits & ~(K.U | K.V)) | K.D;
+        if (e.k === 'gang' && f.car === 'jiao' && ahead > -2 && ahead < 40) {   // 電腦神轎：往人牆最近的空隙鑽
+          const me = Q.trackNear(f.x, f.z, f.ti).lat, row = e.men.filter((m) => m.r === (ahead > Q.KEVENTS.gang.gap / 2 ? 0 : 1)).map((m) => m.lat).sort((a, b) => a - b);
+          const gaps = row.slice(1).map((v, j) => (v + row[j]) / 2).concat([row[0] - 2.4, row[row.length - 1] + 2.4]).filter((g) => Math.abs(g) < HW() - 0.6);
+          const g = gaps.reduce((a, v) => (Math.abs(v - me) < Math.abs(a - me) ? v : a), gaps[0] ?? 0);
+          if (Math.abs(g - me) > 0.4) bits = (bits & ~(K.L | K.R)) | (g > me ? K.L : K.R);   // K.R 往 lat 小的那邊（同三寶閃避）
+        }
         if (e.k === 'sanbao' && ahead > 0 && ahead < 22 && st.t > e.t0 - 1) {
           const me = Q.trackNear(f.x, f.z, f.ti).lat, away = e.lat > me ? K.R : K.L;   // 往騎士的另一邊閃
           if (Math.abs(e.lat - me) < 4) bits = (bits & ~(K.L | K.R)) | away;

@@ -574,7 +574,7 @@ body:has(#keysBox:popover-open) #touch { visibility: hidden; }
 .graphicsWait { position: fixed; inset: calc(var(--view-height) / 3) auto auto 33.333%; z-index: 91; padding: var(--s2) var(--s3);
   width: max-content; max-width: calc(100vw - var(--s4)); transform: translateX(-33.333%); border-radius: 16px;
   background: var(--ink); color: #fff; font-weight: 900; pointer-events: none; }
-body:has(#graphicsWait:not([hidden])) :is(#touch, #tags, #gameText, .kHint) { visibility: hidden; }
+body:has(#graphicsWait:not([hidden])) :is(#touch, #tags, #gameText) { visibility: hidden; }
 
 /* 必殺命中動畫：整個畫面只剩必殺演出（遊戲全場靜止 --d 秒）。出招者在左 1/3、被打的人在右 1/3、招式名在下三分線 */
 .cine { --d: 2.4s; position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden;
@@ -1217,7 +1217,6 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
 .kMap { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kLap { position: absolute; left: var(--s1); top: 0; font-size: 1.25rem; font-weight: 900; font-style: italic; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px var(--kink); }
 .kLap small { font-size: .8rem; }
-.kHint { position: fixed; left: 50%; bottom: 104px; translate: -50% 0; padding: var(--s1) var(--s2); border-radius: 16px; background: rgba(35,34,46,.72); color: #fff; font-size: 1rem; width: max-content; max-width: calc(100vw - 128px); text-align: center; }
 /* 混亂版（kart-chaos.js）：前方事件預警、載具狀態 */
 .kWarn, .kCar { position: absolute; left: 50%; translate: -50% 0; margin: 0; width: max-content; max-width: calc(100vw - 128px); padding: var(--s1) var(--s2); border-radius: 16px; text-align: center; font-weight: 900; }
 .kWarn { top: 96px; background: #ffd54f; color: #23222e; font-size: 1rem; box-shadow: 0 4px 0 #0004; }
@@ -1310,9 +1309,7 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
   .kRank .n { font-size: 1rem; }
   .kMe { width: 104px; height: 104px; }
   .kLap { font-size: 1rem; }
-  .kHint { bottom: auto; top: 104px; font-size: .8rem; }
   .kWarn { top: 80px; font-size: .8rem; } .kCar { top: 128px; }
-  #hud:has(.kCar:not([hidden])) .kHint { top: 192px; }   /* 混亂版有載具狀態列：開場提示排到它下面，不疊在一起 */
   .kItem { width: 48px; height: 48px; } .kItem .ic { width: 32px; height: 32px; } .kItem .nm { font-size: .64rem; margin-top: 4px; }
   .kSpd { width: 160px; height: 56px; padding-top: 4px; }
   .kSpeed { font-size: 1.953rem; }
@@ -1499,48 +1496,46 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 .entry#btnWorld { --cover: url(art/meta/world.webp); }
 @keyframes tbLow { 50% { opacity: .4; } }
 
-/* ===== 首頁生命力（12/20）：環境氛圍＋互動回饋。多半只動 transform／opacity（主卡掃光與標題閃光會重繪，只在首頁），系統「減少動態」時全停 =====
-   氛圍：標題後方三分線交點的暖光＋慢轉光芒、canvas 光點往上飄（meta.js）、五張玩法卡封面慢慢推近（Ken Burns）、標題漂浮與滑鼠視差
-   回饋：卡片懸停上浮＋游標聚光＋掃光、按下壓扁、進首頁時左欄依序滑入；點擊光圈沿用 .clickfx */
-#title::before { content: ''; position: absolute; left: 66.7%; top: 33.3%; width: 1024px; height: 1024px; margin: -512px 0 0 -512px; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(255,214,110,.42), rgba(255,180,60,.14) 38.2%, transparent 61.8%),
-    repeating-conic-gradient(from 0deg, rgba(255,236,170,.16) 0deg 6deg, transparent 6deg 18deg);
-  -webkit-mask: radial-gradient(closest-side, #000 24%, transparent 100%); mask: radial-gradient(closest-side, #000 24%, transparent 100%);
-  animation: tSpin 96s linear infinite, tBreath 8s ease-in-out infinite; }
-.titleFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* ===== 首頁生命力（12/20）：環境氛圍＋互動回饋。氛圍是 meta.js 的一張 WebGL 著色器（體積光束、霧、散景光塵），系統「減少動態」時全停 =====
+   氛圍：WebGL 光束／散景（.titleFx）、五張玩法卡封面極慢推近（Ken Burns）、標題漂浮與滑鼠視差、標題偶爾掃過一道光
+   回饋：卡片懸停上浮＋3D 傾斜（最多 6 度）＋游標反光與全像光澤、按下壓扁、劇情卡金邊呼吸、進首頁時左欄依序滑入；點擊光圈沿用 .clickfx */
+@property --spot { syntax: '<number>'; inherits: false; initial-value: 0; }
+.titleFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: tFx 1.6s ease-out backwards; }
 #title .logo { translate: calc(var(--px, 0) * -16px) calc(var(--py, 0) * -8px); animation: tLogoIn .64s cubic-bezier(.2,.9,.3,1.3) backwards, tFloat 6s ease-in-out .64s infinite; }
-#title .logo h1 .l1 { display: inline-block; animation: tGlint 5s ease-in-out 1.2s infinite; }
+#title .logo h1 span { position: relative; }
+#title .logo h1 span::after { content: attr(data-t); content: attr(data-t) / ''; position: absolute; inset: 0; pointer-events: none; color: transparent; -webkit-text-stroke: 0; text-shadow: none;
+  background: linear-gradient(105deg, transparent 38.2%, rgba(255,255,255,.92) 50%, transparent 61.8%) 150% 0 / 250% 100% no-repeat; -webkit-background-clip: text; background-clip: text;
+  animation: tSweep 7s ease-in-out 1.6s infinite; }
+#title .logo h1 .l2::after { animation-delay: 1.78s; }
 #title:not([hidden]) .home > * { animation: tIn .4s cubic-bezier(.2,.8,.2,1) backwards; }
 #title .home > :nth-child(2) { animation-delay: .06s; } #title .home > :nth-child(3) { animation-delay: .12s; }
 #title .home > :nth-child(4) { animation-delay: .18s; } #title .home > :nth-child(n+5) { animation-delay: .24s; }
-.entry { background: var(--ink); transition: transform .16s ease-out, box-shadow .16s ease-out; }
-.entry::after { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--cover, none) center / cover no-repeat; animation: tKen 24s ease-in-out infinite alternate; transition: scale .4s ease-out; }
-.entries > :nth-child(2)::after { animation-delay: -6s; } .entries > :nth-child(3)::after { animation-delay: -12s; } .entries > :nth-child(4)::after { animation-delay: -18s; }
+.entry { background: var(--ink); transition: transform .2s ease-out, box-shadow .16s ease-out, --spot .24s ease-out; }
+.entry::after { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--cover, none) center / cover no-repeat; animation: tKen 32s ease-in-out infinite alternate; transition: scale .4s ease-out; }
+.entries > :nth-child(2)::after { animation-delay: -8s; } .entries > :nth-child(3)::after { animation-delay: -16s; } .entries > :nth-child(4)::after { animation-delay: -24s; }
 .entry::before { background:
-    radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255,240,180,var(--spot, 0)), transparent 61.8%),
-    linear-gradient(105deg, transparent 38.2%, rgba(255,255,255,.36) 50%, transparent 61.8%) var(--shine, 150%) 0 / 250% 100% no-repeat,
-    linear-gradient(90deg, rgba(20,18,32,.82), rgba(20,18,32,.2) 61.8%, transparent);
-  transition: background-position .64s ease-out; }
-.entry.story::before { animation: tShine 4.8s ease-in-out 1.6s infinite; }
+    radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(255,246,214,calc(var(--spot) * .9)), rgba(255,246,214,0) 61.8%),
+    linear-gradient(115deg, transparent 20%, rgba(255,92,172,calc(var(--spot) * .36)) 36%, rgba(96,224,255,calc(var(--spot) * .46)) 50%, rgba(255,226,112,calc(var(--spot) * .36)) 64%, transparent 80%) calc(var(--hx, .5) * 100%) 0 / 300% 100% no-repeat,
+    linear-gradient(90deg, rgba(20,18,32,.82), rgba(20,18,32,.2) 61.8%, transparent); }
+#title:not([hidden]) .home > .entry.story { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards, tRim 4.8s ease-in-out 1s infinite alternate; }
 @media (hover: hover) {
-  .entry:hover { transform: translateY(-4px); box-shadow: 0 8px 0 var(--ink), 0 0 24px rgba(255,201,60,.5); --spot: .4; --shine: -50%; }
-  .entry.story:hover { box-shadow: 0 0 0 4px var(--yellow), 0 8px 0 var(--ink), 0 0 32px rgba(255,201,60,.7); }
-  .entry:hover::after { scale: 1.08; }
+  button.entry:hover:not(:disabled) { transform: perspective(640px) translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); box-shadow: 0 8px 0 var(--ink), 0 0 24px rgba(255,201,60,.5); --spot: .4; }
+  #title:not([hidden]) .home > .entry.story:hover { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow), 0 8px 0 var(--ink), 0 0 32px rgba(255,201,60,.7); }
+  .entry:hover::after { scale: 1.04; }
 }
-.entry:focus-visible { --spot: .4; --shine: -50%; }
-.entry:active { transform: translateY(4px) scale(.98); box-shadow: 0 0 0 var(--ink); transition-duration: .06s; }
-.entry.story:active { box-shadow: 0 0 0 4px var(--yellow); }
+.entry:focus-visible { --spot: .4; }
+button.entry:active:not(:disabled) { transform: translateY(4px) scale(.98); box-shadow: 0 0 0 var(--ink); transition-duration: .06s; }
+#title:not([hidden]) .home > .entry.story:active { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow); }
 .subNav button, .meCard { transition: transform .16s ease-out; }
 .subNav button:active, .meCard:active { transform: translateY(4px); box-shadow: none; transition-duration: .06s; }
-@keyframes tSpin { to { rotate: 360deg; } }
-@keyframes tBreath { 50% { opacity: .62; } }
+@keyframes tFx { from { opacity: 0; } }
 @keyframes tIn { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes tLogoIn { from { opacity: 0; transform: translateY(-24px) scale(.8); } }
 @keyframes tFloat { 50% { transform: translateY(-8px); } }
-@keyframes tGlint { 0%, 88%, 100% { filter: none; } 92% { filter: brightness(1.32) drop-shadow(0 0 8px rgba(255,236,170,.9)); } }
-@keyframes tKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-2%, -2%); } }
-@keyframes tShine { 0%, 61.8% { background-position: 50% 50%, 150% 0, 0 0; } 100% { background-position: 50% 50%, -50% 0, 0 0; } }
+@keyframes tSweep { 0%, 71.8% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+@keyframes tKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.06) translate(-1%, -1%); } }
+@keyframes tRim { from { box-shadow: 0 0 0 4px var(--yellow), var(--edge), 0 0 8px 0 rgba(255,201,60,.2); } to { box-shadow: 0 0 0 4px var(--yellow), var(--edge), 0 0 32px 8px rgba(255,201,60,.56); } }
 @media (prefers-reduced-motion: reduce) {
-  #title::before, #title .logo, #title .logo h1 .l1, #title:not([hidden]) .home > *, .entry::after, .entry.story::before { animation: none; }
-  #title .logo { translate: none; }
+  .titleFx, #title .logo, #title .logo h1 span::after, #title:not([hidden]) .home > *, #title:not([hidden]) .home > .entry.story, .entry::after { animation: none; }
+  #title .logo { translate: none; } .entry, .entry::after { transition: none; } button.entry:hover:not(:disabled) { transform: none; }
 }

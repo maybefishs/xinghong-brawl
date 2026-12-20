@@ -25,9 +25,6 @@
 | `art/kart/chaos/boar-f.webp` | 356 × 512 | 64,040 |
 | `art/kart/chaos/boar-fl.webp` | 356 × 512 | 71,336 |
 | `art/kart/chaos/boar-l.webp` | 356 × 512 | 75,194 |
-| `art/kart/chaos/fx-bolt.webp` | 128 × 128 | 19,774 |
-| `art/kart/chaos/fx-eat.webp` | 128 × 128 | 19,052 |
-| `art/kart/chaos/fx-pant.webp` | 128 × 128 | 19,730 |
 | `art/kart/chaos/meat.webp` | 552 × 433 | 182,506 |
 | `art/kart/chaos/police.webp` | 552 × 417 | 167,640 |
 | `art/kart/chaos/scooter-down.webp` | 552 × 416 | 176,114 |
@@ -54,3 +51,56 @@
 2d5ea4b 測試快照只加入本批遊戲資源。perf-budget、kart-chaos、sim、achv、town、pop 共 94 項通過。每張檢查檔名、尺寸、透明邊界、容量及腳底高度。五組步態都只在腿部區域改變。
 
 桌機 Chrome 以 844 × 390 觸控視窗各開一局，攔截測試圖請求，把同款載具套在全場檢查遠近比例。兩款各取 30 次畫面更新，間隔中位數均為 18.0 ms、P95 為 18.1 ms。此測量限測試機，含合成好的角色貼圖，沒有測正式的動態圖層效能。尚待整合席接線、驗收不同車種同場、連線同步、實機手機幀時間及快取更新。未改遊戲程式、入口或正式站。
+
+## 1220i 追加：合併版坐騎、神轎、跑步幀
+
+- 玩命關頭不再分普通／混亂兩版：一開始開普通車，路上兩排坐騎盲盒（約 s=214、728），吃到隨機變山豬、步輪車或神轎。
+- 山豬、步輪車跑步幀改用 Flow（nano3）以原圖為參考重畫腿部：兩款五視角各 4 幀，依行進距離換幀（world3d CXGAIT）。
+- 神轎：四名轎班（黃色立領對襟上衣、黃褲、黃帽、球鞋），粉紅轎頂、紅金轎身。五視角各 2 幀交替跨步（-2 為另一腳）。f／fl 視角在轎窗內合成角色上半身（seats.json 的 7 元素格式：錨點 x、y，轎窗裁切框 x0、y0、x1、y1，上半身高），b／br 不畫角色。神轎隨時左右、前後晃，加速、衝信徒、被撞時晃幅加大。
+- 信徒 pray.webp：三人一排面向馬路／鏡頭叩頭。8+9 gang／gang-2：民生地下道前兩排六人攔轎。
+- 坐騎頭頂不再顯示徽章或狀態圖示（fx-bolt、fx-pant、fx-eat 已刪除），badge-* 只用在路上的盲盒。
+- 原圖由 Flow 產出，以洋紅背景去背（tools/artkit/post.py key_bg），沒有上傳任何真人照片。
+
+| 檔案 | 寬 × 高 | Bytes |
+|---|---:|---:|
+| `art/kart/chaos/boar-b-2.webp` | 356 × 512 | 11,862 |
+| `art/kart/chaos/boar-b-3.webp` | 356 × 512 | 11,464 |
+| `art/kart/chaos/boar-b-4.webp` | 356 × 512 | 11,622 |
+| `art/kart/chaos/boar-br-2.webp` | 356 × 512 | 14,464 |
+| `art/kart/chaos/boar-br-3.webp` | 356 × 512 | 14,270 |
+| `art/kart/chaos/boar-br-4.webp` | 356 × 512 | 13,714 |
+| `art/kart/chaos/boar-f-2.webp` | 356 × 512 | 15,322 |
+| `art/kart/chaos/boar-f-3.webp` | 356 × 512 | 13,968 |
+| `art/kart/chaos/boar-f-4.webp` | 356 × 512 | 14,198 |
+| `art/kart/chaos/boar-fl-2.webp` | 356 × 512 | 16,110 |
+| `art/kart/chaos/boar-fl-3.webp` | 356 × 512 | 15,832 |
+| `art/kart/chaos/boar-fl-4.webp` | 356 × 512 | 15,426 |
+| `art/kart/chaos/boar-l-2.webp` | 356 × 512 | 16,282 |
+| `art/kart/chaos/boar-l-3.webp` | 356 × 512 | 15,658 |
+| `art/kart/chaos/boar-l-4.webp` | 356 × 512 | 15,340 |
+| `art/kart/chaos/jiao-b-2.webp` | 512 × 512 | 49,606 |
+| `art/kart/chaos/jiao-b.webp` | 512 × 512 | 49,552 |
+| `art/kart/chaos/jiao-br-2.webp` | 512 × 512 | 65,012 |
+| `art/kart/chaos/jiao-br.webp` | 512 × 512 | 68,230 |
+| `art/kart/chaos/jiao-f-2.webp` | 512 × 512 | 56,996 |
+| `art/kart/chaos/jiao-f.webp` | 512 × 512 | 59,404 |
+| `art/kart/chaos/jiao-fl-2.webp` | 512 × 512 | 68,332 |
+| `art/kart/chaos/jiao-fl.webp` | 512 × 512 | 68,350 |
+| `art/kart/chaos/jiao-l-2.webp` | 512 × 512 | 66,916 |
+| `art/kart/chaos/jiao-l.webp` | 512 × 512 | 67,696 |
+| `art/kart/chaos/walker-b-3.webp` | 356 × 512 | 18,244 |
+| `art/kart/chaos/walker-b-4.webp` | 356 × 512 | 17,250 |
+| `art/kart/chaos/walker-br-3.webp` | 356 × 512 | 19,738 |
+| `art/kart/chaos/walker-br-4.webp` | 356 × 512 | 19,500 |
+| `art/kart/chaos/walker-f-3.webp` | 356 × 512 | 16,394 |
+| `art/kart/chaos/walker-f-4.webp` | 356 × 512 | 16,498 |
+| `art/kart/chaos/walker-fl-3.webp` | 356 × 512 | 19,174 |
+| `art/kart/chaos/walker-fl-4.webp` | 356 × 512 | 22,360 |
+| `art/kart/chaos/walker-l-3.webp` | 356 × 512 | 17,288 |
+| `art/kart/chaos/walker-l-4.webp` | 356 × 512 | 16,080 |
+| `art/kart/chaos/pray.webp` | 384 × 192 | 19,780 |
+| `art/kart/chaos/gang.webp` | 256 × 320 | 22,230 |
+| `art/kart/chaos/gang-2.webp` | 256 × 320 | 21,242 |
+| `art/kart/chaos/badge-jiao.webp` | 128 × 128 | 9,604 |
+
+本段共 39 張有損 WebP（q90）。

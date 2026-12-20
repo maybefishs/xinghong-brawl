@@ -34,7 +34,7 @@ test('一整場：預警、預算、連鎖深度、食物上限、全部完賽�
       for (const e of s.cx.ev) assert.ok(e.t0 - e.born >= Q.KEVENTS[e.k].warn - 1e-9, '預警不足 ' + e.k);
     });
     assert.ok(s.over, 'race ends ' + seed);
-    const roots = s.cx.clog.filter((l) => l.from === -1 && l.k in Q.KEVENTS);
+    const roots = s.cx.clog.filter((l) => l.from === -1 && Q.KEVENTS[l.k]?.pri > 0);   // 導演抽的（8+9 攔轎另外算）
     roots.forEach((l) => kinds.add(l.k));
     assert.ok(roots.length >= 3 && roots.length <= D.perRace, `seed ${seed} 事件數 ${roots.length}`);
     assert.ok(s.cx.clog.every((l) => l.dep <= D.chainDepth), '連鎖深度');
@@ -43,7 +43,7 @@ test('一整場：預警、預算、連鎖深度、食物上限、全部完賽�
     for (const k of ['"rs"', '"clog"', '"ccd"', '"caff"', '"chains"']) assert.ok(!snap.includes(k), '快照不該帶 ' + k);
     assert.ok(JSON.parse(snap).cx.ev, '快照帶事件給客戶端畫');
   }
-  assert.deepEqual([...kinds].sort(), Object.keys(Q.KEVENTS).sort(), '三種事件都出現過');
+  assert.deepEqual([...kinds].sort(), Object.keys(Q.KEVENTS).filter((k) => Q.KEVENTS[k].pri > 0).sort(), '導演的三種事件都出現過');
   assert.ok(maxFood <= D.foodMax && maxLive <= D.live);
 });
 
@@ -59,6 +59,7 @@ const lab = (car, opt = {}) => {
   seedRandom(9);
   const s = Q.chaos.init(Q.newChapter([{ slot: 0, c: 0 }], 0, {}), { seed: 3, car });
   s.intro = 0; s.cx.next = 1e9;   // 關掉導演，只測規則
+  if (!opt.mb) s.cx.mb = [];   // 坐騎盲盒只在測它的時候放（不然開過去會變身）
   for (const f of s.fighters) if (f.slot !== 0) Object.assign(f, { gone: true });
   const f = s.fighters.find((x) => x.slot === 0), p = Q.trackPt(opt.at ?? 60, 0);
   Object.assign(f, { x: p.x, z: p.z, y: p.y, gy: p.y, h: p.h, ti: p.i, prog: opt.at ?? 60, v: opt.v ?? 0 });
@@ -153,19 +154,38 @@ test('卡住救援：按著油門 4 秒不動就拖回路中央', () => {
   assert.ok(Math.abs(Q.trackNear(f.x, f.z, f.ti).lat) < 0.5, '回到中央');
 });
 
-test('選單規則：網址優先、本機沿用、未知載具當卡丁車、種子不影響規則', () => {
-  const r = (q, saved) => Q.chaos.rule(new URLSearchParams(q), saved);
-  assert.equal(r('', null), '', '沒選過＝經典');
-  assert.equal(r('', ''), '', '選過經典');
-  assert.equal(r('', 'boar'), 'boar', '重新整理沿用上次選的');
-  assert.equal(r('', 'nope'), 'kart');
-  assert.equal(r('chaos=1', ''), 'kart', '網址只寫 chaos');
-  assert.equal(r('chaos=1&car=walker', 'boar'), 'walker', '網址優先');
-  assert.equal(r('chaos=1&car=nope', ''), 'kart');
-  assert.equal(r('chaos=1&car=constructor', ''), 'kart', '原型鍵不算載具');
-  assert.equal(r('', 'toString'), 'kart');
-  assert.equal(r('seed=5', 'walker'), 'walker', '只有種子不改規則');
-  assert.equal(r('seed=5', ''), '');
+test('一版玩命關頭：大家（含電腦）從普通卡丁車出發；兩排坐騎盲盒放在安全街道、離道具箱夠遠', () => {
+  const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }];
+  const s = Q.chaos.init(Q.newChapter(team, 0, {}), { seed: 7 });
+  assert.ok(s.fighters.length >= 6 && s.fighters.every((f) => f.car === 'kart'), s.fighters.map((f) => f.car).join());
+  const rows = [...new Set(s.cx.mb.map((b) => b.s))], L = Q.trackPath.L;
+  assert.equal(rows.length, Q.KMOUNT.at.length, '兩排');
+  assert.equal(s.cx.mb.length, rows.length * Q.KMOUNT.lat.length, '每排三個');
+  for (const r of rows) {
+    assert.ok(Q.chaos.safe(r, 8), '安全路段 ' + r);
+    assert.ok(Q.TRACK.boxes.every((b) => Math.abs(r - b.at * L) > 24), '離道具箱夠遠 ' + r);
+  }
+  assert.ok(JSON.parse(Q.snapshot(s)).cx.mb.length === s.cx.mb.length, '快照帶盲盒給客戶端畫');
+  assert.equal(Q.chaos.init(Q.newChapter(team, 0, {}), { car: 'walker' }).fighters.find((f) => f.slot === 0).car, 'walker', '網址 ?car= 測試用');
+});
+
+test('吃到坐騎盲盒：變另一種坐騎、體力滿；3 秒內不再變；盒子過一陣子才長回來；整場電腦都會吃到', () => {
+  const { s, f, run } = lab('kart', { mb: 1 });
+  const b = s.cx.mb[0], at = (j) => { const B = s.cx.mb[j], p = Q.trackPt(B.s, Q.KMOUNT.lat[j % 3]); Object.assign(f, { x: p.x, z: p.z, y: p.y, gy: p.y, h: p.h, ti: p.i, prog: B.s, v: 0 }); };
+  at(0); run(1, 0);
+  assert.ok(Q.KMOUNT.mounts.includes(f.car), '變坐騎 ' + f.car);
+  assert.ok(b.t > 0 && s.cx.clog.some((l) => l.k === 'mount' && l.who === 0), '盒子被吃、有記錄');
+  if (f.car === 'walker') assert.equal(f.sta, Q.VEHICLES.walker.sta.max);
+  const first = f.car;
+  at(1); run(1, 0);
+  assert.equal(f.car, first, '3 秒內碰到旁邊的盒子不再變');
+  run(60 * 3, 0); at(1); run(1, 0);
+  assert.ok(f.car !== first && Q.KMOUNT.mounts.includes(f.car), '冷卻後再吃：換成另一種');
+  run(Math.round(60 * (Q.KMOUNT.respawn - 3.2)), 0);
+  assert.ok(b.t > 0, '還沒長回來');
+  run(60, 0); assert.equal(b.t, 0, '長回來');
+  const n = race(17, 'kart').s.cx.clog.filter((l) => l.k === 'mount').length;
+  assert.ok(n >= 4, '整場吃到 ' + n + ' 次');
 });
 
 test('線上相容：混亂版房要每位真人回報同一版 Q.chaos.V，舊版（沒回報）不能開局；房主與電腦不算', () => {
@@ -175,27 +195,54 @@ test('線上相容：混亂版房要每位真人回報同一版 Q.chaos.V，舊�
   assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: V }, { slot: 2, chaos: V - 1 }]), '版本不同');
   assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 2, cpu: true }]), '電腦');
   assert.ok(Q.chaos.ok([{ slot: 0 }]));
-  assert.ok(V >= 2 && !Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 1 }]), '第 1 版不會送 {t:car}（不能自己選載具）也算舊版');
+  assert.ok(V >= 4 && !Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 3 }]), '第 3 版（沒有神轎、信徒、8+9）也算舊版');
 });
 
-test('合法載具名：只認字串、Q.VEHICLES 自己的鍵（房主驗證客戶端 {t:car} 用）', () => {
+test('合法載具名：只認字串、Q.VEHICLES 自己的鍵（網址 ?car= 用）', () => {
   for (const k of Object.keys(Q.VEHICLES)) assert.ok(Q.chaos.isCar(k), k);
   for (const k of ['', 'nope', 'constructor', 'toString', '__proto__', ['kart'], { toString: () => 'kart' }, 1, null, undefined]) assert.ok(!Q.chaos.isCar(k), String(k));
 });
 
-test('大廳每人選載具：開局照房主驗證過的 by 寫進每台車並隨快照送出；沒選的用預設、非法值當卡丁車、電腦對手照輪用', () => {
-  const team = [{ slot: 0, c: 0 }, { slot: 1, c: 1 }, { slot: 2, c: 2, cpu: true }];
-  const carOf = (s) => Object.fromEntries(s.fighters.map((f) => [f.slot, f.car]));
-  const base = carOf(Q.chaos.init(Q.newChapter(team, 0, {}), { seed: 7, car: 'boar' }));
-  assert.deepEqual([base[0], base[1], base[2]], ['boar', 'boar', 'boar'], '沒有 by：全隊用房主選單那台（舊行為）');
-  const s = Q.chaos.init(Q.newChapter(team, 0, {}), { seed: 7, car: 'boar', by: { 0: 'kart', 1: 'walker', 2: undefined } });
-  const got = carOf(s);
-  assert.deepEqual([got[0], got[1], got[2]], ['kart', 'walker', 'boar'], '房主、客戶端各自的；電腦隊友沒選用預設');
-  const rivals = (c) => Object.entries(c).filter(([k]) => k >= 4);
-  assert.ok(rivals(got).length >= 3);
-  assert.deepEqual(rivals(got), rivals(base), '電腦對手輪用不受影響');
-  assert.equal(s.fighters.find((f) => f.slot === 1).sta, Q.VEHICLES.walker.sta.max, '步輪車開局體力滿');
-  assert.deepEqual(JSON.parse(Q.snapshot(s)).fighters.map((f) => f.car), s.fighters.map((f) => f.car), '客戶端從快照拿到每台車');
-  const bad = carOf(Q.chaos.init(Q.newChapter(team, 0, {}), { car: 'walker', by: { 0: 'constructor', 1: 'nope' } }));
-  assert.deepEqual([bad[0], bad[1], bad[2]], ['kart', 'kart', 'walker'], '非法值當卡丁車');
+test('限速時速 60', () => {
+  assert.equal(Math.round(Q.KEVENTS.police.limit * Q.KART.vmax * 3.6), 60);
+});
+
+test('神轎：比步輪車快、比山豬慢、沒體力；看到信徒油門到底、方向搶不回來，到了信徒離開、神轎加速', () => {
+  const V = Q.VEHICLES;
+  assert.ok(V.jiao.vmax > V.walker.vmax && V.jiao.vmax < V.boar.vmax && !V.jiao.sta);
+  assert.ok(Q.KMOUNT.mounts.includes('jiao'));
+  const { s, f, run } = lab('jiao', { v: 10 });
+  const p = Q.trackPt(f.prog + 14, 5); s.cx.pray = [{ s: f.prog + 14, side: 1, x: p.x, y: p.y, z: p.z, t: 0 }];
+  const h0 = f.h; run(10, K.R);   // 玩家一直往右，信徒在左邊
+  assert.ok(f.rush === 1, '衝向信徒');
+  assert.ok(Math.atan2(Math.sin(f.h - h0), Math.cos(f.h - h0)) > 0.02, '往信徒那邊轉、右轉沒用');
+  let blessed = false; run(150, (i) => { if (s.cx.pray[0].t > 0 && !blessed) { blessed = f.boost > 0; } return 0; });
+  assert.ok(s.cx.pray[0].t > 0 && blessed && s.cx.clog.some((l) => l.k === 'bless'), '到了：信徒離開、加速');
+  assert.equal(Q.chaos.input(s, f, K.R) & K.R, K.R, '信徒離開後方向還給玩家');
+});
+
+test('8+9 攔轎：神轎開近民生地下道才排人牆；撞到人被迫停下、從空隙過去沒事；其他載具不受影響', () => {
+  const E = Q.KEVENTS.gang, s0 = Q.kartUnder.s0;
+  const go = (car, lat) => {
+    const L = lab(car, { at: s0 - 100, v: 0 });
+    L.run(1, 0);
+    const e = L.s.cx.ev.find((x) => x.k === 'gang');
+    if (!e) return { ...L, e };
+    const m = e.men.find((x) => x.r === 0), q = Q.trackPt(e.s - 3, lat ?? m.lat);
+    Object.assign(L.f, { x: q.x, z: q.z, y: q.y, gy: q.y, h: q.h, ti: q.i, prog: e.s - 3, v: 8 });
+    L.s.t = Math.max(L.s.t, e.t0);
+    L.run(30, K.U);
+    return { ...L, e };
+  };
+  assert.ok(!go('kart').e, '其他載具開近不會排人牆');
+  const hit = go('jiao');
+  assert.equal(hit.e.men.length, 6, '六個人');
+  assert.ok(hit.f.hold > 0 && hit.s.cx.clog.some((l) => l.k === 'block'), '撞到被攔');
+  const row0 = hit.e.men.filter((m) => m.r === 0).map((m) => m.lat).sort((a, b) => a - b);
+  const row1 = hit.e.men.filter((m) => m.r === 1).map((m) => m.lat);
+  const gap = (row0[0] + row0[1]) / 2;   // 第一排的空隙；第二排剛好有人的話往旁邊找
+  const clear = [gap, (row0[1] + row0[2]) / 2].find((g) => row1.every((v) => Math.abs(v - g) > E.r + 0.6));
+  if (clear !== undefined) { const ok = go('jiao', clear); assert.ok(!ok.s.cx.clog.some((l) => l.k === 'block'), '從空隙過去沒事'); }
+  const L = lab('jiao', { at: s0 - 100 }); L.run(1, 0); L.f.prog += 200; L.run(1, 0); L.f.prog = s0 - 100; L.run(1, 0);
+  assert.equal(L.s.cx.ev.filter((x) => x.k === 'gang').length, 1, '同一圈只排一次');
 });

@@ -11,8 +11,8 @@
   const POP_CH = Q.CHAPTERS.findIndex((c) => c.k === 'pop');
   document.documentElement.style.setProperty('--pzKai', Q.PZ.kai + 's');   // 敲門答對的穿越秒數：CSS 動畫跟規則同一個數字
   const POP_VERSION = 3;
-  const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady) && (!chaosRoom() || Q.chaos.ok(room.players));   // 混亂版房：舊版客戶端（沒回報 Q.chaos.V）不能開局
-  const popUpdateText = () => (chaosRoom() ? '有隊友的版本太舊，不能玩混亂版。請他重新整理遊戲；或離開房間，在玩命關頭選單把規則改回經典版。'
+  const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady) && (!chaosRoom() || Q.chaos.ok(room.players));   // 玩命關頭房：舊版客戶端（沒回報同一版 Q.chaos.V）不能開局
+  const popUpdateText = () => (chaosRoom() ? '有隊友的版本太舊，玩命關頭要大家同一版。請他重新整理遊戲，再從大廳開局。'
     : '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。');
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。side：不是大亂鬥的玩法（線上要大家同一版、房間寫最多幾人）；12/20 起全部玩法一開始就能玩，劇情通關只解鎖角色凱哥
   const MODES = {
@@ -24,14 +24,11 @@
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
-  // 玩命關頭混亂版實驗（docs/DESIGN_CHARTER.md）：玩命關頭選單「規則」選（預設經典，存本機，重新整理沿用），或網址 ?chaos=1&car=walker|boar&seed=123 預先選好；劇情章節不開
-  // 種子只來自網址（重現用），跟規則分開：改回經典再改回混亂版不丟；不存本機，免得以後每場都同一套事件
-  const KQ = new URLSearchParams(location.search), KRULE = 'qsj.kartRule', CHAOS_SEED = KQ.has('seed') ? +KQ.get('seed') : 0;
-  const chaosOf = (k) => (k ? { car: k, seed: CHAOS_SEED } : null);
-  let CHAOS = chaosOf(Q.chaos.rule(KQ, Q.store.get(KRULE)));
-  const chaosRoom = () => !!CHAOS && room?.game === 'kart';   // 房主開的是混亂版房（客戶端看大廳訊息的 chaos，比賽中只看快照）
-  const carOf = (p) => p.car || CHAOS?.car || 'kart';   // 混亂版房每人的載具：沒選過＝房主選單選的那台
-  let myCar = '';   // 線上客戶端自己選的載具：斷線接回大廳時再送一次
+  // 玩命關頭（12/20 起只有一版，docs/DESIGN_CHARTER.md）：街頭事件＋坐騎盲盒，大家從普通卡丁車出發；劇情章節維持經典
+  // 網址 ?car=walker|boar 指定起始載具、?seed=123 固定事件順序，只給測試／重現用
+  const KQ = new URLSearchParams(location.search), CHAOS_SEED = KQ.has('seed') ? +KQ.get('seed') : 0;
+  const KCAR = Q.chaos.isCar(KQ.get('car')) ? KQ.get('car') : 'kart';
+  const chaosRoom = () => room?.game === 'kart';   // 玩命關頭房：要大家同一版 Q.chaos.V
   const sideGame = (g) => !!MODES[g]?.side;
   let st = null, acc = 0, last = performance.now(), resultTimer = null, twistTimer = null, tick = 0, prevF = null;
   let ks = null;                    // 進行中的劇情過場（ksStart）
@@ -193,8 +190,7 @@
   function slotCards(box, players, cur, h) {
     const cards = players.map((p) => {
       // 玩家卡：角色卡圖（名字畫在圖上）；隨機用玩家色底圖＋「？ 隨機」
-      const car = Q.chaos.isCar(p.car) && Q.VEHICLES[p.car];   // 混亂版房：名字後面標載具
-      const rnd = p.c === Q.RND, who = (!p.cpu && typeof p.n === 'string' && p.n ? p.n.slice(0, 12) : Q.label(p)) + (p.you ? '（你）' : '') + (car ? ` ${car.ic}` : ''),
+      const rnd = p.c === Q.RND, who = (!p.cpu && typeof p.n === 'string' && p.n ? p.n.slice(0, 12) : Q.label(p)) + (p.you ? '（你）' : ''),
         d = el('div', 'slot' + (p === cur ? ' act' : '') + (p.cpu ? ' cpu' : ''), el('em', '', who, !p.cpu && typeof p.tt === 'string' && p.tt ? el('small', 'tt', p.tt.slice(0, 8)) : ''), rnd ? el('b', 'rnd', '？ 隨機') : '', el('span', 'nm', Q.nameOf(p.c)));   // nm：手機縮成小籤時才顯示（大卡的名字畫在圖上）
       d.style.setProperty('--pc', Q.PCOLORS[p.slot]);
       d.style.backgroundImage = `url(art/cards/${rnd ? 'p' + (p.slot + 1) : Q.CHARS[p.c].id}.webp)`;
@@ -235,7 +231,6 @@
     }));
   }
   const lvOpts = Object.entries(Q.AI_LEVELS).map(([v, t]) => [+v, t]);
-  const carOpts = Object.entries(Q.VEHICLES).map(([k, V]) => [k, `${V.ic} ${V.n}`]);   // 混亂版房選載具
   // 地圖縮圖按鈕；onPick = null 時只顯示（線上客戶端看房主選的）
   function mapPick(box, cur, onPick) {
     if (!box.childElementCount) box.append(...Q.MAPS.map((m) => {
@@ -475,7 +470,6 @@
         if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續   // 解謎選項：驗證在 puzChoose（輪到選、選項有效、沒選過）   // 驗證在 takeItem（輪到他、東西還在）
         if (m.t === 'me') { const s = (v, k) => typeof v === 'string' ? v.trim().slice(0, k) : ''; p.nick = s(m.n, 12); p.tt = s(m.tt, 8); pushLobby(); renderLobby(); }
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) { p.c = m.c; pushLobby(); renderLobby(); }
-        if (m.t === 'car' && room.phase === 'lobby' && chaosRoom() && Q.chaos.isCar(m.car) && m.car !== p.car) { p.car = m.car; pushLobby(); renderLobby(); }   // 每人選載具：房主驗證才寫入，開局交給 Q.chaos.init
       },
       leave(slot) {
         if (!room) return;
@@ -513,8 +507,8 @@
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
   const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
-    game: room.game, ...(chaosRoom() ? { chaos: 1 } : {}),
-    players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(chaosRoom() ? { car: carOf(p) } : {}), ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號；chaos／car：混亂版房才有（舊版客戶端不認得，會略過）
+    game: room.game,
+    players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號；chaos／car：混亂版房才有（舊版客戶端不認得，會略過）
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
     if (room.players.length < 2) return hostToLobby();   // 只剩自己一個人：回大廳（否則永遠分不出勝負）
@@ -561,7 +555,7 @@
       hello: () => ({ t: 'hi', re }),
       data(m) {
         if (!room) return;
-        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: true, chaos: Q.chaos.V }); if (myCar) Q.net.send({ t: 'car', car: myCar }); }
+        if (m.t === 'you') { room.you = m.slot; if (typeof m.key === 'string') { room.key = m.key; keepTicket(); } Q.net.send({ t: 'popReady', v: POP_VERSION, unlocked: true, chaos: Q.chaos.V }); }
         if (m.t === 'bye') { dropTicket(); leaveRoom(); show('online'); msg('房主關閉了房間'); return; }
         if (m.t === 'full') { dropTicket(); leaveRoom(); show('online'); msg(re ? '那一場已經結束了' : '房間已滿或已經開打'); }
         if (m.t === 'lobby' && Array.isArray(m.players) && Array.isArray(m.names)) {
@@ -630,8 +624,7 @@
     qr.hidden = !room.host || !location.protocol.startsWith('http');
     $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
     // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己
-    const kc = room.host ? chaosRoom() : !!room.chaos;   // 混亂版房：卡片標出每人的載具，下面多一排選載具
-    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, car: kc ? carOf(p) : '', ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
+    const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
     if (!room.host || !list.some((p) => p.slot === act && (p.you || p.cpu))) act = room.you;
     const cur = list.find((p) => p.slot === act) || me;
     slotCards($('#players'), list, cur, !room.host ? {} : {
@@ -645,14 +638,6 @@
       if (!room || !cur) return;
       const p = room.players.find((x) => x.slot === cur.slot);
       if (room.host) { p.c = i; pushLobby(); } else { Q.net.send({ t: 'pick', c: i }); p.c = i; }
-      renderLobby();
-    });
-    // 載具跟選角一樣：房主選自己和電腦的，客戶端選自己的送房主驗證（照房主廣播的為準）
-    $('#carCtl').hidden = !kc || !cur;
-    if (kc && cur) chips($('#optCarL'), carOpts, cur.car, (k) => {
-      const p = room?.players.find((x) => x.slot === cur.slot);
-      if (!p) return;
-      if (room.host) { p.car = k; pushLobby(); } else { Q.net.send({ t: 'car', car: k }); p.car = myCar = k; }
       renderLobby();
     });
     $('#btnStart').hidden = !room.host;
@@ -1026,7 +1011,7 @@
     if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
-      if (s.kart && CHAOS && kartOnly()) Q.chaos.init(s, { car: CHAOS.car, by: host ? Object.fromEntries(room.players.map((p) => [p.slot, p.car])) : null, seed: CHAOS.seed || (Math.random() * 2 ** 32) >>> 0 });   // 只有房主／本機跑，客戶端從快照拿到（每台車的 f.car）；線上照大廳每人選的
+      if (s.kart && kartOnly()) Q.chaos.init(s, { car: KCAR, seed: CHAOS_SEED || (Math.random() * 2 ** 32) >>> 0 });   // 只有房主／本機跑，客戶端從快照拿到（每台車的 f.car、坐騎盲盒）
       Q.setMap(map);
       if (s.puz) pzLoad(s.puz.ids, t.map((p) => p.c));
       if (host) {
@@ -1147,12 +1132,6 @@
   });
   $('#invNo').onclick = () => { $('#invBox').hidden = true; };
   $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
-  // 玩命關頭開場操作提示：N₂O 鍵依載具不同（普通車加速、步輪車衝刺、山豬切換野性；同機雙人同一台），文字跟 kCar 狀態列同一個來源 Q.VEHICLES[].v
-  const kHintText = (car) => {
-    const act = { sprint: '衝刺', tame: '切換野性' }[Q.VEHICLES[car]?.v] || '加速';
-    return Q.isTouch ? `左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 鍵${act}，左邊是道具和倒車（按住會先煞停再倒退）。`
-      : `${pk(0, 'U')}／${pk(0, 'D')} 前進、倒車　${pk(0, 'L')} ${pk(0, 'R')} 轉向　${pk(0, 'J')} 甩尾　${pk(0, 'V')} ${act}　${pk(0, 'A')} 道具　（P2：${mv(1)}、${pk(1, 'J')}、${pk(1, 'V')}、${pk(1, 'A')}）`;
-  };
   const pk = (p, a) => Q.keys.txt(p, a)[0], mv = (p) => { const l = Q.keys.txt(p, 'U', 'L', 'D', 'R'); return l.join(l.some((s) => s.length > 1) ? ' ' : ''); };   // 目前按鍵的顯示名（設定頁可改）
   // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
   let keysView = null;
@@ -1217,8 +1196,7 @@
       })), el('p', 'kTime', ''), el('div', 'kMe', map, el('span', 'kLap', '')),
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
-      el('p', 'kWarn', ''), el('p', 'kCar', ''),   // 混亂版：前方事件預警、自己載具的狀態
-      el('div', 'kHint', kHintText()));
+      el('p', 'kWarn', ''), el('p', 'kCar', ''));   // 前方事件／坐騎盲盒預警、自己載具的狀態
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
@@ -1241,13 +1219,18 @@
     let warn = '';
     if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
       const d = e.s - F.prog, E = Q.KEVENTS[e.k];
-      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} 前方 ${Math.max(0, Math.round(d))} 公尺：${E.n}${e.k === 'police' ? `，限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : ''}`; break; }
+      if (e.k === 'gang' && F.car !== 'jiao') continue;   // 8+9 只攔神轎
+      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} 前方 ${Math.max(0, Math.round(d))} 公尺：${E.n}${e.k === 'police' ? `，限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'gang' ? '，從空隙鑽過去' : ''}`; break; }
+    }
+    if (!warn && cxs?.mb?.length) {   // 沒有事件時：前方 70 公尺內有還沒被吃掉的坐騎盲盒就提示
+      const L = Q.trackPath.L, here = F.prog - (Q.trackLap(F.prog) - 1) * L;
+      const d = Math.min(...cxs.mb.filter((b) => !(b.t > 0)).map((b) => (b.s - here + L) % L));
+      if (d < 70) warn = `🎁 前方 ${Math.round(d)} 公尺：坐騎盲盒，吃到隨機變山豬、步輪車或神轎`;
     }
     setTxt(kw, warn); kw.hidden = !warn;
     const V = cxs && Q.VEHICLES[F.car], vk = Q.isTouch ? 'N₂O 鍵' : pk(0, 'V');   // 依設定頁的按鍵
-    const ct = !V ? '' : V.sta ? `${V.ic} 體力 ${Math.round(F.sta)}${F.pant > 0 ? '，喘不過氣' : ''}　${vk} 衝刺` : V.v === 'tame' ? `${V.ic} ${F.wild ? '野性：會追豬肉' : '收韁：不追肉、較慢'}　${vk} 切換` : '';
+    const ct = !V ? '' : V.sta ? `${V.ic} 體力 ${Math.round(F.sta)}${F.pant > 0 ? '，喘不過氣' : ''}　${vk} 衝刺` : V.v === 'tame' ? `${V.ic} ${F.wild ? '野性：會追豬肉' : '收韁：不追肉、較慢'}　${vk} 切換` : V.pray ? `${V.ic} ${F.rush ? '看到信徒了！方向不聽使喚' : '轎班穩穩抬著走'}` : '';
     setTxt(kc, ct); kc.hidden = !ct;
-    setTxt(box.querySelector('.kHint'), kHintText(cxs && F.car));
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
     if (Q.isTouch) {
@@ -1274,7 +1257,6 @@
       g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();
     }
     const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.ceil(s.intro - 1e-6)) : '') : s.t < E.go ? '開始！' : '';
-    box.querySelector('.kHint').hidden = !!cnt || s.over || s.t >= 6;
     setTxt($('#gameText'), cnt || `第 ${F.place || F.rank} 名！`);
     $('#gameText').hidden = !cnt && !s.over;
   }
@@ -1623,21 +1605,12 @@
     const g = b.dataset.mode, M = MODES[g];
     selectedGame = g;
     $('#modeHeading').textContent = M.name;
-    $('#modeRuleRow').hidden = g !== 'kart';   // 只有玩命關頭有混亂版
     const art = $('#modeMenu .pop-menu-art');
     if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover}")`);   // 跟標題卡片（style.css）同一個網址，不重複下載
     else art.style.removeProperty('--mode-cover');
     show('modeMenu');
     $('#modeSolo').focus({ preventScroll: true });
   }; });
-  // 玩命關頭「規則」：經典或混亂版＋自己的載具（同機雙人同一台、線上由房主選；選項名稱取自 Q.VEHICLES）
-  const rule = $('#modeRule');
-  rule.append(new Option('經典版', ''), ...Object.entries(Q.VEHICLES).map(([k, V]) => new Option(`混亂版（實驗）${V.ic} ${V.n}`, k)));
-  rule.value = CHAOS ? CHAOS.car : '';
-  rule.onchange = () => {   // 存本機；網址的 chaos／car 拿掉（種子留著），重新整理才會是剛選的，不被網址蓋回去
-    CHAOS = chaosOf(rule.value); Q.store.set(KRULE, rule.value);
-    if (KQ.has('chaos') || KQ.has('car')) { KQ.delete('chaos'); KQ.delete('car'); try { history.replaceState(history.state, '', location.pathname + (String(KQ) && '?' + KQ) + location.hash); } catch { /* 內嵌框架可能不允許 */ } }
-  };
   on('#modeSolo', () => selectLocal(true));
   on('#modeLocal', () => selectLocal(false));
   on('#modeOnline', () => openOnline());

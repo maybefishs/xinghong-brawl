@@ -258,45 +258,111 @@ window.Q = window.Q || {};
     page.replaceChildren(...(ok ? it.page() : [el('div', 'cpArt locked', it.pic ? img(it.pic) : el('i', 'badge big')), el('div', 'cpTx', el('h3', '', '？？？'), el('p', '', '還沒解鎖。繼續遊玩、推進劇情就會出現。'))]), nav);
     page.dataset.cat = cdx.k;
   }
-  // ===== 首頁氛圍（12/20）：暖色光點往上飄、少數星星閃爍，滑鼠移動時光點與標題有視差（近的動得多）。
-  // 只在首頁顯示、分頁在前景時跑；系統「減少動態」只畫一張靜止的；手機光點減半、解析度上限 1.5 倍
+  // ===== 首頁氛圍（12/20）：一張 WebGL 全螢幕著色器——體積光束（god rays）穿過緩慢飄動的 fbm 霧氣、景深散景光塵（帶一點色散）、暖色大氣、極輕片粒與暗角。
+  // 以預乘 alpha 輸出（rgb 大於 alpha ＝ 疊加提亮），只增不洗白；滑鼠視差（光源與散景微移、平滑）。
+  // 效能：桌機 0.5 倍、觸控 0.35 倍解析度；只在首頁顯示且分頁在前景時 rAF；「減少動態」只畫一張；建不起 WebGL 就什麼都不做。
   (() => {
-    const T = $('#title'), logo = $('#title .logo'), cv = el('canvas', 'titleFx'), g = cv.getContext('2d');
-    if (!g) return;
-    cv.setAttribute('aria-hidden', 'true'); T.prepend(cv);
-    const CALM = matchMedia('(prefers-reduced-motion: reduce)'), N = matchMedia('(pointer: coarse)').matches ? 24 : 48;
-    const sprite = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); return c; };
-    const GLOW = sprite((x) => { const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,244,200,1)'); r.addColorStop(.3, 'rgba(255,190,50,.75)'); r.addColorStop(1, 'rgba(255,150,30,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); });
-    const STAR = sprite((x) => { x.fillStyle = '#fff'; x.shadowColor = '#ffb21e'; x.shadowBlur = 12; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 6 : 24; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.fill(); });
-    const spawn = (p, any) => Object.assign(p, { x: Math.random(), y: any ? Math.random() : 1.04, z: 0.3 + Math.random() * 0.7, w: Math.random() * 6.28, star: Math.random() < 0.16 });
-    const P = Array.from({ length: N }, () => spawn({}, true));
-    let W = 0, H = 0, dpr = 1, raf = 0, last = 0, px = 0, py = 0, tx = 0, ty = 0;
-    const size = () => { dpr = Math.min(devicePixelRatio || 1, 1.5); W = T.clientWidth; H = T.clientHeight; cv.width = W * dpr | 0; cv.height = H * dpr | 0; };
+    const T = $('#title'), logo = $('#title .logo'), cv = el('canvas', 'titleFx');
+    const CALM = matchMedia('(prefers-reduced-motion: reduce)'), SCALE = matchMedia('(pointer: coarse)').matches ? 0.35 : 0.5;
+    for (const s of logo.querySelectorAll('h1 span')) s.dataset.t = s.textContent;   // 標題掃光用：偽元素複製同樣的字
+    const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+    const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uR, uM, uL; uniform float uT;
+float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(17.,9.);a*=.5;}return s;}
+float disc(float d,float r,float soft){return (1.-smoothstep(r*(1.-soft),r,d))*(.72+.55*smoothstep(r*(1.-soft*1.6),r,d));}
+void main(){
+  vec2 uv=gl_FragCoord.xy/uR; float asp=uR.x/uR.y, t=uT;
+  vec2 p=(uv-uL)*vec2(asp,1.), q=uv*vec2(asp,1.);
+  float len=length(p), a=atan(p.x,-p.y);
+  // 光束：以光源為圓心的角度雜訊，穿過霧氣
+  float ray=vn(vec2(a*6.+t*.035,2.))*.55+vn(vec2(a*17.+4.,-t*.045))*.3+vn(vec2(a*41.-9.,t*.06))*.15;
+  ray=smoothstep(.34,.82,ray)*(1.-smoothstep(1.5,2.6,abs(a)));
+  float haze=fbm(q*vec2(2.2,3.)+vec2(t*.021,-t*.013))*1.25+.2;
+  float shaft=ray*haze*exp(-len*1.35)*.34+exp(-len*5.)*.16+exp(-len*1.6)*.05;
+  vec3 col=vec3(1.,.86,.6)*shaft;
+  col+=vec3(1.,.78,.5)*vec3(1.,.8,.55)*smoothstep(.1,.95,uv.y)*.035;   // 上方暖色大氣
+  // 散景：32 顆，前 4 顆是對焦清晰會閃的小光塵
+  vec3 bk=vec3(0.);
+  for(int i=0;i<32;i++){
+    float f=float(i), h1=h11(f), h2=h11(f+32.), z=h11(f+64.), h4=h11(f+96.), h5=h11(f+128.);
+    bool sharp=i<4;
+    vec2 c=vec2(fract(h1+sin(t*.09*(h4+.4)+f)*.025), fract(h2+t*(.005+.012*h5)));
+    c+=uM*(.008+.028*z)*vec2(1.,1.);
+    float edge=smoothstep(0.,.12,c.y)*(1.-smoothstep(.88,1.,c.y));
+    float r=sharp?.0035+.003*h4:mix(.011,.07,z*z), soft=sharp?.5:mix(.12,.62,z);
+    float d=length((uv-c)*vec2(asp,1.));
+    float ca=.06;   // 色散：三個色版半徑略不同
+    vec3 m=vec3(disc(d,r*(1.+ca),soft),disc(d,r,soft),disc(d,r*(1.-ca),soft));
+    float tw=sharp?pow(.5+.5*sin(t*(1.4+h5*2.)+f*5.),3.)*1.6:1.;
+    float lit=.55+.9*exp(-length((c-uL)*vec2(asp,1.))*1.1);
+    float amp=(sharp?.55:(.1+.2*h5)*sqrt(.012/r))*edge*lit*tw;
+    bk+=m*amp*mix(vec3(1.,.84,.58),vec3(.82,.92,1.),h1);
+  }
+  col+=bk*1.5;
+  vec2 vq=(uv-.5)*vec2(.9,1.15);
+  float vig=smoothstep(.45,1.05,length(vq))*.2;
+  float grain=h21(gl_FragCoord.xy+floor(t*12.)*7.13)-.5;
+  float al=clamp(max(col.r,max(col.g,col.b))*.45,0.,1.)+max(bk.r,max(bk.g,bk.b))*.7+vig+grain*.03;
+  gl_FragColor=vec4(col,clamp(al,0.,1.));
+}`;
+    let gl, U, raf = 0, last = 0, tt = 6, px = 0, py = 0, tx = 0, ty = 0, dead = false;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+    function init() {
+      gl = null;
+      try { gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' }); } catch (e) { /* 沒有 WebGL 就算了 */ }
+      if (!gl) return false;
+      const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS), pr = gl.createProgram();
+      if (!vs || !fs) return false;
+      gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // 一個蓋滿全螢幕的三角形
+      const loc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      U = { R: gl.getUniformLocation(pr, 'uR'), M: gl.getUniformLocation(pr, 'uM'), L: gl.getUniformLocation(pr, 'uL'), T: gl.getUniformLocation(pr, 'uT') };
+      gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+      return true;
+    }
+    const size = () => { if (!gl) return; cv.width = Math.max(2, T.clientWidth * SCALE | 0); cv.height = Math.max(2, T.clientHeight * SCALE | 0); gl.viewport(0, 0, cv.width, cv.height); };
     function draw(dt) {
-      px += (tx - px) * Math.min(1, dt * 4); py += (ty - py) * Math.min(1, dt * 4);
-      logo.style.setProperty('--px', px.toFixed(3)); logo.style.setProperty('--py', py.toFixed(3));
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);   // 背景是明亮的辦公室：用一般疊加，lighter 會加到全白看不見
-      for (const p of P) {
-        p.y -= (0.012 + p.z * 0.02) * dt; p.w += dt * (0.6 + p.z); if (p.y < -0.04) spawn(p);
-        const s = (p.star ? 24 : 12 + 20 * p.z) * (0.8 + 0.2 * Math.sin(p.w * 2)), x = (p.x + Math.sin(p.w) * 0.012) * W + px * 32 * p.z, y = p.y * H + py * 16 * p.z;
-        g.globalAlpha = p.star ? Math.max(0, Math.sin(p.w * 1.3)) ** 4 : (0.5 + 0.3 * Math.sin(p.w * 1.7)) * (0.4 + 0.6 * p.z);
-        g.drawImage(p.star ? STAR : GLOW, x - s / 2, y - s / 2, s, s);
-      }
-      g.globalAlpha = 1;
+      if (!gl || gl.isContextLost()) return;
+      const k = Math.min(1, dt * 4), ox = px, oy = py;
+      px += (tx - px) * k; py += (ty - py) * k; tt += dt;
+      if (Math.abs(px - ox) + Math.abs(py - oy) > 1e-4) { logo.style.setProperty('--px', px.toFixed(3)); logo.style.setProperty('--py', py.toFixed(3)); }
+      gl.uniform2f(U.R, cv.width, cv.height); gl.uniform2f(U.M, px, -py); gl.uniform2f(U.L, 0.667 - px * 0.02, 0.88 + py * 0.012); gl.uniform1f(U.T, tt);
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     const frame = (now) => { raf = requestAnimationFrame(frame); draw(Math.min(0.05, (now - last) / 1000)); last = now; };
     const run = () => {
-      const on = !T.hidden && !document.hidden;
+      const on = !T.hidden && !document.hidden && !dead;
       if (on && !raf) { size(); if (CALM.matches) return draw(0); last = performance.now(); raf = requestAnimationFrame(frame); }
       else if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
     };
+    if (!init()) return;
+    cv.setAttribute('aria-hidden', 'true'); T.prepend(cv);
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; run(); });
+    cv.addEventListener('webglcontextrestored', () => { dead = !init(); run(); });
     new MutationObserver(run).observe(T, { attributes: true, attributeFilter: ['hidden'] });
     document.addEventListener('visibilitychange', run); addEventListener('resize', () => { if (!T.hidden) { size(); if (CALM.matches) draw(0); } });
+    // 卡片：聚光＋全像反光跟著游標，滑鼠移上去時 3D 傾斜（最多 6 度，CSS transition 負責平滑；離開就歸零）
+    const TILT = matchMedia('(hover: hover)'); let cur = null;
+    const rest = () => { if (cur) { cur.style.removeProperty('--rx'); cur.style.removeProperty('--ry'); cur = null; } };
+    T.addEventListener('pointerleave', rest);
     T.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }
-      const b = e.target.closest('.entry'); if (!b) return;   // 卡片聚光跟著游標
-      const r = b.getBoundingClientRect(); b.style.setProperty('--mx', (e.clientX - r.left | 0) + 'px'); b.style.setProperty('--my', (e.clientY - r.top | 0) + 'px');
+      const mouse = e.pointerType === 'mouse';
+      if (mouse) { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }
+      const b = e.target.closest('.entry'); if (b !== cur) rest(); if (!b) return;
+      const r = b.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+      b.style.setProperty('--mx', (e.clientX - r.left | 0) + 'px'); b.style.setProperty('--my', (e.clientY - r.top | 0) + 'px'); b.style.setProperty('--hx', u.toFixed(2));
+      if (mouse && TILT.matches && !CALM.matches) { cur = b; b.style.setProperty('--ry', ((u - .5) * 12).toFixed(2) + 'deg'); b.style.setProperty('--rx', ((.5 - v) * 12).toFixed(2) + 'deg'); }
     });
     run();
-  })();
-})(window.Q);
+  })();})(window.Q);
