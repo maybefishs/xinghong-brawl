@@ -378,7 +378,7 @@ window.Q = window.Q || {};
     '我是小米，星鴻物語的管理員！大家打遊戲賺到的金幣和建材，都可以拿來一起蓋小鎮。',
     '小鎮外面的荒地可以認領！點「建造」→「土地」認領一塊，就能鋪地、砌牆、擺家具，蓋自己的房子。',
     '小鎮裡是公共土地：大家可以擺長椅、路燈、樹這些公共設施，但別人的東西只有他自己能動。',
-    '電玩遊樂場可以回到星鴻快打、玩命關頭和爆爆樂；榮譽殿堂看排行，紀念館看圖鑑。',
+    '電玩遊樂場可以回到星鴻快打、星鴻狂飆和爆爆樂；榮譽殿堂看排行，紀念館看圖鑑。',
     '小鎮住了六位居民，每個人都有自己的作息。常聊天會變熟；大家拜託的事都是自願的，想幫再幫。建築門口也各有玩法，走過去看看！',
   ];
   const FORTUNES = ['上上籤：今天的補刀全部命中，下午茶有人請。', '上籤：甩尾過彎特別順，記得多存幾瓶 N₂O。', '中籤：水球放太多會困到自己，留條退路。',
@@ -505,7 +505,7 @@ window.Q = window.Q || {};
     if (sp.act === 'meta') return openMeta(sp.btn);
     if (sp.act === 'say_prompt') return say(sp.n, [sp.msg], false, [['自由說話…', openSay], ['嗨大家好！', () => sendSay('嗨大家好！')], ['關閉', () => {}]]);
   }
-  const PORTAL = { brawl: ['星鴻快打', () => leaveTo('brawl')], kart: ['玩命關頭', () => leaveTo('kart')], pop: ['星鴻爆爆樂', () => leaveTo('pop')], codex: ['星鴻圖鑑', () => openMeta('#btnCodex')], lb: ['排行', () => openMeta('#btnLb')] };
+  const PORTAL = { brawl: ['星鴻快打', () => leaveTo('brawl')], kart: ['星鴻狂飆', () => leaveTo('kart')], pop: ['星鴻爆爆樂', () => leaveTo('pop')], codex: ['星鴻圖鑑', () => openMeta('#btnCodex')], lb: ['排行', () => openMeta('#btnLb')] };
   function useObj(o, d) {
     if (o.d === 'door') return enterRoom('home', o.n || `${nick(o.ow)}的家`, [o.x, o.y + 1]);
     const f = fnOf(d), name = o.n || d.name, mine = WR.canEdit(W, me.id, o), by = `（${nick(o.ow)}放的）`;

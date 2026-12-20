@@ -122,7 +122,7 @@ window.Q = window.Q || {};
     const S = p.stats, rate = (w, g) => g ? Math.round(w / g * 100) + '%' : '—';
     $('#profStats').replaceChildren(...[
       ['星鴻快打', `${S.brawl.games} 場・勝 ${S.brawl.wins}（${rate(S.brawl.wins, S.brawl.games)}）・最長連勝 ${S.brawl.best}`],
-      ['玩命關頭', `${S.kart.games} 場・冠軍 ${S.kart.champ}`],
+      ['星鴻狂飆', `${S.kart.games} 場・冠軍 ${S.kart.champ}`],
       ['星鴻爆爆樂', `${S.pop.games} 場・勝 ${S.pop.wins}・擊破 ${S.pop.kos}`],
       ['劇情模式', `${S.story.games} 場・過關 ${S.story.wins}${p.story.clear ? '・已通關' : ''}`],
       ['多人遊玩', `${(S.multi || {}).games || 0} 場`],
@@ -220,15 +220,15 @@ window.Q = window.Q || {};
     ] },
     { k: 'karts', n: '專屬卡丁車', items: [...MAIN, Q.KAI].map((c) => ({ id: 'k' + c, n: Q.CHARS[c].def + '號', pic: `art/kart/${charId(c)}-fl.webp`,
       open: () => c !== Q.KAI || Q.kaiOpen(),   // 12/20 起玩法全開放：卡丁車一開始就看得到，凱哥號仍跟著凱哥解鎖
-      page: () => [el('div', 'cpArt karts', ...['f', 'fl', 'l', 'br', 'b'].map((v) => img(`art/kart/${charId(c)}-${v}.webp`))), el('div', 'cpTx', el('h3', '', `${Q.CHARS[c].def}的專屬卡丁車`), el('p', '', '玩命關頭與劇情第一章使用。頭大車小的 Q 版造型，五個角度一次看。'), el('p', 'usage', `冠軍 ${P().stats.kart.champ} 次（全角色合計）`))] })) },
+      page: () => [el('div', 'cpArt karts', ...['f', 'fl', 'l', 'br', 'b'].map((v) => img(`art/kart/${charId(c)}-${v}.webp`))), el('div', 'cpTx', el('h3', '', `${Q.CHARS[c].def}的專屬卡丁車`), el('p', '', '星鴻狂飆與劇情第一章使用。頭大車小的 Q 版造型，五個角度一次看。'), el('p', 'usage', `冠軍 ${P().stats.kart.champ} 次（全角色合計）`))] })) },
     { k: 'scenes', n: '遊戲場景', items: [
       ...Q.MAPS.map((m, i) => ({ id: 'm' + i, n: m.name, pic: m.thumb, open: () => true, page: () => simple(m.url, m.name, '星鴻快打可以選的對戰地圖。') })),
-      { id: 'track', n: Q.CHAPTERS[0].place, pic: Q.CHAPTERS[0].preview, open: () => true, page: () => simple(Q.CHAPTERS[0].preview, Q.CHAPTERS[0].place, '玩命關頭的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
+      { id: 'track', n: Q.CHAPTERS[0].place, pic: Q.CHAPTERS[0].preview, open: () => true, page: () => simple(Q.CHAPTERS[0].preview, Q.CHAPTERS[0].place, '星鴻狂飆的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
       { id: 'popmap', n: '星鴻爆爆樂', pic: 'art/pop/cover.webp', open: () => true, page: () => simple('art/pop/cover.webp', '星鴻爆爆樂', '水球對戰的格子地圖，炸箱子撿道具。') },
     ] },
     { k: 'items', n: '技能與道具', items: [
       ...Q.ITEM_KEYS.map((k) => ({ id: 'i' + k, n: Q.ITEMS[k].n, pic: Q.ITEMS[k].img, open: (p) => p.story.ch >= 1 || p.story.clear, page: () => simple(Q.ITEMS[k].img, Q.ITEMS[k].n, Q.ITEMS[k].d, '劇情模式：打贏大亂鬥後依名次挑選。') })),
-      ...Object.keys(Q.KITEMS).map((k) => ({ id: 'k' + k, n: Q.KITEMS[k].n, pic: `art/ui/i_${k}.webp`, open: () => true, page: () => simple(`art/ui/i_${k}.webp`, Q.KITEMS[k].n, Q.KITEMS[k].d, '玩命關頭：撞破道具箱取得。') })),
+      ...Object.keys(Q.KITEMS).map((k) => ({ id: 'k' + k, n: Q.KITEMS[k].n, pic: `art/ui/i_${k}.webp`, open: () => true, page: () => simple(`art/ui/i_${k}.webp`, Q.KITEMS[k].n, Q.KITEMS[k].d, '星鴻狂飆：撞破道具箱取得。') })),
       ...Object.keys(Q.POP_ITEM_LABEL || {}).filter((k) => !['banana', 'tack', 'glove'].includes(k)).map((k) => ({ id: 'p' + k, n: Q.POP_ITEM_LABEL[k], pic: `art/pop/items-${k}.webp`,
         open: () => true, page: () => simple(`art/pop/items-${k}.webp`, Q.POP_ITEM_LABEL[k], '星鴻爆爆樂：炸開箱子撿到的道具。') })),
     ] },

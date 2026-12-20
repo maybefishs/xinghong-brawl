@@ -12,13 +12,13 @@
   document.documentElement.style.setProperty('--pzKai', Q.PZ.kai + 's');   // 敲門答對的穿越秒數：CSS 動畫跟規則同一個數字
   const POP_VERSION = 3;
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady) && (!chaosRoom() || Q.chaos.ok(room.players));   // 玩命關頭房：舊版客戶端（沒回報同一版 Q.chaos.V）不能開局
-  const popUpdateText = () => (chaosRoom() ? '有隊友的版本太舊，玩命關頭要大家同一版。請他重新整理遊戲，再從大廳開局。'
+  const popUpdateText = () => (chaosRoom() ? '有隊友的版本太舊，星鴻狂飆要大家同一版。請他重新整理遊戲，再從大廳開局。'
     : '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。');
   // 首頁四種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂。side：不是大亂鬥的玩法（線上要大家同一版、房間寫最多幾人）；12/20 起全部玩法一開始就能玩，劇情通關只解鎖角色凱哥
   const MODES = {
     story: { name: '劇情模式', cover: 'art/story/ch1.webp' },
     brawl: { name: '星鴻快打', cover: 'art/brawl/cover.webp' },
-    kart: { name: '玩命關頭', side: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
+    kart: { name: '星鴻狂飆', side: 1, map: Q.CHAPTERS[0].map, cover: 'art/kart/cover.webp' },
     pop: { name: '星鴻爆爆樂', side: 1 },
   };
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
@@ -256,7 +256,7 @@
     if (!P) return box.replaceChildren(head(el('b', '', Q.nameOf(i))));
     ic.src = `art/kart/powers/${P.ic}.webp`; ic.alt = ''; ic.className = 'skIc';
     box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', '個人技')),
-      el('div', 'kSkillInfo', ic, el('div', '', el('h4', '', P.n), el('q', '', P.q), el('p', '', P.d), el('small', '', `冷卻 ${P.cd} 秒・開跑 3 秒後可用・取代第二顆加速鍵`))));
+      el('div', 'kSkillInfo', ic, el('div', '', el('h4', '', P.n), el('q', '', P.q), el('p', '', P.d), el('small', '', `冷卻 ${P.cd} 秒・開跑 3 秒後可用`))));
   }
   function popKit(box, i) {
     box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))));
