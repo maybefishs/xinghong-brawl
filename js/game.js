@@ -878,8 +878,8 @@ window.Q = window.Q || {};
       }
       let inp = f.spin > 0 ? 0 : inputs[f.slot] | 0;   // 打轉中不能操作
       const cm = st.cx ? Q.chaos.car(st, f) : null;   // 混亂版：載具倍率、暴衝／攔停／被食物拉走先改按鍵
+      if (st.cx && Q.kpow) inp = Q.kpow.input(st, f, inp);   // 個人技（kart-powers.js）：技能鍵、AI 代跑、超速審件接管方向盤；放在混亂版前面，警察攔車、山豬吃東西照樣停得住
       if (cm) inp = Q.chaos.input(st, f, inp);
-      if (st.cx && Q.kpow) inp = Q.kpow.input(st, f, inp);   // 個人技（kart-powers.js）：技能鍵、AI 代跑、超速審件接管方向盤
       const press = inp & ~(f.prev | 0); f.prev = inp;
       const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);

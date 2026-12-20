@@ -45,6 +45,7 @@ window.Q = window.Q || {};
     },
     // 規則前處理按鍵：按下技能鍵就放；AI 代跑、超速審件時方向盤交給技能
     input(st, f, inp) {
+      if (f.spin > 0) { f.kprev = K.S; return inp; }   // 打轉中按著的技能鍵不算：轉完要重按一次
       const press = inp & ~(f.kprev | 0); f.kprev = inp;
       if (press & K.S) this.use(st, f);
       inp &= ~K.S;
@@ -79,7 +80,7 @@ window.Q = window.Q || {};
     },
     // 凱哥瞬間移動：沿賽道往前 d 公尺，車道位置照舊（撞牆、地下道分隔島先修正），速度不變
     blink(st, f, d) {
-      const TP = Q.trackPath, U = Q.kartUnder, s = Math.min(f.prog + d, TP.finish - 4), w = U.wallAt(s) - 0.4;
+      const TP = Q.trackPath, U = Q.kartUnder, s = Math.max(f.prog, Math.min(f.prog + d, TP.finish - 4)), w = U.wallAt(s) - 0.4;
       let lat = Math.max(-w, Math.min(w, latOf(f)));
       if (U.divider(s) && lat > U.lo && lat < U.hi) lat = lat < (U.lo + U.hi) / 2 ? U.lo : U.hi;
       const q = Q.trackPt(s, lat), y = q.y + Q.rampH(s, lat);
@@ -100,6 +101,7 @@ window.Q = window.Q || {};
       for (const f of fs) {
         for (const k of ['ksk', 'ksa', 'kinv', 'khov', 'blind', 'slip']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
         if (f.kmT > 0 && (f.kmT = Math.max(0, f.kmT - DT)) === 0) { f.km = 0; f.kmk = ''; }
+        if (f.fin) f.ksa = f.khov = f.kinv = 0;   // 完賽：技能效果收掉
         if (!live(f)) continue;
         const id = idOf(f);
         if (f.kinv > 0) { f.spin = 0; f.hold = 0; f.stopUntil = 0; }

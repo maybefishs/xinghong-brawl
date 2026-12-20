@@ -931,7 +931,7 @@ window.Q = window.Q || {};
   };
   Q.fx = (e) => {
     if (!scene) return;
-    if (KEV.has(e.k)) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(e.k, e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
+    if (KEV.has(e.k) || e.k.startsWith('kp_')) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(KSFX[e.k] || (e.k.startsWith('kp_') ? 'kboost' : e.k), e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
     lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
     const p = new T.Vector3(X(e.x), Y(e.y), Z(e.z) + 0.4), z0 = p.z - 0.4;
     if (e.k === 'hit') {   // 打中：火花用攻擊者的角色色；自己打中的放大、頓格，別人打中的縮小（看得出誰打中誰）
@@ -2197,7 +2197,8 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang']);
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate']);   // kp_<角色>（放技能）另外用前綴判斷
+  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem' };   // 個人技沿用現有卡丁車音效
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
