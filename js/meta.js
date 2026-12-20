@@ -31,7 +31,7 @@ window.Q = window.Q || {};
   $('#btnAchv').onclick = () => { renderAchv(); Q.show('achvScr'); };
   $('#btnLb').onclick = () => { renderLb(); Q.show('lbScr'); };
   $('#btnCodex').onclick = () => { renderCodex(); Q.show('codex'); };
-  // 星鴻物語：劇情通關才開；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
+  // 星鴻物語：一開始就能進（12/20 起不用劇情通關）；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
   let townLoading = null;
   const VER = (/[?&]v=(\w+)/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [])[1] || '';
   // 每個資源只裝入一次。某一支失敗時保留其他已經執行的模組，避免重複綁定 UI。
@@ -74,7 +74,7 @@ window.Q = window.Q || {};
   async function loadTown() {
     for (const stage of TOWN_STAGES) await Promise.all(stage.map(([path, ready]) => loadOnce(path, ready)));
   }
-  // 已解鎖的玩家停在標題畫面、瀏覽器閒下來時，用原生 prefetch 先把小鎮檔案抓進快取：只下載不執行，
+  // 玩家停在標題畫面、瀏覽器閒下來時，用原生 prefetch 先把小鎮檔案抓進快取：只下載不執行，
   // 點「星鴻物語」就不用等網路。省流量模式、不在標題畫面（對戰中）都不做；每次開頁最多一次。（BRAWL-20261217-069）
   let prefetched = false;
   function prefetchTown() {

@@ -8,8 +8,6 @@
 
 /* 爆爆樂沿用選單面板、按鈕及搖桿。戰場的 Canvas 後方沒有互動元素。 */
 .mode-entry { background: #e8f7ee; }
-.mode-entry .lock { display: block; font-size: .64rem; color: #36595a; }
-.mode-entry .lock:empty { display: none; }
 .installApp[hidden] + #btnSettings { grid-column: 1 / -1; }   /* 已安裝：設定獨佔最後一列 */
 .pop-menu { width: min(100%, 960px); display: grid; grid-template-columns: repeat(13, minmax(0, 1fr));
   gap: var(--s2); align-items: center; text-align: start; }
@@ -1501,7 +1499,7 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 .entry#btnWorld { --cover: url(art/meta/world.webp); }
 @keyframes tbLow { 50% { opacity: .4; } }
 
-/* ===== 首頁生命力（12/20）：環境氛圍＋互動回饋。全部只動 transform／opacity，系統「減少動態」時全停 =====
+/* ===== 首頁生命力（12/20）：環境氛圍＋互動回饋。多半只動 transform／opacity（主卡掃光與標題閃光會重繪，只在首頁），系統「減少動態」時全停 =====
    氛圍：標題後方三分線交點的暖光＋慢轉光芒、canvas 光點往上飄（meta.js）、五張玩法卡封面慢慢推近（Ken Burns）、標題漂浮與滑鼠視差
    回饋：卡片懸停上浮＋游標聚光＋掃光、按下壓扁、進首頁時左欄依序滑入；點擊光圈沿用 .clickfx */
 #title::before { content: ''; position: absolute; left: 66.7%; top: 33.3%; width: 1024px; height: 1024px; margin: -512px 0 0 -512px; pointer-events: none;
