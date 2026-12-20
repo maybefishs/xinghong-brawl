@@ -28,7 +28,7 @@
 - 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。重型 3D／Blender／Flow／Colab 一律留在離線管線，嚴禁將原始高面數 3D 網格直接放進前端。
 - `.blend`、`.psd` 等原始檔與超過 10 MB 的檔案不進 repo，原始檔放 Google Drive `xinghong-art/`，repo 只收壓縮後的成品。
 - 狂飆美術 `art/kart` 合計 ≤ 18 MB（非 `.bin` 單張 ≤ 512 KB）；全站靜態媒體 `art/ + maps/ + bgm/` 合計 ≤ 80 MB（R2 遷移門檻）。超過預算先拆小或改按需載入，不直接調高數字。真的要調，在任務檔寫原因並經獨立審查。
-- 版號解耦規則：每日程式部署只換 `index.html` 的 `?v=` 與 `<base href="...@版號/">`；美術／音訊快取版號寫在 `<base data-av="資源版號">`，唯有 `art/`、`bgm/`、`maps/`、`assets/` 變更時才更新 `data-av`，且對應資源 tag 必須存在（CI 會檢查）。
+- 版號解耦規則：每日程式部署只換 `index.html` 的 `?v=` 與 `<base href="...@版號/">`；美術／音訊快取版號寫在 `<base data-av="資源版號">`，唯有 `art/`、`bgm/`、`maps/`、`assets/` 變更時才更新 `data-av`；CI 只比對 `data-av` 前後值是否有換（只看最後一個 commit），資源 tag 由推上 main 後的 cdn-tag 工作補打。改了解析 `art/` 內 JSON／`.bin`（如 `seats.json`、`manifest.json`、`assets.json`）格式的程式，也要一併換 `data-av`。換 `data-av` 後第一次開頁仍由舊 Service Worker 接手，可能看到一次舊資源，重整後即正確。
 
 ## 開工前
 

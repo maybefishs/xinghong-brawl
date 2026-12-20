@@ -256,7 +256,7 @@
     if (!P) return box.replaceChildren(head(el('b', '', Q.nameOf(i))));
     ic.src = `art/kart/powers/${P.ic}.webp`; ic.alt = ''; ic.className = 'skIc';
     box.replaceChildren(head(el('b', '', Q.nameOf(i)), el('span', 'role', '個人技')),
-      el('div', 'kSkillInfo', ic, el('div', '', el('h4', '', P.n), el('p', '', P.d), el('small', '', `冷卻 ${P.cd} 秒・開跑 3 秒後可用・取代第二顆加速鍵`))));
+      el('div', 'kSkillInfo', ic, el('div', '', el('h4', '', P.n), el('q', '', P.q), el('p', '', P.d), el('small', '', `冷卻 ${P.cd} 秒・開跑 3 秒後可用・取代第二顆加速鍵`))));
   }
   function popKit(box, i) {
     box.replaceChildren(el('div', 'kHead', el('b', '', i === Q.RND ? '隨機' : i < 0 ? '星鴻爆爆樂' : Q.nameOf(i))));
@@ -1311,14 +1311,15 @@
     const V = cxs && Q.VEHICLES[F.car], now = performance.now();
     const gangHold = F.hold > 0 && F.car === 'jiao' && cxs?.ev.some((e) => e.k === 'gang' && Math.abs(e.s - F.prog) < 20);
     const hex = F.kmT > 0 ? F.kmk : '';
-    const cur = { hex: hex && hex + F.fate, flash: F.blind > 0, slip: F.slip > 0 && F.spin > 0, car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
+    const cur = { sk: F.ksa > 0, hex: hex && hex + F.fate, flash: F.blind > 0, slip: F.slip > 0 && F.spin > 0, car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
       lure: !!(V?.lure && F.wild && !(F.eat > 0) && cxs && Q.chaos.lureOf(s, F)), wild: !!F.wild, low: !!(V?.sta && F.sta < 30) };
     if (kSay && !s.over) {
       const p = kSay.p, on = (k) => cur[k] && !p[k];
       // 變身、被 8+9 攔轎、起飛、落地、神明保佑：world3d 的 kpop 已經在畫面中間跳大字，這裡不重複喊
       const say = cur.car !== p.car ? ''
-        : cur.hex && cur.hex !== p.hex ? (hex === 'fate' ? `沛董幫你論命：${Q.KFATE[F.fate]}！` : hex === 'stamp' ? '靖雯超車！被蓋「補件」章，慢一格' : '被琪琪電到，腳軟慢一格～')
-        : on('flash') ? '車膜強光！眼睛都花了～' : on('slip') ? '踩到豆花芋圓，滑倒啦～'
+        : on('sk') && Q.kpow?.of(F)?.q ? `「${Q.kpow.of(F).q}」`
+        : cur.hex && cur.hex !== p.hex ? (hex === 'fate' ? `小耕老師幫你算：${Q.KFATE[F.fate]}！` : hex === 'stamp' ? '靖雯超車！被蓋「補件」章，慢一格' : '被琪琪電到，腳軟慢一格～')
+        : on('flash') ? '全車包膜閃到眼睛都花了～' : on('slip') ? '踩到豆花芋圓，滑倒啦～'
         : on('rush') ? '前方有信徒！轎班控制不住衝過去啦～' : on('lure') ? '是肉！山豬不聽騎士使喚啦！' : on('bolt') ? '哨子一響！山豬暴衝啦！'
         : on('eat') ? '山豬埋頭狂吃，走不動啦…' : on('cop') ? '警察攔車！乖乖停一下～' : on('spin') ? '打滑啦！轉圈圈～'
         : on('pant') ? '腳軟了！步輪車喘一下…' : on('low') ? '體力快沒了，省著點踩！'
@@ -1350,7 +1351,7 @@
     setVar(kf, 'a', fa.toFixed(2)); kf.classList.toggle('on', fa > 0);
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     const kn = box.querySelector('.kNitro');   // 量條：卡丁車＝兩格氮氣；步輪車＝體力（兩格各 50）；山豬＝野性亮／收韁暗；神轎沒有
-    setTxt(kn.firstChild, !V || V.v === 'nitro' ? 'N₂O' : V.sta ? '體力' : V.v === 'tame' ? (F.wild ? '野性' : '收韁') : '神轎');
+    setTxt(kn.firstChild, (!V || V.v === 'nitro' ? 'N₂O' : V.sta ? '體力' : V.v === 'tame' ? (F.wild ? '野性' : '收韁') : '神轎') + (F.mT > 0 && F.car !== 'kart' ? ` 剩${Math.ceil(F.mT)}秒` : ''));   // 坐騎剩幾秒變回卡丁車
     kn.querySelectorAll('i').forEach((e, i) => {
       const f = !V || V.v === 'nitro' ? (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0) : V.sta ? Math.min(1, Math.max(0, (F.sta - i * 50) / 50)) : V.v === 'tame' ? (F.wild ? 1 : 0) : 0;
       setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); e.hidden = !!V?.pray;   // 神轎沒有加速鍵，只留「神轎」字樣

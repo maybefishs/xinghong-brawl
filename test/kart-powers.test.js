@@ -18,9 +18,10 @@ const put = (f, s, lat = 0, v = 0) => { const p = Q.trackPt(s, lat); Object.assi
 const run = (s, n, inp = () => ({})) => { const ev = []; for (let i = 0; i < n; i++) { Q.step(s, inp(i)); ev.push(...s.events); s.events = []; } return ev; };
 const ready = (f) => { f.ksk = 0; };
 
-test('九個角色都有技能、圖示與說明，非混亂版沒有技能欄位', () => {
+test('九個角色都有技能、特色話、圖示與說明，非混亂版沒有技能欄位', () => {
+  assert.deepEqual(['niu', 'geng', 'xin'].map((id) => Q.KPOWERS[id].n), ['醉速傳說', '小耕老師上線啦', '全車包膜']);
   for (const id of ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'kai', 'qi']) {
-    const P = Q.KPOWERS[id]; assert.ok(P && P.n && P.d && P.cd > 0 && P.t > 0, id);
+    const P = Q.KPOWERS[id]; assert.ok(P && P.n && P.q && P.d && P.cd > 0 && P.t > 0, id);
     assert.ok(idx(id) >= 0, id + ' 不在角色表');
   }
   const story = Q.newChapter([{ slot: 0, c: 0 }], 0, {});
@@ -46,7 +47,7 @@ test('雯雯飛天：速度 +2 格（比一般極速快）、香蕉皮打不到'
   Q.kHit(s, me); assert.ok(!(me.spin > 0), '飛天中不會被打轉');
 });
 
-test('牛牛酒駕：無敵、撞到人對方打轉被撞飛', () => {
+test('牛牛醉速傳說：無敵、撞到人對方打轉被撞飛', () => {
   const { s, me, others } = race('niu');
   const b = others[0]; for (const o of others.slice(1)) put(o, 400 + o.slot * 10, 0);
   put(me, 100, 0, 15); put(b, 102.5, 0, 2); ready(me);
@@ -56,7 +57,7 @@ test('牛牛酒駕：無敵、撞到人對方打轉被撞飛', () => {
   Q.kHit(s, me); assert.ok(!(me.spin > 0), '無敵');
 });
 
-test('沛董論命：範圍內對手拿到吉凶（同種子同結果），速度照格數改', () => {
+test('沛董小耕老師上線啦：範圍內對手拿到吉凶（同種子同結果），速度照格數改', () => {
   const pick = () => {
     const { s, me, others } = race('geng', 9);
     put(me, 100, 0); others.forEach((o, i) => put(o, i < 3 ? 104 + i * 6 : 300 + i * 10, (i % 2) * 3)); ready(me);
@@ -164,4 +165,31 @@ test('審查回歸：代跑遇警察照樣停、打轉中按著技能鍵不會�
   put(me, 100, 0, 10); ready(me); run(s, 1, () => ({ 0: K.S }));
   me.fin = s.t; run(s, 1);
   assert.ok(!(me.ksa > 0) && !(me.khov > 0), '完賽收掉');
+});
+test('坐騎限時：依招牌狀況的距離與效果長度給 12～24 秒，時間到變回自己的卡丁車；狀況進行中等它結束', () => {
+  const { s, me } = race('wen');
+  const times = {};
+  for (const car of ['boar', 'walker', 'jiao']) {
+    put(me, 100, 0, 0);
+    const t = Q.chaos.mountTime(s, me, car);
+    assert.ok(t >= 12 && t <= 24, car + ' ' + t.toFixed(1));
+    times[car] = t;
+  }
+  // 神轎：至少開得到下一位信徒（下一位信徒的距離 ÷ 神轎極速 < 限時）
+  const L = Q.trackPath.L, V = Q.VEHICLES.jiao, here = 100 % L;
+  const next = Math.min(...s.cx.pray.map((d) => (d.s - here + L) % L).filter((d) => d > V.pray.r * 0.5));
+  assert.ok(times.jiao >= Math.min(24, next / (Q.KART.vmax * V.vmax)), 'jiao reaches devotee');
+  // 吃盲盒 → 有限時；時間到變回卡丁車並發事件
+  put(me, 100, 0, 0); me.car = 'kart'; me.mcd = 0;
+  Q.chaos.mount(s, me);
+  assert.ok(me.car !== 'kart' && me.mT >= 12);
+  const ev = run(s, Math.ceil(me.mT / Q.DT) + 5, () => ({}));
+  assert.equal(me.car, 'kart', '時間到變回卡丁車');
+  assert.ok(ev.some((e) => e.k === 'kmount' && e.n === me.slot));
+  // 狀況進行中（神轎衝信徒、山豬暴衝）不中斷
+  Q.chaos.ride(me, 'boar'); me.mT = 0.02; me.bolt = 1;
+  run(s, 5, () => ({}));
+  assert.equal(me.car, 'boar', '暴衝中不變回');
+  run(s, Math.ceil(1.2 / Q.DT), () => ({}));
+  assert.equal(me.car, 'kart', '暴衝完才變回');
 });

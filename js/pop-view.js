@@ -2,7 +2,7 @@
 (function (Q, P) {
   'use strict';
   const root = 'art/pop/';
-  const v = new URL(document.currentScript.src).search;
+  const v = window.Q_ASSET_V ? '?v=' + window.Q_ASSET_V : new URL(document.currentScript.src).search;   // 爆爆樂美術跟其他美術一樣用資源版號 data-av，程式換版不重抓
   let manifestTask, townPreview, art;
   const images = new Map(), standIns = new Map();
   const canvas = document.querySelector('#popCanvas');

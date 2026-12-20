@@ -60,7 +60,9 @@ jobs:
       - name: 改了美術或音訊就要換 data-av
         run: |
           if git diff --name-only HEAD~1 HEAD | grep -qE '^(art/|bgm/|maps/|assets/)'; then
-            git diff HEAD~1 HEAD -- index.html | grep -q '^+.*data-av="[0-9a-z]' || { echo "art/bgm/maps/assets 有改但 index.html 的 data-av 沒換"; exit 1; }
+            old=$(git show HEAD~1:index.html | grep -o 'data-av="[0-9a-z]*"' | head -1)
+            new=$(grep -o 'data-av="[0-9a-z]*"' index.html | head -1)
+            test "$old" != "$new" || { echo "art/bgm/maps/assets 有改但 index.html 的 data-av 沒換（仍是 $new）"; exit 1; }   # 比值：data-av 跟程式版號同一行，只看 + 行會永遠通過
           fi
   cdn-tag:   # 網頁從 jsDelivr 抓「@版號」這個 tag 的檔案：推上 main 就自動打 tag（已經有就跳過）
     if: github.event_name == 'push'

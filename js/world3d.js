@@ -2240,7 +2240,7 @@ window.Q = window.Q || {};
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);
       if (o) o.sqv = (o.sqv || 0) + 6;
       const V = f && Q.VEHICLES[f.car];
-      if (mine && V) { kart.shake = Math.max(kart.shake, 0.2); kpop(`變身！${V.ic} ${V.n}`); }
+      if (mine && V) { kart.shake = Math.max(kart.shake, 0.2); kpop(f.car === 'kart' ? '坐騎時間到！變回自己的車' : `變身！${V.ic} ${V.n}`); }
     }
     // 個人技事件：放技能的人跳技能名，受害者頭上冒驚嚇臉＋畫面大字由 HUD 廣播
     if (e.k.startsWith('kp_') && Q.kpow) {

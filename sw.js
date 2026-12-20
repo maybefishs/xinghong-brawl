@@ -81,9 +81,9 @@ self.addEventListener('fetch', (e) => {
       .then((res) => res || caches.match(req).then((hit) => hit || live))
       .catch(() => caches.match(req)));
   }
-  if (isMedia(req.url)) {
+  if (isMedia(req.url) && verOf(req.url)) {   // 有版號的媒體才鎖版；同源沒版號的（CDN 失敗備援、本機）走下面「先給存的、背景更新」
     const key = canonicalMediaUrl(req.url);
-    return e.respondWith(caches.match(key).then((hit) => {
+    return e.respondWith(caches.match(key).then((hit) => hit || (key !== req.url ? caches.match(req.url) : null)).then((hit) => {   // @AV 沒有、之前退回原始網址存過的也算
       if (hit) return hit;
       if (key === req.url) return net(req, key);
       return mediaFetch(key).then((res) => {

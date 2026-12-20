@@ -762,6 +762,8 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .kit .kSkillInfo .skIc { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 #0003); }
 .kit .kSkillInfo h4 { margin: 0; font-size: 1.25rem; }
 .kit .kSkillInfo p { margin: 4px 0 0; }
+.kit .kSkillInfo q { display: block; margin-top: 4px; font-weight: 900; color: #ffd23c; }   /* 角色特色話 */
+#lobby .kit .kSkillInfo q { color: #b26a00; }
 .kit .kSkillInfo small { display: block; margin-top: 4px; opacity: .8; }
 .kit dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); margin: var(--s2) 0 0; }
 .kit dt { align-self: start; padding: 0 var(--s1); border-radius: 8px; background: var(--yellow); color: var(--ink); font-size: .8rem; font-weight: 900; line-height: 1.5rem; }

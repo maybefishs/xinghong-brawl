@@ -36,7 +36,8 @@ window.Q = window.Q || {};
   // 混亂版專用道具（不進 Q.KITEMS，經典道具箱抽不到）
   Q.CHAOS_ITEMS = { meat: { n: '豬肉', ic: '🥩', d: '丟在車後，附近的山豬會被吸過去' } };
   // 坐騎盲盒：兩排（目標落在一圈的 at 附近、避開道具箱與不安全路段），每排 lat 三個；吃到換成另一種坐騎，respawn 秒後長回來
-  Q.KMOUNT = { at: [0.22, 0.72], lat: [-3.2, 0, 3.2], r: 1.8, respawn: 8, mounts: ['boar', 'walker', 'jiao'] };
+  // time：坐騎限時（秒）＝碰到招牌狀況要開的時間＋狀況效果長度＋pad，夾在 min～max；時間到變回自己的卡丁車（狀況進行中等它結束）
+  Q.KMOUNT = { at: [0.22, 0.72], lat: [-3.2, 0, 3.2], r: 1.8, respawn: 8, mounts: ['boar', 'walker', 'jiao'], time: { pad: 3, min: 12, max: 24 } };
   // 路邊膜拜的信徒：一圈幾個固定位置（左右輪流，路邊內側），神轎到了就起身離開，respawn 秒後換人回來
   Q.KPRAY = { at: [0.1, 0.36, 0.5, 0.86], lat: 5.6, r: 2.2, respawn: 12 };
   // 導演硬限制
@@ -101,10 +102,18 @@ window.Q = window.Q || {};
       Object.assign(f, { car, sta: V.sta ? V.sta.max : 0, pant: 0, wild: 1, bolt: 0, eat: 0, rush: 0 });
       delete f.boltFrom;
     },
+    // 坐騎能騎多久：神轎＝開到下一位信徒的時間＋賜福加速；步輪車＝全力踩到沒體力＋喘＋體力回滿（完整一輪）；山豬＝兩次事件間隔（遇到豬肉、哨音的機會）＋吃東西＋暴衝
+    mountTime(st, f, car) {
+      const V = Q.VEHICLES[car], T = Q.KMOUNT.time, spd = Q.KART.vmax * V.vmax, L = Q.trackPath.L, here = ((f.prog % L) + L) % L;
+      const t = V.pray ? Math.min(...(cx(st).pray || []).map((d) => (d.s - here + L) % L).filter((d) => d > V.pray.r * 0.5), L) / spd + V.pray.bless
+        : V.sta ? V.sta.max / V.sta.drain + V.sta.pant + V.sta.max / V.sta.regen
+        : V.lure ? Q.KDIR.gcd * 2 + V.lure.eat + V.bolt.t : 0;
+      return Math.min(T.max, Math.max(T.min, t + T.pad));
+    },
     // 吃到坐騎盲盒：抽一種跟現在不同的坐騎（走局內種子，可重現）
     mount(st, f) {
       const opts = Q.KMOUNT.mounts.filter((k) => k !== f.car), car = opts[Math.floor(rand(st) * opts.length) % opts.length];
-      this.ride(f, car); f.mcd = 3;   // 3 秒內不再吃：開過兩個盒子中間不會連變兩次
+      this.ride(f, car); f.mcd = 3; f.mT = this.mountTime(st, f, car);   // 3 秒內不再吃：開過兩個盒子中間不會連變兩次
       fx(st, 'kmount', f, f.slot); log(st, { k: 'mount', id: ++cx(st).n, from: -1, dep: 0, who: f.slot, car });
     },
     // 這一格的載具數值（含喘、暴衝、吃東西、收韁）
@@ -186,7 +195,12 @@ window.Q = window.Q || {};
       for (const f of fs) {
         if (f.gone || f.fin) continue;
         const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart, raw = inputs[f.slot] | 0;
-        for (const k of ['pant', 'hold', 'bolt', 'mcd']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+        for (const k of ['pant', 'hold', 'bolt', 'mcd', 'mT']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+        if (f.mT === 0 && f.car !== 'kart' && !f.rush && !(f.bolt > 0) && !(f.eat > 0) && !(f.hold > 0) && !f.fly) {   // 坐騎時間到：變回自己的卡丁車
+          delete f.mT; this.ride(f, 'kart'); f.mcd = 3;
+          fx(st, 'kmount', f, f.slot); log(st, { k: 'unmount', id: ++c.n, from: -1, dep: 0, who: f.slot });
+          continue;
+        }
         if (V.pray) {
           for (const d of c.pray || []) if (!(d.t > 0) && (d.x - f.x) ** 2 + (d.z - f.z) ** 2 < Q.KPRAY.r ** 2) {   // 到了信徒面前：起身離開，神轎得到加速
             d.t = Q.KPRAY.respawn; f.rush = 0; f.boost = Math.max(f.boost, V.pray.bless); fx(st, 'kbless', f, f.slot); log(st, { k: 'bless', id: ++c.n, from: -1, dep: 0, who: f.slot });

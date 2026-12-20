@@ -183,3 +183,26 @@ test('5. 新檔尚未打在 @AV（404）：以 CORS 探測 @1220o 失敗後退�
   assert.ok(env.store.has(orig), '退回成功後應以原始網址寫入快取');
   assert.ok(!env.store.has(`${CDN_BASE}@1220o/art/ui/brand-new.webp`), '404 不應寫入快取');
 });
+
+test('6. 同源沒版號的媒體（CDN 失敗備援、本機）：先給存的、背景更新，之後拿到新版', async () => {
+  let body = 'v1';
+  const env = makeEnv({ v: '1220p', av: '1220o', onFetch: () => new Response(body, { status: 200 }) });
+  const url = `${ORIGIN}/xinghong-brawl/maps/map_01.webp`;
+  assert.equal(await (await env.handleFetch(url)).text(), 'v1');
+  body = 'v2';
+  assert.equal(await (await env.handleFetch(url)).text(), 'v1', '第二次先給存的');
+  assert.equal(await (await env.handleFetch(url)).text(), 'v2', '背景已更新');
+});
+
+test('7. @AV 沒有的新檔退回原始網址存過後，下次直接用快取（不再每次 404 再抓）', async () => {
+  const env = makeEnv({
+    v: '1220p', av: '1220o',
+    onFetch: (req) => (req.url.includes('@1220o/') ? new Response('missing', { status: 404 }) : new Response('fresh', { status: 200 })),
+  });
+  const orig = `${CDN_BASE}@1220p/art/ui/brand-new.webp`;
+  await env.handleFetch(orig);
+  const n = env.fetches.length;
+  const res = await env.handleFetch(orig);
+  assert.equal(await res.text(), 'fresh');
+  assert.equal(env.fetches.length, n, '第二次 0 次網路請求');
+});
