@@ -9,7 +9,7 @@ const [,url,,,dir] = execFileSync('python',['-X','utf8','dev/team/lab.py','info'
 (async () => {
   const browser = await chromium.launch({ channel:'chrome', headless:true, args:['--enable-unsafe-swiftshader','--host-resolver-rules=MAP localhost 127.0.0.1,MAP * ~NOTFOUND,EXCLUDE 127.0.0.1'] });
   try {
-    for (const car of ['kart','walker','boar']) {
+    for (const car of ['kart','walker','boar','jiao']) {
       const p = await browser.newPage({ viewport:{width:844,height:390}, hasTouch:true, isMobile:true, serviceWorkers:'block' });
       p.setDefaultTimeout(60000);
       const errors = [], loads = new Set();
@@ -39,7 +39,7 @@ const [,url,,,dir] = execFileSync('python',['-X','utf8','dev/team/lab.py','info'
             const tex = k.cars.get(f.slot)?.spr.material.map;
             return f.car === 'kart' ? !!tex?.image?.width && !tex.name :
               tex?.name.startsWith(Q.CHARS[f.c].id + '/' + f.car + '-');
-          }) && k.cxPool.some(s => s.visible && s.material.map.name.startsWith('badge-'));
+          }) && k.mbM.some(m => m.visible && m.userData.icon.visible && m.userData.icon.material.map.name.startsWith('badge-'));
         });
         assert.equal(await p.evaluate(() => Q._debug().st.fighters.find(f => f.slot === 0).car),car);
         await p.evaluate(() => {
@@ -49,7 +49,11 @@ const [,url,,,dir] = execFileSync('python',['-X','utf8','dev/team/lab.py','info'
       }
       await p.waitForFunction(() => Q._debug().st.t > 2);
       await p.screenshot({path:path.join(dir,'kart-' + car + '.png')});
-      if (car === 'kart') assert.equal(loads.size,0,'經典賽不載入混亂版');
+      const files = [...loads].filter(n => n.includes('/kart/chaos/'));
+      for (const role of ['ped','rider']) for (let i=0; i<6; i++) assert.ok(files.includes('/art/kart/chaos/'+role+i+'.webp'));
+      if (car === 'kart') {
+        assert.ok(await p.evaluate(() => Q._debug().st.cx.cross.length === 3 && Q._debug().st.fighters.every(f => f.car === 'kart')));
+      }
       else {
         const result = await p.evaluate(async () => {
           const frames = [], seen = new Set(), start = performance.now();
@@ -69,7 +73,9 @@ const [,url,,,dir] = execFileSync('python',['-X','utf8','dev/team/lab.py','info'
           assert.ok(result.seen.some(n => n.endsWith('-2')));
           assert.ok(result.seen.some(n => !n.endsWith('-2')));
         }
-        assert.equal([...loads].filter(n => n.includes('/kart/chaos/')).length,28);
+        for (const base of ['boar','walker','jiao']) for (const dir of ['f','fl','l','br','b'])
+          assert.ok(files.includes('/art/kart/chaos/'+base+'-'+dir+'.webp'));
+        assert.ok(files.length <= 64, '坐騎及事件圖下載量超出預算 '+files.length);
       }
       assert.deepEqual(errors,[]);
       console.log('PASS',car,loads.size);

@@ -571,7 +571,7 @@ window.Q = window.Q || {};
       if (k >= 1) ev(st, 'bossland', B.x, GY, B.z);
     }
     const c0 = E.fly + E.wait;
-    for (let i = 0; i <= E.count; i++) if (el < c0 + i - 1e-9 && el + DT >= c0 + i - 1e-9) ev(st, 'count', X, GY - 300, ZC, E.count - i);   // 3、2、1，最後 0 = 開始
+    for (let i = 0; i <= E.count; i++) if (!st.kart && el < c0 + i - 1e-9 && el + DT >= c0 + i - 1e-9) ev(st, 'count', X, GY - 300, ZC, E.count - i);   // 3、2、1，最後 0 = 開始
     if ((st.intro -= DT) <= 1e-6) st.intro = 0;
   }
 
@@ -870,6 +870,11 @@ window.Q = window.Q || {};
     for (const f of fs) {
       if (f.gone || f.fin) continue;   // 斷線或抵達紅門的車停在原地。
       for (const k of ['spin', 'ksh', 'boost', 'wall']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+      if (st.t < f.stopUntil) {
+        f.v = f.kx = f.kz = f.boost = 0;
+        f.prev = inputs[f.slot] | 0;
+        continue;
+      }
       let inp = f.spin > 0 ? 0 : inputs[f.slot] | 0;   // 打轉中不能操作
       const cm = st.cx ? Q.chaos.car(st, f) : null;   // 混亂版：載具倍率、暴衝／攔停／被食物拉走先改按鍵
       if (cm) inp = Q.chaos.input(st, f, inp);
@@ -889,7 +894,12 @@ window.Q = window.Q || {};
       const grip = f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast;
       const turn = tuning.turn * (cm ? cm.turn : 1) * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
-      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)), fric = off ? KC.offDec : KC.coast;
+      // 重力沿車頭投影。坡面改變能維持的極速，重力影響加速度，限制在最弱載具仍能起步的範圍。
+      const grade = air ? 0 : k0 * Math.cos(f.h - Math.atan2(n0.fx, n0.fz));
+      const gravity = clamp(grade * KC.slopeG, -5.6, 5.6);
+      const off = Math.abs(n0.lat) > HW && !under(n0.s);
+      const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
+      const fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
         f.boost = 0;
@@ -899,8 +909,15 @@ window.Q = window.Q || {};
         if (f.v < 0) f.v += KC.brake * DT;   // 倒退中踩油門：先煞，可以直接越過 0 往前（停在上坡不會被坡度每格拉回負的卡死）
         else if (f.v < vmax) f.v = Math.min(vmax, f.v + KC.acc * (cm ? cm.acc : 1) * DT * (f.boost > 0 ? 3 : 1));
         else f.v = Math.max(vmax, f.v - (off ? KC.offDec : KC.drag) * DT);
-      } else f.v -= Math.sign(f.v) * Math.min(sv, (sv > vmax ? Math.max(fric, KC.drag) : fric) * DT);   // 放開油門：慢慢滑停
-      if (!air && !(inp & K.D)) f.v -= KC.slopeG * k0 * (Math.sin(f.h) * n0.fx + Math.cos(f.h) * n0.fz) * DT;   // 上坡掉速、下坡變快（依車頭跟路的夾角）
+      } else {
+        // 滾動阻力在低速時衰減，讓鬆油門的車在斜坡自然停下再滑回去，平地仍能完全停穩。
+        const drag = sv > vmax ? Math.max(fric, KC.drag) : Math.abs(grade) > 0.01 ? Math.min(fric, sv * 0.8) : fric;
+        f.v -= Math.sign(f.v) * Math.min(sv, drag * DT);
+      }
+      if (!air && !(inp & K.D) && Math.abs(grade) > 0.01) {
+        f.v = Math.max(-KC.rev, f.v - gravity * DT);
+        if (gravity < 0 && f.v > vmax) f.v = Math.max(vmax, f.v + gravity * DT);
+      }
       f.x += (Math.sin(f.h) * f.v + f.kx) * DT; f.z += (Math.cos(f.h) * f.v + f.kz) * DT;
       // 前兩圈的閘門封住直行支線，左轉折返仍可通行。
       if (trackLap(n0.s)<KC.laps && f.z<shutterFront && f.z>shutterFront-3 && Math.abs(f.x)<shutterHalf) {
@@ -979,7 +996,7 @@ window.Q = window.Q || {};
     if (st.cx) Q.chaos.step(st, inputs);   // 混亂版：事件、食物、體力、導演（房主權威）
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {   // 車子互撞：推開，再依相對速度彈開（從後面撞的掉速比較多）
       const a = fs[i], b = fs[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 2 * KC.r;
-      if (a.gone || b.gone || a.fin || b.fin || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
+      if (a.gone || b.gone || a.fin || b.fin || st.t < a.stopUntil || st.t < b.stopUntil || !(d > 0 && d < m) || Math.abs(a.y - b.y) > 1) continue;
       const nx = dx / d, nz = dz / d, k = (m - d) / 2;
       for (const [f,sign] of [[a,-1],[b,1]]) {
         const n=trackNear(f.x+nx*k*sign,f.z+nz*k*sign,f.ti), wall=wallAt(n.s);
@@ -1002,7 +1019,7 @@ window.Q = window.Q || {};
     order.forEach((f, i) => { f.rank = i + 1; });
     const mine = fs.filter((f) => f.team === 0 && !f.gone);
     if (st.done && !st.endT) st.endT = st.t + KC.timeout;   // 第一台跑完後最多再等 timeout 秒
-    if (st.endT && mine.every((f) => f.fin)) st.endT = Math.min(st.endT, st.t + KC.over);   // 自己隊全跑完就快收
+    if (st.endT && (st.cx ? fs : mine).every((f) => f.gone || f.fin)) st.endT = Math.min(st.endT, st.t + KC.over);   // 獨立賽保留觀戰時間，劇情仍在自己隊跑完後快收
     if (st.endT && st.t >= st.endT) {   // 結束：還沒跑完的照目前名次排
       for (const f of order) if (!f.fin) f.place = ++st.done;
       st.over = true; st.winTeam = 0; st.winner = order[0].slot;

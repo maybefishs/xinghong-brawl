@@ -1480,7 +1480,7 @@ window.Q = window.Q || {};
   }
   Q.kartPreload=(cs) => {
     for (const c of cs) for (const v of ['f','fl','l','b','br']) kartTex(c,v);
-    loadTrackArt(); cxPrepare();   // 場景、街頭事件與坐騎第一幀：一打開玩命關頭選單就先載
+    launchTex(); loadTrackArt(); cxPrepare();   // 場景、街頭事件與坐騎第一幀：一打開玩命關頭選單就先載
   };
   const wrapA=(a) => Math.atan2(S(a),Cs(a));
   let kart=null; Q._kart=() => kart;
@@ -1492,6 +1492,10 @@ window.Q = window.Q || {};
       surface.visible=view==='office' ? showOffice : view!=='outdoor' || zone!=='office';
     }
   }
+
+  const launchTex = () => kTex.launch || (kTex.launch = new T.TextureLoader().load('art/kart/launch.webp?v=' + ART_VERSION, t => {
+    t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true;
+  }));
 
   function kartBuild() {
     const s=new T.Scene(), cam=new T.PerspectiveCamera(62,16/9,.15,680), P=Q.trackPath;
@@ -1677,7 +1681,26 @@ window.Q = window.Q || {};
         const d=r.at*P.L-r.len+r.len*i/12, q=Q.trackPt(d);
         return [q.x,q.z,q.y+(i===12 ? r.h : Q.rampH(d,0))];
       });
-      s.add(strip(pts,Q.TRACK.w*.998,new T.MeshLambertMaterial({color:'#87463b',side:T.DoubleSide}),.04));
+      const deck = strip(pts, Q.TRACK.w * .998, new T.MeshBasicMaterial({map: launchTex(), side:T.DoubleSide}), .04);
+      const uv = [], skirt = [], pos = deck.geometry.attributes.position;
+      pts.forEach((p,i) => {
+        const v = i / (pts.length - 1);
+        uv.push(0,v,1,v);
+        // 沿同一組頂點封住左右及跳台末端，避免從側面看到懸空薄片。
+        const wall = (a,b) => {
+          const edge = j => [pos.getX(j),pos.getY(j),pos.getZ(j)];
+          const A = edge(a), B = edge(b), C = [...A], D = [...B];
+          C[1] = Q.trackHgt(r.at*P.L-r.len+r.len*Math.floor(a/2)/12) - .08;
+          D[1] = Q.trackHgt(r.at*P.L-r.len+r.len*Math.floor(b/2)/12) - .08;
+          skirt.push(...A,...B,...C,...B,...D,...C);
+        };
+        if (i) { wall(i*2-2,i*2); wall(i*2-1,i*2+1); }
+        if (i === pts.length-1) wall(i*2,i*2+1);
+      });
+      deck.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(skirt,3));
+      s.add(deck,new T.Mesh(g,new T.MeshBasicMaterial({color:'#9b2b20',side:T.DoubleSide})));
     }
     const glowT = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
     // 道具箱（12/11 重畫）：圓角的彩虹半透明方塊＋裡面一顆浮著的白色問號＋外圈光暈（規則位置 Q.kartBoxes），被吃掉時藏起來
@@ -1821,7 +1844,8 @@ window.Q = window.Q || {};
       .catch(() => { cxSeats = {}; });
     // 先只載每個坐騎每個角度的第一幀；其他步態幀等有人騎上那種坐騎、畫到那一幀才載（cxRide 沒載到會先用第一幀）
     for (const angle of new Set(KV)) for (const car of Object.keys(CXGAIT)) cxImage(cxRoot + car + '-' + angle + '.webp');
-    for (const key of [ 'warn','scooter','scooter-down','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])
+    for (const role of ['rider', 'ped']) for (let i = 0; i < 6; i++) cxImage(cxRoot + role + i + '.webp');
+    for (const key of [ 'warn','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])
       cxImage(cxRoot + key + '.webp');
   }
   function cxTexture(image, key) {
@@ -1923,22 +1947,87 @@ window.Q = window.Q || {};
     g.font = `900 ${bg ? 56 : 96}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#23222e'; g.fillText(txt, c.width / 2, 68);
     const tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding; return tx;
   })());
+  // 一個批次繪出三處行穿線，隨道路高度取樣。號誌貼圖只建立紅黃綠三張。
+  function streetPaint() {
+    const xyz = [];
+    for (const s of Q.TRACK.crossings) {
+      const at = (d,l) => {
+        const p = Q.trackPt(s+d,l);
+        return [p.x,p.y+.064,p.z];
+      };
+      const quad = (a,b,l,r) => xyz.push(...at(a,l),...at(b,l),...at(a,r),...at(b,l),...at(b,r),...at(a,r));
+      for (let j=-5; j<=5; j++) for (let i=-2; i<2; i++) quad(i,i+1,j*1.16-.36,j*1.16+.36);
+      quad(-3.64,-3.32,-6.32,6.32);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    return new T.Mesh(g,new T.MeshBasicMaterial({color:'#fff9e9',side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  }
+  function trafficLamp(phase) {
+    const key = 'lamp' + phase;
+    if (!cxSigns.has(key)) cxSigns.set(key, canvasTex(192,576,g => {
+      const box = (x,y,w,h,r,c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x,y,w,h,r); g.fill(); };
+      const pole = g.createLinearGradient(80,0,112,0);
+      ['#17273c','#97a7b6','#435365','#162237'].forEach((c,i) => pole.addColorStop(i/3,c));
+      box(80,264,32,304,8,pole); box(64,536,64,40,8,'#18253a');
+      for (let i=0;i<4;i++) box(80,408+32*i,32,16,0,'#ffd43d');
+      box(28,8,136,296,32,'#19233b'); box(32,12,128,288,28,'#fdb93d'); box(40,20,112,272,24,'#253448');
+      ['#ff303a','#ffbf13','#1ffb99'].forEach((c,i) => {
+        const y=72+i*84;
+        box(52,y-44,88,80,40,'#0a0f1c');
+        g.shadowBlur = i===phase ? 28 : 0; g.shadowColor = c;
+        box(64,y-32,64,64,32,i===phase ? c : '#374255');
+        g.shadowBlur=0;
+        if (i===phase) { box(80,y-20,32,8,4,'#ffffffbd'); box(80,y-4,32,8,4,'#fff7'); }
+      });
+    }));
+    return key;
+  }
   function chaosRender(K3, st, t) {
     const pool = K3.cxPool || (K3.cxPool = []); let n = 0;
-    const put = (key, txt, x, y, z, size, limit) => {
+    const put = (key, txt, x, y, z, size, limit, flip = false) => {
       let sp = pool[n++];
       if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false })); sp.center.set(0.5, 0); K3.s.add(sp); pool.push(sp); }
-      const tex = cxSign(key, limit) || chaosTex(txt, limit ? "#ffd54f" : null); if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
+      let tex = cxSign(key, limit);
+      // Three 的 Sprite shader 從矩陣取絕對縮放，翻面需翻 UV，不用負寬度。
+      if (flip && tex) {
+        const id = key + '-mirror';
+        if (!cxSigns.has(id)) {
+          const mirror = tex.clone(); mirror.offset.x = 1; mirror.repeat.x = -1; mirror.needsUpdate = true;
+          cxSigns.set(id,mirror);
+        }
+        tex = cxSigns.get(id);
+      }
+      tex = tex || chaosTex(txt, limit ? "#ffd54f" : null); if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
       sp.visible = true; sp.position.set(x, y, z); sp.scale.set(size * tex.image.width / tex.image.height, size, 1);
     };
     const cx = st.cx, blink = S(t * 12) > 0;
+    if (cx && !K3.zebra) { K3.zebra = streetPaint(); K3.s.add(K3.zebra); }
+    if (K3.zebra) K3.zebra.visible = !!cx;
     if (cx) {
       cxPrepare();
+      for (const p of cx.cross) {
+        const age = p.fellAt == null ? -1 : Math.max(0,st.t-p.fellAt);
+        const phase = age >= 0 || Math.abs(p.lat) < Q.TRACK.w/2 ? 0 : p.speed ? 1 : 2;
+        for (const side of [-1,1]) {
+          const a = Q.trackPt(p.s+2.8, side*(Q.TRACK.w/2+.64));
+          put(trafficLamp(phase),'',a.x,a.y,a.z,6.4);
+        }
+        const u = Math.min(1,Math.max(0,age)/.6), step = p.steps * 3.6;
+        const pos = Q.trackPt(p.s + 4*u, p.lat - p.side * 2.4 * u);
+        const frame = age >= 0 ? age < .6 ? 3 : age < 1 ? 4 : 5 : p.speed ? Math.floor(step)%2 ? 1 : p.speed > 2 ? 2 : 0 : 0;
+        const lift = age >= 0 ? 12*u*(1-u) : p.speed ? .12*Math.abs(S(step*PI)) : 0;
+        put('ped'+frame,'🚶',pos.x,pos.y+lift,pos.z,[2.8,2.92,2.5,2.16,2.08,2.2][frame],null,p.side>0);
+      }
       for (const e of cx.ev) {
         const E = Q.KEVENTS[e.k], warn = st.t < e.t0;
         // 2026-12-20 街頭事件放大約 1.3 倍、預警牌更高更大：玩家反映一閃就過看不清楚
         if (warn && blink) put('warn', '⚠️', e.x, e.y + 4.4, e.z, 2.4);
-        if (e.k === 'sanbao') put(e.down ? 'scooter-down' : 'scooter', e.down ? '💥' : '🛵', e.x, e.y, e.z, e.down ? 2.4 : 3.2);
+        if (e.k === 'sanbao') {
+          const age = st.t - e.fellAt;
+          const frame = !e.down ? 0 : age < .16 ? 1 : age < .52 ? 2 : age < .88 ? 3 : age < 1.28 ? 4 : 5;
+          put('rider'+frame,'🛵',e.x,e.y,e.z,[3.2,3.2,3.84,2.48,2.48,2.48][frame],null,e.side>0);
+        }
         else if (e.k === 'food') { if (st.t < e.t1) put('truck', '🚚', e.x, e.y, e.z, 4.2); }
         else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 2.4));   // 兩種造型輪流
         else if (e.k === 'police') {
@@ -1973,7 +2062,7 @@ window.Q = window.Q || {};
   function kartRender(st, t, dt, me) {
     const K3 = kart || (kart = kartBuild()), { s, cam } = K3, fs = st.fighters, KC = Q.KART, E = Q.BOSS.entry;
     // 跟拍自己的車（本機兩人：上下分割畫面）；看不到自己的車（觀戰、斷線）就跟第一名
-    const follow = me.map((sl) => fs.find((f) => f.slot === sl)).filter(Boolean);
+    const follow = me.map((sl) => fs.find((f) => f.slot === sl)).filter(Boolean).map(f => Q.kartCamera(st, f));
     if (!follow.length) follow.push(fs.find((f) => f.rank === 1) || fs[0]);
     const sw = st.intro > 0 ? Math.min(1, Math.max(0, (st.intro - E.count) / (E.fly + E.wait))) : 0;   // 開場字幕期間鏡頭從車頭繞到車尾
     K3.st = st;

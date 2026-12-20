@@ -247,3 +247,67 @@ test('8+9 攔轎：神轎開近民生地下道才排人牆；撞到人被迫停�
   const L = lab('jiao', { at: s0 - 100 }); L.run(1, 0); L.f.prog += 200; L.run(1, 0); L.f.prog = s0 - 100; L.run(1, 0);
   assert.equal(L.s.cx.ev.filter((x) => x.k === 'gang').length, 1, '同一圈只排一次');
 });
+
+test('三處行穿線每圈共享、遠走近跑，碰撞只攔當事車 1.2 秒，落地後不重複處罰', () => {
+  const { s, f, run } = lab('kart', { at: 60 });
+  assert.equal(s.cx.cross.length, 3);
+  for (const p of s.cx.cross) {
+    assert.ok(Q.chaos.safe(p.s, 4));
+    assert.ok(Q.kartBoxes.every(b => Math.hypot(b.x-Q.trackPt(p.s).x,b.z-Q.trackPt(p.s).z)>15));
+    f.prog = Q.trackPath.L + p.s - 55;
+    Q.chaos.crosswalk(s,p);
+    const walk = p.speed;
+    f.prog += 40; Q.chaos.crosswalk(s,p);
+    assert.ok(walk > 0 && p.speed > walk);
+  }
+  const p = s.cx.cross[0], a = Q.trackPt(p.s);
+  Object.assign(f, a, { ti:a.i, prog:p.s, gy:a.y, v:19, boost:1 });
+  p.lat = 0;
+  f.fly = 2; Q.chaos.crosswalk(s,p); assert.equal(p.fellAt,undefined);
+  f.fly = 0; run(1,K.U);
+  assert.equal(p.hitBy,0);
+  const x = f.x, z = f.z;
+  run(70,K.D | K.V);
+  assert.equal(f.v,0); assert.equal(f.x,x); assert.equal(f.z,z);
+  const remote = JSON.parse(Q.snapshot(s)).cx.cross[0];
+  assert.equal(remote.hitBy,0); assert.ok(remote.fellAt != null);
+  run(12,K.U); assert.ok(f.v>0);
+  run(110,K.U); assert.equal(p.fellAt,undefined);
+});
+
+test('三寶沿道路法線橫切，緊鄰車受牽連，遠車與騰空車不受影響，不連續命中', () => {
+  const { s, f } = lab('kart',{at:110});
+  const other = s.fighters.filter(a=>a!==f);
+  for (const [i,lat] of [-2.4,-5,2.4].entries()) Object.assign(other[i],Q.trackPt(110,lat),{gone:false,fly:i===2?2:0,v:14});
+  const e = { k:'sanbao', s:110, side:1, lat:4, speed:6, t0:0, dep:0, pass:[], id:55 };
+  const start=Q.trackPt(e.s,e.lat);
+  for(let j=0;j<45 && !e.down;j++) Q.chaos.sanbao(s,e);
+  assert.ok(Math.abs((e.x-start.x)*Math.sin(start.h)+(e.z-start.z)*Math.cos(start.h))<1e-6);
+  assert.equal(e.hitBy,0); assert.ok(e.down && f.spin>0 && other[0].spin>0);
+  assert.ok(!other[1].spin && !other[2].spin);
+  const speed=other[0].v;
+  Q.chaos.sanbao(s,e); assert.equal(other[0].v,speed);
+  assert.equal(e.hit.length,2);
+});
+
+test('坡度依方向影響速度，放油門回滑，四種載具都能再起步', () => {
+  for (const car of Object.keys(Q.VEHICLES)) {
+    const up=lab(car,{at:196,v:1});
+    up.run(60,0); assert.ok(up.f.v < -1 && up.f.prog < 196, car);
+    up.run(80,K.U); assert.ok(up.f.v>0,car);
+  }
+  const values = [196,40,456].map(at=>{
+    const a=lab('kart',{at,v:20}); a.run(20,K.U); return a.f.v;
+  });
+  assert.ok(values[0]<values[1] && values[1]<values[2],String(values));
+  const reverse=lab('kart',{at:196}); reverse.f.h+=Math.PI;
+  reverse.run(30,0); assert.ok(reverse.f.v>0);
+  const flat=lab('kart',{at:40}); flat.run(30,0); assert.equal(flat.f.v,0);
+});
+
+test('獨立賽保留觀戰至最後一台或期限，不改先完賽的名次',()=>{
+  const {s,f,run}=lab('kart',{at:Q.trackPath.finish-.04,v:10});
+  const b=s.fighters.find(a=>a!==f); b.gone=false;
+  run(180,0); assert.equal(f.place,1); assert.ok(f.fin && !s.over);
+  b.gone=true; run(150,0); assert.ok(s.over); assert.equal(f.place,1);
+});

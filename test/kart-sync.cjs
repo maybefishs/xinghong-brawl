@@ -1,6 +1,6 @@
 // 玩命關頭混亂版：線上多人同步驗證（BRAWL-20261218-077 第 4 步）。不進 CI：要本機 Chrome、測試目錄的 Playwright、本席 lab。
 // 用法：在本席目錄先開 python -X utf8 dev/team/lab.py（等 READY），另一個終端跑 node test/kart-sync.cjs；全部通過 exit 0。
-// 兩個獨立 Chrome：房主桌機 1280x720、客戶端手機橫向 844x390（觸控）。混亂版房（房主卡丁車、客戶端山豬、電腦一台）跑完整一局，
+// 兩個獨立 Chrome：房主桌機 1280x720、客戶端手機橫向 844x390（觸控）。混亂版房（兩位真人、電腦一台，全員從普通卡丁車起跑）跑完整一局，
 // 雙方由電腦 AI 透過真的輸入管線開車（房主本機按鍵、客戶端 {t:'in'} 封包）。中途依序斷線四次：
 //   D1 客戶端網路中斷 8 秒（setOffline：封包卡住，兩邊 5 秒逾時）  D2 客戶端連線被切斷
 //   D3 房主跟中繼的連線被切斷（房主 2 秒後自動重連）              D4 客戶端重新整理後按「回到遊戲」
@@ -28,7 +28,7 @@ function boot(nick) {
   const FX = /^k(cop|fall|meat|bolt|close|eat|item|pant|tow|block|boost|tame)$/;   // 混亂版事件特效
   window.__dig = (s) => {
     const m = JSON.parse(s), st = m.st || {}, cx = st.cx;
-    return { h: fnv(s), at: Date.now(), t: st.t, over: !!st.over, ev: cx ? cx.ev.map((e) => [e.id, e.k, e.who, e.born, e.t0, e.s]) : [], fx: (m.ev || []).filter((e) => FX.test(e.k)).map((e) => e.k + ':' + e.n) };
+    return { h: fnv(s), cross: cx?.cross?.length, walking: cx?.cross?.some(p => p.speed > 0), mounted: st.fighters?.some(f => f.car && f.car !== 'kart'), at: Date.now(), t: st.t, over: !!st.over, ev: cx ? cx.ev.map((e) => [e.id, e.k, e.who, e.born, e.t0, e.s]) : [], fx: (m.ev || []).filter((e) => FX.test(e.k)).map((e) => e.k + ':' + e.n) };
   };
   window.__rx = [];
   const W = window.WebSocket;
@@ -74,16 +74,14 @@ const driveClient = () => {
     cliRx.push(...await g.evaluate(() => window.__rx.splice(0)).catch(() => []));
   }));
 
-  // ---- 開房：房主混亂版（網址 chaos=1、種子固定），客戶端手機加入選山豬，房主加一台電腦 ----
+  // ---- 開房：房主混亂版（網址 chaos=1、種子固定），客戶端手機加入，房主加一台電腦 ----
   await h.evaluate(() => { document.querySelector('#title [data-mode=kart]').click(); document.querySelector('#modeOnline').click(); document.querySelector('#btnHost4').click(); });
   await h.waitForFunction(() => /^\d{4}$/.test(document.querySelector('#roomCode').textContent));
   const code = await h.evaluate(() => document.querySelector('#roomCode').textContent);
   await g.evaluate((code) => { document.querySelector('#title [data-mode=kart]').click(); document.querySelector('#modeOnline').click(); document.querySelector('#codeInput').value = code; document.querySelector('#btnJoin').click(); }, code);
   await h.waitForFunction(() => document.querySelectorAll('#players .slot:not(.cpu):not(.add)').length >= 2);
-  await g.waitForFunction(() => !document.querySelector('#carCtl').hidden);
-  await g.evaluate(() => [...document.querySelectorAll('#optCarL .chip')].find((b) => b.textContent.includes('山豬')).click());
   await h.evaluate(() => document.querySelector('#players .slot.add').click());
-  await h.waitForFunction(() => Q._debug().room.players.length === 3 && Q._debug().room.players.find((p) => p.slot === 1)?.car === 'boar');
+  await h.waitForFunction(() => Q._debug().room.players.length === 3 && Q.chaos.ok(Q._debug().room.players));
   const you = await g.evaluate(() => Q._debug().room.you);
   ok('0 手機客戶端是觸控版面', await g.evaluate(() => Q.isTouch === true && innerWidth === 844 && innerHeight === 390));
   await h.evaluate(() => {
@@ -98,7 +96,7 @@ const driveClient = () => {
   await h.waitForFunction(() => Q._debug().st?.cx && document.body.classList.contains('kartOn'));
   await g.waitForFunction(() => Q._debug().mode === 'client' && Q._debug().snaps.length > 0);
   const cars = await h.evaluate(() => Object.fromEntries(Q._debug().st.fighters.map((f) => [f.slot, f.car])));
-  ok('2 開局每台車＝大廳選的（房主卡丁車、客戶端山豬）', cars[0] === 'kart' && cars[you] === 'boar', JSON.stringify(cars));
+  ok('2 全員普通卡丁車起跑', cars[you] === 'kart' && Object.values(cars).every(c => c === 'kart'), JSON.stringify(cars));
 
   const simT = () => h.evaluate(() => Q._debug().st?.t || 0);
   // 接回＝客戶端在比賽畫面、原位子，而且剛處理過一筆比斷線解除時房主時間 T 還新的畫面（斷線前在路上的舊畫面不算）
@@ -152,6 +150,7 @@ const driveClient = () => {
   const idx = new Map(); hostTx.forEach((d, i) => { if (!idx.has(d.h)) idx.set(d.h, []); idx.get(d.h).push(i); });
   let prev = -1, bad = 0; const got = new Set();
   for (const d of cliRx) { const i = (idx.get(d.h) || []).find((j) => j > prev); if (i === undefined) bad++; else { got.add(i); prev = i; } }
+  ok('4a 客戶端收到三處行穿線、移動行人和換乘坐騎', cliRx.every(d => d.cross === 3) && cliRx.some(d => d.walking) && cliRx.some(d => d.mounted));
   ok('5 客戶端收到的畫面跟房主送出的逐字相同、依序、不重複', cliRx.length > 1000 && bad === 0, `收到 ${cliRx.length} 筆／房主送 ${hostTx.length} 筆，對不上 ${bad}`);
   const lastAt = Math.max(...cliRx.map((d) => d.at)) - 300, outside = (d) => d.at <= lastAt && !wins.some((w) => d.at >= w.start - 300 && d.at <= w.rec);
   const miss = hostTx.map((d, i) => [d, i]).filter(([d, i]) => !d.to && outside(d) && !got.has(i));

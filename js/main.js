@@ -254,8 +254,9 @@
   const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
 
   function renderSelectMap() {
-    const kart = selectedGame === 'kart', map = Q.MAPS[kart ? MODES.kart.map : cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
+    const kart = selectedGame === 'kart', map = kart ? { url: Q.CHAPTERS[0].preview, thumb: Q.CHAPTERS[0].preview } : Q.MAPS[cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
     const pop = selectedGame === 'pop';
+    preview.classList.toggle('kart-preview', kart);
     $('#optMap').hidden = pop || kart;   // 爆爆樂、卡丁車的場地固定
     if (pop) {
       current.hidden = true; preview.classList.add('pop-preview'); preview.style.backgroundImage = '';
@@ -342,6 +343,7 @@
   function begin(state, coop, chIn, popIn) {
     if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
     st = state; acc = 0; tick = 0; prevF = null; clearTimeout(resultTimer); resultTimer = null;
+    watch.clear(); kartBeat = '';
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
     const ch = state ? state.ch : chIn, intro = $('#bossIntro'), pop = !!state?.pop || ch === POP_CH || popIn === 1;
     if (ch === undefined && !(state ? state.coop : coop)) loot = null;
@@ -361,7 +363,7 @@
     intro.hidden = pop ? cIdx === undefined : !(state ? state.coop || ch !== undefined : coop || chIn !== undefined);   // 獨立爆爆樂不顯示
     if (!intro.hidden) {
       const C = Q.CHAPTERS[cIdx], sub = C ? Q.STORY.ch[cIdx] : '';
-      if (kartOnly()) intro.replaceChildren(MODES.kart.name + '　', el('b', '', C.place));
+      if (C?.k === 'kart') intro.replaceChildren(el('b', '', C.startTitle));
       else if (!C) intro.replaceChildren('最終魔王　', el('b', '', '凱哥'));
       else intro.replaceChildren((C.k === 'boss' ? '最終魔王' : C.title) + '　', el('b', '', Q.STORY.chName[cIdx]), ...(sub ? [el('small', '', sub)] : []));
       intro.style.animation = 'none'; void intro.offsetWidth; intro.style.animation = '';
@@ -1186,6 +1188,18 @@
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
   const assetVersion = new URL(document.currentScript.src).search;
   let kMap = null, kSay = null;   // kSay：狀態廣播（上一格的狀態、目前喊的那句、喊到什麼時候）
+  // 只在這台裝置記錄每個分割視窗的跟拍對象。輸入、獎勵與排名仍然屬於原玩家。
+  const watch = new Map();
+  let kartBeat = '';
+  Q.kartCamera = (s, self, next = false) => {
+    if (!self.fin || s.over) { watch.delete(self.slot); return self; }
+    const live = s.fighters.filter(f => !f.fin && !f.gone).sort((a, b) => Number(!!a.cpu) - Number(!!b.cpu) || a.slot - b.slot);
+    if (!live.length) return self;
+    const old = live.findIndex(f => f.slot === watch.get(self.slot));
+    const target = live[old < 0 ? 0 : (old + Number(next)) % live.length];
+    watch.set(self.slot, target.slot);
+    return target;
+  };
   function kartHud(s) {
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
     const key = 'kart:' + s.fighters.map((f) => f.slot + ':' + f.c).join(',');
@@ -1199,6 +1213,12 @@
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
       el('p', 'kWarn', ''), el('p', 'kCar', ''));   // 前方事件／坐騎盲盒預警、自己載具的狀態
+      meSlots(s).forEach((slot, i) => {
+        const b = el('button', 'kWatch', '');
+        b.type = 'button'; b.dataset.slot = slot; b.hidden = true;
+        if (meSlots(s).length > 1 && !i) b.classList.add('upper');
+        box.append(b);
+      });
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
@@ -1211,10 +1231,20 @@
     if (!document.body.classList.contains('kartOn')) Q.resetTouch();
     document.body.classList.add('kartOn');
     for (const li of box.querySelector('.kRank').children) { const f = s.fighters.find((x) => x.slot === +li.dataset.slot); if (f) { li.style.order = f.rank; setTxt(li.firstChild, String(f.rank)); if (li.dataset.r !== String(f.rank)) li.dataset.r = f.rank; } }   // data-r：前三名號碼金銀銅
+    for (const b of box.querySelectorAll('.kWatch')) {
+      const self = s.fighters.find(f => f.slot === +b.dataset.slot);
+      const target = self && Q.kartCamera(s, self);
+      b.hidden = target === self;
+      if (b.hidden) continue;
+      const many = s.fighters.filter(f => !f.fin && !f.gone).length > 1;
+      b.disabled = !many;
+      setTxt(b, '觀戰 ' + Q.nameOf(target.c) + (many ? '　切換 ›' : ''));
+      b.onclick = () => Q.kartCamera(s, self, true);
+    }
     const rt = F.fin || (s.intro > 0 ? 0 : s.t), cs = Math.floor(rt * 100);   // 計時（分:秒:百分秒），完賽就停在完賽時間
     setTxt(box.querySelector('.kTime'), [Math.floor(cs / 6000), Math.floor(cs / 100) % 60, cs % 100].map((v) => String(v).padStart(2, '0')).join(':'));
     setTxt(box.querySelector('.kSpeed span'), (Math.abs(F.v || 0) * 3.6).toFixed(1));
-    setTxt(box.querySelector('.kLap'), F.fin ? `完賽！護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `${Q.trackLap(F.prog)}/${KC.laps}圈`);
+    setTxt(box.querySelector('.kLap'), F.fin ? s.cx ? `完賽 第${F.place}名` : `完賽！護盾 +${Math.round((KC.bonus[F.place - 1] || 0) * 100)}%` : `${Q.trackLap(F.prog)}/${KC.laps}圈`);
     const I = F.it && (Q.KITEMS[F.it] || Q.CHAOS_ITEMS?.[F.it]), ki = box.querySelector('.kItem');   // 道具格：有道具才亮；加速格：存滿的格子全藍、正在充的那格照比例
     const itemPic = I ? `art/ui/i_${F.it}.webp${assetVersion}` : '';
     const cxs = s.cx, kw = box.querySelector('.kWarn'), kc = box.querySelector('.kCar');
@@ -1229,6 +1259,12 @@
       const d = Math.min(...cxs.mb.filter((b) => !(b.t > 0)).map((b) => (b.s - here + L) % L));
       if (d < 70) warn = `🎁 ${Math.round(d)} 公尺 坐騎盲盒！`;
     }
+    const mine = meSlots(s);
+    const crash = cxs && [...cxs.ev, ...cxs.cross].find(e => e.fellAt != null && mine.includes(e.hitBy) && s.t - e.fellAt < 2.8);
+    if (F.fin) warn = '';
+    if (crash && s.t - crash.fellAt < .56) warn = '';
+    else if (crash) warn = crash.down ? '厚 你怎麼開這麼快' : crash.side > 0 ? '你怎麼開車的' : '要禮讓行人欸';
+    kw.classList.toggle('scold', !!crash);
     setTxt(kw, warn); kw.hidden = !warn;
     // 狀態廣播：狀態「一變」才用口語短句喊一次、2.6 秒後收掉；常駐的體力／野性改顯示在下方速度表的量條
     const V = cxs && Q.VEHICLES[F.car], now = performance.now();
@@ -1247,7 +1283,7 @@
       if (say) { kSay.t = say; kSay.until = now + 2600; setTxt(kc, say); kc.style.animation = 'none'; void kc.offsetWidth; kc.style.animation = ''; }
     }
     kSay = { ...(kSay || {}), p: cur };
-    kc.hidden = !(kSay.until > now);
+    kc.hidden = F.fin || !!crash || !(kSay.until > now);
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     const kn = box.querySelector('.kNitro');   // 量條：卡丁車＝兩格氮氣；步輪車＝體力（兩格各 50）；山豬＝野性亮／收韁暗；神轎沒有
     setTxt(kn.firstChild, !V || V.v === 'nitro' ? 'N₂O' : V.sta ? '體力' : V.v === 'tame' ? (F.wild ? '野性' : '收韁') : '神轎');
@@ -1278,7 +1314,10 @@
       g.beginPath(); g.arc(M.ox + f.x * M.k, M.oz - f.z * M.k, f === F ? 16 : 10, 0, 7);
       g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();
     }
-    const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.ceil(s.intro - 1e-6)) : '') : s.t < E.go ? '開始！' : '';
+    const E = Q.BOSS.entry, cnt = s.intro > 0 ? (s.intro <= E.count ? String(Math.max(1, Math.ceil(s.intro - 1e-6))) : '') : s.t < E.go ? '開始！' : '';
+    // 與顯示同一拍，包含客戶端快照，避免事件及畫面各播一次。
+    if (cnt && cnt !== kartBeat) Q.sfx('kcount', { n: Number(cnt) || 0 });
+    kartBeat = cnt;
     setTxt($('#gameText'), cnt || `第 ${F.place || F.rank} 名！`);
     $('#gameText').hidden = !cnt && !s.over;
   }

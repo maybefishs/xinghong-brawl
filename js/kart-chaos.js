@@ -56,7 +56,8 @@ window.Q = window.Q || {};
     // 2：大廳每人選載具（客戶端送 {t:'car'}，舊版不會送）
     // 3：合成一版、大廳不選載具；快照多坐騎盲盒 cx.mb，載具會在比賽中變
     // 4：神轎、路邊信徒 cx.pray、8+9 攔轎事件
-    V: 4,
+    // 5：三座路口、騎士翻車時間與連撞、坡道物理
+    V: 5,
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
     // 合法載具名：只認字串、Q.VEHICLES 自己的鍵（constructor 等原型鍵、陣列都不算）。選單、大廳、開局共用
     isCar: (k) => typeof k === 'string' && Object.hasOwn(Q.VEHICLES, k),
@@ -80,7 +81,11 @@ window.Q = window.Q || {};
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;
       const mb = this.mountRows().flatMap((s, row) => Q.KMOUNT.lat.map((lat) => { const p = Q.trackPt(s, lat); return { row, s, x: p.x, y: p.y, z: p.z, t: 0 }; }));
-      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {} };
+      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {},
+        cross: Q.TRACK.crossings.map((s, i) => {
+          const side = i % 2 ? -1 : 1;
+          return { s, side, lat: side * (HW() + 0.8), speed: 0, steps: 0, wait: 0 };
+        }) };
       let i = 0;
       for (const f of st.fighters) {
         const want = f.cpu && f.team === 1 && opt.cars ? opt.cars[i++ % opt.cars.length] : opt.car;
@@ -219,6 +224,7 @@ window.Q = window.Q || {};
         const f = fs.find((g) => !g.gone && !g.fin && !(g.mcd > 0) && (b.x - g.x) ** 2 + (b.z - g.z) ** 2 < Q.KMOUNT.r ** 2 && Math.abs(g.y - b.y) < 2);
         if (f) { b.t = Q.KMOUNT.respawn; this.mount(st, f); }
       }
+      for (const p of c.cross) this.crosswalk(st, p);
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
@@ -237,9 +243,11 @@ window.Q = window.Q || {};
         let r = rand(st) * kinds.reduce((a, [, E]) => a + E.pri, 0), pick = kinds[0];
         for (const kv of kinds) if ((r -= kv[1].pri) < 0) { pick = kv; break; }
         const [k, E] = pick, s = f.prog + Math.max(D.ahead, Math.max(0, f.v) * (E.warn + 0.5) + 10);
-        if (!this.safe(s, (E.len || 10) + 6)) continue;
+        const local = s - (Q.trackLap(s) - 1) * Q.trackPath.L;
+        if (!this.safe(s, (E.len || 10) + 6) || c.cross.some(p => local < p.s + 16 && local + (E.len || 0) > p.s - 16)) continue;
         const side = rand(st) < 0.5 ? -1 : 1, p = Q.trackPt(s, side * (HW() + 1.5));
         const e = { id: ++c.n, k, s, lat: side * (HW() + 1.5), x: p.x, y: p.y, z: p.z, h: p.h, born: t, t0: t + E.warn, t1: t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side, pass: [] };
+        if (k === 'sanbao') e.speed = (HW() + 1.5) / Math.max(1, Math.min(2.5, (s - f.prog) / Math.max(6, f.v) - E.warn));
         c.ev.push(e); c.ccd[k] = t + E.cd; c.gcdT = t + D.gcd; c.used++; c.laps[lap] = (c.laps[lap] || 0) + 1; c.caff[f.slot] = t;
         log(st, { k, id: e.id, from: -1, dep: 0, who: f.slot });
         return;
@@ -267,28 +275,71 @@ window.Q = window.Q || {};
       return true;
     },
     // ===== 各事件規則（預警期間只顯示，不影響任何車）=====
+    // 同一個實體路口供三圈共用。靠近才起步，過街途中即使車離開也會走完。
+    crosswalk(st, p) {
+      const edge = HW() + 0.8;
+      if (p.fellAt != null) {
+        if (st.t - p.fellAt < 3) return;
+        p.side = -p.side; p.lat = p.side * edge; p.wait = st.t + 1;
+        delete p.fellAt; delete p.hitBy; return;
+      }
+      if (st.t < p.wait) return;
+      let near = Infinity;
+      for (const f of st.fighters) {
+        if (f.gone || f.fin) continue;
+        const ahead = p.s - (f.prog - (Q.trackLap(f.prog) - 1) * Q.trackPath.L);
+        if (ahead >= -2) near = Math.min(near, ahead);
+      }
+      if (!p.speed && near > 76) return;
+      p.speed = near < 26 || p.speed > 2 ? 4.8 : 1.4;
+      p.steps += p.speed * DT;
+      p.lat -= p.side * p.speed * DT;
+      if (p.lat * p.side <= -edge) {
+        p.side *= -1; p.lat = edge * p.side; p.speed = 0; p.wait = st.t + 1.6;
+        return;
+      }
+      const a = Q.trackPt(p.s, p.lat);
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || Math.abs(f.y - a.y) > 1.6 || Math.hypot(f.x - a.x, f.z - a.z) > Q.KART.r + 0.48) continue;
+        p.hitBy = f.slot; p.fellAt = st.t; p.speed = 0;
+        Object.assign(f, { v: 0, kx: 0, kz: 0, boost: 0, bolt: 0, rush: 0, dc: 0, dr: 0, stopUntil: st.t + 1.2 });
+        fx(st, 'kwall', f, f.slot);
+        break;
+      }
+    },
+    // 翻車當下只波及緊鄰車，之後車輛直接碰到倒車才會受影響，每車最多一次。
+    pileup(st, e, first) {
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || e.hit.includes(f.slot) || Math.abs(f.y - e.y) > 1.6) continue;
+        const a = first || e, dx = f.x - a.x, dz = f.z - a.z, dist = Math.hypot(dx, dz);
+        if (dist > (first ? Q.KART.r * 2 + 0.6 : 1.6)) continue;
+        e.hit.push(f.slot);
+        const block = f.ksh > 0;
+        Q.kHit(st, f);
+        if (!block && dist) { f.kx += 5 * dx / dist; f.kz += 5 * dz / dist; }
+      }
+    },
     sanbao(st, e) {
       if (st.t < e.t0) return;
       const W = HW() + 1.5, R = 1.5;
-      if (e.down) {   // 摔車：原地變路障，撞到掉速被推開
-        for (const f of st.fighters) {
-          if (f.gone || f.fin || (f.x - e.x) ** 2 + (f.z - e.z) ** 2 > R * R) continue;
-          const d = Math.hypot(f.x - e.x, f.z - e.z) || 1; f.kx += (f.x - e.x) / d * 4; f.kz += (f.z - e.z) / d * 4;
-          if (!(f.wall > 0)) { f.v *= 0.5; f.wall = 0.4; fx(st, 'kwall', f, f.slot); }
-        }
-        return;
-      }
-      e.lat -= e.side * 3.2 * DT;   // 慢慢橫越馬路
+      if (e.down) return this.pileup(st, e);
+      // s 固定，僅改道路法向座標，車頭不隨玩家位置偏轉。
+      e.lat -= e.side * (e.speed || 3.2) * DT;
       const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z;
       if (Math.abs(e.lat) > W && Math.sign(e.lat) === -e.side) { e.t1 = st.t; return; }
       for (const f of st.fighters) {
-        if (f.gone || f.fin || Math.abs(f.y - e.y) > 2) continue;
+        if (f.gone || f.fin || f.fly || Math.abs(f.y - e.y) > 2) continue;
         const d = Math.hypot(f.x - e.x, f.z - e.z);
         if (d < R) {
-          if (f.bolt > 0 && f.boltFrom !== undefined && this.chainOK(st, f.boltDep + 1)) {   // 連鎖：暴衝山豬撞倒三寶
-            e.down = true; e.t1 = st.t + 3; e.dep = f.boltDep + 1; this.chain(st, 'fall', f.boltFrom, e.dep, f.slot); fx(st, 'kfall', e, f.slot); return;
+          Object.assign(e, { down: true, fellAt: st.t, hitBy: f.slot, hit: [f.slot], t1: st.t + 3 });
+          if (f.bolt > 0 && f.boltFrom !== undefined && this.chainOK(st, f.boltDep + 1)) {
+            e.dep = f.boltDep + 1; this.chain(st, 'fall', f.boltFrom, e.dep, f.slot);
+          } else {
+            Q.kHit(st, f);
+            log(st, { k: 'fall', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
           }
-          Q.kHit(st, f); e.down = true; e.t1 = st.t + 3; fx(st, 'kfall', e, f.slot); log(st, { k: 'fall', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot }); return;
+          fx(st, 'kfall', e, f.slot);
+          return this.pileup(st, e, f);
         }
         if (d < Q.KDIR.near[1] && d > Q.KDIR.near[0] && !e.pass.includes(f.slot)) {   // 驚險閃過：給一點獎勵
           e.pass.push(f.slot);
@@ -355,6 +406,13 @@ window.Q = window.Q || {};
           const me = Q.trackNear(f.x, f.z, f.ti).lat, away = e.lat > me ? K.R : K.L;   // 往騎士的另一邊閃
           if (Math.abs(e.lat - me) < 4) bits = (bits & ~(K.L | K.R)) | away;
         }
+      }
+      for (const p of c.cross) {
+        const d = p.s - (f.prog - (Q.trackLap(f.prog) - 1) * Q.trackPath.L);
+        if (!p.speed || d < 1 || d > 16 || f.v < 3) continue;
+        const lane = Q.trackNear(f.x, f.z, f.ti).lat, target = p.lat - p.side * p.speed * d / f.v;
+        if (Math.abs(target - lane) < 2 && Math.abs(lane) < HW() - 2)
+          bits = (bits & ~(K.L | K.R)) | (target > lane ? K.R : K.L);
       }
       if (V.sta) {
         if (f.sta < 12) m.rest = true; else if (f.sta > 45) m.rest = false;

@@ -378,6 +378,13 @@ window.Q = window.Q || {};
     kjump: () => { tone(300, 900, 0.35, 'triangle', 0.12); hiss(0.9, 0.18, 500, 3500, 'bandpass', 0, 1); },   // 起飛：上揚＋風聲
     kland: () => { tone(100, 40, 0.22, 'sine', 0.4); hiss(0.16, 0.25, 900, 200, 'lowpass'); },
     kfin: () => SFX.win(),
+    kcount: ({ n }) => {
+      const hz = n ? 660 : 1320, duration = n ? 0.18 : 0.56;
+      tone(hz, hz, duration, 'square', 0.13);
+      tone(hz * 1.5, hz * 1.5, duration, 'sine', 0.1);
+      if (!n) tone(165, 660, 0.32, 'triangle', 0.18);
+    },
+    kfall: () => { hiss(0.18, 0.15, 2400, 320, 'bandpass'); tone(380, 88, 0.28, 'triangle', 0.16); },
     kitem: () => { tone(660, 990, 0.08, 'triangle', 0.1); tone(990, 1320, 0.1, 'triangle', 0.08, 0.08); },   // 吃到道具箱
     kbless: () => { chime([72, 76, 79], 0.07, 'sine', 0.08, 0.5); tone(1568, 1568, 0.6, 'sine', 0.04); },   // 神轎到了信徒面前：叮～
     kgang: () => { tone(160, 90, 0.35, 'square', 0.12); hiss(0.3, 0.12, 800, 300, 'lowpass'); },   // 8+9 攔轎：咚

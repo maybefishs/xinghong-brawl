@@ -221,7 +221,7 @@ window.Q = window.Q || {};
       page: () => [el('div', 'cpArt karts', ...['f', 'fl', 'l', 'br', 'b'].map((v) => img(`art/kart/${charId(c)}-${v}.webp`))), el('div', 'cpTx', el('h3', '', `${Q.CHARS[c].def}的專屬卡丁車`), el('p', '', '玩命關頭與劇情第一章使用。頭大車小的 Q 版造型，五個角度一次看。'), el('p', 'usage', `冠軍 ${P().stats.kart.champ} 次（全角色合計）`))] })) },
     { k: 'scenes', n: '遊戲場景', items: [
       ...Q.MAPS.map((m, i) => ({ id: 'm' + i, n: m.name, pic: m.thumb, open: () => true, page: () => simple(m.url, m.name, '星鴻快打可以選的對戰地圖。') })),
-      { id: 'track', n: '彰化街區・八卦山', pic: 'art/kart/cover.webp', open: () => true, page: () => simple('art/kart/cover.webp', '彰化街區・八卦山', '玩命關頭的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
+      { id: 'track', n: Q.CHAPTERS[0].place, pic: Q.CHAPTERS[0].preview, open: () => true, page: () => simple(Q.CHAPTERS[0].preview, Q.CHAPTERS[0].place, '玩命關頭的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
       { id: 'popmap', n: '星鴻爆爆樂', pic: 'art/pop/cover.webp', open: () => true, page: () => simple('art/pop/cover.webp', '星鴻爆爆樂', '水球對戰的格子地圖，炸箱子撿道具。') },
     ] },
     { k: 'items', n: '技能與道具', items: [

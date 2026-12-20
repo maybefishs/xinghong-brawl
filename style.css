@@ -13,6 +13,8 @@
   gap: var(--s2); align-items: center; text-align: start; }
 .pop-menu-art { grid-column: span 8; aspect-ratio: 16 / 9; width: 100%; min-width: 0; border-radius: var(--s2); border: 4px solid var(--ink);
   background: var(--pop-ink) var(--mode-cover, var(--pop-cover, linear-gradient(140deg, #326e75, #142c31))) center / cover no-repeat; }
+#mapPreview.kart-preview { grid-area: 1 / 1 / -1 / -1; background-size: cover; }
+#mapPreview.kart-preview img { object-fit: cover; }
 #mapPreview.pop-preview { grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: minmax(0, 1fr) auto;
   background-color: var(--pop-ink); }
 #mapPreview.pop-preview img { position: static; grid-row: 1; min-height: 0; object-fit: contain; }
@@ -1221,6 +1223,13 @@ body.kartOn .keysBtn { top: var(--s2); left: calc(var(--s2) + 40px + var(--s1));
 .kWarn, .kCar { position: absolute; left: 50%; translate: -50% 0; margin: 0; width: max-content; max-width: calc(100vw - 128px); text-align: center; font-weight: 900; pointer-events: none; }
 .kWarn { top: 96px; padding: 8px 24px; border-radius: 8px; color: #23222e; font-size: 1.25rem; background: #ffd54f; box-shadow: 0 4px 0 #0006;
   border: 8px solid transparent; border-image: repeating-linear-gradient(45deg, #23222e 0 8px, #ffd54f 8px 16px) 8; animation: kWarnPulse .8s ease-in-out infinite alternate; }
+.kWarn.scold { background: #fff9e8; border: 4px solid var(--ink); border-radius: 24px; animation: none; }
+.kWarn.scold::after { content: ""; position: absolute; top: 100%; left: 33%; border: 8px solid transparent; border-top-color: var(--ink); }
+.kWatch { position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0;
+  padding: 8px 16px; min-height: 48px; color: #172033; font-size: 1rem; font-weight: 900; background: #ffda5a;
+  border: 4px solid var(--ink); border-radius: 24px; box-shadow: 0 4px var(--ink); pointer-events: auto; touch-action: manipulation; }
+.kWatch.upper { bottom: calc(50% + 8px); }
+body.kartOn:has(.kWatch:only-of-type:not([hidden])) :is(#touch, .kSpd, .kItem) { display: none; }
 @keyframes kWarnPulse { to { scale: 1.06; } }
 .kCar { position: fixed; top: 168px; max-width: min(480px, calc(100vw - 384px)); text-wrap: balance;   /* 預警條下面、畫面中間 kpop 大字上面；夾在名次表和小地圖中間，太長就折兩行 */
   font-size: 1.563rem; line-height: 1.25; font-style: italic; letter-spacing: .04em; color: #ffe14a;
