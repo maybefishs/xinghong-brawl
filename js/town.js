@@ -740,7 +740,7 @@ window.Q = window.Q || {};
     const box = $('#townIntro'), c = box.querySelector('canvas'), x = c.getContext('2d'), src = new Image();
     box.hidden = false; src.src = 'art/meta/world.webp';
     let k = 0, done = false;
-    const finish = () => { if (done) return; done = true; box.hidden = true; introDone = true; say('小米', ['哇！你們真的來了！', '我是小米，這座小鎮的管理員。劇情通關之後，這塊地就交給星鴻夥伴們了。',
+    const finish = () => { if (done) return; done = true; box.hidden = true; introDone = true; say('小米', ['哇！你們真的來了！', '我是小米，這座小鎮的管理員。這塊地現在交給星鴻夥伴們了，想怎麼蓋就怎麼蓋！',
       '原本的 3D 世界是競技和冒險；這裡是大家一起生活、一起蓋房子的地方。', '廣場往左上走就是星鴻辦公室。出鎮後採點木材和石頭，打開背包就能合成工具。'], true); };
     box.querySelector('button').onclick = (e) => { e.stopPropagation(); finish(); Q.store.set('qsj.townIntro', '1'); };
     const steps = [160, 96, 64, 40, 24, 16];

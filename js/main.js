@@ -1147,6 +1147,12 @@
   });
   $('#invNo').onclick = () => { $('#invBox').hidden = true; };
   $('#invYes').onclick = () => { $('#invBox').hidden = true; joinCode($('#invBox').dataset.r); };
+  // 玩命關頭開場操作提示：N₂O 鍵依載具不同（普通車加速、步輪車衝刺、山豬切換野性；同機雙人同一台），文字跟 kCar 狀態列同一個來源 Q.VEHICLES[].v
+  const kHintText = (car) => {
+    const act = { sprint: '衝刺', tame: '切換野性' }[Q.VEHICLES[car]?.v] || '加速';
+    return Q.isTouch ? `左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 鍵${act}，左邊是道具和倒車（按住會先煞停再倒退）。`
+      : `${pk(0, 'U')}／${pk(0, 'D')} 前進、倒車　${pk(0, 'L')} ${pk(0, 'R')} 轉向　${pk(0, 'J')} 甩尾　${pk(0, 'V')} ${act}　${pk(0, 'A')} 道具　（P2：${mv(1)}、${pk(1, 'J')}、${pk(1, 'V')}、${pk(1, 'A')}）`;
+  };
   const pk = (p, a) => Q.keys.txt(p, a)[0], mv = (p) => { const l = Q.keys.txt(p, 'U', 'L', 'D', 'R'); return l.join(l.some((s) => s.length > 1) ? ' ' : ''); };   // 目前按鍵的顯示名（設定頁可改）
   // 電腦版左上「⌨」操作說明：打開時依目前這關（格鬥／卡丁車／敲門）列出按鍵（按鍵對應在 io.js 的 MAP）
   let keysView = null;
@@ -1212,8 +1218,7 @@
       el('div', 'kItem', el('img', 'ic'), el('span', 'nm', '')),
       el('div', 'kSpd', el('div', 'kNitro', 'N₂O', el('i', '', ''), el('i', '', '')), el('b', 'kSpeed', el('span', '', ''), el('small', '', 'km/h'))),
       el('p', 'kWarn', ''), el('p', 'kCar', ''),   // 混亂版：前方事件預警、自己載具的狀態
-      el('div', 'kHint', Q.isTouch ? '左手左右轉，右手按住 DRIVE 前進，往外滑到左右外圈就往那邊甩尾。上方 N₂O 加速，左邊是道具和倒車（按住會先煞停再倒退）。'
-        : `${pk(0, 'U')}／${pk(0, 'D')} 前進、倒車　${pk(0, 'L')} ${pk(0, 'R')} 轉向　${pk(0, 'J')} 甩尾　${pk(0, 'V')} 加速　${pk(0, 'A')} 道具　（P2：${mv(1)}、${pk(1, 'J')}、${pk(1, 'V')}、${pk(1, 'A')}）`));
+      el('div', 'kHint', kHintText()));
       if (!kMap) {   // 小地圖的賽道線只算一次
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
@@ -1242,6 +1247,7 @@
     const V = cxs && Q.VEHICLES[F.car], vk = Q.isTouch ? 'N₂O 鍵' : pk(0, 'V');   // 依設定頁的按鍵
     const ct = !V ? '' : V.sta ? `${V.ic} 體力 ${Math.round(F.sta)}${F.pant > 0 ? '，喘不過氣' : ''}　${vk} 衝刺` : V.v === 'tame' ? `${V.ic} ${F.wild ? '野性：會追豬肉' : '收韁：不追肉、較慢'}　${vk} 切換` : '';
     setTxt(kc, ct); kc.hidden = !ct;
+    setTxt(box.querySelector('.kHint'), kHintText(cxs && F.car));
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
     if (Q.isTouch) {

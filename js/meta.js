@@ -195,7 +195,6 @@ window.Q = window.Q || {};
 
   // ===== 星鴻圖鑑 =====
   // 每個分類的項目：{ id, n 名稱, pic 圖, open(p) 解鎖條件, page() 內頁 }；沒解鎖顯示剪影＋問號，不露劇情
-  const kartOpen = (p) => Q.kaiOpen() || p.stats.kart.games > 0 || p.story.ch >= 1;
   const skillRow = (c, k, s, nm, d) => el('li', '', img(`art/ui/${charId(c)}_${k}.webp`), el('b', '', nm), el('span', '', d));
   function charPage(c) {
     const C = Q.CHARS[c], S = P().stats.chars[c] || { games: 0, wins: 0 };
@@ -218,18 +217,18 @@ window.Q = window.Q || {};
       { id: 'thought', n: '雜念', pic: 'art/pop/enemy-0.webp', sheet: 1, open: (p) => p.story.ch >= 3 || p.achv.pop_story_clear, page: () => simple('art/pop/enemy-0.webp', '雜念', '劇情第三章爆爆樂裡四處亂竄的雜念，用水球把它們全部清掉才能前進。') },
     ] },
     { k: 'karts', n: '專屬卡丁車', items: [...MAIN, Q.KAI].map((c) => ({ id: 'k' + c, n: Q.CHARS[c].def + '號', pic: `art/kart/${charId(c)}-fl.webp`,
-      open: (p) => kartOpen(p) && (c !== Q.KAI || Q.kaiOpen()),
+      open: () => c !== Q.KAI || Q.kaiOpen(),   // 12/20 起玩法全開放：卡丁車一開始就看得到，凱哥號仍跟著凱哥解鎖
       page: () => [el('div', 'cpArt karts', ...['f', 'fl', 'l', 'br', 'b'].map((v) => img(`art/kart/${charId(c)}-${v}.webp`))), el('div', 'cpTx', el('h3', '', `${Q.CHARS[c].def}的專屬卡丁車`), el('p', '', '玩命關頭與劇情第一章使用。頭大車小的 Q 版造型，五個角度一次看。'), el('p', 'usage', `冠軍 ${P().stats.kart.champ} 次（全角色合計）`))] })) },
     { k: 'scenes', n: '遊戲場景', items: [
       ...Q.MAPS.map((m, i) => ({ id: 'm' + i, n: m.name, pic: m.thumb, open: () => true, page: () => simple(m.url, m.name, '星鴻快打可以選的對戰地圖。') })),
-      { id: 'track', n: '彰化街區・八卦山', pic: 'art/kart/cover.webp', open: kartOpen, page: () => simple('art/kart/cover.webp', '彰化街區・八卦山', '玩命關頭的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
-      { id: 'popmap', n: '星鴻爆爆樂', pic: 'art/pop/cover.webp', open: (p) => Q.kaiOpen() || p.stats.pop.games > 0, page: () => simple('art/pop/cover.webp', '星鴻爆爆樂', '水球對戰的格子地圖，炸箱子撿道具。') },
+      { id: 'track', n: '彰化街區・八卦山', pic: 'art/kart/cover.webp', open: () => true, page: () => simple('art/kart/cover.webp', '彰化街區・八卦山', '玩命關頭的賽道：彰化市區一路衝上八卦山，跑 3 圈。') },
+      { id: 'popmap', n: '星鴻爆爆樂', pic: 'art/pop/cover.webp', open: () => true, page: () => simple('art/pop/cover.webp', '星鴻爆爆樂', '水球對戰的格子地圖，炸箱子撿道具。') },
     ] },
     { k: 'items', n: '技能與道具', items: [
       ...Q.ITEM_KEYS.map((k) => ({ id: 'i' + k, n: Q.ITEMS[k].n, pic: Q.ITEMS[k].img, open: (p) => p.story.ch >= 1 || p.story.clear, page: () => simple(Q.ITEMS[k].img, Q.ITEMS[k].n, Q.ITEMS[k].d, '劇情模式：打贏大亂鬥後依名次挑選。') })),
-      ...Object.keys(Q.KITEMS).map((k) => ({ id: 'k' + k, n: Q.KITEMS[k].n, pic: `art/ui/i_${k}.webp`, open: kartOpen, page: () => simple(`art/ui/i_${k}.webp`, Q.KITEMS[k].n, Q.KITEMS[k].d, '玩命關頭：撞破道具箱取得。') })),
+      ...Object.keys(Q.KITEMS).map((k) => ({ id: 'k' + k, n: Q.KITEMS[k].n, pic: `art/ui/i_${k}.webp`, open: () => true, page: () => simple(`art/ui/i_${k}.webp`, Q.KITEMS[k].n, Q.KITEMS[k].d, '玩命關頭：撞破道具箱取得。') })),
       ...Object.keys(Q.POP_ITEM_LABEL || {}).filter((k) => !['banana', 'tack', 'glove'].includes(k)).map((k) => ({ id: 'p' + k, n: Q.POP_ITEM_LABEL[k], pic: `art/pop/items-${k}.webp`,
-        open: (p) => p.stats.pop.games > 0, page: () => simple(`art/pop/items-${k}.webp`, Q.POP_ITEM_LABEL[k], '星鴻爆爆樂：炸開箱子撿到的道具。') })),
+        open: () => true, page: () => simple(`art/pop/items-${k}.webp`, Q.POP_ITEM_LABEL[k], '星鴻爆爆樂：炸開箱子撿到的道具。') })),
     ] },
     { k: 'story', n: '劇情插畫', items: [
       ['ch1', '第一章・彰化街區', (p) => p.story.ch >= 1 || p.achv.story_ch1], ['door/scene', '第二章・屋主家門口', (p) => p.story.ch >= 2], ['kai_door', '門後的神秘人', (p) => p.achv.egg_knock || p.story.ch >= 3],
