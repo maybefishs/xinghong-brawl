@@ -6,18 +6,19 @@ window.Q = window.Q || {};
   const K = Q.K, DT = Q.DT;
 
   // 載具：數值是對 Q.KART 的倍率；v＝加速鍵行為（nitro 氮氣、sprint 衝刺、tame 野性／收韁）
+  // 極速照 data.js Q.KART 的速度表（卡丁車 8 格）：步輪車 3、山豬 7、神轎 5
   Q.VEHICLES = {
     kart: { n: '普通卡丁車', ic: '🏎️', vmax: 1, acc: 1, turn: 1, offX: 0.55, mass: 1, spinX: 1, v: 'nitro',
       strong: '均衡、有氮氣', weak: '出路面掉速多', counter: '臨檢最容易被攔', road: '長直線' },
-    walker: { n: '步輪車', ic: '🦶', vmax: 1, acc: 1.5, turn: 1.25, offX: 0.85, mass: 0.8, spinX: 0.5, v: 'sprint',
+    walker: { n: '步輪車', ic: '🦶', vmax: 3 / 8, acc: 1.5, turn: 1.25, offX: 0.85, mass: 0.8, spinX: 0.5, v: 'sprint',
       sta: { max: 100, drain: 15, regen: 30, pant: 2.2, sprint: 35 },
       strong: '起步快、彎道靈活、草地不太掉速、打轉恢復快', weak: '沒有氮氣；踩太快體力掉得兇，用完會喘', counter: '長直線被甩開；山豬撞得飛', road: '連續彎、地下道' },
-    boar: { n: '山豬', ic: '🐗', vmax: 1.04, acc: 0.8, turn: 0.85, offX: 0.95, mass: 1.8, spinX: 0.8, v: 'tame',
+    boar: { n: '山豬', ic: '🐗', vmax: 7 / 8, acc: 0.8, turn: 0.85, offX: 0.95, mass: 1.8, spinX: 0.8, v: 'tame',
       lure: { r: 14, eat: 0.6, boost: 1.2 }, bolt: { t: 1.2, x: 1.3 },
       strong: '極速高、很重撞不開、野地照跑', weak: '看到肉會被拉走、哨音一響就暴衝', counter: '丟豬肉引開；收韁可不受吸引但變慢', road: '寬路、野地' },
     // 神轎：四個轎班抬著走，比步輪車快、比山豬慢，沒有體力；看到路邊膜拜的信徒就衝過去（方向盤沒用），到了給一點加速
-    jiao: { n: '神轎', ic: '🏮', vmax: 1.02, acc: 0.95, turn: 0.9, offX: 0.85, mass: 1.5, spinX: 0.7, v: 'none',
-      pray: { r: 30, x: 1.15, bless: 0.8 },
+    jiao: { n: '神轎', ic: '🏮', vmax: 5 / 8, acc: 0.95, turn: 0.9, offX: 0.85, mass: 1.5, spinX: 0.7, v: 'none',
+      pray: { r: 30, x: 7 / 5, bless: 0.8 },   // 衝向信徒：5 格 → 7 格
       strong: '比步輪車快、沒有體力問題、很重', weak: '看到路邊膜拜的信徒就失控衝過去', counter: '民生地下道前 8+9 攔轎，沒閃過被迫停下', road: '直線' },
   };
   // 事件：warn 預警秒數、ttl 生效後秒數、cd 冷卻、pri 優先、grp 互斥群組、cost 預算

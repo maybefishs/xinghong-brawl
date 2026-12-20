@@ -813,7 +813,7 @@ console.log('qi ok');
     for (const f of s.fighters) maxLat = Math.max(maxLat, Math.abs(Q.trackNear(f.x, f.z, f.ti).lat));
   }
   assert(s.over && s.fighters.every((f) => f.fin > 0 || f.prog > Q.trackPath.finish - .2 * Q.trackPath.L), 'everyone (nearly) finishes: t=' + s.t.toFixed(1));   // 道具、互撞會拉開差距：自己隊跑完 2 秒就收，後面的可能差一點點
-  assert(s.t > 85 && s.t < 155, 'race length ' + s.t.toFixed(1));
+  assert(s.t > 85 && s.t < 190, 'race length ' + s.t.toFixed(1));   // 2026-12-20 極速 24 → 20（玩家要求全部放慢、看得清楚）
   assert(walls <= 7 && maxLat < HW + KC.wall + 0.1, 'AI stays on track: walls ' + walls + ' maxLat ' + maxLat.toFixed(1));   // 2026-12-10 實測 30 個種子：6 台三圈共擦牆 2～6 次（原本 ≤3 只是剛好碰到好種子）；不出界由 maxLat 把關
   assert(s.fighters.map((f) => f.place).sort().join() === '1,2,3,4,5,6', 'unique places');
   const cr = Q.carryOut(s), me = s.fighters.find((f) => f.slot === 0), H = Q.hpMax(me);

@@ -889,7 +889,7 @@ window.Q = window.Q || {};
       const grip = f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast;
       const turn = tuning.turn * (cm ? cm.turn : 1) * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
-      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * (cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * (f.boost > 0 ? KC.boostX : 1), fric = off ? KC.offDec : KC.coast;
+      const off = Math.abs(n0.lat) > HW && !under(n0.s), vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)), fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
         f.boost = 0;

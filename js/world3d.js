@@ -1480,7 +1480,7 @@ window.Q = window.Q || {};
   }
   Q.kartPreload=(cs) => {
     for (const c of cs) for (const v of ['f','fl','l','b','br']) kartTex(c,v);
-    loadTrackArt();
+    loadTrackArt(); cxPrepare();   // 場景、街頭事件與坐騎第一幀：一打開玩命關頭選單就先載
   };
   const wrapA=(a) => Math.atan2(S(a),Cs(a));
   let kart=null; Q._kart=() => kart;
@@ -1697,7 +1697,7 @@ window.Q = window.Q || {};
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.copy(v).clampScalar(-h, h); v.sub(c).normalize().multiplyScalar(r).add(c); p.setXYZ(i, v.x, v.y, v.z); }
       g.computeVertexNormals(); return g;
     };
-    const boxGeo = rbox(1.3, 0.22), boxMat = new T.MeshStandardMaterial({ map: boxTex, emissive: '#ffffff', emissiveMap: boxTex, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, depthWrite: false });
+    const boxGeo = rbox(1.7, 0.28), boxMat = new T.MeshStandardMaterial({ map: boxTex, emissive: '#ffffff', emissiveMap: boxTex, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, depthWrite: false });
     const qMat = new T.SpriteMaterial({ map: qTex, transparent: true }), haloMat = new T.SpriteMaterial({ map: glowT, color: '#fff3b0', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
     const boxes = Q.kartBoxes.map((b) => {
       const m = new T.Group(), body = new T.Mesh(boxGeo, boxMat), q = new T.Sprite(qMat), halo = new T.Sprite(haloMat);
@@ -1819,7 +1819,8 @@ window.Q = window.Q || {};
       .then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
       .then(data => { cxSeats = data; })
       .catch(() => { cxSeats = {}; });
-    for (const angle of new Set(KV)) for (const [car, G] of Object.entries(CXGAIT)) for (const sfx of G.fr) cxImage(cxRoot + car + '-' + angle + sfx + '.webp');
+    // 先只載每個坐騎每個角度的第一幀；其他步態幀等有人騎上那種坐騎、畫到那一幀才載（cxRide 沒載到會先用第一幀）
+    for (const angle of new Set(KV)) for (const car of Object.keys(CXGAIT)) cxImage(cxRoot + car + '-' + angle + '.webp');
     for (const key of [ 'warn','scooter','scooter-down','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])
       cxImage(cxRoot + key + '.webp');
   }
@@ -1935,18 +1936,19 @@ window.Q = window.Q || {};
       cxPrepare();
       for (const e of cx.ev) {
         const E = Q.KEVENTS[e.k], warn = st.t < e.t0;
-        if (warn && blink) put('warn', '⚠️', e.x, e.y + 3.2, e.z, 1.6);
-        if (e.k === 'sanbao') put(e.down ? 'scooter-down' : 'scooter', e.down ? '💥' : '🛵', e.x, e.y, e.z, e.down ? 1.8 : 2.4);
-        else if (e.k === 'food') { if (st.t < e.t1) put('truck', '🚚', e.x, e.y, e.z, 3.2); }
-        else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 1.9));   // 兩種造型輪流
+        // 2026-12-20 街頭事件放大約 1.3 倍、預警牌更高更大：玩家反映一閃就過看不清楚
+        if (warn && blink) put('warn', '⚠️', e.x, e.y + 4.4, e.z, 2.4);
+        if (e.k === 'sanbao') put(e.down ? 'scooter-down' : 'scooter', e.down ? '💥' : '🛵', e.x, e.y, e.z, e.down ? 2.4 : 3.2);
+        else if (e.k === 'food') { if (st.t < e.t1) put('truck', '🚚', e.x, e.y, e.z, 4.2); }
+        else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 2.4));   // 兩種造型輪流
         else if (e.k === 'police') {
-          put('police', '🚓', e.x, e.y, e.z, 2.4);
+          put('police', '🚓', e.x, e.y, e.z, 3.2);
           const p = Q.trackPt(e.s - 16, e.lat);
           const limit = Math.round(E.limit * Q.KART.vmax * 3.6);
-          put('sign-limit', `限速 ${limit}`, p.x, p.y + 0.4, p.z, 3.2, limit);
+          put('sign-limit', `限速 ${limit}`, p.x, p.y + 0.4, p.z, 4.2, limit);
         }
       }
-      for (const m of cx.food) put('meat', '🍖', m.x, m.y, m.z, 1.6);
+      for (const m of cx.food) put('meat', '🍖', m.x, m.y, m.z, 2.2);
       for (const d of cx.pray || []) if (!(d.t > 0)) put('pray', '🙏', d.x, d.y, d.z, 2.2);   // 路邊膜拜的信徒（神轎到了就起身離開）
       // 坐騎盲盒：金紫色的圓角方塊（跟道具箱同形狀、大一點）＋裡面輪流亮山豬／步輪車徽章＋紫色光暈；被吃掉時藏起來
       const M = K3.mbM || (K3.mbM = []);
@@ -1963,7 +1965,7 @@ window.Q = window.Q || {};
         m.visible = !(b.t > 0);
         const ic = m.userData.icon, tex = cxSign('badge-' + Q.KMOUNT.mounts[Math.floor(t * 1.5 + j) % Q.KMOUNT.mounts.length]);
         ic.visible = !!tex; if (tex && ic.material.map !== tex) { ic.material.map = tex; ic.material.needsUpdate = true; }
-        m.userData.body.rotation.set(t * 0.6, t * 1.1 + j, 0); m.position.set(b.x, b.y + 1.2 + S(t * 2.6 + j) * 0.18, b.z);
+        m.userData.body.rotation.set(t * 0.6, t * 1.1 + j, 0); m.position.set(b.x, b.y + 1.6 + S(t * 2.6 + j) * 0.18, b.z);
       });
     }
     for (let i = n; i < pool.length; i++) pool[i].visible = false;
@@ -2021,7 +2023,7 @@ window.Q = window.Q || {};
       }
       o.spark.visible = !!f.dr; if (f.dr) { o.spark.material.color.set(f.dc >= KC.driftCharge ? '#ff6d00' : '#40c4ff'); o.spark.position.set(-fx * 1.1 + fz * f.dr * 0.8, 0.3, -fz * 1.1 - fx * f.dr * 0.8); o.spark.scale.setScalar(0.6 + Math.random() * 0.5); }
     }
-    K3.boxes.forEach((m, j) => { m.visible = !(st.kb && st.kb[j] > 0); m.userData.body.rotation.set(t * 0.7, t * 1.3 + j, 0); m.position.y = Q.kartBoxes[j].y + 1.1 + S(t * 3 + j) * 0.15; });
+    K3.boxes.forEach((m, j) => { m.visible = !(st.kb && st.kb[j] > 0); m.userData.body.rotation.set(t * 0.7, t * 1.3 + j, 0); m.position.y = Q.kartBoxes[j].y + 1.4 + S(t * 3 + j) * 0.15; });   // 箱子放大後抬高，轉起來不插進地面
     K3.arrowTex.offset.y = (t * 1.2) % 1;   // 加速板箭頭往前流
     const pool = (arr, n, tex, size) => { while (arr.length < n) { const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.center.set(0.5, 0); sp.scale.setScalar(size); s.add(sp); arr.push(sp); } arr.forEach((sp, i) => { sp.visible = i < n; }); return arr; };
     pool(K3.peels, (st.kp || []).length, K3.peelT, 1.2).forEach((sp, i) => { const p = st.kp[i]; if (p) sp.position.set(p.x, p.y, p.z); });

@@ -67,6 +67,8 @@
       ['select', 'online'].includes(id) && selectedGame === 'pop';
     document.body.classList.toggle('popMenuOn', popMenu);
     if (popMenu) Q.popView.preload();
+    // 玩命關頭：一進選單、選角、多人大廳就先下載賽道場景與坐騎圖，按開戰時大多已經在快取裡
+    if (['modeMenu', 'select', 'online', 'lobby'].includes(id) && (room?.game || selectedGame) === 'kart') Q.kartPreload?.([]);
     if (id !== 'battle' && $('#keysBox').matches(':popover-open')) $('#keysBox').hidePopover();
 
     if (['title', 'select', 'online', 'lobby', 'settings'].includes(id)) Q.setMap(room && !room.host && Q.okMap(room.map) ? room.map : cfg.map);   // 章節換過地圖：回選單換回玩家自己選的
@@ -1183,12 +1185,12 @@
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && (s.pop || f.team === 0)).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
   const assetVersion = new URL(document.currentScript.src).search;
-  let kMap = null;
+  let kMap = null, kSay = null;   // kSay：狀態廣播（上一格的狀態、目前喊的那句、喊到什麼時候）
   function kartHud(s) {
     const box = $('#hud'), KC = Q.KART, P = Q.trackPath, F = s.fighters.find((f) => f.slot === meSlots(s)[0]) || s.fighters[0], n = s.fighters.length;
     const key = 'kart:' + s.fighters.map((f) => f.slot + ':' + f.c).join(',');
     if (key !== hudKey) {
-      hudKey = key; box.classList.remove('many'); box.classList.add('kart');
+      hudKey = key; kSay = null; box.classList.remove('many'); box.classList.add('kart');
       const map = document.createElement('canvas'); map.className = 'kMap'; map.width = map.height = 320;
       box.replaceChildren(el('ol', 'kRank', ...s.fighters.map((f) => {
         const li = el('li', f.team === 0 ? 'me' : '', el('span', 'n', ''), Q.headEl(f.c, 32), el('span', 'nm', Q.nameOf(f.c)));
@@ -1220,19 +1222,39 @@
     if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
       const d = e.s - F.prog, E = Q.KEVENTS[e.k];
       if (e.k === 'gang' && F.car !== 'jiao') continue;   // 8+9 只攔神轎
-      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} 前方 ${Math.max(0, Math.round(d))} 公尺：${E.n}${e.k === 'police' ? `，限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'gang' ? '，從空隙鑽過去' : ''}`; break; }
+      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} ${Math.max(0, Math.round(d))} 公尺 ${E.n}！${e.k === 'police' ? `限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'gang' ? '鑽空隙！' : ''}`; break; }
     }
     if (!warn && cxs?.mb?.length) {   // 沒有事件時：前方 70 公尺內有還沒被吃掉的坐騎盲盒就提示
       const L = Q.trackPath.L, here = F.prog - (Q.trackLap(F.prog) - 1) * L;
       const d = Math.min(...cxs.mb.filter((b) => !(b.t > 0)).map((b) => (b.s - here + L) % L));
-      if (d < 70) warn = `🎁 前方 ${Math.round(d)} 公尺：坐騎盲盒，吃到隨機變山豬、步輪車或神轎`;
+      if (d < 70) warn = `🎁 ${Math.round(d)} 公尺 坐騎盲盒！`;
     }
     setTxt(kw, warn); kw.hidden = !warn;
-    const V = cxs && Q.VEHICLES[F.car], vk = Q.isTouch ? 'N₂O 鍵' : pk(0, 'V');   // 依設定頁的按鍵
-    const ct = !V ? '' : V.sta ? `${V.ic} 體力 ${Math.round(F.sta)}${F.pant > 0 ? '，喘不過氣' : ''}　${vk} 衝刺` : V.v === 'tame' ? `${V.ic} ${F.wild ? '野性：會追豬肉' : '收韁：不追肉、較慢'}　${vk} 切換` : V.pray ? `${V.ic} ${F.rush ? '看到信徒了！方向不聽使喚' : '轎班穩穩抬著走'}` : '';
-    setTxt(kc, ct); kc.hidden = !ct;
+    // 狀態廣播：狀態「一變」才用口語短句喊一次、2.6 秒後收掉；常駐的體力／野性改顯示在下方速度表的量條
+    const V = cxs && Q.VEHICLES[F.car], now = performance.now();
+    const gangHold = F.hold > 0 && F.car === 'jiao' && cxs?.ev.some((e) => e.k === 'gang' && Math.abs(e.s - F.prog) < 20);
+    const cur = { car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
+      lure: !!(V?.lure && F.wild && !(F.eat > 0) && cxs && Q.chaos.lureOf(s, F)), wild: !!F.wild, low: !!(V?.sta && F.sta < 30) };
+    if (kSay && !s.over) {
+      const p = kSay.p, on = (k) => cur[k] && !p[k];
+      // 變身、被 8+9 攔轎、起飛、落地、神明保佑：world3d 的 kpop 已經在畫面中間跳大字，這裡不重複喊
+      const say = cur.car !== p.car ? ''
+        : on('rush') ? '前方有信徒！轎班控制不住衝過去啦～' : on('lure') ? '是肉！山豬不聽騎士使喚啦！' : on('bolt') ? '哨子一響！山豬暴衝啦！'
+        : on('eat') ? '山豬埋頭狂吃，走不動啦…' : on('cop') ? '警察攔車！乖乖停一下～' : on('spin') ? '打滑啦！轉圈圈～'
+        : on('pant') ? '腳軟了！步輪車喘一下…' : on('low') ? '體力快沒了，省著點踩！'
+        : V?.v === 'tame' && cur.car === p.car && cur.wild !== p.wild ? (cur.wild ? '放野！山豬看到肉會衝' : '收韁！山豬乖乖的，但慢一點')
+        : cur.it && cur.it !== p.it ? `拿到${I?.n || '道具'}啦！` : '';   // 不再教按鍵（玩家嫌開場提示囉嗦）
+      if (say) { kSay.t = say; kSay.until = now + 2600; setTxt(kc, say); kc.style.animation = 'none'; void kc.offsetWidth; kc.style.animation = ''; }
+    }
+    kSay = { ...(kSay || {}), p: cur };
+    kc.hidden = !(kSay.until > now);
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
-    box.querySelectorAll('.kNitro i').forEach((e, i) => { const f = i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0; setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); });
+    const kn = box.querySelector('.kNitro');   // 量條：卡丁車＝兩格氮氣；步輪車＝體力（兩格各 50）；山豬＝野性亮／收韁暗；神轎沒有
+    setTxt(kn.firstChild, !V || V.v === 'nitro' ? 'N₂O' : V.sta ? '體力' : V.v === 'tame' ? (F.wild ? '野性' : '收韁') : '神轎');
+    kn.querySelectorAll('i').forEach((e, i) => {
+      const f = !V || V.v === 'nitro' ? (i < F.nb ? 1 : i === F.nb ? F.n || 0 : 0) : V.sta ? Math.min(1, Math.max(0, (F.sta - i * 50) / 50)) : V.v === 'tame' ? (F.wild ? 1 : 0) : 0;
+      setVar(e, 'f', f.toFixed(2)); e.classList.toggle('full', f >= 1); e.hidden = !!V?.pray;   // 神轎沒有加速鍵，只留「神轎」字樣
+    });
     if (Q.isTouch) {
       const pad = $('.kartPad'), id = Q.CHARS[F.c].id;
       if (pad.dataset.driver !== id) {   // 換駕駛：DRIVE 外圈帶自己角色的代表色

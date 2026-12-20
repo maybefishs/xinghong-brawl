@@ -274,7 +274,8 @@ window.Q = window.Q || {};
   // 第一章卡丁車（單位：公尺、秒）。前進／後退（自己踩油門）、左右轉、甩尾（放開時集滿就加速）、加速鍵（用氮氣格）、道具鍵
   Q.KART = {
     n: 6, laps: 3,                    // 補電腦到 n 台；跑幾圈
-    vmax: 24, acc: 9, drag: 5, brake: 24, coast: 4, rev: 7, revAcc: 8,   // 極速、加速、超速時減速、煞車、放開油門滑行減速、倒車極速與加速
+    // 2026-12-20 速度表（卡丁車＝8 格）：卡丁車 8、加速（氮氣／咖啡／加速帶／甩尾）+1、跳台飛天 +2；步輪車 3、山豬 7、神轎 5（衝信徒 +2）。一格 = vmax ÷ 8
+    vmax: 20, acc: 9, drag: 5, brake: 24, coast: 4, rev: 7, revAcc: 8,   // 極速、加速、超速時減速、煞車、放開油門滑行減速、倒車極速與加速
     slopeG: 18,                       // 坡度：上坡減速／下坡加速 = slopeG × 坡度
     nitro: { fill: 0.06, drift: 0.5, max: 2, t: 1.6 },   // 加速鍵：氮氣量表每秒自己漲 fill、甩尾中再多漲 drift；滿一格存一次（最多 max 次），按下加速 t 秒
     box: { r: 1.8, respawn: 3 },      // 道具箱：吃到的距離、被吃掉後幾秒長回來
@@ -284,7 +285,7 @@ window.Q = window.Q || {};
     turn: 1.9, turnV: 6, steerR: 8,   // 電腦以原本的轉速追路線
     driver: { turn: 2.35, turnV: 3.5, turnFast: 0.72, steerR: 11, steerReturn: 15, wallAlign: 4 },
     driftMin: 10, driftX: 1.45, driftCharge: 0.8, driftBoost: 1, // 甩尾：速度要超過 driftMin、轉向 ×driftX；甩滿 driftCharge 秒放開就加速 driftBoost 秒
-    boostX: 1.35, padBoost: 1.2,      // 加速時極速倍率；踩到加速板加速幾秒
+    boostAdd: 0.125, flyAdd: 0.25, padBoost: 1.2,   // 加速中極速 +1 格、跳台飛天中 +2 格（vmax 的比例，任何載具都是加同樣的格數）；踩到加速板加速幾秒
     offX: 0.55, offDec: 16,           // 開出路面：極速 ×offX，每秒多減 offDec
     wall: 10,                         // 路邊再出去 wall 公尺就是牆（撞到被推回來、掉速）
     jump: 9, jumpK: 0.06, airG: 18, airTurn: 0.6, landBoost: 0.8,   // 跳台：起跳速度 jump＋沿路速度×jumpK、飛行中重力 airG（比 g 小 → 滯空）、空中轉向倍率；落地送加速幾秒

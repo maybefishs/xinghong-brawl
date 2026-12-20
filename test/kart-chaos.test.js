@@ -11,7 +11,7 @@ const race = (seed, car = 'walker', watch) => {
   seedRandom(seed);
   const team = [{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }];
   const s = Q.chaos.init(Q.newChapter(team, 0, {}), { seed, car }), m = {}, seen = [];
-  for (let i = 0; i < 60 * 240 && !s.over; i++) {
+  for (let i = 0; i < 60 * 400 && !s.over; i++) {   // 2026-12-20 速度表放慢（步輪車 3／8），整場可能超過 4 分鐘
     const inp = {}; for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
     Q.step(s, inp); seen.push(...s.events.map((e) => e.k)); s.events = [];
     if (watch) watch(s);
@@ -29,7 +29,7 @@ test('一整場：預警、預算、連鎖深度、食物上限、全部完賽�
   const D = Q.KDIR, kinds = new Set();
   let maxFood = 0, maxLive = 0;
   for (const seed of [11, 22, 33, 44]) {
-    const { s } = race(seed, 'walker', (s) => {
+    const { s } = race(seed, 'kart', (s) => {   // 跟正式一樣從卡丁車出發，路上吃盲盒變坐騎
       maxFood = Math.max(maxFood, s.cx.food.length); maxLive = Math.max(maxLive, s.cx.ev.filter((e) => e.dep === 0).length);
       for (const e of s.cx.ev) assert.ok(e.t0 - e.born >= Q.KEVENTS[e.k].warn - 1e-9, '預警不足 ' + e.k);
     });
@@ -38,7 +38,8 @@ test('一整場：預警、預算、連鎖深度、食物上限、全部完賽�
     roots.forEach((l) => kinds.add(l.k));
     assert.ok(roots.length >= 3 && roots.length <= D.perRace, `seed ${seed} 事件數 ${roots.length}`);
     assert.ok(s.cx.clog.every((l) => l.dep <= D.chainDepth), '連鎖深度');
-    assert.ok(s.fighters.every((f) => f.fin > 0 || f.prog > Q.trackPath.finish - 0.35 * Q.trackPath.L), `seed ${seed} 有車卡住：` + s.fighters.map((f) => f.car + ':' + f.prog.toFixed(0)).join(' '));
+    // 2026-12-20 速度表：步輪車只有 3 格、神轎 5 格，騎到慢坐騎的車第一名完賽 25 秒後還差很遠是正常的；這裡只擋「卡住不動」
+    assert.ok(s.fighters.every((f) => f.fin > 0 || f.prog > Q.trackPath.finish * 0.5), `seed ${seed} 有車卡住：` + s.fighters.map((f) => f.car + ':' + f.prog.toFixed(0)).join(' '));
     const snap = Q.snapshot(s);
     for (const k of ['"rs"', '"clog"', '"ccd"', '"caff"', '"chains"']) assert.ok(!snap.includes(k), '快照不該帶 ' + k);
     assert.ok(JSON.parse(snap).cx.ev, '快照帶事件給客戶端畫');
