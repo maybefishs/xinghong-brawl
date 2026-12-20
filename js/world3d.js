@@ -1892,7 +1892,7 @@ window.Q = window.Q || {};
     if (!behind) g.drawImage(base, 0, 0);
     if (seat.length) {
       g.save();
-      if (win.length === 4) { g.beginPath(); g.rect(win[0], win[1], win[2] - win[0], win[3] - win[1]); g.clip(); }
+      if (win.length >= 4) { g.beginPath(); g.rect(win[0], win[1], win[2] - win[0], win[3] - win[1]); g.clip(); }
       g.drawImage(sheet, ...crop, Math.round(x - w / 2), y - h, w, h);
       g.restore();
     }
@@ -1989,12 +1989,14 @@ window.Q = window.Q || {};
       const G = st.cx && CXGAIT[f.car], ph = G ? f.prog / G.len * PI * G.fr.length / 2 : 0;   // 坐騎：每一步跳一下（跟換幀同步）
       o.spr.position.y = up + (f.v > 1 ? Math.abs(S(G ? ph : t * 18 + f.slot)) * (G ? G.bob : 0.04) : 0);
       // 神轎一直左搖右晃、前後晃（停著也晃，走起來跟步伐同步再加一層）；加速、衝信徒、被撞時晃得更誇張
-      const amp = G && G.sway ? 1 + ((f.boost > 0 || f.rush) ? 1.5 : 0) + ((f.spin > 0 || f.hold > 0) ? 2.5 : 0) : 0;
-      o.swA = (o.swA ?? amp) + (amp - (o.swA ?? amp)) * Math.min(1, dt * 4);
-      const mv = f.v > 1 ? S(f.prog / G?.len * PI) : 0;
-      o.sway = o.swA ? (S(t * 2.4 + f.slot) * 0.5 + mv * 0.8) * G.sway * o.swA : 0;
-      o.pitch = o.swA ? (S(t * 3.3 + f.slot * 1.7) * 0.5 + mv * 0.5) * 0.035 * o.swA : 0;
-      if (o.pitch) o.spr.position.y += o.pitch * 2;
+      if (G && G.sway) {   // 不是神轎（含下一場換回卡丁車）就整個歸零，車物件會跨場沿用
+        const amp = 1 + ((f.boost > 0 || f.rush) ? 1.5 : 0) + ((f.spin > 0 || f.hold > 0) ? 2.5 : 0);
+        o.swA = (o.swA || amp) + (amp - (o.swA || amp)) * Math.min(1, dt * 4);
+        const mv = f.v > 1 ? S(f.prog / G.len * PI) : 0;
+        o.sway = (S(t * 2.4 + f.slot) * 0.5 + mv * 0.8) * G.sway * o.swA;
+        o.pitch = (S(t * 3.3 + f.slot * 1.7) * 0.5 + mv * 0.5) * 0.035 * o.swA;
+        o.spr.position.y += o.pitch * 2;
+      } else o.swA = o.sway = o.pitch = 0;
       o.sh.scale.setScalar(Math.max(0.25, 1 - up * 0.15));
       // 跳台飛行：air 0→1 平滑（鏡頭、拉長用）；sq 彈簧（起飛拉長、落地壓扁）；空中拖一條光尾
       const fly2 = f.fly === 2 && !f.gone;
