@@ -34,11 +34,13 @@ window.Q = window.Q || {};
   // 星鴻物語：一開始就能進（12/20 起不用劇情通關）；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
   let townLoading = null;
   const VER = (/[?&]v=(\w+)/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [])[1] || '';
+  const ASSET_VER = window.Q_ASSET_V || VER;
+  const verFor = (path) => (/^(art|bgm|maps|assets)\//.test(path) ? ASSET_VER : VER);
   // 每個資源只裝入一次。某一支失敗時保留其他已經執行的模組，避免重複綁定 UI。
   const resources = new Map();
   function loadOnce(path, ready) {
     if (resources.has(path)) return resources.get(path);
-    const url = path + '?v=' + VER;
+    const url = path + '?v=' + verFor(path);
     const task = path.endsWith('.json') ? fetch(url).then(r => {
       if (!r.ok) throw new Error(path);
       return r.json();
@@ -82,7 +84,7 @@ window.Q = window.Q || {};
     prefetched = true;
     // 用 fetch 不用 <link rel=prefetch>：預載失敗不能觸發 index.html 的「CDN 壞了就整頁重載」error 監聽，失敗就算了。
     // 同網址、同 CORS 模式（跟 loadOnce 的 crossorigin=anonymous 一樣），HTTP 快取與 Service Worker 都會留給之後真的載入用。
-    for (const [path] of TOWN_STAGES.flat()) fetch(path + '?v=' + VER, { mode: 'cors', credentials: 'same-origin', priority: 'low' }).catch(() => {});
+    for (const [path] of TOWN_STAGES.flat()) fetch(path + '?v=' + verFor(path), { mode: 'cors', credentials: 'same-origin', priority: 'low' }).catch(() => {});
   }
   const idle = (f) => setTimeout(() => (window.requestIdleCallback || setTimeout)(f, { timeout: 4000 }), 5000);
   const worldLock = () => { $('#btnWorld small').textContent = '小鎮開放中'; };   // 12/20 起不用劇情通關

@@ -733,7 +733,7 @@
     $('#resHost').hidden = mode !== 'host';
     $('#resClient').hidden = mode !== 'client';
     show('result');
-    if (proceed) new Image().src = Q.SCENE_PIC.stage.img + '?v=' + VER;   // 按「前往挑戰」才演魔王宣戰：先載好剪影圖
+    if (proceed) new Image().src = Q.SCENE_PIC.stage.img + '?v=' + ASSET_VER;   // 按「前往挑戰」才演魔王宣戰：先載好剪影圖
   }
   function showResult() {
     const s = resultState();
@@ -880,7 +880,7 @@
     const P = Q.SCENE_PIC[key] || {}, im = $('#ksImg'), comp = $('#ksComp'), swap = !!ks.pic;
     ks.pic = key; im.hidden = !P.img; comp.hidden = !!P.img;
     comp.replaceChildren(...(P.img || !P.comp ? [] : ksComp(P.comp)));
-    if (P.img) im.src = P.img + '?v=' + VER;
+    if (P.img) im.src = P.img + '?v=' + ASSET_VER;
     if (swap) $('.ksFrame').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 640, easing: 'ease-out' });   // 換圖：從黑淡入
   }
   function ksStart(s, n) {   // 開演；回傳 false＝這場已演過（呼叫端直接往下接）
@@ -1068,7 +1068,8 @@
   // ===== 第一章解謎畫面：全螢幕劇情圖＋對話框，照規則狀態（st.puz）畫，房主、客戶端同一套 =====
   // 圖：art/story/<題目id>/scene.webp、a1～a4.webp；還沒給圖（或載不到）就用行政大樓地圖＋選的人的表情代替
   const VER = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1] || '';
-  if (VER && 'serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js?v=' + VER, location.href)).catch(() => {});   // 離線快取：sw.js 開頭有說明
+  const ASSET_VER = window.Q_ASSET_V || VER;
+  if (VER && 'serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js?v=' + VER + (ASSET_VER ? '&av=' + ASSET_VER : ''), location.href)).catch(() => {});   // 離線快取：sw.js 開頭有說明
   const pzArt = {};   // 網址 → 'ok'｜'bad'（還在載 = undefined）
   const pzUrl = (q, k, c) => `art/story/${q.id}/${k < 0 ? 'scene' : 'a' + (k + 1) + (q.opts[k].byChar ? '-' + (Q.CHARS[c] || {}).id : '')}.webp`;
   let pzKey = '';
@@ -1081,7 +1082,7 @@
       const im = new Image();
       im.onload = () => { pzArt[u] = 'ok'; pzKey = ''; };
       im.onerror = () => { pzArt[u] = 'bad'; pzKey = ''; };
-      im.src = u + '?v=' + VER;
+      im.src = u + '?v=' + ASSET_VER;
     }
   }
   // 這台機器上的真人（同機雙人兩個都算）：選項由還沒輪到選的那個人選
@@ -1118,7 +1119,7 @@
     if (!kai) $('#pzKai').replaceChildren();
     const o = q.opts[k];
     if (pzArt[u] === 'ok') {   // 第一張是放大模糊的同一張圖：整張圖縮在框裡時，兩側空白用它填
-      const im = new Image(), bl = new Image(); im.src = bl.src = u + '?v=' + VER; im.alt = bl.alt = ''; bl.className = 'pzBlur'; $('#pzPic').replaceChildren(bl, im);
+      const im = new Image(), bl = new Image(); im.src = bl.src = u + '?v=' + ASSET_VER; im.alt = bl.alt = ''; bl.className = 'pzBlur'; $('#pzPic').replaceChildren(bl, im);
     }
     else {   // 代替圖：行政大樓地圖；選了之後加上選的人的表情（對：大笑、錯：大哭）
       const bg = new Image(); bg.src = Q.MAPS[Q.CHAPTERS.find((c) => c.k === 'puz').map].url; bg.className = 'pzBg'; bg.alt = '';
@@ -1224,7 +1225,7 @@
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && (s.pop || f.team === 0)).map((f) => f.slot) : [0]);
   // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
-  const assetVersion = new URL(document.currentScript.src).search;
+  const assetVersion = ASSET_VER ? '?v=' + ASSET_VER : new URL(document.currentScript.src).search;
   let kMap = null, kSay = null;   // kSay：狀態廣播（上一格的狀態、目前喊的那句、喊到什麼時候）
   // 只在這台裝置記錄每個分割視窗的跟拍對象。輸入、獎勵與排名仍然屬於原玩家。
   const watch = new Map();
@@ -1641,7 +1642,7 @@
       // 成就、戰績、獎勵：每一場只在這裡結算一次（劇情章節、卡丁車、爆爆樂、大亂鬥都會經過這裡）
       Q.prof.end(view, { me: mode === 'client' ? (room ? room.you : 0) : 0, game: storyOn() ? 'story' : game(), online: mode === 'host' || mode === 'client', room: room && room.code });
       if (view.kart && !kartOnly()) {   // 劇情玩命關頭：看完抵達名次 → 紅門過場 → 第二章（客戶端等房主訊息）
-        new Image().src = Q.SCENE_PIC.door.img + '?v=' + VER;
+        new Image().src = Q.SCENE_PIC.door.img + '?v=' + ASSET_VER;
         resultTimer = setTimeout(() => { if (screen === 'battle' && mode !== 'client' && st && st.kart) ksStart('kart') || advanceChapter(); }, 4000);
       }
       else if (!view.puz) resultTimer = setTimeout(() => {   // 玩命關頭：看完抵達畫面再結算；打贏魔王：先演結局三幕（客戶端也自己開演，台詞跟房主）

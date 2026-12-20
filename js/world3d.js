@@ -6,7 +6,7 @@ window.Q = window.Q || {};
   const X = (x) => (x - 800) / 100, Y = (y) => (704 - y) / 100;   // 遊戲座標 → 3D（公尺）
   const Z = (z = Q.ZC) => (Q.ZC - z) / 100;                       // 縱深：遊戲 z 越大越往裡（3D 的 -z）
   const PI = Math.PI, S = Math.sin, Cs = Math.cos;
-  const ART_VERSION = new URL(document.currentScript.src).searchParams.get('v') || '';
+  const ART_VERSION = window.Q_ASSET_V || new URL(document.currentScript.src).searchParams.get('v') || '';
 
   // ===== 材質與貼圖 =====
   const mats = {};

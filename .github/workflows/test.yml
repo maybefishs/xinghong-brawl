@@ -17,6 +17,8 @@ jobs:
       - run: node --test test/town.test.js
       - name: 效能預算（首頁、進小鎮、美術大小、居民每幀）
         run: node --test test/perf-budget.test.js
+      - name: 美術與音訊獨立快取版號（sw.js）
+        run: node --test test/asset-cache.test.js
       - name: 星鴻物語共用契約、權限與居民
         run: |
           node --test test/world-contract.test.js test/world-ai.test.js test/art.test.js test/research*.js test/landmark*.js test/life/*.test.js
@@ -46,10 +48,19 @@ jobs:
         run: test "$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | wc -l)" = 1
       - name: CDN（jsDelivr）的 tag 要跟 ?v= 一樣
         run: test "$(grep -o 'xinghong-brawl@[0-9a-z]*/' index.html | cut -d@ -f2 | tr -d /)" = "$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | cut -c4-)"
+      - name: 美術音訊版號 data-av 必須合法
+        run: |
+          av=$(grep -o 'data-av="[0-9a-z]*"' index.html | head -1 | cut -d'"' -f2)
+          test -n "$av" && printf '%s' "$av" | grep -qE '^[0-9]{4}[a-z]+$'
       - name: 改了 js 或 css 就要換 ?v=
         run: |
           if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|css/|style\.css)'; then
             git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "js/css 有改但 index.html 的 ?v= 沒換"; exit 1; }
+          fi
+      - name: 改了美術或音訊就要換 data-av
+        run: |
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(art/|bgm/|maps/|assets/)'; then
+            git diff HEAD~1 HEAD -- index.html | grep -q '^+.*data-av="[0-9a-z]' || { echo "art/bgm/maps/assets 有改但 index.html 的 data-av 沒換"; exit 1; }
           fi
   cdn-tag:   # 網頁從 jsDelivr 抓「@版號」這個 tag 的檔案：推上 main 就自動打 tag（已經有就跳過）
     if: github.event_name == 'push'
@@ -59,4 +70,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           v=$(grep -o '?v=[0-9a-z][0-9a-z]*' index.html | sort -u | head -1 | cut -c4-)
-          git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null || { git tag "$v" && git push origin "refs/tags/$v"; }
+          av=$(grep -o 'data-av="[0-9a-z]*"' index.html | head -1 | cut -d'"' -f2)
+          for t in "$v" "$av"; do
+            [ -n "$t" ] || continue
+            git ls-remote --exit-code --tags origin "refs/tags/$t" >/dev/null || { git tag "$t" && git push origin "refs/tags/$t"; }
+          done

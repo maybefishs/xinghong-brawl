@@ -153,3 +153,26 @@ AI 規劃器：執行期一律規則引擎，不呼叫任何模型。生成式 A
 | 13 | 「步輪車」原文沒定義 | 已定案（2026-12-18，Jeremy 經 ChatGPT 共同記憶）：玩家扛著車身用雙腳奔跑或慢走，有體力消耗與喘氣恢復，不是踩踏板。現有規則（體力、喘、衝刺）不變，遊戲內說明文字與美術照此修正 |
 | 14 | 076 美術規格原本假設角色坐在車裡 | 步輪車改為角色站著、車殼套在腰間、下方露出跑動的腿，見 076 |
 | 15 | Antigravity 原本只能由 Codex 主控派工 | Jeremy 可直接開 Antigravity 接 076（2026-12-18） |
+
+## 九、網頁載體邊界、美術路線與快取護欄（2026-12-20 Jeremy 定案）
+
+本專案持續以輕量網頁版交付（LINE／手機點開即玩），不轉移至原生遊戲引擎，也不花 token 在瀏覽器內硬扛重型 3D 模擬。全體工具與席位共同遵守下列護欄：
+
+### 1. 美術路線與 3D 邊界（建議 1）
+- 正式前端維持**輕量 2.5D 分層精靈圖＋低面數模組化 Web 路線**；重型 3D 製作、Blender、Flow、Colab 渲染與烘焙一律留在**離線管線**。
+- **嚴禁將未減面、未烘焙的原始高面數 3D 網格直接放進前端**（原始檔放 Google Drive `xinghong-art/`，不入 repo）。
+- 未來若於星鴻物語導入體素或 3D 小鎮建築，必須符合：
+  - 使用 `InstancedMesh` 與 Greedy Meshing（貪婪網格合併）控制頂點與 Draw Calls，目標 **Draw Calls ≤ 150**。
+  - 離開小鎮／場景時必須呼叫 `.dispose()` 釋放 geometry、material、texture、render target，防禦 **iOS Safari／LINE WebView 300–500 MB 閃退天花板**。
+- 遊戲性優先採**規則引擎／狀態機**，避免在網頁端硬扛重型 3D 剛體物理而空燒 token 與幀預算。
+
+### 2. 效能護欄與真機驗收基準（建議 2）
+- 數字護欄寫死在 `test/perf-budget.test.js` 與 `test/asset-cache.test.js`，CI 超標即擋：
+  - 狂飆美術 `art/kart/` 合計 **≤ 18 MB**，單張非 `.bin` 圖片 **≤ 512 KB**。
+  - 全站靜態媒體 `art/ + maps/ + bgm/` 合計 **≤ 80 MB**（R2／物件儲存遷移門檻；超過前先評估拆包或遷出 repo）。
+- **iPhone LINE WebView** 列為全專案最嚴格的真機驗收基準（記憶體、安全區、音訊 Range、Service Worker 快取、斷線重連）；桌面模擬不能替代真機。
+
+### 3. 程式與美術／音訊快取版號解耦
+- 每日 JS／CSS 部署版號（`?v=<tag>` 與 `<base href="...@<tag>/">`）**必須**與美術／音訊快取版號（`<base data-av="<asset-tag>">`）分離。
+- 僅修改 JS／CSS 時**不得**變動 `data-av`（避免玩家重複下載全部圖片與音樂，壓低 jsDelivr 串流負擔）；唯有 `art/`、`bgm/`、`maps/`、`assets/` 內容有異動時才同步更新 `data-av`。
+- 執行與驗證細則見 `dev/team/GUIDE.md`、`sw.js`、`test/asset-cache.test.js` 及 `.github/workflows/test.yml`。

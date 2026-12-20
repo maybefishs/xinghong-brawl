@@ -17,6 +17,9 @@ const BUDGET = {
   town: 640 * KB,       // 點「星鴻物語」要下載的程式＋樣式＋資料（約 512 KB）
   townImg: 384 * KB,     // 小鎮單張圖（目前最大 chars1.png 約 255 KB）
   townArt: 2 * MB,       // art/town＋art/world 合計（約 1.45 MB）
+  kartArt: 18 * MB,      // art/kart 合計（2026-12-20 約 14.7 MB）
+  kartImg: 512 * KB,     // art/kart 單張非 .bin 圖片（目前最大 skyline.webp 約 400 KB）
+  totalMedia: 80 * MB,   // art/＋maps/＋bgm/ 全站靜態媒體 R2 遷移門檻（2026-12-20 約 45.5 MB）
   file: 10 * MB,         // repo 裡任何一個檔案（目前最大 art/kart/scene/changhua.bin 約 8.5 MB）
   lifeFrame: 0.5,        // 每幀算全部居民的平均毫秒數（目前約 0.035）
 };
@@ -71,6 +74,27 @@ test('小鎮美術：單張與合計不超過預算', () => {
   assert.deepEqual(big, [], `單張超過 ${kb(BUDGET.townImg)}：先縮小、合併成圖集或改 WebP`);
   const total = files.reduce((s, f) => s + size(f), 0);
   assert.ok(total <= BUDGET.townArt, `art/town＋art/world 共 ${kb(total)}，超過 ${kb(BUDGET.townArt)}：改成按地區分包`);
+});
+
+test('狂飆美術：單張圖與合計不超過預算', () => {
+  const walk = (d) => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
+  const files = walk('art/kart');
+  const big = files.filter((f) => !f.endsWith('.bin') && size(f) > BUDGET.kartImg).map((f) => `${f} ${kb(size(f))}`);
+  assert.deepEqual(big, [], `art/kart 非 .bin 單張超過 ${kb(BUDGET.kartImg)}：先縮小或轉壓縮 WebP`);
+  const total = files.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.kartArt, `art/kart 共 ${kb(total)}，超過 ${kb(BUDGET.kartArt)}：檢查是否混入高面數或重複貼圖`);
+});
+
+test('全站靜態媒體與獨立資源版號：總量不超過 R2 遷移門檻且美術音訊版號與程式解耦', () => {
+  const walk = (d) => fs.existsSync(path.join(root, d))
+    ? fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name])
+    : [];
+  const files = [...walk('art'), ...walk('maps'), ...walk('bgm')];
+  const total = files.reduce((s, f) => s + size(f), 0);
+  assert.ok(total <= BUDGET.totalMedia, `靜態媒體（art/+maps/+bgm/）共 ${(total / MB).toFixed(1)} MB，超過 R2 遷移門檻 ${BUDGET.totalMedia / MB} MB`);
+  const av = (/<base[^>]*\sdata-av="([^"]+)"/.exec(html) || [])[1];
+  assert.match(av || '', /^\d{4}[a-z]+$/, 'index.html 的 <base> 必須有合法的 data-av 資源版號（例如 1220o）');
+  assert.match(html, /window\.Q_ASSET_V\s*=/, 'index.html 必須設定 window.Q_ASSET_V');
 });
 
 test('repo：沒有超大檔，也不收美術原始檔（原始檔放 Google Drive xinghong-art/）', () => {

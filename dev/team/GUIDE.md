@@ -24,10 +24,11 @@
 
 - 首頁只同步載入大亂鬥本身要的東西。星鴻物語、多人連線、只在某畫面用到的套件一律用到才下載（`meta.js` 的 `TOWN_STAGES`、`Q.vendor`）。
 - 進小鎮的檔案只列在 `TOWN_STAGES`，總量有上限。新地區、新玩法的資料改成走到附近才載，不要全塞進去。
-- 離開小鎮（去打大亂鬥）時，畫面迴圈、連線、計時器全部停止。新增計時器要在 `close()` 一起清。
-- 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。3D 模型要先減面、壓縮，遠景用平面圖代替。
+- 離開小鎮（去打大亂鬥）時，畫面迴圈、連線、計時器全部停止。新增計時器要在 `close()` 一起清；使用 Three.js 資源（體素／3D 小鎮建築等）時必須採 `InstancedMesh`＋Greedy Meshing（目標 Draw Calls ≤ 150），並在離開場景時呼叫 `.dispose()` 釋放記憶體，嚴防 iOS／LINE WebView 300–500 MB 閃退天花板。
+- 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。重型 3D／Blender／Flow／Colab 一律留在離線管線，嚴禁將原始高面數 3D 網格直接放進前端。
 - `.blend`、`.psd` 等原始檔與超過 10 MB 的檔案不進 repo，原始檔放 Google Drive `xinghong-art/`，repo 只收壓縮後的成品。
-- 超過預算先拆小或改按需載入，不直接調高數字。真的要調，在任務檔寫原因並經獨立審查。
+- 狂飆美術 `art/kart` 合計 ≤ 18 MB（非 `.bin` 單張 ≤ 512 KB）；全站靜態媒體 `art/ + maps/ + bgm/` 合計 ≤ 80 MB（R2 遷移門檻）。超過預算先拆小或改按需載入，不直接調高數字。真的要調，在任務檔寫原因並經獨立審查。
+- 版號解耦規則：每日程式部署只換 `index.html` 的 `?v=` 與 `<base href="...@版號/">`；美術／音訊快取版號寫在 `<base data-av="資源版號">`，唯有 `art/`、`bgm/`、`maps/`、`assets/` 變更時才更新 `data-av`，且對應資源 tag 必須存在（CI 會檢查）。
 
 ## 開工前
 
@@ -67,9 +68,9 @@ python -X utf8 $t note '進度與 SHA｜檔案｜測試結果及證據｜待辦�
 
 在各區根目錄執行 python -X utf8 dev/team/lab.py info 看網址和路徑，去掉 info 開機，等 READY 再開 http://localhost:對應連接埠/?relay=local 。Ctrl+C 只停自己的測試程序。前端使用不同 origin，後端以 brawl.testRoot/team/席名/state 分離儲存。測試限假資料，不帶正式憑證或遠端綁定。只用現有快取 Wrangler，禁止遠端 Worker 模式。換新測試資料前先停該區、另存該區 state 及測試設定，別清其他區或正式瀏覽器資料。
 
-- 基本回歸執行 node --test test/sim.test.js test/town.test.js test/achv.test.js test/pop.test.js 以及任務專屬測試。
+- 基本回歸執行 node --test test/sim.test.js test/town.test.js test/achv.test.js test/pop.test.js test/perf-budget.test.js test/asset-cache.test.js 以及任務專屬測試。
 - 本區服務運作中依序執行 python -X utf8 dev/team/lab.py api 和 python -X utf8 dev/team/lab.py town。
-- 四區開機，各區空房時從整合區執行 node dev/team/smoke.cjs。需本機 Chrome、測試目錄的 Playwright。驗證跨區拒絕、同區雙人、手機橫向、刷新。空房測試不可和同區其他玩家測試同時跑。另保留實機 LINE、iOS、Android、安全區、旋轉、快取及斷線重連驗收，模擬畫面不能替代真機。
+- 四區開機，各區空房時從整合區執行 node dev/team/smoke.cjs。需本機 Chrome、測試目錄的 Playwright。驗證跨區拒絕、同區雙人、手機橫向、刷新。空房測試不可和同區其他玩家測試同時跑。另保留實機 LINE、iOS、Android、安全區、旋轉、快取及斷線重連驗收，並以 **iPhone LINE WebView** 為最嚴格真機基準；模擬畫面不能替代真機。
 
 ## 世界地圖發布前檢查
 

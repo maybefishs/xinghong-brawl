@@ -25,4 +25,5 @@ tools/artkit/*
 !tools/artkit/pngpal.py
 # Include only collaboration deliverables that would otherwise be ignored.
 !test/life/
+!test/asset-cache.test.js
 !docs/world-art/**/*.md
