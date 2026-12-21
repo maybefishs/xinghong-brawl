@@ -190,3 +190,33 @@ test('chaos 版本升為 V7，舊版客戶端被阻擋', () => {
   assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 6 }]));
   assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
 });
+
+test('091 街景合圖、九間指定店屋配置不侵佔車道與內嵌 R 倒車圖示', () => {
+  const streetSz = fs.statSync(path.join(root, 'art/kart/chaos/street.webp')).size;
+  assert.ok(streetSz > 50 * 1024 && streetSz <= 512 * 1024, `street.webp ${(streetSz / 1024).toFixed(1)} KB 超出預算`);
+
+  const lots = Q.kartAlive.streetLots();
+  assert.ok(lots.length >= 25, `街屋數量過少: ${lots.length}`);
+  const shopTiles = new Set(lots.filter((l) => l.tile < 9).map((l) => l.tile));
+  assert.equal(shopTiles.size, 9, `9 間指定店面未全數擺放: ${[...shopTiles]}`);
+  for (const l of lots) {
+    const near = Q.trackNear(l.cx, l.cz);
+    const q = Q.trackPt(near.s);
+    const dist = Math.hypot(q.x - l.cx, q.z - l.cz);
+    assert.ok(dist >= l.radius + 8.8 - 1e-6, `街屋 tile=${l.tile} s=${l.s} 侵佔車道 dist=${dist.toFixed(2)}`);
+  }
+  for (let i = 0; i < lots.length; i++) {
+    for (let j = i + 1; j < lots.length; j++) {
+      const a = lots[i], b = lots[j];
+      const d = Math.hypot(a.cx - b.cx, a.cz - b.cz);
+      assert.ok(d >= a.radius + b.radius - 0.5, `街屋 ${i} 與 ${j} 重疊 d=${d.toFixed(2)}`);
+    }
+  }
+
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const revBlock = html.match(/<button[^>]*class="kRev"[\s\S]*?<\/button>/);
+  assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
+  assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
+  assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
+  assert.match(html, /data-av="1221f"/, '新增 street.webp 後 data-av 應與版號同步為 1221f');
+});

@@ -234,6 +234,12 @@ window.Q = window.Q || {};
       }
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = d.fg;
+      if (!d.hwy) {
+        const name = d.t.split(/[・（]/)[0];
+        g.font = '1000 72px "Microsoft JhengHei",system-ui,sans-serif';
+        g.fillText(name,260+x,y+62,432);
+        return;
+      }
       g.font = '900 40px "Microsoft JhengHei", system-ui, sans-serif';
       g.fillText(d.t, x + 260, y + 48, 444);
       g.fillStyle = d.hwy ? '#d4efdf' : d.bd;
@@ -346,10 +352,10 @@ window.Q = window.Q || {};
     g.add(beamMesh);
 
     // 「星鴻社宅飛艇」空中實況布條（即時顯示第 1 名角色名稱與囂張宣言）
-    const blimpCv = document.createElement('canvas'); blimpCv.width = 512; blimpCv.height = 128;
+    const blimpCv = document.createElement('canvas'); blimpCv.width = 768; blimpCv.height = 256;
     const blimpTex = new T.CanvasTexture(blimpCv); blimpTex.encoding = T.sRGBEncoding;
     const blimpBanner = new T.Mesh(
-      new T.PlaneGeometry(20, 5),
+      new T.PlaneGeometry(1, 1),
       new T.MeshBasicMaterial({ map: blimpTex, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false })
     );
     g.add(blimpBanner);
@@ -357,23 +363,142 @@ window.Q = window.Q || {};
     return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, blimpCv, blimpTex, blimpBanner };
   }
 
+  // 實況文字畫在艇身上，與船一起走，不會左右鏡像。只有易主時才重畫。
   function updateBlimpBanner(S_, leaderCharIdx) {
     if (S_.lastLeader === leaderCharIdx || !S_.world?.blimpCv) return;
     S_.lastLeader = leaderCharIdx;
     const g = S_.world.blimpCv.getContext('2d');
-    g.clearRect(0, 0, 512, 128);
-    g.fillStyle = '#1b4d3e';
-    g.beginPath(); g.roundRect(10, 12, 492, 104, 22); g.fill();
-    g.lineWidth = 7; g.strokeStyle = '#ffd54f'; g.stroke();
-    const nm = leaderCharIdx != null ? Q.nameOf(leaderCharIdx) : '星鴻車神';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#ffd54f';
-    g.font = '900 34px "Microsoft JhengHei", system-ui, sans-serif';
-    g.fillText(`🏆 目前第一名：${nm} 領跑中！`, 256, 46, 464);
-    g.fillStyle = '#fff8e1';
-    g.font = '700 22px "Microsoft JhengHei", system-ui, sans-serif';
-    g.fillText('星鴻社宅・租房攏來｜飆車不酒駕（牛牛除外）', 256, 88, 464);
-    S_.world.blimpTex.needsUpdate = true;
+    g.clearRect(0,0,768,256);
+    const fill = (c) => {
+      g.lineWidth=10; g.lineJoin='round'; g.strokeStyle='#192034'; g.stroke();
+      g.fillStyle=c; g.fill();
+    };
+    g.beginPath(); g.moveTo(556,86); g.lineTo(681,10); g.lineTo(745,10);
+    g.lineTo(712,120); g.lineTo(742,215); g.lineTo(679,215); g.lineTo(570,151); fill('#f55533');
+    g.beginPath(); g.roundRect(246,163,210,84,36); fill('#ffad27');
+    for (let i=0;i<4;i++) {
+      g.beginPath(); g.roundRect(270+i*42,207,32,28,12); fill('#5bcee3');
+    }
+    const grad=g.createLinearGradient(0,8,0,216);
+    [[0,'#fff9d5'],[.35,'#ffcc36'],[.74,'#ff9625'],[1,'#be3428']].forEach(([p,c])=>grad.addColorStop(p,c));
+    g.beginPath(); g.ellipse(350,114,338,104,0,0,PI*2); fill(grad);
+    g.beginPath(); g.roundRect(68,34,552,160,80); fill('#112744');
+    g.textAlign='center'; g.textBaseline='middle';
+    g.font='1000 116px system-ui,"Microsoft JhengHei",sans-serif';
+    g.fillStyle='#ffe363'; g.fillText('1',145,110);
+    g.fillStyle='white'; g.fillText((leaderCharIdx != null ? Q.nameOf(leaderCharIdx) : '星鴻車神')+'領先',378,113,364);
+    g.strokeStyle='#fff8d7'; g.lineWidth=8;
+    g.beginPath(); g.moveTo(633,71); g.lineTo(674,111); g.lineTo(633,151); g.stroke();
+    S_.world.blimpTex.needsUpdate=true;
+  }
+
+  function flyAlong(world, cam, me, t) {
+    const ship = world.blimpBanner, s = (me?.prog || 0) % Q.trackPath.L;
+    // 長直路伴飛，避開牌樓、山頂、大佛視線及地下道。兩個分屏各自計算位置。
+    const span = Math.max(Math.min(s+14,124-s),Math.min(s-436,612-s),Math.min(s-791,945-s));
+    ship.visible = span>0 && cam.aspect>=1.25;
+    if (!ship.visible) return;
+    const depth = 32, half = depth*Math.tan(cam.fov*PI/360);
+    const w = Math.min(.82,cam.aspect*.385)*half;
+    ship.position.set(half*cam.aspect*(.32+.04*Cs(t*.83)),half*(.756+.024*S(t*1.7)), -depth).applyMatrix4(cam.matrixWorld);
+    ship.quaternion.copy(cam.quaternion);
+    ship.scale.set(w,w/3,1);
+    ship.material.opacity=Math.min(1,span/12);
+  }
+
+  // 門面朝來車，側牆、屋頂、騎樓基座共用同一座標。沿路預留地標視線與避車彎。
+  const FRONTAGES = [
+    // 里程、側、店號、中心線至門口
+    [24,-1,0,14], [52,-1,4,14], [101,-1,1,15], [137,1,2,15],
+    [304,-1,3,16], [463,1,6,15], [524,-1,7,15], [581,1,5,14], [848,-1,8,15],
+  ];
+  function streetLots() {
+    const lots = [];
+    function place(s, side, tile, lateral, w, h, depth, angle) {
+      const p = Q.trackPt(s,side*lateral), yaw = p.h + PI + side*angle;
+      const nx = S(yaw), nz = Cs(yaw);
+      const x = p.x - nx * depth/2, z = p.z - nz * depth/2;
+      const radius = Math.hypot(w,depth)/2;
+      const near = Q.trackNear(x,z);
+      const q = Q.trackPt(near.s);
+      if (Math.hypot(q.x-x,q.z-z) < radius+8.8 ||
+          lots.some(l => Math.hypot(l.cx-x,l.cz-z)<l.radius+radius-.4)) return;
+      const y = Math.max(p.y, Q.trackHgt(s-4), Q.trackHgt(s+4));
+      lots.push({s,side,tile,x:p.x,z:p.z,y,yaw,w,h,depth,nx,nz,cx:x,cz:z,radius});
+    }
+    for (const [s,side,tile,d] of FRONTAGES) place(s,side,tile,d,12,12.4,6,.86);
+    // 路口留空。舊街、眷村、戲院分區，山頂和廟埕保留遠景。
+    for (const [start,end,side,d,style] of [
+      [4,144,-1,31,1],[91,125,1,18,0],[156,162,-1,23,3],
+      [380,448,1,32,0],[450,594,-1,30,3],[482,611,1,28,2],
+      [733,773,1,19,0],[796,901,-1,30,2],[870,908,1,18,1],[928,966,-1,23,3],
+    ]) {
+      for (let s=start,i=0;s<=end;s+=16,i++) {
+        const type = [0,1,3,1,2,3,0,3][(i+style*2)%8];
+        place(s,side,9+type,d+(i%3)*.8,14,12+((i*7+style)%5)*1.8,7,1.42);
+      }
+    }
+    return lots;
+  }
+
+  // 一次建立整排實體店屋，所有牆、屋頂、側窗與基座合併成一次繪製。
+  function streetMesh(T, atlas, {lots,trees}) {
+    const pos=[], uv=[], color=[], indices=[];
+    // 把植栽槽與樹下陰影也併進街景，山坡由向下延伸的槽壁承接。
+    for (const tr of trees) {
+      if (tr.key!==SC.kapok && tr.key!==SC.banyan && tr.key!==SC.bush) continue;
+      const r=tr.w*.265;
+      for(let j=0;j<8;j++) {
+        const a=PI*j/4,b=a+PI/4;
+        const pt=(angle,height,rad=r)=>[tr.x+rad*Cs(angle),tr.y+height,tr.z+rad*S(angle)];
+        for (const [bottom,top,tint] of [[-5,.27,0x95604a],[.27,.4,0xffdb9e]]) {
+          const i=pos.length/3;
+          pos.push(...pt(a,bottom),...pt(b,bottom),...pt(b,top),...pt(a,top));
+          const c=new T.Color(tint).multiplyScalar(.84+.16*Cs(a));
+          for(let k=0;k<4;k++){color.push(c.r,c.g,c.b);uv.push(.625,.1);}
+          indices.push(i,i+1,i+2,i,i+2,i+3);
+        }
+        const i=pos.length/3;
+        pos.push(...pt(a,.4),...pt(b,.4),...pt(0,.4,0));
+        for(let k=0;k<3;k++){color.push(.095,.064,.038);uv.push(.625,.1);}
+        indices.push(i,i+1,i+2);
+      }
+    }
+    for (const l of lots) {
+      const {x,y,z,w,h,depth,nx,nz,tile} = l;
+      const half = w/2, top = h*(tile<9 ? .56 : .78);
+      const at = (u,v,r=0) => [x+nz*u+nx*r,y+v,z-nx*u+nz*r];
+      function face(id,tint,a,b,c,d) {
+        const i=pos.length/3, u=id%4/4, v=1-(1+Math.floor(id/4))/5;
+        const rgb = new T.Color(tint);
+        pos.push(...a,...b,...c,...d);
+        for(let k=0;k<4;k++) color.push(rgb.r,rgb.g,rgb.b);
+        uv.push(u+.002,v+.0015,u+.248,v+.0015,u+.248,v+.1985,u+.002,v+.1985);
+        indices.push(i,i+1,i+2,i,i+2,i+3);
+      }
+      const trim = [0x4db8ad,0xd66243,0xe4ad56,0x9674b9,0x239eaf,0xd9544c,0x4c77b5,0x498674,0xe35b9d,0xba7152,0x90b394,0x517fb6,0xd1a056][tile];
+      face(tile,0xffffff,at(-half,0),at(half,0),at(half,h),at(-half,h));
+      for(const side of [-1,1]){
+        const u = side*(half-.48);
+        face(17,0xcebeb2,at(u,0,-depth),at(u,0,-.08),at(u,top,-.08),at(u,top,-depth));
+        face(18,trim,at(u,top-.44,-depth),at(u,top-.44),at(u,top),at(u,top,-depth));
+        face(18,0x756358,at(u,-7,-depth),at(u,-7,.6),at(u,.08,.6),at(u,.08,-depth));
+      }
+      const b=half-.48;
+      face(17,0xbab4ab,at(-b,0,-depth),at(b,0,-depth),at(b,top,-depth),at(-b,top,-depth));
+      face(18,trim,at(-b,top,-depth),at(b,top,-depth),at(b,top),at(-b,top));
+      face(18,0x90786a,at(-b,-7,.6),at(b,-7,.6),at(b,.08,.6),at(-b,.08,.6));
+      face(18,0xe5cbaa,at(-b,.08,-depth),at(b,.08,-depth),at(b,.08,.6),at(-b,.08,.6));
+      face(18,0x90786a,at(-b,-7,-depth),at(b,-7,-depth),at(b,0,-depth),at(-b,0,-depth));
+    }
+    const geo=new T.BufferGeometry();
+    for (const [name,arr,size] of [['position',pos,3],['uv',uv,2],['color',color,3]])
+      geo.setAttribute(name,new T.Float32BufferAttribute(arr,size));
+    geo.setIndex(indices);
+    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide,vertexColors:true,alphaTest:.48}));
+    mesh.name='ChanghuaShopRows';
+    mesh.visible=!!atlas.image;
+    return mesh;
   }
 
   function buildSceneryPlacements() {
@@ -386,29 +511,15 @@ window.Q = window.Q || {};
       clouds.push({ a, rad, y: 46 + (i % 4) * 7, size: 20 + (i % 3) * 6, spd: 0.012 + (i % 3) * 0.004 });
     }
 
-    // 2. Jeremy 指定店名招牌海 + 4 面省道龍門導航路牌（依實測建築外牆位置配置，不浮空不擋路）
-    const signSpots = [
-      // [s, side, latOff, yOff, shopIdx, w, h]
-      [16,  -1, 2.3, 4.4, 0, 6.2, 1.55],   // 星鴻社宅・租房攏來（起點右側）
-      [42,   1, 2.1, 4.2, 4, 5.8, 1.45],   // 小昕專業包膜
-      [84,  -1, 3.2, 4.5, 1, 6.2, 1.55],   // 正宗彰化肉圓
-      [138, -1, 2.1, 4.3, 2, 5.8, 1.45],   // 小闲手工豆花
-      [152,  1, 1.4, 4.8, 10, 6.6, 1.65],  // 省道路牌：八卦山牌樓 80m
-      [266, -1, 4.2, 4.6, 3, 6.2, 1.55],   // 小耕紫微命理館
-      [326,  1, 2.4, 5.0, 11, 6.8, 1.70],  // 省道路牌：八卦山大佛跳台
-      [342,  1, 3.2, 4.4, 6, 6.4, 1.60],   // 阿米 AI 網咖（附沙發）
-      [424,  1, 2.8, 4.5, 7, 6.0, 1.50],   // 靖雯光速代書
-      [496, -1, 2.6, 4.3, 9, 6.0, 1.50],   // 星鴻社宅・租房攏來（彰化旗艦店）
-      [584, -1, 2.5, 4.4, 5, 6.2, 1.55],   // 牛牛灌酒會館
-      [608,  1, 1.5, 4.9, 12, 6.8, 1.70],  // 省道路牌：民生地下道・台鐵橋
-      [772,  1, 1.6, 4.7, 13, 6.8, 1.70],  // 省道路牌：廟埕紅磚騎樓捷徑
-      [782, -1, 3.0, 4.4, 8, 6.6, 1.65],   // 琪琪重低音網美改裝廠
-      [862,  1, 3.4, 4.8, 0, 6.8, 1.70],   // 星鴻社宅・租房攏來（終點前旗艦招牌）
-      [895, -1, 2.8, 4.3, 1, 6.0, 1.50],   // 正宗彰化肉圓
-    ];
-    for (const [s, side, lo, yo, idx, w, h] of signSpots) {
-      const p = Q.trackPt(s, side * (HW + lo));
-      signs.push({ s, side, x: p.x, y: p.y + yo, z: p.z, yaw: p.h, idx, w, h, owner: SHOP_DEFS[idx].owner });
+    const lots = streetLots();
+    for (const l of lots) {
+      if (l.tile >= JEREMY_SHOPS.length) continue;
+      const {s,side,tile:idx,x,y,z,w,h,yaw,nx,nz} = l;
+      signs.push({s,side,x:x+nx*.18,z:z+nz*.18,y:y+h*.365,yaw,idx,w:w*.945,h:2.26,owner:SHOP_DEFS[idx].owner});
+    }
+    for (const [s,idx] of [[152,10],[326,11],[608,12],[772,13]]) {
+      const p=Q.trackPt(s,HW+1.5);
+      signs.push({...p,y:p.y+4.8,s,idx,w:6.8,h:1.7});
     }
 
     // 3. 錯落有致的彰化木棉花道、大榕樹、九重葛花叢、台灣水泥電線桿、夾娃娃機台、七彩霓虹燈柱
@@ -422,9 +533,11 @@ window.Q = window.Q || {};
       if (Q.kartZone(s) !== 'street' || Q.kartUnder.under(s, 14)) continue;
       for (const side of [-1, 1]) {
         if ((k + (side > 0 ? 1 : 0)) % 3 === 0) continue; // 刻意留白製造自然群落感，絕不死板排排站
+        if (lots.some(l=>l.tile<9 && l.side===side && s>=l.s-35 && s<l.s+10)) continue;
         const open = nearOpen(s, side);
         const baseLat = HW + (open ? 4.4 : 2.35) + ((k * 17 + (side > 0 ? 5 : 11)) % 5) * 0.75;
         const p = Q.trackPt(s, side * baseLat);
+        if (lots.some(l=>Math.hypot(l.cx-p.x,l.cz-p.z)<l.radius+2)) continue;
         const pick = (k * 7 + (side > 0 ? 3 : 0)) % 10;
         if (pick < 3) {
           trees.push({ key: SC.kapok, x: p.x, y: p.y, z: p.z, w: 5.4, h: 6.2, flip: k % 2 === 0 });
@@ -458,7 +571,16 @@ window.Q = window.Q || {};
       const p = Q.trackPt(s, side * (HW - 0.15));
       flyables.push({ kind: 'smash', key, x0: p.x, y0: p.y, z0: p.z, x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, rot: 0, t: 0, size });
     }
-    return { trees, signs, flyables, clouds };
+    return { trees, signs, flyables, clouds, lots };
+  }
+
+  // 每段只放一個帶頭的。接近時先蓄力，車隊衝過才放大動作。
+  function buildFans() {
+    return [[38,-1,13],[115,1,14],[213,-1,15],[394,1,16],[483,-1,14],
+            [563,1,13],[619,1,15],[817,-1,16],[910,-1,14]].map(([s,side,id])=>{
+      const p=Q.trackPt(s,side*(Q.TRACK.w/2+2.8));
+      return {s,side,id,...p};
+    });
   }
 
   function buildActors() {
@@ -517,6 +639,9 @@ window.Q = window.Q || {};
     const crowdTex = loader.load('art/kart/chaos/crowd-atlas.webp' + q, (tx) => { tx.encoding = T.sRGBEncoding; tx.needsUpdate = true; });
     const propTex  = loader.load('art/kart/chaos/props-atlas.webp' + q, (tx) => { tx.encoding = T.sRGBEncoding; tx.needsUpdate = true; });
     const scenTex  = loader.load('art/kart/chaos/scenery-atlas.webp' + q, (tx) => { tx.encoding = T.sRGBEncoding; tx.needsUpdate = true; });
+    const streetTex = loader.load('art/kart/chaos/street.webp' + q, (tx) => {
+      tx.encoding=T.sRGBEncoding; tx.anisotropy=4; tx.needsUpdate=true;
+    });
     const signTex  = buildSignAtlasTexture(T);
 
     const { list: actors, fixed: propsFixed } = buildActors();
@@ -534,6 +659,9 @@ window.Q = window.Q || {};
       return { geo, mat, mesh };
     };
 
+    const houses = streetMesh(T,streetTex,scenData);
+    world.group.add(houses);
+    const fanIM = mkIM(8,streetTex);
     const crowdIM = mkIM(MAX_CROWD, crowdTex);
     const propIM  = mkIM(MAX_PROPS, propTex);
     const scenIM  = mkIM(MAX_SCEN, scenTex);
@@ -541,16 +669,16 @@ window.Q = window.Q || {};
 
     const grp = new T.Group();
     grp.name = 'KartAliveGroup';
-    grp.add(world.group, scenIM.mesh, signIM.mesh, crowdIM.mesh, propIM.mesh);
+    grp.add(fanIM.mesh, world.group, scenIM.mesh, signIM.mesh, crowdIM.mesh, propIM.mesh);
     scene.add(grp);
 
     state = {
-      T, scene, grp, world, scenData,
+      T, scene, grp, world, scenData, houses, fanIM, streetTex,
       crowdM: crowdIM.mesh, propM: propIM.mesh, scenM: scenIM.mesh, signM: signIM.mesh,
       cGeo: crowdIM.geo, pGeo: propIM.geo, scGeo: scenIM.geo, sgGeo: signIM.geo,
       crowdMat: crowdIM.mat, propMat: propIM.mat, scenMat: scenIM.mat, signMat: signIM.mat,
       crowdTex, propTex, scenTex, signTex,
-      actors, propsFixed,
+      actors, propsFixed, fans:buildFans(),
       tmpMat: new T.Matrix4(), tmpPos: new T.Vector3(), tmpQ: new T.Quaternion(),
       tmpScl: new T.Vector3(), tmpEuler: new T.Euler(),
       lastLeader: -1, disposed: false,
@@ -574,6 +702,8 @@ window.Q = window.Q || {};
     if (!K3?.s) return;
     const S_ = init(T, K3.s, artVersion);
     const inOffice = me && Q.kartZone?.(me.prog) === 'office';
+    const outdoors = !inOffice && Q.kartZone(me?.prog || 0)==='street';
+    S_.houses.visible = outdoors && !!S_.streetTex.image;
     S_.grp.visible = true;
     S_.world.group.visible = !inOffice;
     S_.world.chaosG.visible = !!st.cx && !inOffice;
@@ -583,7 +713,7 @@ window.Q = window.Q || {};
     const cAttr = S_.cGeo.attributes.aTile, pAttr = S_.pGeo.attributes.aTile;
     const scAttr = S_.scGeo.attributes.aTile, sgAttr = S_.sgGeo.attributes.aTile;
 
-    let pn = 0, scn = 0, sgn = 0, cn = 0;
+    let fn = 0, pn = 0, scn = 0, sgn = 0, cn = 0;
     const pushInst = (mesh, attr, n, max, cols, rows, key, x, y, z, w, h, yaw, flip = false, rotZ = 0) => {
       if (n >= max) return n;
       const tv = tileOf(key[0], key[1], cols, rows, flip);
@@ -614,11 +744,7 @@ window.Q = window.Q || {};
       }
       const leader = st.fighters.find((f) => !f.gone && f.rank === 1) || st.fighters[0];
       updateBlimpBanner(S_, leader ? leader.c : 0);
-      const ba = t * 0.085;
-      const bx = -72 + Math.cos(ba) * 52, bz = -18 + Math.sin(ba) * 52, by = 26 + S(t * 0.9) * 1.4;
-      scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.blimp, bx, by, bz, 15, 9.5, bYaw, Math.sin(ba) > 0, 0);
-      S_.world.blimpBanner.position.set(bx, by - 2.1, bz);
-      S_.world.blimpBanner.rotation.y = bYaw;
+      flyAlong(S_.world,cam,me,t);
 
       // 2. 民生地下道上方「台鐵火車跨線橋」動態列車（CK124 蒸汽火車頭＋3 節台鐵區間車刷過去！）
       const up = S_.world.upPt, bh = up.h + PI / 2;
@@ -650,7 +776,10 @@ window.Q = window.Q || {};
       if (st.cx) {
         for (const ap of S_.world.arcadePillars) pushScen(SC.arcade, ap.x, ap.y, ap.z, 3.2, 4.4, ap.side < 0);
       }
-      for (const tr of S_.scenData.trees) pushScen(tr.key, tr.x, tr.y, tr.z, tr.w, tr.h, tr.flip);
+      for (const tr of S_.scenData.trees) {
+        // 圖集樹根下方有透明留白，往地面埋入；坡邊另加實體植栽基座。
+        pushScen(tr.key, tr.x, tr.y - tr.h*.062, tr.z, tr.w, tr.h, tr.flip);
+      }
 
       // 5. 九大指定店名招牌海 + 省道路牌（角色放技能或山豬暴衝時，專屬店面招牌放大閃耀金光應援！）
       const activeOwners = new Set();
@@ -663,10 +792,10 @@ window.Q = window.Q || {};
         const d = Math.hypot(sg.x - camX, sg.z - camZ);
         if (d > 135) continue;
         const cheering = sg.owner && activeOwners.has(sg.owner);
-        const boost = cheering ? 1.22 + 0.1 * S(t * 18) : 1;
+        if (sg.owner && !S_.houses.visible) continue;
+        const boost = cheering ? 1.045 + .035 * S(t * 12) : 1;
         const col = sg.idx % SIGN_COLS, row = Math.floor(sg.idx / SIGN_COLS);
-        // 面向賽道斜前方 35 度，遠近開車都清楚可讀！
-        const faceYaw = bYaw;
+        const faceYaw = sg.yaw ?? bYaw;
         sgn = pushInst(S_.signM, sgAttr, sgn, MAX_SIGNS, SIGN_COLS, SIGN_ROWS, [col, row], sg.x, sg.y, sg.z, sg.w * boost, sg.h * boost, faceYaw, false, cheering ? S(t * 16) * 0.06 : 0);
         if (cheering) pushScen(SC.halo, sg.x, sg.y - 0.3, sg.z, sg.h * 2.2, sg.h * 2.2, false, t * 3);
       }
@@ -708,6 +837,31 @@ window.Q = window.Q || {};
       }
     }
 
+    if (S_.houses.visible) for (const a of S_.fans) {
+      const d = Math.hypot(a.x-camX,a.z-camZ);
+      if (d>86) continue;
+      let energy = 0, alert = false;
+      for (const f of st.fighters) {
+        if(f.gone || f.fin) continue;
+        const range = Math.hypot(f.x-a.x,f.z-a.z);
+        if(range>55) continue;
+        energy=Math.max(energy,Math.min(1,(55-range)/24));
+        if(range<36 && (f.spin>0 || f.car==='boar' || f.dr)) alert=true;
+      }
+      const beat = S(t*(a.id===14 ? 7 : 5)+a.id);
+      const spring = Math.max(0,beat)*energy;
+      const size = 3.7 + energy*.7;
+      const hop = a.id===14 ? 0 : spring*(a.id===15 ? 1.65 : .9);
+      const lean = (a.id===14 ? .07 : .16)*beat*energy + (alert ? .32*a.side : 0);
+      fn=pushInst(S_.fanIM.mesh,S_.fanIM.geo.attributes.aTile,fn,8,4,5,[a.id%4,Math.floor(a.id/4)],
+        a.x,a.y+hop-.08,a.z,size,size*(1+spring*.1),bYaw,a.side<0,lean);
+      if (alert) pushProp(PR.bubAngry,a.x,a.y+size+hop+.24,a.z,2,2);
+      else if(energy>.6 && spring>.24 && a.id!==14)
+        pushProp(PR.confetti,a.x,a.y+size*.68+hop,a.z,3.8,3.8,false,beat*.4);
+      else if(a.id===14 && energy>.65)
+        pushProp(PR.bubClap,a.x,a.y+size+.2,a.z,1.9,1.9);
+    }
+
     // 7. 混亂版專屬：避車彎三角錐、動態鄉親微劇團與 5 種新街邊活事件
     if (st.cx) {
       for (const c of S_.world.conePts) pushProp(PR.cone, c.x, c.y, c.z, 1.0, 1.0);
@@ -719,6 +873,8 @@ window.Q = window.Q || {};
       const allDone = st.fighters.filter((f) => !f.gone).every((f) => f.fin > 0);
 
       for (const a of S_.actors) {
+        const indoor = a.tag==='office' || a.tag==='officeLast';
+        if (indoor!==!!inOffice) continue;
         const dist = Math.hypot(a.x - camX, a.z - camZ);
         if (dist > 60) continue;
         let row = (Math.floor(t * 2.2 + a.phase) % 2);
@@ -740,9 +896,14 @@ window.Q = window.Q || {};
           pushProp(PR.confetti, a.x, a.y + 2.6 + S(t * 4 + a.phase) * 0.4, a.z, 2.4, 2.4, false, t * 0.8);
         }
         if (a.tag === 'officeLast' && allDone) pushProp(PR.punch, a.x, a.y + 2.1, a.z, 1.9, 1.9);
-        const hh = a.h * a.scaleJ;
-        cn = pushInst(S_.crowdM, cAttr, cn, MAX_CROWD, CROWD_COLS, CROWD_ROWS, [a.role, row], a.x, a.y + hop, a.z, hh, hh, bYaw, a.flip, 0);
-        if (bub) pushProp(bub, a.x, a.y + hh + 0.15, a.z, 1.15, 1.15);
+        if (!indoor && dist<46 && !bub) {
+          const wave=t*6-a.phase;
+          hop+=Math.max(0,S(wave))*.7;
+          row=hop>.3 ? 3 : 1;
+        }
+        const hh = a.h * a.scaleJ * (indoor ? 1 : 1.38);
+        cn = pushInst(S_.crowdM, cAttr, cn, MAX_CROWD, CROWD_COLS, CROWD_ROWS, [a.role, row], a.x, a.y + hop, a.z, hh, hh, bYaw, a.flip, indoor ? 0 : S(t*6-a.phase)*.14);
+        if (bub) pushProp(bub, a.x, a.y + hh + 0.15, a.z, 1.72, 1.72);
       }
 
       for (const e of st.cx.ev || []) {
@@ -770,6 +931,11 @@ window.Q = window.Q || {};
       for (const b of st.cx.bags || []) pushProp(PR.bag, b.x, b.y, b.z, 1.65, 1.65);
     }
 
+    S_.fanIM.mesh.count=fn;
+    if (fn) {
+      S_.fanIM.mesh.instanceMatrix.needsUpdate=true;
+      S_.fanIM.geo.attributes.aTile.needsUpdate=true;
+    }
     S_.crowdM.count = cn; S_.crowdM.instanceMatrix.needsUpdate = true; cAttr.needsUpdate = true;
     S_.propM.count  = pn; S_.propM.instanceMatrix.needsUpdate  = true; pAttr.needsUpdate = true;
     S_.scenM.count  = scn; S_.scenM.instanceMatrix.needsUpdate = true; scAttr.needsUpdate = true;
@@ -802,16 +968,19 @@ window.Q = window.Q || {};
         if (o.geometry) o.geometry.dispose();
         if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
       });
+      for (const mesh of [state.fanIM.mesh,state.scenM,state.signM,state.crowdM,state.propM]) mesh.dispose?.();
+      state.fanIM.geo.dispose(); state.fanIM.mat.dispose();
       state.cGeo.dispose(); state.pGeo.dispose(); state.scGeo.dispose(); state.sgGeo.dispose();
       state.crowdMat.dispose(); state.propMat.dispose(); state.scenMat.dispose(); state.signMat.dispose();
       state.crowdTex.dispose(); state.propTex.dispose(); state.scenTex.dispose(); state.signTex.dispose();
+      state.streetTex.dispose();
     } catch {}
     state.disposed = true;
     state = null;
   }
 
   Q.kartAlive = {
-    THEMES, MAX_VOICES, JEREMY_SHOPS, SHOP_DEFS,
+    THEMES, MAX_VOICES, JEREMY_SHOPS, SHOP_DEFS, streetLots, buildSceneryPlacements,
     setAudio: (on) => { audioEnabled = !!on; if (!on) stopAudio(); },
     init, update, onEvent, stopAudio, dispose,
     _state: () => state,

@@ -1344,7 +1344,8 @@ body.kartOn .kartPad { display: block; position: absolute; width: 0; height: 0;
 .kartPad .kIt.has { opacity: 1; border-color: #ffe14a; animation: kHas 1s ease-in-out infinite; }   /* 有道具：一閃一閃提醒可以丟 */
 @keyframes kHas { 50% { box-shadow: 0 0 0 8px #ffe14a59; } }
 @media (prefers-reduced-motion: reduce) { .kartPad .kIt.has { animation: none; } }
-.kartPad .kRev { left: var(--kix); top: var(--kky); width: var(--kk); height: var(--kk); }
+.kartPad .kRev svg { pointer-events: none; display: block; }
+.kartPad .kRev { padding: 0; border: 0; left: var(--kix); top: var(--kky); width: var(--kk); height: var(--kk); }
 @media (max-width: 704px), (max-height: 392px) {
   body.kartOn #touch { --kart-ring: 144px; --kpw: 64px; --kph: 96px; --kg: 80px; --kr: 24px; --kn: 48px; --ki: 48px; --kk: 40px; --knx1: -32px; --knx2: 24px; --kny: -96px; --kix: -96px; --kiy: -40px; --kky: 24px; }
   body.kartOn .kartPad { right: calc(max(16px, env(safe-area-inset-right)) + var(--kg) / 2 + var(--kr)); }
