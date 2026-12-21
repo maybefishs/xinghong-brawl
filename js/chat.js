@@ -14,7 +14,7 @@ window.Q = window.Q || {};
   function connect() {
     if (!Q.NET || !Q.NET.relay) return;
     ws = new WebSocket(Q.NET.relay.replace(/\/$/, '') + '/chat' + (dev ? '?dev=1' : ''));
-    ws.onopen = () => { wait = 5000; said = ''; sayMe(); status(); if (playedQ && send({ t: 'played' })) playedQ = false; };
+    ws.onopen = () => { wait = 5000; said = ''; sayMe(); status(); if (playedQ) sendPlayed(); };
     ws.onmessage = (e) => {
       let o; try { o = JSON.parse(e.data); } catch (err) { return; }
       if (o.t === 'you' && Number.isInteger(o.id)) myId = o.id;
@@ -25,6 +25,9 @@ window.Q = window.Q || {};
     };
     ws.onclose = () => { ws = null; last = null; myId = 0; status(); for (const f of statCbs) f(null); setTimeout(connect, wait); wait = Math.min(wait * 2, 60000); };   // 斷線：5 秒起跳、最多 1 分鐘重連
   }
+  // 累計玩過的人：每台裝置算一次。真的送出才記「已算過」，沒連上就等斷線重連時補送，關掉頁面也還沒記，下次開打或進小鎮再算
+  const COUNTED = 'qsj.counted';
+  function sendPlayed() { if (Q.store.get(COUNTED)) { playedQ = false; return; } if (send({ t: 'played' })) { Q.store.set(COUNTED, '1'); playedQ = false; } else playedQ = true; }
   function add(m, fresh) {
     if (typeof m.n !== 'string' || typeof m.s !== 'string') return;
     const li = document.createElement('li'), b = document.createElement('b');
@@ -74,7 +77,7 @@ window.Q = window.Q || {};
 
   Q.chat = {
     onStat(cb) { statCbs.push(cb); cb(last); },                             // 首頁人數、在線名單；null = 連不上
-    played() { if (!send({ t: 'played' })) playedQ = true; },               // 每台裝置第一次開打（呼叫端負責只叫一次）
+    played: sendPlayed,                                                     // 開打或進小鎮就叫；已算過的裝置不會重複算
     where(p) { where = p; sayMe(); },                                       // 自己在哪：''（選單）、'lobby'（線上房間）、'play'（對戰中）
     others() { return last && Array.isArray(last.ppl) ? last.ppl.filter((x) => x.id !== myId) : null; },   // 在線名單（不含自己）；null = 沒連上或伺服器是舊版（沒有名單）
     invite(id, r) { return send({ t: 'inv', to: id, r }); },

@@ -1509,6 +1509,7 @@ window.Q = window.Q || {};
 
   let bound = false, gameFrame = 0;
   function open() {
+    Q.chat?.played();   // 只玩星鴻物語也算進首頁「累計玩過」
     if (run) {
       if (!$('#town').hidden) return;
       close();

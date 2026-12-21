@@ -379,7 +379,7 @@
     begin(selectedGame === 'pop' ? Q.pop.newGame(list) : Q.newGame(list));
   }
   function begin(state, coop, chIn, popIn) {
-    if (!Q.store.get('qsj.counted')) { Q.store.set('qsj.counted', '1'); Q.chat.played(); }   // 累計玩過的人：每台裝置第一次開打 +1
+    Q.chat.played();   // 累計玩過的人（每台裝置一次，chat.js 管）
     st = state; acc = 0; tick = 0; prevF = null; clearTimeout(resultTimer); resultTimer = null;
     watch.clear(); kartBeat = '';
     hudKey = ''; $('#hud').replaceChildren(); $('#gameText').hidden = true;   // 客戶端等第一張快照時不顯示上一局的 HUD
