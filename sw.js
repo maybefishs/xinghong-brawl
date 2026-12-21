@@ -6,16 +6,17 @@ const V = SP.get('v') || '';
 const AV = SP.get('av') || V;
 const C = 'xh';
 const DEPLOY = /^\d{4}[a-z]+$/;   // 部署版號長這樣（1210m）；音樂的 ?v=2 不是，換版也留著
-const CDN = 'https://cdn.jsdelivr.net';   // 12/11 起圖、音樂、程式從 jsDelivr 拿（網址裡 @1210o 是部署版號，內容不會變）
+// 12/21 起圖、音樂、程式從 Cloudflare 拿：網址開頭 v1221e- 是部署版號，同一個網址內容不會變（tools/cdn_upload.py）
+const CDN_HOST = /^v(\d{4}[a-z]+)-xinghong-cdn\.xinghong-brawl\.workers\.dev$/;
+const isCdn = (u) => u.protocol === 'https:' && CDN_HOST.test(u.hostname);
 const MEDIA_PATH = /\/(art|bgm|maps|assets)\//;
-const CDN_TAG = /@(\w+)\//;
-const verOf = (url) => { const u = new URL(url); return u.origin === CDN ? (CDN_TAG.exec(u.pathname) || [])[1] : u.searchParams.get('v'); };
+const verOf = (url) => { const u = new URL(url); return isCdn(u) ? CDN_HOST.exec(u.hostname)[1] : u.searchParams.get('v'); };
 const isMedia = (url) => MEDIA_PATH.test(new URL(url).pathname);
 const canonicalMediaUrl = (url) => {
   if (!AV || !isMedia(url)) return url;
   const u = new URL(url);
-  if (u.origin === CDN && CDN_TAG.test(u.pathname)) {
-    u.pathname = u.pathname.replace(CDN_TAG, `@${AV}/`);
+  if (isCdn(u)) {   // 快取鍵統一成 v<AV>- 那份：換程式版號時美術音訊直接命中，不重抓
+    u.hostname = u.hostname.replace(/^v\w+-/, `v${AV}-`);
     return u.href;
   }
   const qv = u.searchParams.get('v');
@@ -30,6 +31,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   const c = await caches.open(C);
   for (const r of await c.keys()) {
+    if (r.url.startsWith('https://cdn.jsdelivr.net/')) { await c.delete(r); continue; }   // 舊 CDN 留下的
     const v = verOf(r.url);
     const keep = isMedia(r.url) ? AV : V;
     if (v && DEPLOY.test(v) && v !== keep) await c.delete(r);
@@ -39,28 +41,14 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 
 const put = (key, res) => { if (res.ok && res.status === 200) caches.open(C).then((c) => c.put(key, res)); };
 const net = (req, key = req) => fetch(req).then((res) => { put(key, res.clone()); return res; });
-const mediaFetch = (url, opts) => fetch(new Request(url, new URL(url).origin === CDN ? { mode: 'cors', ...opts } : opts));
 
-// 音樂 <audio> 用 Range 一段一段要：存過整首就切給它，沒存過就照常串流、背景把整首存起來（統一以 @AV 鍵存取）
+// 音樂 <audio> 用 Range 一段一段要：存過整首就切給它，沒存過就照常串流、背景把整首存起來（以 v<AV>- 鍵存）
 async function range(req) {
   const key = canonicalMediaUrl(req.url);
   let hit = await caches.match(key);
   if (!hit && key !== req.url) hit = await caches.match(req.url);
   if (!hit) {
-    caches.open(C).then(async (c) => {
-      const r = await mediaFetch(key);
-      if (r.ok && r.status === 200) return c.put(key, r);
-      if (key !== req.url) {
-        const r2 = await fetch(req.url);
-        if (r2.ok && r2.status === 200) return c.put(req.url, r2);
-      }
-    }).catch(() => {});
-    if (key !== req.url) {
-      const rh = req.headers.get('range');
-      return mediaFetch(key, rh ? { headers: { Range: rh } } : undefined)
-        .then((res) => (res.ok ? res : fetch(req)))
-        .catch(() => fetch(req));
-    }
+    fetch(req.url).then((r) => put(key, r)).catch(() => {});
     return fetch(req);
   }
   const buf = await hit.arrayBuffer(), n = buf.byteLength;
@@ -72,7 +60,7 @@ async function range(req) {
 }
 
 self.addEventListener('fetch', (e) => {
-  const req = e.request, u = new URL(req.url), cdn = u.origin === CDN;
+  const req = e.request, u = new URL(req.url), cdn = isCdn(u);
   if (req.method !== 'GET' || (!cdn && u.origin !== location.origin) || u.pathname.endsWith('/sw.js')) return;
   if (req.headers.has('range')) return e.respondWith(range(req));
   if (req.mode === 'navigate') {   // 首頁：要最新的，網路卡住 4 秒就先用存的
@@ -83,14 +71,7 @@ self.addEventListener('fetch', (e) => {
   }
   if (isMedia(req.url) && verOf(req.url)) {   // 有版號的媒體才鎖版；同源沒版號的（CDN 失敗備援、本機）走下面「先給存的、背景更新」
     const key = canonicalMediaUrl(req.url);
-    return e.respondWith(caches.match(key).then((hit) => hit || (key !== req.url ? caches.match(req.url) : null)).then((hit) => {   // @AV 沒有、之前退回原始網址存過的也算
-      if (hit) return hit;
-      if (key === req.url) return net(req, key);
-      return mediaFetch(key).then((res) => {
-        if (res.ok) { put(key, res.clone()); return res; }
-        return net(req);   // 若 @AV 沒有這個新檔（404 等），退回原始網址
-      });
-    }));
+    return e.respondWith(caches.match(key).then((hit) => hit || net(req, key)));   // 沒存過：抓這一版的網址，存在 v<AV>- 鍵下
   }
   if (cdn || u.searchParams.has('v')) return e.respondWith(caches.match(req).then((hit) => hit || net(req)));
   e.respondWith(caches.match(req).then((hit) => {   // 沒版號：先給存的，背景更新

@@ -7,7 +7,7 @@ const vm = require('vm');
 
 const swCode = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf8');
 const ORIGIN = 'https://maybefishs.github.io';
-const CDN_BASE = 'https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl';
+const cdn = (ver) => `https://v${ver}-xinghong-cdn.xinghong-brawl.workers.dev`;   // Cloudflare：網址開頭 v<版號>-
 
 function makeEnv({ v, av, initial = {}, onFetch } = {}) {
   const store = new Map(Object.entries(initial).map(([u, entry]) => [
@@ -83,57 +83,57 @@ function makeEnv({ v, av, initial = {}, onFetch } = {}) {
   return { store, fetches, activate, handleFetch };
 }
 
-test('1. 僅升程式版號（v=1220p&av=1220o）：清掉舊程式快取，保留 @1220o 媒體與非部署 ?v=2 音樂', async () => {
+test('1. 僅升程式版號（v=1220p&av=1220o）：清掉舊程式快取，保留 v1220o- 媒體與非部署 ?v=2 音樂', async () => {
   const env = makeEnv({
     v: '1220p',
     av: '1220o',
     initial: {
-      [`${CDN_BASE}@1220o/js/main.js?v=1220o`]: 'old-js',
-      [`${CDN_BASE}@1220o/style.css?v=1220o`]: 'old-css',
-      [`${CDN_BASE}@1220o/art/ui/i_banana.webp?v=1220o`]: 'keep-art',
-      [`${CDN_BASE}@1220o/maps/map_01.webp`]: 'keep-map',
-      [`${CDN_BASE}@1220o/bgm/kart.mp3?v=2`]: 'keep-bgm',
-      [`${CDN_BASE}@1220n/art/ui/old.webp?v=1220n`]: 'drop-old-art',
+      [`${cdn('1220o')}/js/main.js?v=1220o`]: 'old-js',
+      [`${cdn('1220o')}/style.css?v=1220o`]: 'old-css',
+      [`${cdn('1220o')}/art/ui/i_banana.webp?v=1220o`]: 'keep-art',
+      [`${cdn('1220o')}/maps/map_01.webp`]: 'keep-map',
+      [`${cdn('1220o')}/bgm/kart.mp3?v=2`]: 'keep-bgm',
+      [`${cdn('1220n')}/art/ui/old.webp?v=1220n`]: 'drop-old-art',
       [`${ORIGIN}/xinghong-brawl/bgm/legacy.mp3?v=2`]: 'keep-local-v2',
     },
   });
   await env.activate();
   const keys = [...env.store.keys()];
-  assert.ok(!keys.includes(`${CDN_BASE}@1220o/js/main.js?v=1220o`), '舊 js 應清除');
-  assert.ok(!keys.includes(`${CDN_BASE}@1220o/style.css?v=1220o`), '舊 css 應清除');
-  assert.ok(!keys.includes(`${CDN_BASE}@1220n/art/ui/old.webp?v=1220n`), '更舊版媒體應清除');
-  assert.ok(keys.includes(`${CDN_BASE}@1220o/art/ui/i_banana.webp?v=1220o`), '@1220o 美術應保留');
-  assert.ok(keys.includes(`${CDN_BASE}@1220o/maps/map_01.webp`), '@1220o 地圖應保留');
-  assert.ok(keys.includes(`${CDN_BASE}@1220o/bgm/kart.mp3?v=2`), '@1220o 音樂應保留');
+  assert.ok(!keys.includes(`${cdn('1220o')}/js/main.js?v=1220o`), '舊 js 應清除');
+  assert.ok(!keys.includes(`${cdn('1220o')}/style.css?v=1220o`), '舊 css 應清除');
+  assert.ok(!keys.includes(`${cdn('1220n')}/art/ui/old.webp?v=1220n`), '更舊版媒體應清除');
+  assert.ok(keys.includes(`${cdn('1220o')}/art/ui/i_banana.webp?v=1220o`), 'v1220o- 美術應保留');
+  assert.ok(keys.includes(`${cdn('1220o')}/maps/map_01.webp`), 'v1220o- 地圖應保留');
+  assert.ok(keys.includes(`${cdn('1220o')}/bgm/kart.mp3?v=2`), 'v1220o- 音樂應保留');
   assert.ok(keys.includes(`${ORIGIN}/xinghong-brawl/bgm/legacy.mp3?v=2`), '非部署版號 ?v=2 應保留');
 });
 
-test('2. 媒體網址正規化：@1220p 地圖直接命中 @1220o 快取，0 次網路請求', async () => {
+test('2. 媒體網址正規化：v1220p- 地圖直接命中 v1220o- 快取，0 次網路請求', async () => {
   const env = makeEnv({
     v: '1220p',
     av: '1220o',
     initial: {
-      [`${CDN_BASE}@1220o/maps/map_01.webp`]: 'cached-map',
+      [`${cdn('1220o')}/maps/map_01.webp`]: 'cached-map',
     },
   });
-  const res = await env.handleFetch(`${CDN_BASE}@1220p/maps/map_01.webp`);
+  const res = await env.handleFetch(`${cdn('1220p')}/maps/map_01.webp`);
   assert.equal(res.status, 200);
   assert.equal(await res.text(), 'cached-map');
   assert.equal(env.fetches.length, 0);
 });
 
-test('3. bgm Range 206：@1220p 音訊切片直接命中 @1220o 整首快取，0 次網路請求', async () => {
+test('3. bgm Range 206：v1220p- 音訊切片直接命中 v1220o- 整首快取，0 次網路請求', async () => {
   const env = makeEnv({
     v: '1220p',
     av: '1220o',
     initial: {
-      [`${CDN_BASE}@1220o/bgm/kart.mp3?v=2`]: new Response(Buffer.from('0123456789'), {
+      [`${cdn('1220o')}/bgm/kart.mp3?v=2`]: new Response(Buffer.from('0123456789'), {
         status: 200,
         headers: { 'Content-Type': 'audio/mpeg' },
       }),
     },
   });
-  const res = await env.handleFetch(`${CDN_BASE}@1220p/bgm/kart.mp3?v=2`, {
+  const res = await env.handleFetch(`${cdn('1220p')}/bgm/kart.mp3?v=2`, {
     headers: { Range: 'bytes=2-5' },
   });
   assert.equal(res.status, 206);
@@ -142,46 +142,39 @@ test('3. bgm Range 206：@1220p 音訊切片直接命中 @1220o 整首快取，0
   assert.equal(env.fetches.length, 0);
 });
 
-test('4. 升媒體版號（v=1220q&av=1220p）：清除舊 @1220o 媒體與舊 @1220p 程式，保留 @1220p 媒體', async () => {
+test('4. 升媒體版號（v=1220q&av=1220p）：清除舊 v1220o- 媒體與舊 v1220p- 程式，保留 v1220p- 媒體', async () => {
   const env = makeEnv({
     v: '1220q',
     av: '1220p',
     initial: {
-      [`${CDN_BASE}@1220p/js/main.js?v=1220p`]: 'old-js',
-      [`${CDN_BASE}@1220o/art/ui/i_banana.webp?v=1220o`]: 'old-art',
-      [`${CDN_BASE}@1220o/bgm/kart.mp3?v=2`]: 'old-bgm',
-      [`${CDN_BASE}@1220p/art/ui/i_banana.webp?v=1220p`]: 'new-art',
+      [`${cdn('1220p')}/js/main.js?v=1220p`]: 'old-js',
+      [`${cdn('1220o')}/art/ui/i_banana.webp?v=1220o`]: 'old-art',
+      [`${cdn('1220o')}/bgm/kart.mp3?v=2`]: 'old-bgm',
+      [`${cdn('1220p')}/art/ui/i_banana.webp?v=1220p`]: 'new-art',
       [`${ORIGIN}/xinghong-brawl/bgm/local.mp3?v=2`]: 'keep-local-v2',
     },
   });
   await env.activate();
   const keys = [...env.store.keys()];
-  assert.ok(!keys.includes(`${CDN_BASE}@1220p/js/main.js?v=1220p`), '舊程式應清除');
-  assert.ok(!keys.includes(`${CDN_BASE}@1220o/art/ui/i_banana.webp?v=1220o`), '舊 @1220o 美術應清除');
-  assert.ok(!keys.includes(`${CDN_BASE}@1220o/bgm/kart.mp3?v=2`), '舊 @1220o 音樂應清除');
-  assert.ok(keys.includes(`${CDN_BASE}@1220p/art/ui/i_banana.webp?v=1220p`), '新 @1220p 美術應保留');
+  assert.ok(!keys.includes(`${cdn('1220p')}/js/main.js?v=1220p`), '舊程式應清除');
+  assert.ok(!keys.includes(`${cdn('1220o')}/art/ui/i_banana.webp?v=1220o`), '舊 v1220o- 美術應清除');
+  assert.ok(!keys.includes(`${cdn('1220o')}/bgm/kart.mp3?v=2`), '舊 v1220o- 音樂應清除');
+  assert.ok(keys.includes(`${cdn('1220p')}/art/ui/i_banana.webp?v=1220p`), '新 v1220p- 美術應保留');
   assert.ok(keys.includes(`${ORIGIN}/xinghong-brawl/bgm/local.mp3?v=2`), '非部署版號應保留');
 });
 
-test('5. 新檔尚未打在 @AV（404）：以 CORS 探測 @1220o 失敗後退回原始網址並寫入快取', async () => {
-  const env = makeEnv({
-    v: '1220p',
-    av: '1220o',
-    onFetch: (req) => {
-      if (req.url.includes('@1220o/')) return new Response('missing', { status: 404 });
-      return new Response('fresh-from-1220p', { status: 200 });
-    },
-  });
-  const orig = `${CDN_BASE}@1220p/art/ui/brand-new.webp`;
+test('5. 沒存過的媒體：抓這一版的網址（Cloudflare v1220p-），存在 v<AV>- 鍵下，換程式版號後直接命中', async () => {
+  const env = makeEnv({ v: '1220p', av: '1220o', onFetch: () => new Response('fresh-from-1220p', { status: 200 }) });
+  const orig = `${cdn('1220p')}/art/ui/brand-new.webp`;
   const res = await env.handleFetch(orig);
   assert.equal(res.status, 200);
   assert.equal(await res.text(), 'fresh-from-1220p');
-  assert.equal(env.fetches.length, 2);
-  assert.equal(env.fetches[0].url, `${CDN_BASE}@1220o/art/ui/brand-new.webp`);
-  assert.equal(env.fetches[0].mode, 'cors');
-  assert.equal(env.fetches[1].url, orig);
-  assert.ok(env.store.has(orig), '退回成功後應以原始網址寫入快取');
-  assert.ok(!env.store.has(`${CDN_BASE}@1220o/art/ui/brand-new.webp`), '404 不應寫入快取');
+  assert.equal(env.fetches.length, 1);
+  assert.equal(env.fetches[0].url, orig, '直接抓這一版，不去探 v<AV>-（那一份可能已不在）');
+  assert.ok(env.store.has(`${cdn('1220o')}/art/ui/brand-new.webp`), '以 v<AV>- 鍵存');
+  const env2 = makeEnv({ v: '1220q', av: '1220o', initial: Object.fromEntries(env.store) });
+  assert.equal(await (await env2.handleFetch(`${cdn('1220q')}/art/ui/brand-new.webp`)).text(), 'fresh-from-1220p');
+  assert.equal(env2.fetches.length, 0, '換程式版號 0 次網路請求');
 });
 
 test('6. 同源沒版號的媒體（CDN 失敗備援、本機）：先給存的、背景更新，之後拿到新版', async () => {
@@ -194,15 +187,13 @@ test('6. 同源沒版號的媒體（CDN 失敗備援、本機）：先給存的�
   assert.equal(await (await env.handleFetch(url)).text(), 'v2', '背景已更新');
 });
 
-test('7. @AV 沒有的新檔退回原始網址存過後，下次直接用快取（不再每次 404 再抓）', async () => {
-  const env = makeEnv({
-    v: '1220p', av: '1220o',
-    onFetch: (req) => (req.url.includes('@1220o/') ? new Response('missing', { status: 404 }) : new Response('fresh', { status: 200 })),
-  });
-  const orig = `${CDN_BASE}@1220p/art/ui/brand-new.webp`;
-  await env.handleFetch(orig);
-  const n = env.fetches.length;
-  const res = await env.handleFetch(orig);
-  assert.equal(await res.text(), 'fresh');
-  assert.equal(env.fetches.length, n, '第二次 0 次網路請求');
+test('7. 舊 jsDelivr 快取：啟用新版時整批清掉', async () => {
+  const env = makeEnv({ v: '1221e', av: '1221d', initial: {
+    'https://cdn.jsdelivr.net/gh/maybefishs/xinghong-brawl@1221d/art/ui/i_banana.webp?v=1221d': 'old-cdn',
+    [`${cdn('1221d')}/art/ui/i_banana.webp?v=1221d`]: 'keep',
+  } });
+  await env.activate();
+  const keys = [...env.store.keys()];
+  assert.ok(!keys.some((k) => k.includes('jsdelivr')), 'jsDelivr 的都清掉');
+  assert.ok(keys.includes(`${cdn('1221d')}/art/ui/i_banana.webp?v=1221d`), 'Cloudflare v<AV>- 美術保留');
 });
