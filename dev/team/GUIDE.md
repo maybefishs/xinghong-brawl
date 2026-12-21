@@ -28,7 +28,7 @@
 - 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。重型 3D／Blender／Flow／Colab 一律留在離線管線，嚴禁將原始高面數 3D 網格直接放進前端。
 - `.blend`、`.psd` 等原始檔與超過 10 MB 的檔案不進 repo，原始檔放 Google Drive `xinghong-art/`，repo 只收壓縮後的成品。
 - 狂飆美術 `art/kart` 合計 ≤ 18 MB（非 `.bin` 單張 ≤ 512 KB）；全站靜態媒體 `art/ + maps/ + bgm/` 合計 ≤ 80 MB（R2 遷移門檻）。超過預算先拆小或改按需載入，不直接調高數字。真的要調，在任務檔寫原因並經獨立審查。
-- 版號解耦規則：每日程式部署只換 `index.html` 的 `?v=` 與 `<base href="...@版號/">`；美術／音訊快取版號寫在 `<base data-av="資源版號">`，唯有 `art/`、`bgm/`、`maps/`、`assets/` 變更時才更新 `data-av`；CI 只比對 `data-av` 前後值是否有換（只看最後一個 commit），資源 tag 由推上 main 後的 cdn-tag 工作補打。改了解析 `art/` 內 JSON／`.bin`（如 `seats.json`、`manifest.json`、`assets.json`）格式的程式，也要一併換 `data-av`。換 `data-av` 後第一次開頁仍由舊 Service Worker 接手，可能看到一次舊資源，重整後即正確。
+- 版號解耦規則：每日程式部署只換 `index.html` 的 `?v=` 與 `<base href="https://v版號-xinghong-cdn.xinghong-brawl.workers.dev/">`（12/21 起 CDN 從 jsDelivr 改 Cloudflare：jsDelivr 整包超過 50 MB 會隨機 403）；美術／音訊快取版號寫在 `<base data-av="資源版號">`，唯有 `art/`、`bgm/`、`maps/`、`assets/` 變更時才更新 `data-av`；CI 只比對 `data-av` 前後值是否有換（只看最後一個 commit），推上 main 後 CI 的 cdn-upload 工作跑 `tools/cdn_upload.py` 把這一版上傳到 Cloudflare（需 repo secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`；沒設時 CI 只警告，主控須在推 main 前於本機執行 `python -X utf8 tools/cdn_upload.py`，並確認 `https://v版號-xinghong-cdn.xinghong-brawl.workers.dev/js/main.js` 回 200）。CDN 上沒有這版時，網頁會自動退回較慢的 GitHub Pages。改了解析 `art/` 內 JSON／`.bin`（如 `seats.json`、`manifest.json`、`assets.json`）格式的程式，也要一併換 `data-av`。換 `data-av` 後第一次開頁仍由舊 Service Worker 接手，可能看到一次舊資源，重整後即正確。
 
 ## 開工前
 
@@ -81,6 +81,6 @@ python -X utf8 $t note '進度與 SHA｜檔案｜測試結果及證據｜待辦�
 1. 開發席只在本席 commit。若獲授權推開發分支，送審前只推到 origin 同名分支。乾淨後執行 python -X utf8 $t submit '六項紀錄與驗收證據'，進入 review 即停止寫入。不得自行結案。
 2. 主控持整合租約，先 fetch origin 並核對 main，執行 python -X utf8 $t inspect core（或 life、art），核對提交與待合併差異、共同修改檔、merge-tree、衝突，手動確認欄位、單位、預設值、權限、舊客戶端、同步、儲存及快取。契約不明先停。高風險優先由未參與實作的另一方唯讀審查，在 task 寫下工具、SHA、問題與證據，符合條件才將 cross_review 從 required 更新為 done。退件用 return core '審查意見'，原區重新認領。
 3. 記錄整合前 HEAD 與上線 SHA。逐席按 inspect 的精確 SHA 執行 git merge --no-ff 指定SHA，遇衝突不要盲選整份。重跑上述驗收，主控核實並勾選 task 條件後用 accept core '驗收證據'。記錄進度、backlog 與唯讀看板。未結案前保留來源分支。下次開工新租約取得後，僅在工作樹乾淨且可快轉時 git merge --ff-only team/integration。
-4. 僅當有發布授權、測試通過並記錄獨立審查，當前主控才可執行 release-check '測試、審查、部署與回復證據'，再於同一終端將 $env:BRAWL_RELEASE 設為核准的完整 HEAD，git push origin HEAD:refs/heads/main，隨即移除變數。禁止強推。核對遠端 SHA、部署、既有 CI 建立的版本標籤與實機結果後，主控最後將整合任務記 done 並清空租約，依共用流程結案。主控變更、HEAD 改變均需重新確認。
+4. 僅當有發布授權、測試通過並記錄獨立審查，當前主控才可執行 release-check '測試、審查、部署與回復證據'，再於同一終端將 $env:BRAWL_RELEASE 設為核准的完整 HEAD，git push origin HEAD:refs/heads/main，隨即移除變數（推之前先確認這版已上傳 Cloudflare CDN，見上方版號解耦規則）。禁止強推。核對遠端 SHA、部署、既有 CI 建立的版本標籤與實機結果後，主控最後將整合任務記 done 並清空租約，依共用流程結案。主控變更、HEAD 改變均需重新確認。
 5. 發現問題先停整合與發布。尚在合併且原本乾淨時，先保存臨時工作後 git merge --abort。已提交用 git revert -m 1 合併SHA 或 git revert 一般SHA 產生可審查的新提交；不改寫歷史。已發布時先核對相容性，保留先前前端、Worker 版本及資料備份，必要時依相依順序還原相容版本，更新快取版本，重跑登入、手機、多人與存檔驗收，再依正式流程發布回復提交。禁止用舊存檔覆蓋正式進度。
 6. 協作工具停用前所有人交接停寫、保存任務與未提交內容。從整合區執行 python -X utf8 dev/team/install.py park 僅封存本套 hooks，重新安裝去掉 park。可在原本乾淨的整合目錄切回原分支，保留各席與任務備查。不可刪除目錄連結目標。這些是本機防誤操作機制，無法阻止直接改檔、繞過 hooks、另一台機器或外部部署平台寫入；不可藉此規避制度。
