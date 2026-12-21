@@ -32,6 +32,16 @@ window.Q = window.Q || {};
     // pri 0：導演不抽，神轎開近民生地下道才出現（step）；六個人排兩排交錯，只攔神轎
     gang: { n: '8+9 攔轎', ic: '💪', warn: 1.5, ttl: 8, cd: 0, pri: 0, grp: 'gang', cost: 0, at: 26, rows: [[-4.5, 0, 4.5], [-6.2, -2.25, 2.25]], gap: 6, r: 1.3, stop: 2,
       avoid: '從人牆的空隙鑽過去', exploit: '其他載具不受影響', recover: '被攔停 2 秒' },
+    campaign: { n: '選舉宣傳車', ic: '📣', warn: 2, ttl: 9, cd: 20, pri: 2, grp: 'lane', cost: 1, spd: 5.5,
+      avoid: '走另一側車道', exploit: '貼尾流 0.8 秒獲得凍蒜加持加速；大聲公會嚇到 25 公尺內山豬暴衝', recover: '擦到只會微彈開不打轉' },
+    delivery: { n: '彰化外送員', ic: '🛵', warn: 2, ttl: 7, cd: 18, pri: 2, grp: 'road', cost: 1,
+      avoid: '看預警換線閃過待轉車陣', exploit: '近身鑽縫拿氮氣；步輪車經過獲得熱肉圓回滿體力；無敵牛牛／暴衝山豬撞翻會掉 2 份餐點', recover: '擦撞微減速不卡死' },
+    firecracker: { n: '進香鞭炮陣', ic: '🧨', warn: 2.5, ttl: 5, cd: 22, pri: 2, grp: 'road', cost: 1, r: 4.4,
+      avoid: '預警引信期間繞開紅煙範圍', exploit: '神轎衝進鞭炮陣觸發犁炮無敵加速（可直接衝散 8+9 人牆）；巨響嚇爆 25 公尺內山豬', recover: '一般車踏入微抖減速 0.7 秒後離開' },
+    garbage: { n: '垃圾車出沒', ic: '🚛', warn: 2.5, ttl: 10, cd: 24, pri: 2, grp: 'lane', cost: 1, spd: 4.8,
+      avoid: '避開垃圾車與後方追車阿嬤', exploit: '並排順風得微加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，3 秒後消失' },
+    wedding: { n: '婚紗搶拍團', ic: '📸', warn: 2.2, ttl: 5, cd: 24, pri: 2, grp: 'photo', cost: 1, r: 5.6,
+      avoid: '開出路邊取景框即可避開閃光', exploit: '甩尾或騰空／飛天入鏡搶拍成功送氮氣＋頭條小卡；凱哥瞬移進框直接嚇跌攝影師取消閃光', recover: '直開吃閃光僅 0.6 秒短暫白閃' },
   };
   // 混亂版專用道具（不進 Q.KITEMS，經典道具箱抽不到）
   Q.CHAOS_ITEMS = { meat: { n: '豬肉', ic: '🥩', d: '丟在車後，附近的山豬會被吸過去' } };
@@ -41,8 +51,8 @@ window.Q = window.Q || {};
   // 路邊膜拜的信徒：一圈幾個固定位置（左右輪流，路邊內側），神轎到了就起身離開，respawn 秒後換人回來
   Q.KPRAY = { at: [0.1, 0.36, 0.5, 0.86], lat: 5.6, r: 2.2, respawn: 12 };
   // 導演硬限制
-  Q.KDIR = { tick: 0.5, quiet: 8, gcd: 7, live: 2, perLap: 3, perRace: 7, chainDepth: 2, chainPerMin: 4,
-    ahead: 26, foodMax: 8, foodTTL: 14, stuck: 4, whistle: 25, near: [1.6, 3.6] };
+  Q.KDIR = { tick: 0.5, quiet: 7, gcd: 6, live: 2, perLap: 3, perRace: 9, chainDepth: 2, chainPerMin: 4,
+    ahead: 26, foodMax: 8, foodTTL: 14, bagMax: 6, bagTTL: 3, stuck: 4, whistle: 25, near: [1.6, 3.6] };
 
   const cx = (st) => st.cx;
   // mulberry32：狀態存在 st.cx.rs（整數），同種子同順序就同結果
@@ -58,7 +68,8 @@ window.Q = window.Q || {};
     // 3：合成一版、大廳不選載具；快照多坐騎盲盒 cx.mb，載具會在比賽中變
     // 4：神轎、路邊信徒 cx.pray、8+9 攔轎事件
     // 5：三座路口、騎士翻車時間與連撞、坡道物理
-    V: 5,
+    // 6：路肩避車彎護欄開口座標、5 種台灣街邊活事件與連鎖、垃圾袋軟障礙 bags
+    V: 6,
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
     // 合法載具名：只認字串、Q.VEHICLES 自己的鍵（constructor 等原型鍵、陣列都不算）。選單、大廳、開局共用
     isCar: (k) => typeof k === 'string' && Object.hasOwn(Q.VEHICLES, k),
@@ -82,7 +93,7 @@ window.Q = window.Q || {};
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;
       const mb = this.mountRows().flatMap((s, row) => Q.KMOUNT.lat.map((lat) => { const p = Q.trackPt(s, lat); return { row, s, x: p.x, y: p.y, z: p.z, t: 0 }; }));
-      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {},
+      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], bags: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {},
         cross: Q.TRACK.crossings.map((s, i) => {
           const side = i % 2 ? -1 : 1;
           return { s, side, lat: side * (HW() + 0.8), speed: 0, steps: 0, wait: 0 };
@@ -233,6 +244,17 @@ window.Q = window.Q || {};
         });
       }
       c.food = c.food.filter((m) => st.t < m.t1);
+      c.bags = (c.bags || []).filter((b) => {
+        if (st.t >= b.t1) return false;
+        for (const f of fs) {
+          if (f.gone || f.fin || f.fly || f.khov > 0 || f.kinv > 0) continue;
+          if ((b.x - f.x) ** 2 + (b.z - f.z) ** 2 < 1.6 ** 2 && Math.abs(f.y - b.y) < 1.6) {
+            f.v *= 0.82; f.hold = Math.max(f.hold || 0, 0.4); fx(st, 'ktrash', f, f.slot);
+            return false;
+          }
+        }
+        return true;
+      });
       for (const d of c.pray || []) if (d.t > 0) d.t = Math.max(0, d.t - DT);
       for (const b of c.mb || []) {   // 坐騎盲盒：長回來之前不能吃；同一格只給最先碰到的那台
         if (b.t > 0) { b.t = Math.max(0, b.t - DT); continue; }
@@ -243,6 +265,16 @@ window.Q = window.Q || {};
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
+    },
+    // 就近對齊開放的護欄避車彎／巷口（避免警察、三寶、貨車卡在護欄上）
+    bayFor(s, side) {
+      const L = Q.trackPath.L, ls = ((s % L) + L) % L, list = Q.TRACK.bays || [];
+      let best = null, bestD = 32;
+      for (const b of list) {
+        const d = Math.abs(ls - b.s);
+        if (d < bestD) { bestD = d; best = b; }
+      }
+      return best ? { s: s + (best.s - ls), side: best.side, bay: true } : { s, side, bay: false };
     },
     // 導演：開場安靜期、全域冷卻、同時數量、每圈與整局預算 → 選最久沒被影響的車 → 依優先加權抽事件 → 放到他前方
     direct(st) {
@@ -257,12 +289,26 @@ window.Q = window.Q || {};
         if (!kinds.length) return;
         let r = rand(st) * kinds.reduce((a, [, E]) => a + E.pri, 0), pick = kinds[0];
         for (const kv of kinds) if ((r -= kv[1].pri) < 0) { pick = kv; break; }
-        const [k, E] = pick, s = f.prog + Math.max(D.ahead, Math.max(0, f.v) * (E.warn + 0.5) + 10);
+        const [k, E] = pick;
+        let s = f.prog + Math.max(D.ahead, Math.max(0, f.v) * (E.warn + 0.5) + 10);
+        let side = rand(st) < 0.5 ? -1 : 1;
+        const align = this.bayFor(s, side);
+        if (align.bay && align.s > f.prog + 14 && this.safe(align.s, (E.len || 10) + 6)) { s = align.s; side = align.side; }
         const local = s - (Q.trackLap(s) - 1) * Q.trackPath.L;
         if (!this.safe(s, (E.len || 10) + 6) || c.cross.some(p => local < p.s + 16 && local + (E.len || 0) > p.s - 16)) continue;
-        const side = rand(st) < 0.5 ? -1 : 1, p = Q.trackPt(s, side * (HW() + 1.5));
-        const e = { id: ++c.n, k, s, lat: side * (HW() + 1.5), x: p.x, y: p.y, z: p.z, h: p.h, born: t, t0: t + E.warn, t1: t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side, pass: [] };
-        if (k === 'sanbao') e.speed = (HW() + 1.5) / Math.max(1, Math.min(2.5, (s - f.prog) / Math.max(6, f.v) - E.warn));
+        // 依事件類型決定相對路肩橫向位置：全部避開 ±8.0m 護欄線
+        const latOff = k === 'police' ? HW() - 0.55
+          : k === 'food' ? HW() - 0.15
+          : k === 'campaign' ? HW() - 0.55
+          : k === 'garbage' ? HW() - 0.65
+          : k === 'delivery' ? HW() + 0.55
+          : k === 'wedding' ? HW() + 0.45
+          : k === 'firecracker' ? 2.2
+          : HW() + 0.7;
+        const p = Q.trackPt(s, side * latOff);
+        const e = { id: ++c.n, k, s, lat: side * latOff, x: p.x, y: p.y, z: p.z, h: p.h, born: t, t0: t + E.warn, t1: t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side, pass: [] };
+        if (k === 'sanbao') e.speed = (HW() + 0.7) / Math.max(1, Math.min(2.5, (s - f.prog) / Math.max(6, f.v) - E.warn));
+        if (k === 'delivery') e.speed = 4.6;
         c.ev.push(e); c.ccd[k] = t + E.cd; c.gcdT = t + D.gcd; c.used++; c.laps[lap] = (c.laps[lap] || 0) + 1; c.caff[f.slot] = t;
         log(st, { k, id: e.id, from: -1, dep: 0, who: f.slot });
         return;
@@ -336,7 +382,7 @@ window.Q = window.Q || {};
     },
     sanbao(st, e) {
       if (st.t < e.t0) return;
-      const W = HW() + 1.5, R = 1.5;
+      const W = HW() + 0.75, R = 1.5;
       if (e.down) return this.pileup(st, e);
       // s 固定，僅改道路法向座標，車頭不隨玩家位置偏轉。
       e.lat -= e.side * (e.speed || 3.2) * DT;
@@ -405,6 +451,147 @@ window.Q = window.Q || {};
         }
       }
     },
+    // 噪音連鎖共用（宣傳車大聲公、鞭炮巨響 → 驚動 25 公尺內山豬暴衝）
+    scareBoars(st, e) {
+      for (const b of st.fighters) {
+        const V = Q.VEHICLES[b.car];
+        if (!V || !V.bolt || b.gone || b.fin || b.bolt > 0 || Math.hypot(b.x - e.x, b.z - e.z) > Q.KDIR.whistle || !this.chainOK(st, e.dep + 1)) continue;
+        b.bolt = V.bolt.t * (b.wild ? 1 : 0.5); b.boltDep = e.dep + 1;
+        b.boltFrom = this.chain(st, 'bolt', e.id, b.boltDep, b.slot); fx(st, 'kbolt', b, b.slot);
+      }
+    },
+    campaign(st, e) {
+      if (st.t < e.t0) return;
+      const E = Q.KEVENTS.campaign;
+      e.s += E.spd * DT;
+      const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z; e.h = p.h;
+      this.scareBoars(st, e);
+      e.draft = e.draft || {};
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || f.khov > 0) continue;
+        const d = Math.hypot(f.x - e.x, f.z - e.z);
+        if (d < 2.1 && Math.abs(f.y - e.y) < 1.8) { f.v *= 0.9; f.kx += (f.x - e.x) * 1.5; f.kz += (f.z - e.z) * 1.5; }
+        if (d < 10 && f.prog <= e.s + 2 && f.prog >= e.s - 12 && !e.pass.includes(f.slot)) {
+          e.draft[f.slot] = (e.draft[f.slot] || 0) + DT;
+          if (e.draft[f.slot] >= 0.8) {
+            e.pass.push(f.slot);
+            f.boost = Math.max(f.boost, 1.4);
+            fx(st, 'kvote', f, f.slot); log(st, { k: 'vote', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+          }
+        }
+      }
+    },
+    delivery(st, e) {
+      if (st.t < e.t0) return;
+      const W = HW() + 0.7;
+      if (e.down) return this.pileup(st, e);
+      e.lat -= e.side * (e.speed || 4.6) * DT;
+      const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z;
+      if (Math.abs(e.lat) > W && Math.sign(e.lat) === -e.side) { e.t1 = st.t; return; }
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || f.khov > 0 || Math.abs(f.y - e.y) > 2) continue;
+        const d = Math.hypot(f.x - e.x, f.z - e.z);
+        const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart;
+        if (V.sta && d < 4.5 && !e.pass.includes('bao' + f.slot)) {   // 步輪車經過：外送員遞肉圓回滿體力
+          e.pass.push('bao' + f.slot); f.sta = V.sta.max; f.pant = 0; fx(st, 'kbao', f, f.slot);
+          log(st, { k: 'bao', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+        }
+        if (d < 1.65) {
+          if (f.kinv > 0 || f.bolt > 0) {   // 無敵牛牛／暴衝山豬撞翻外送員：掉 2 份餐點引偏後方山豬
+            Object.assign(e, { down: true, fellAt: st.t, hitBy: f.slot, hit: [f.slot], t1: st.t + 2.6 });
+            if (this.chainOK(st, e.dep + 1)) {
+              for (let i = 0; i < 2; i++) {
+                const fp = Q.trackPt(e.s + (i ? 2.5 : -2.5), (i ? 1.5 : -1.5));
+                cx(st).food.push({ x: fp.x, y: fp.y, z: fp.z, t1: st.t + Q.KDIR.foodTTL, src: -1, ev: e.id });
+              }
+              while (cx(st).food.length > Q.KDIR.foodMax) cx(st).food.shift();
+              this.chain(st, 'drop', e.id, e.dep + 1, f.slot);
+              fx(st, 'kmeat', e, f.slot);
+            }
+            return;
+          }
+          if (!e.pass.includes('hit' + f.slot)) {
+            e.pass.push('hit' + f.slot); f.v *= 0.78; f.hold = Math.max(f.hold || 0, 0.5); fx(st, 'kbump', f, f.slot);
+          }
+        } else if (d < Q.KDIR.near[1] && d > Q.KDIR.near[0] && !e.pass.includes(f.slot)) {
+          e.pass.push(f.slot);
+          if (V.v === 'nitro') { f.n = (f.n || 0) + 0.5; if (f.n >= 1 && f.nb < Q.KART.nitro.max) { f.n -= 1; f.nb++; } f.n = Math.min(f.n, 0.99); }
+          else f.boost = Math.max(f.boost, 0.6);
+          fx(st, 'kclose', f, f.slot);
+        }
+      }
+    },
+    firecracker(st, e) {
+      if (st.t < e.t0) return;
+      const E = Q.KEVENTS.firecracker;
+      if (!e.boom) { e.boom = true; this.scareBoars(st, e); }
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || f.khov > 0 || e.pass.includes(f.slot)) continue;
+        if (Math.hypot(f.x - e.x, f.z - e.z) > E.r || Math.abs(f.y - e.y) > 2) continue;
+        e.pass.push(f.slot);
+        if (f.car === 'jiao') {   // 神轎犁炮：無敵＋加速，可直接衝散 8+9 人牆
+          f.kinv = Math.max(f.kinv || 0, 2.5); f.boost = Math.max(f.boost, 2.0);
+          fx(st, 'kcrack', f, f.slot); log(st, { k: 'crack', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+        } else if (!(f.kinv > 0)) {
+          f.v *= 0.72; f.hold = Math.max(f.hold || 0, 0.7); fx(st, 'kbump', f, f.slot);
+        }
+      }
+    },
+    garbage(st, e) {
+      if (st.t < e.t0) return;
+      const E = Q.KEVENTS.garbage;
+      e.s += E.spd * DT;
+      const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z; e.h = p.h;
+      const qiNear = st.fighters.some((f) => !f.gone && !f.fin && Q.CHARS[f.c]?.id === 'qi' && f.ksa > 0 && Math.hypot(f.x - e.x, f.z - e.z) < 28);
+      if (qiNear && !e.dropped && this.chainOK(st, e.dep + 1)) {
+        e.dropped = true;
+        const bp = Q.trackPt(e.s - 5, e.lat * 0.45);
+        cx(st).bags.push({ x: bp.x, y: bp.y, z: bp.z, t1: st.t + Q.KDIR.bagTTL });
+        while (cx(st).bags.length > Q.KDIR.bagMax) cx(st).bags.shift();
+        this.chain(st, 'bag', e.id, e.dep + 1, -1); fx(st, 'ktrash', { x: bp.x, y: bp.y, z: bp.z }, -1);
+      }
+      for (const f of st.fighters) {
+        if (f.gone || f.fin || f.fly || f.khov > 0) continue;
+        const d = Math.hypot(f.x - e.x, f.z - e.z);
+        if (d < 8 && Math.abs(f.prog - e.s) < 6 && !e.pass.includes(f.slot)) {
+          e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.8); fx(st, 'ktrash', f, f.slot);
+        }
+        if (d < 2.3 && !e.dropped && this.chainOK(st, e.dep + 1)) {
+          e.dropped = true;
+          const bp = Q.trackPt(e.s - 5, e.lat * 0.35);
+          cx(st).bags.push({ x: bp.x, y: bp.y, z: bp.z, t1: st.t + Q.KDIR.bagTTL });
+          while (cx(st).bags.length > Q.KDIR.bagMax) cx(st).bags.shift();
+          this.chain(st, 'bag', e.id, e.dep + 1, f.slot); fx(st, 'ktrash', { x: bp.x, y: bp.y, z: bp.z }, f.slot);
+        }
+      }
+    },
+    wedding(st, e) {
+      if (st.t < e.t0 || e.snapped) return;
+      const E = Q.KEVENTS.wedding, fp = Q.trackPt(e.s, e.side * 1.5);
+      for (const f of st.fighters) {
+        if (f.gone || f.fin) continue;
+        const d = Math.hypot(f.x - fp.x, f.z - fp.z);
+        if (d > E.r) continue;
+        if (Q.CHARS[f.c]?.id === 'kai' && f.ksa > 0) {   // 凱哥瞬移進鏡頭：嚇跌攝影師取消閃光
+          e.snapped = true; e.t1 = st.t + 1.2; e.canceled = 1;
+          fx(st, 'kphoto_cancel', f, f.slot); log(st, { k: 'photo_cancel', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+          return;
+        }
+        if (f.dr || f.fly || f.khov > 0) {   // 甩尾／騰空／飛天搶拍頭條！
+          e.snapped = true; e.t1 = st.t + 1.5; e.star = f.slot;
+          const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart;
+          if (V.v === 'nitro') { f.n = (f.n || 0) + 0.7; if (f.n >= 1 && f.nb < Q.KART.nitro.max) { f.n -= 1; f.nb++; } f.n = Math.min(f.n, 0.99); }
+          f.boost = Math.max(f.boost, 1.3);
+          fx(st, 'kphoto', f, f.slot); log(st, { k: 'photo', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+          return;
+        }
+        if (!e.pass.includes(f.slot)) {
+          e.pass.push(f.slot);
+          if (!(f.kinv > 0)) f.blind = Math.max(f.blind || 0, 0.6);
+          fx(st, 'kflash', f, f.slot);
+        }
+      }
+    },
     // 電腦用同一套看得到的資訊應對：減速過臨檢、閃三寶、步輪車省體力、山豬一直野性
     ai(st, f, m, bits) {
       const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart, c = cx(st);
@@ -417,9 +604,13 @@ window.Q = window.Q || {};
           const g = gaps.reduce((a, v) => (Math.abs(v - me) < Math.abs(a - me) ? v : a), gaps[0] ?? 0);
           if (Math.abs(g - me) > 0.4) bits = (bits & ~(K.L | K.R)) | (g > me ? K.L : K.R);   // K.R 往 lat 小的那邊（同三寶閃避）
         }
-        if (e.k === 'sanbao' && ahead > 0 && ahead < 22 && st.t > e.t0 - 1) {
+        if ((e.k === 'sanbao' || e.k === 'delivery') && ahead > 0 && ahead < 22 && st.t > e.t0 - 1) {
           const me = Q.trackNear(f.x, f.z, f.ti).lat, away = e.lat > me ? K.R : K.L;   // 往騎士的另一邊閃
           if (Math.abs(e.lat - me) < 4) bits = (bits & ~(K.L | K.R)) | away;
+        }
+        if (e.k === 'firecracker' && f.car !== 'jiao' && ahead > 0 && ahead < 20 && st.t > e.t0 - 1) {
+          const me = Q.trackNear(f.x, f.z, f.ti).lat;
+          if (Math.abs(e.lat - me) < Q.KEVENTS.firecracker.r) bits = (bits & ~(K.L | K.R)) | (e.lat > me ? K.R : K.L);
         }
       }
       for (const p of c.cross) {

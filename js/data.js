@@ -314,6 +314,15 @@ window.Q = window.Q || {};
     shutter: { y: 0.65, half: 4.45, height: 1.16, depth: 0.24 },
     pads: [{ at: 0.067, lat: 0, w: 6 }, { at: 0.43, lat: 0, w: 6 }, { at: 0.71, lat: 0, w: 6 }],
     crossings: [118, 312, 548],   // 每圈的道路里程（公尺），避開道具、跳台與地下道
+    // 路肩避車彎／巷口開口區：濾除 changhua.bin 對應側護欄三角形並鋪延伸路肩，供臨檢／三寶／街邊活動自然進出
+    bays: [
+      { s: 86, side: -1, len: 18 },
+      { s: 170, side: 1, len: 18 },
+      { s: 416, side: -1, len: 20 },
+      { s: 500, side: 1, len: 20 },
+      { s: 622, side: -1, len: 20 },
+      { s: 840, side: 1, len: 20 },
+    ],
     ramps: [{ at: 0.37, len: 9, h: 2.1 }],
     boxes: [{ at: 0.053 }, { at: 0.30 }, { at: 0.60 }], boxLat: [-4.8, -1.6, 1.6, 4.8],
   };

@@ -1,0 +1,158 @@
+// 活賽道生態、護欄開口避車彎與空間音樂測試（BRAWL-20261221-089）
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+global.window = global;
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+require('../js/data.js');
+require('../js/game.js');
+require('../js/ai.js');
+require('../js/kart-chaos.js');
+require('../js/kart-powers.js');
+require('../js/kart-alive.js');
+
+const root = path.resolve(__dirname, '..');
+const { K } = Q;
+
+const lab = (car = 'kart', opt = {}) => {
+  const s = Q.chaos.init(Q.newChapter([{ slot: 0, c: opt.c ?? 0 }], 0, {}), { seed: opt.seed ?? 5, car });
+  s.intro = 0; s.cx.next = 1e9; s.cx.mb = [];
+  for (const f of s.fighters) if (f.slot !== 0) Object.assign(f, { gone: true });
+  const f = s.fighters.find((x) => x.slot === 0);
+  const p = Q.trackPt(opt.at ?? 86, opt.lat ?? 0);
+  Object.assign(f, { x: p.x, z: p.z, y: p.y, gy: p.y, h: p.h, ti: p.i, prog: opt.at ?? 86, v: opt.v ?? 0 });
+  const run = (n, bits) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      Q.step(s, { 0: typeof bits === 'function' ? bits(i) : bits });
+      out.push(...s.events);
+      s.events = [];
+    }
+    return out;
+  };
+  return { s, f, run };
+};
+
+test('護欄避車彎：6 處皆在安全街道、避開地下道/跳台/道具箱/行穿線', () => {
+  const L = Q.trackPath.L;
+  assert.equal(Q.TRACK.bays.length, 6);
+  for (const b of Q.TRACK.bays) {
+    assert.ok(b.side === -1 || b.side === 1);
+    assert.ok(Q.chaos.safe(b.s - b.len / 2, b.len), `避車彎不安全 s=${b.s}`);
+    assert.ok(Q.TRACK.crossings.every((c) => Math.abs(b.s - c) > 16), `避車彎太近行穿線 s=${b.s}`);
+    assert.ok(Q.TRACK.boxes.every((bx) => Math.abs(b.s - bx.at * L) > 16), `避車彎太近道具箱 s=${b.s}`);
+  }
+});
+
+test('路邊事件不再插在護欄線上（police/food/sanbao 皆在 |lat| < 7.6m 內）', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = Q.chaos.init(Q.newChapter([{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }], 0, {}), { seed, car: 'kart' });
+    s.intro = 0;
+    const m = {};
+    for (let i = 0; i < 60 * 60 && !s.over; i++) {
+      const inp = {};
+      for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
+      Q.step(s, inp);
+      for (const e of s.cx.ev) {
+        seen.add(e.k);
+        if (['police', 'food', 'sanbao', 'campaign', 'delivery', 'garbage', 'wedding'].includes(e.k)) {
+          assert.ok(Math.abs(e.lat) <= 7.55, `${e.k} lat=${e.lat.toFixed(2)} 貼近或穿過護欄`);
+        }
+      }
+      s.events = [];
+    }
+    if (['police', 'food', 'sanbao', 'campaign', 'delivery', 'firecracker', 'garbage', 'wedding'].every((k) => seen.has(k))) break;
+  }
+  for (const k of ['police', 'food', 'sanbao', 'campaign', 'delivery', 'firecracker', 'garbage', 'wedding']) {
+    assert.ok(seen.has(k), `缺少事件 ${k}`);
+  }
+});
+
+test('5 種新街邊活事件：預警、利用、連鎖上限皆正確', () => {
+  // 1. campaign：貼尾流 0.8s 得凍蒜加速 + 噪音驚動山豬
+  {
+    const L = lab('kart', { at: 80, v: 5.5 });
+    const b = L.s.fighters.find((x) => x.slot !== 0);
+    const bp = Q.trackPt(88, 3);
+    Object.assign(b, { gone: false, car: 'boar', x: bp.x, z: bp.z, y: bp.y, gy: bp.y, h: bp.h, ti: bp.i, prog: 88, v: 0, wild: 1, bolt: 0 });
+    const ep = Q.trackPt(88, -6.1);
+    L.s.cx.ev.push({ id: 1, k: 'campaign', s: 88, lat: -6.1, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: -1, pass: [] });
+    const evs = L.run(60, 0);
+    assert.ok(evs.some((e) => e.k === 'kvote'), '貼尾流應獲得凍蒜加持');
+    assert.ok(b.bolt > 0, '大聲公應驚動附近山豬暴衝');
+  }
+  // 2. delivery：步輪車經過獲熱肉圓回滿體力；無敵牛牛撞翻掉 2 份餐點
+  {
+    const L = lab('walker', { at: 100, v: 1 });
+    L.f.sta = 10; L.f.pant = 1.5;
+    const ep = Q.trackPt(101, 2);
+    L.s.cx.ev.push({ id: 2, k: 'delivery', s: 101, lat: 2, speed: 0, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    const evs = L.run(10, 0);
+    assert.equal(L.f.sta, Q.VEHICLES.walker.sta.max, '步輪車應回滿體力');
+    assert.equal(L.f.pant, 0, '應解除喘氣');
+    assert.ok(evs.some((e) => e.k === 'kbao'));
+
+    const N = lab('kart', { at: 100, v: 10 });
+    N.f.kinv = 3;
+    const np = Q.trackPt(100, 0);
+    N.s.cx.ev.push({ id: 3, k: 'delivery', s: 100, lat: 0, speed: 0, x: np.x, y: np.y, z: np.z, h: np.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    N.run(5, 0);
+    assert.ok(N.s.cx.food.length >= 2, '無敵撞翻外送員應掉落 2 份餐點');
+  }
+  // 3. firecracker：神轎犁炮無敵加速 + 驚動山豬
+  {
+    const L = lab('jiao', { at: 120, v: 8 });
+    const b = L.s.fighters.find((x) => x.slot !== 0);
+    const bp = Q.trackPt(124, 3);
+    Object.assign(b, { gone: false, car: 'boar', x: bp.x, z: bp.z, y: bp.y, gy: bp.y, h: bp.h, ti: bp.i, prog: 124, v: 0, wild: 1, bolt: 0 });
+    const ep = Q.trackPt(120, 0);
+    L.s.cx.ev.push({ id: 4, k: 'firecracker', s: 120, lat: 0, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    const evs = L.run(5, 0);
+    assert.ok(L.f.kinv >= 2 && L.f.boost >= 1.5, '神轎犁炮應觸發無敵＋加速');
+    assert.ok(b.bolt > 0 && evs.some((e) => e.k === 'kcrack'));
+  }
+  // 4. garbage：擦撞掉落塑膠袋軟障礙
+  {
+    const L = lab('kart', { at: 130, v: 4 });
+    const ep = Q.trackPt(130, 0.5);
+    L.s.cx.ev.push({ id: 5, k: 'garbage', s: 130, lat: 0.5, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    L.run(5, 0);
+    assert.equal(L.s.cx.bags.length, 1, '擦撞垃圾車應掉落 1 個紅白塑膠袋');
+  }
+  // 5. wedding：甩尾/騰空/飛天搶拍頭條 + 凱哥瞬移嚇跌攝影師取消閃光
+  {
+    const L = lab('kart', { at: 170, v: 10 });
+    L.f.khov = 1.5;
+    const ep = Q.trackPt(170, 6);
+    L.s.cx.ev.push({ id: 6, k: 'wedding', s: 170, lat: 6, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    const evs = L.run(3, 0);
+    assert.ok(evs.some((e) => e.k === 'kphoto'), '飛天/騰空入鏡應搶拍頭條');
+
+    const kaiIdx = Q.CHARS.findIndex((c) => c.id === 'kai');
+    const K2 = lab('kart', { at: 170, c: kaiIdx, v: 10 });
+    K2.f.ksa = 0.4;
+    K2.s.cx.ev.push({ id: 7, k: 'wedding', s: 170, lat: 6, x: ep.x, y: ep.y, z: ep.z, h: ep.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    const evs2 = K2.run(3, 0);
+    assert.ok(evs2.some((e) => e.k === 'kphoto_cancel'), '凱哥瞬移應嚇跌攝影師取消閃光');
+  }
+});
+
+test('動態圖集大小與空間音樂上限（9 人 + 3 坐騎 + 3 街邊音源、最多 3 音軌）', () => {
+  const crowd = fs.statSync(path.join(root, 'art/kart/chaos/crowd-atlas.webp')).size;
+  const props = fs.statSync(path.join(root, 'art/kart/chaos/props-atlas.webp')).size;
+  assert.ok(crowd <= 250 * 1024, `crowd-atlas.webp ${(crowd / 1024).toFixed(1)} KB > 250 KB`);
+  assert.ok(props <= 120 * 1024, `props-atlas.webp ${(props / 1024).toFixed(1)} KB > 120 KB`);
+  assert.equal(Q.kartAlive.MAX_VOICES, 3);
+  for (const k of ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'kai', 'qi', 'jiao', 'boar', 'walker', 'garbage', 'campaign', 'firecracker']) {
+    assert.ok(Q.kartAlive.THEMES[k]?.notes?.length >= 6, `缺少音效主題 ${k}`);
+  }
+});
+
+test('chaos 版本升為 V6，舊版客戶端被阻擋', () => {
+  assert.equal(Q.chaos.V, 6);
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 5 }]));
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 6 }]));
+});

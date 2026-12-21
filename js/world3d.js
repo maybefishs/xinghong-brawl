@@ -6,7 +6,8 @@ window.Q = window.Q || {};
   const X = (x) => (x - 800) / 100, Y = (y) => (704 - y) / 100;   // 遊戲座標 → 3D（公尺）
   const Z = (z = Q.ZC) => (Q.ZC - z) / 100;                       // 縱深：遊戲 z 越大越往裡（3D 的 -z）
   const PI = Math.PI, S = Math.sin, Cs = Math.cos;
-  const ART_VERSION = window.Q_ASSET_V || new URL(document.currentScript.src).searchParams.get('v') || '';
+  const CODE_VERSION = new URL(document.currentScript.src).searchParams.get('v') || '';
+  const ART_VERSION = window.Q_ASSET_V || CODE_VERSION;
 
   // ===== 材質與貼圖 =====
   const mats = {};
@@ -1440,6 +1441,55 @@ window.Q = window.Q || {};
         `);
     };
   }
+  // 依 Q.TRACK.crossings 與 Q.TRACK.bays 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（不重匯 8.75 MB 原檔）
+  function filterRailOpenings(m, pos, idxArr) {
+    const r = Math.round(m.color[0] * 255), g = Math.round(m.color[1] * 255), b = Math.round(m.color[2] * 255);
+    const kind = m.view === 'outdoor' && (
+      (Math.abs(r - 152) < 4 && Math.abs(g - 166) < 4 && Math.abs(b - 159) < 4) ||
+      (Math.abs(r - 66) < 4 && Math.abs(g - 69) < 4 && Math.abs(b - 63) < 4) ||
+      (Math.abs(r - 255) < 4 && Math.abs(g - 177) < 4 && Math.abs(b - 92) < 4)
+    ) ? 'metal'
+      : (m.view === '' && Math.abs(r - 163) < 4 && Math.abs(g - 130) < 4 && Math.abs(b - 104) < 4) ? 'curb'
+      : null;
+    if (!kind) return idxArr;
+    const KS = Q.TRACK.scale, L = Q.trackPath.L, crossings = Q.TRACK.crossings, bays = Q.TRACK.bays || [];
+    const isOpen = (s, lat) => {
+      const ls = ((s % L) + L) % L;
+      for (let i = 0; i < crossings.length; i++) if (Math.abs(ls - crossings[i]) <= 9) return true;
+      for (let i = 0; i < bays.length; i++) {
+        const bay = bays[i];
+        if (Math.sign(lat) === bay.side && Math.abs(ls - bay.s) <= bay.len / 2) return true;
+      }
+      return false;
+    };
+    const out = [];
+    for (let t = 0; t < idxArr.length; t += 3) {
+      const i0 = idxArr[t], i1 = idxArr[t + 1], i2 = idxArr[t + 2];
+      const a = i0 * 3, c = i1 * 3, d = i2 * 3;
+      const cx = (pos[a] + pos[c] + pos[d]) / 3 * KS;
+      const cy = (pos[a + 1] + pos[c + 1] + pos[d + 1]) / 3 * KS;
+      const cz = (pos[a + 2] + pos[c + 2] + pos[d + 2]) / 3 * KS;
+      const n = Q.trackNear(cx, cz);
+      const al = Math.abs(n.lat);
+      if (Q.kartZone(n.s) === 'street' && n.s < L && al >= 7.6 && al <= 8.65 && isOpen(n.s, n.lat)) {
+        const dy = cy - Q.trackPt(n.s, 0).y;
+        if ((kind === 'metal' && dy >= -0.25 && dy <= 1.75) || (kind === 'curb' && dy >= 0.30 && dy <= 1.55)) continue;
+      }
+      out.push(i0, i1, i2);
+    }
+    return out.length === idxArr.length ? idxArr : new Uint32Array(out);
+  }
+  Q._filterRailOpenings = filterRailOpenings;
+  let aliveLoading = false;
+  function loadAlive() {
+    if (aliveLoading || Q.kartAlive) return;
+    aliveLoading = true;
+    const el = document.createElement('script');
+    el.crossOrigin = 'anonymous';
+    el.src = 'js/kart-alive.js' + (CODE_VERSION ? '?v=' + CODE_VERSION : '');
+    el.onerror = () => { aliveLoading = false; };
+    document.body.append(el);
+  }
   // Colab 匯出的場景按材質合併，每個材質只提交一次繪製。
   let trackArt;
   function loadTrackArt() {
@@ -1456,11 +1506,13 @@ window.Q = window.Q || {};
         const model=new T.Group();
         for (const m of info) {
           const geo=new T.BufferGeometry(), count=m.n*3;
-          geo.setAttribute('position',new T.BufferAttribute(new Float32Array(raw,offset,count),3));
+          const posArr=new Float32Array(raw,offset,count);
+          geo.setAttribute('position',new T.BufferAttribute(posArr,3));
           offset+=count*4;
           geo.setAttribute('normal',new T.BufferAttribute(new Int8Array(raw,offset,count),3,true));
           offset=(offset+count+3)&~3;
-          geo.setIndex(new T.BufferAttribute(new Uint32Array(raw,offset,m.i),1));
+          const idxArr=filterRailOpenings(m,posArr,new Uint32Array(raw,offset,m.i));
+          geo.setIndex(new T.BufferAttribute(idxArr,1));
           offset+=m.i*4;
           geo.computeBoundingSphere();
           const paint=new T.MeshLambertMaterial({
@@ -1837,6 +1889,7 @@ window.Q = window.Q || {};
     return img.complete && img.naturalWidth ? img : null;
   }
   function cxPrepare() {
+    loadAlive();
     if (cxLoading) return;
     cxLoading = fetch(cxRoot + 'seats.json?v=' + ART_VERSION)
       .then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
@@ -2033,7 +2086,7 @@ window.Q = window.Q || {};
         else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 2.4));   // 兩種造型輪流
         else if (e.k === 'police') {
           put('police', '🚓', e.x, e.y, e.z, 3.2);
-          const p = Q.trackPt(e.s - 16, e.lat);
+          const p = Q.trackPt(e.s - 16, (e.side || 1) * (Q.TRACK.w / 2 + 0.15));
           const limit = Math.round(E.limit * Q.KART.vmax * 3.6);
           put('sign-limit', `限速 ${limit}`, p.x, p.y + 0.4, p.z, 4.2, limit);
         }
@@ -2168,6 +2221,7 @@ window.Q = window.Q || {};
       cam.lookAt(F.x+S(aim)*lookAhead,gy+(zone==='office' ? 2.8 : 1.3)-air*.6+vista*4.1,F.z+Cs(aim)*lookAhead);
       cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 16 + bst * 12 + (k === 0 ? (K3.kick || 0) * 8 : 0) + vista * 13; cam.aspect = W / vh;   // 加速、飛行時視角放大＝速度感；觸發加速瞬間再衝一下（kick）
       if (k === 0) kartWind(Math.max(air, bst * 0.8)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      if (st.cx && Q.kartAlive) Q.kartAlive.update(st, t, dt, cam, F, ART_VERSION);
       for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
         const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - (c.vh ?? f.h)), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = (st.cx && cxRide(f, KV[i])) || kartTex(f.c, KV[i]), img = tex.image;
         c.spr.visible = !!(img && img.width);
@@ -2197,8 +2251,8 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate']);   // kp_<角色>（放技能）另外用前綴判斷
-  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem' };   // 個人技沿用現有卡丁車音效
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kphoto', 'kphoto_cancel']);   // kp_<角色>（放技能）另外用前綴判斷
+  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kphoto: 'kitem', kphoto_cancel: 'kblock' };   // 個人技與街邊活動沿用現有卡丁車音效
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
@@ -2236,6 +2290,11 @@ window.Q = window.Q || {};
     }
     if (e.k === 'kbless') { kBurst(e.x, e.y + 1.4, e.z, 18, ['#ffd54f', '#fff8e1', '#ff8f00'], 5); if (mine) kpop('神明保佑！加速 🙏'); }
     if (e.k === 'kgang') { kBurst(e.x, e.y + 1, e.z, 12, ['#90a4ae', '#fff'], 4); if (o) o.sqv = (o.sqv || 0) - 5; if (mine) { kart.shake = Math.max(kart.shake, 0.35); kpop('被 8+9 攔轎！'); } }
+    if (Q.kartAlive) Q.kartAlive.onEvent(e, mine);
+    if (e.k === 'kvote' && mine) kpop('凍蒜加持！加速 📣');
+    if (e.k === 'kbao' && mine) kpop('熱肉圓！體力全滿 🥟');
+    if (e.k === 'kcrack') { kBurst(e.x, e.y + 1.2, e.z, 18, ['#ff5252', '#ffd54f', '#fff'], 7); if (mine) kpop('犁炮無敵！衝散攔轎 🧨'); }
+    if (e.k === 'kphoto') { kBurst(e.x, e.y + 1.5, e.z, 14, ['#fff', '#ffd54f'], 6); if (mine) kpop('搶拍頭條！📸'); }
     if (e.k === 'kmount') {   // 坐騎盲盒變身：一圈光環＋彩色亮片，自己的再跳大字
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);
       if (o) o.sqv = (o.sqv || 0) + 6;

@@ -491,6 +491,8 @@ window.Q = window.Q || {};
     get on() { return vol.music > 0; },
     get track() { return track; },          // 測試用
   };
+  // 供按需載入的狂飆空間音樂模組（js/kart-alive.js）共用同一個已解鎖 AudioContext 與音量滑桿
+  Q._audioBus = () => (ac ? { ac, sfxBus, musBus, bus, vol } : null);
   // 音量：k = 'music' | 'sfx'，v = 0～100。音樂調到 0 就停掉排程（不白算），調回來接著播
   Q.vol = (k, v) => {
     if (v === undefined) return vol[k];

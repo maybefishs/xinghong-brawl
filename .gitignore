@@ -26,4 +26,5 @@ tools/artkit/*
 # Include only collaboration deliverables that would otherwise be ignored.
 !test/life/
 !test/asset-cache.test.js
+!test/kart-alive.test.js
 !docs/world-art/**/*.md

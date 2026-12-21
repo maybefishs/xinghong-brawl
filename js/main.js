@@ -46,6 +46,7 @@
     if (id === 'battle' || screen === 'battle') Q.clearFx();
     if (id !== 'battle') {
       document.body.classList.remove('kartOn', 'popOn');
+      Q.kartAlive?.dispose?.();
       $('#popCanvas').hidden = $('#popHud').hidden = true;
       if (graphicsLost) $('#graphicsWait').hidden = false;
     }
@@ -1395,7 +1396,7 @@
   }
   function hud(s) {
     if (s.kart) return kartHud(s);
-    if (document.body.classList.contains('kartOn')) Q.resetTouch();
+    if (document.body.classList.contains('kartOn')) { Q.resetTouch(); Q.kartAlive?.dispose?.(); }
     $('#hud').classList.remove('kart'); document.body.classList.remove('kartOn');
     const fs = s.fighters.filter((f) => f.of === undefined);   // 黑化分身不列血條（魔王在最後 = 最右）
     const box = $('#hud'), key = fs.map((f) => f.slot + ':' + f.c).join(',');
