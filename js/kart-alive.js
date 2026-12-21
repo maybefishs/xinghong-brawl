@@ -68,6 +68,7 @@ window.Q = window.Q || {};
 
   let voices = new Map();
   let audioEnabled = true;
+  let ducked = false, baseBusGain = 0.13;
 
   function themeForCar(f) {
     if (f.car && f.car !== 'kart' && THEMES[f.car]) return f.car;
@@ -83,9 +84,12 @@ window.Q = window.Q || {};
   }
   function stopAudio() {
     for (const id of [...voices.keys()]) dropVoice(id);
-    const busInfo = Q._audioBus?.();
-    if (busInfo?.bus && busInfo.ac) {
-      try { busInfo.bus.gain.setTargetAtTime(0.13, busInfo.ac.currentTime, 0.25); } catch {}
+    if (ducked) {
+      const busInfo = Q._audioBus?.();
+      if (busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
+        try { busInfo.bus.gain.setTargetAtTime(baseBusGain, busInfo.ac.currentTime, 0.25); } catch {}
+      }
+      ducked = false;
     }
   }
   function ensureVoice(ac, sfxBus, id, themeKey) {
@@ -173,7 +177,15 @@ window.Q = window.Q || {};
         v.gain.gain.setTargetAtTime(0.0001, now, 0.02);
       }
     }
-    if (bus && bus.gain) bus.gain.setTargetAtTime(duck ? 0.095 : 0.13, now, 0.18);
+    if (bus && bus.gain && Q.music?.track === 'kart') {
+      if (duck) {
+        if (!ducked) { baseBusGain = bus.gain.value > 0.05 ? bus.gain.value : 0.13; ducked = true; }
+        bus.gain.setTargetAtTime(baseBusGain * 0.73, now, 0.18);
+      } else if (ducked) {
+        bus.gain.setTargetAtTime(baseBusGain, now, 0.18);
+        ducked = false;
+      }
+    }
   }
 
   // ===== 2. 四層活街景、互動微捷徑、大佛金光、撞飛小物與動態鄉親 =====
@@ -269,7 +281,8 @@ window.Q = window.Q || {};
       geo.setIndex(idx); geo.computeVertexNormals();
       return new T.Mesh(geo, mat);
     };
-    g.add(
+    const chaosG = new T.Group();
+    chaosG.add(
       mkMesh(roadPos, roadIdx, new T.MeshLambertMaterial({ color: '#4b5158', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })),
       mkMesh(linePos, lineIdx, new T.MeshBasicMaterial({ color: '#ffd54f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }))
     );
@@ -284,8 +297,9 @@ window.Q = window.Q || {};
         for (let x = off; x < 128; x += 64) { bg.beginPath(); bg.moveTo(x, y); bg.lineTo(x, y + 32); bg.stroke(); }
       }
       const bTex = new T.CanvasTexture(bCv); bTex.wrapS = bTex.wrapT = T.RepeatWrapping; bTex.repeat.set(8, 8);
-      g.add(mkMesh(brickPos, brickIdx, new T.MeshLambertMaterial({ map: bTex, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
+      chaosG.add(mkMesh(brickPos, brickIdx, new T.MeshLambertMaterial({ map: bTex, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
     }
+    g.add(chaosG);
 
     // 360° 八卦山城環景天際線筒（直接啟用現有 art/kart/scene/pano_nb.webp，0 KB 新增！）
     const q = artVersion ? '?v=' + artVersion : '';
@@ -340,7 +354,7 @@ window.Q = window.Q || {};
     );
     g.add(blimpBanner);
 
-    return { group: g, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, blimpCv, blimpTex, blimpBanner };
+    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, blimpCv, blimpTex, blimpBanner };
   }
 
   function updateBlimpBanner(S_, leaderCharIdx) {
@@ -384,7 +398,7 @@ window.Q = window.Q || {};
       [326,  1, 2.4, 5.0, 11, 6.8, 1.70],  // 省道路牌：八卦山大佛跳台
       [342,  1, 3.2, 4.4, 6, 6.4, 1.60],   // 阿米 AI 網咖（附沙發）
       [424,  1, 2.8, 4.5, 7, 6.0, 1.50],   // 靖雯光速代書
-      [496, -1, 2.6, 4.3, 9, 6.0, 1.50],   // 雯雯飛天電動車行
+      [496, -1, 2.6, 4.3, 9, 6.0, 1.50],   // 星鴻社宅・租房攏來（彰化旗艦店）
       [584, -1, 2.5, 4.4, 5, 6.2, 1.55],   // 牛牛灌酒會館
       [608,  1, 1.5, 4.9, 12, 6.8, 1.70],  // 省道路牌：民生地下道・台鐵橋
       [772,  1, 1.6, 4.7, 13, 6.8, 1.70],  // 省道路牌：廟埕紅磚騎樓捷徑
@@ -544,7 +558,7 @@ window.Q = window.Q || {};
     return state;
   }
 
-  function update(st, t, dt, cam, me, artVersion) {
+  function update(st, t, dt, cam, me, artVersion, isPrimary = true) {
     if (headlineTimer && performance.now() > headlineTimer) {
       const el = document.getElementById('kHeadline');
       if (el) el.hidden = true;
@@ -562,6 +576,7 @@ window.Q = window.Q || {};
     const inOffice = me && Q.kartZone?.(me.prog) === 'office';
     S_.grp.visible = true;
     S_.world.group.visible = !inOffice;
+    S_.world.chaosG.visible = !!st.cx && !inOffice;
 
     const camX = cam.position.x, camZ = cam.position.z;
     const bYaw = cam.matrixWorld?.elements ? Math.atan2(cam.matrixWorld.elements[8], cam.matrixWorld.elements[10]) : (cam.rotation.y || 0);
@@ -656,34 +671,36 @@ window.Q = window.Q || {};
         if (cheering) pushScen(SC.halo, sg.x, sg.y - 0.3, sg.z, sg.h * 2.2, sg.h * 2.2, false, t * 3);
       }
 
-      // 6. 氣流捲起木棉花瓣雨 ＆ 可撞飛街頭小物（純客戶端爽感物理，0 擋車、6 秒自動復位）
+      // 6. 氣流捲起木棉花瓣雨 ＆ 可撞飛街頭小物（純客戶端爽感物理，0 擋車、6 秒自動復位；分割畫面只在主視角推進物理）
       for (const fl of S_.scenData.flyables) {
-        if (fl.t > 0) {
-          fl.t -= dt;
-          fl.x += fl.vx * dt; fl.y += fl.vy * dt; fl.z += fl.vz * dt;
-          fl.vy -= (fl.kind === 'petals' ? 2.6 : 13.5) * dt;
-          fl.rot += (fl.kind === 'petals' ? 4.5 : 8.5) * dt;
-          if (fl.y < fl.y0) { fl.y = fl.y0; fl.vy = Math.abs(fl.vy) * 0.3; fl.vx *= 0.6; fl.vz *= 0.6; }
-          if (fl.t <= 0) { fl.t = 0; fl.x = fl.x0; fl.y = fl.y0; fl.z = fl.z0; fl.rot = 0; }
-        } else {
-          for (const f of st.fighters) {
-            if (f.gone || f.fin) continue;
-            const d = Math.hypot(f.x - fl.x0, f.z - fl.z0);
-            if (fl.kind === 'petals' && d < 3.8 && Math.abs(f.v) > 10) {
-              fl.t = 2.4;
-              fl.vx = -Math.sin(f.h) * 3 + (Math.random() - 0.5) * 4;
-              fl.vy = 4.2 + Math.random() * 2.5;
-              fl.vz = -Math.cos(f.h) * 3 + (Math.random() - 0.5) * 4;
-              break;
-            }
-            if (fl.kind === 'smash' && d < 2.6 && (Math.abs(f.v) > 8 || f.kinv > 0 || f.bolt > 0)) {
-              fl.t = 4.5;
-              const push = f.kinv > 0 || f.bolt > 0 ? 15 : 9;
-              fl.vx = Math.sin(f.h) * push + (fl.x0 - f.x) * 3;
-              fl.vy = 6.5 + Math.random() * 3;
-              fl.vz = Math.cos(f.h) * push + (fl.z0 - f.z) * 3;
-              if (me && f.slot === me.slot) Q.sfx?.('kbump');
-              break;
+        if (isPrimary) {
+          if (fl.t > 0) {
+            fl.t -= dt;
+            fl.x += fl.vx * dt; fl.y += fl.vy * dt; fl.z += fl.vz * dt;
+            fl.vy -= (fl.kind === 'petals' ? 2.6 : 13.5) * dt;
+            fl.rot += (fl.kind === 'petals' ? 4.5 : 8.5) * dt;
+            if (fl.y < fl.y0) { fl.y = fl.y0; fl.vy = Math.abs(fl.vy) * 0.3; fl.vx *= 0.6; fl.vz *= 0.6; }
+            if (fl.t <= 0) { fl.t = 0; fl.x = fl.x0; fl.y = fl.y0; fl.z = fl.z0; fl.rot = 0; }
+          } else {
+            for (const f of st.fighters) {
+              if (f.gone || f.fin) continue;
+              const d = Math.hypot(f.x - fl.x0, f.z - fl.z0);
+              if (fl.kind === 'petals' && d < 3.8 && Math.abs(f.v) > 10) {
+                fl.t = 2.4;
+                fl.vx = -Math.sin(f.h) * 3 + (Math.random() - 0.5) * 4;
+                fl.vy = 4.2 + Math.random() * 2.5;
+                fl.vz = -Math.cos(f.h) * 3 + (Math.random() - 0.5) * 4;
+                break;
+              }
+              if (fl.kind === 'smash' && d < 2.6 && (Math.abs(f.v) > 8 || f.kinv > 0 || f.bolt > 0)) {
+                fl.t = 4.5;
+                const push = f.kinv > 0 || f.bolt > 0 ? 15 : 9;
+                fl.vx = Math.sin(f.h) * push + (fl.x0 - f.x) * 3;
+                fl.vy = 6.5 + Math.random() * 3;
+                fl.vz = Math.cos(f.h) * push + (fl.z0 - f.z) * 3;
+                if (st.cx && me && f.slot === me.slot) Q.sfx?.('kbump');
+                break;
+              }
             }
           }
         }
@@ -758,7 +775,7 @@ window.Q = window.Q || {};
     S_.scenM.count  = scn; S_.scenM.instanceMatrix.needsUpdate = true; scAttr.needsUpdate = true;
     S_.signM.count  = sgn; S_.signM.instanceMatrix.needsUpdate = true; sgAttr.needsUpdate = true;
 
-    updateAudio(st, cam, me, dt);
+    if (isPrimary) updateAudio(st, cam, me, dt);
   }
 
   function onEvent(e, mine) {
@@ -775,6 +792,7 @@ window.Q = window.Q || {};
 
   function dispose() {
     stopAudio();
+    headlineTimer = 0;
     const el = document.getElementById('kHeadline');
     if (el) el.remove();
     if (!state) return;

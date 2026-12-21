@@ -1521,8 +1521,9 @@ window.Q = window.Q || {};
           offset+=count*4;
           geo.setAttribute('normal',new T.BufferAttribute(new Int8Array(raw,offset,count),3,true));
           offset=(offset+count+3)&~3;
-          const idxArr=filterRailOpenings(m,posArr,new Uint32Array(raw,offset,m.i));
-          geo.setIndex(new T.BufferAttribute(idxArr,1));
+          const fullIdx=new Uint32Array(raw,offset,m.i);
+          const openIdx=filterRailOpenings(m,posArr,fullIdx);
+          geo.setIndex(new T.BufferAttribute(fullIdx,1));
           offset+=m.i*4;
           geo.computeBoundingSphere();
           const paint=new T.MeshLambertMaterial({
@@ -1531,6 +1532,7 @@ window.Q = window.Q || {};
           if (m.grain) addTrackGrain(paint, m.grain);
           const surface=new T.Mesh(geo,paint);
           surface.userData.trackView=m.view;
+          if (openIdx!==fullIdx) surface.userData.railIdx={ full:new T.BufferAttribute(fullIdx,1), open:new T.BufferAttribute(openIdx,1) };
           model.add(surface);
         }
         model.scale.setScalar(Q.TRACK.scale);
@@ -1547,6 +1549,14 @@ window.Q = window.Q || {};
   const wrapA=(a) => Math.atan2(S(a),Cs(a));
   let kart=null; Q._kart=() => kart;
 
+  function setRailMode(track, open) {
+    if (!track.art || track.railsOpen === open) return;
+    track.railsOpen = open;
+    for (const surface of track.art.children) {
+      const ri = surface.userData.railIdx;
+      if (ri) { surface.geometry.setIndex(open ? ri.open : ri.full); surface.geometry.computeBoundingSphere(); }
+    }
+  }
   function setTrackVisibility(track, zone, showOffice) {
     track.officeProps.visible=showOffice;
     for (const surface of track.art?.children || []) {
@@ -2217,6 +2227,7 @@ window.Q = window.Q || {};
       if (K3.coverA) { K3.coverA.visible=!last; K3.coverB.visible=last; }
       K3.officeBoard.visible=approachingSplit && last && zone!=='office';
       setTrackVisibility(K3,zone,last && approachingSplit);
+      setRailMode(K3, !!st.cx);
       K3.sun.intensity=interior ? .44 : 1; K3.hemi.intensity=zone==='tunnel' ? .64 : 1.08;
       K3.summitLight.intensity=vista*1.1;
       K3.tunnelLight.intensity=zone==='tunnel' ? 1.25 : .43;
@@ -2231,7 +2242,7 @@ window.Q = window.Q || {};
       cam.lookAt(F.x+S(aim)*lookAhead,gy+(zone==='office' ? 2.8 : 1.3)-air*.6+vista*4.1,F.z+Cs(aim)*lookAhead);
       cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 16 + bst * 12 + (k === 0 ? (K3.kick || 0) * 8 : 0) + vista * 13; cam.aspect = W / vh;   // 加速、飛行時視角放大＝速度感；觸發加速瞬間再衝一下（kick）
       if (k === 0) kartWind(Math.max(air, bst * 0.8)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (Q.kartAlive) Q.kartAlive.update(st, t, dt, cam, F, ART_VERSION);
+      if (Q.kartAlive) Q.kartAlive.update(st, t, dt, cam, F, ART_VERSION, k === 0);
       for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
         const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - (c.vh ?? f.h)), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = (st.cx && cxRide(f, KV[i])) || kartTex(f.c, KV[i]), img = tex.image;
         c.spr.visible = !!(img && img.width);

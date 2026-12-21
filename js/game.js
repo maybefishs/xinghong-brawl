@@ -1055,7 +1055,7 @@ window.Q = window.Q || {};
     st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'cprev', 'stk', 'gcdT', 'kprev', 'jq']);   // 後八個：混亂版導演內部狀態
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'gl', 'cprev', 'stk', 'gcdT', 'kprev', 'jq']);   // 後九個：混亂版導演內部狀態
   Q.snapshot = (st) => {
     const precision = st?.pop ? 1000 : 10;
     return JSON.stringify(st, (k, v) =>
