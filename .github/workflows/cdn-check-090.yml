@@ -1,0 +1,49 @@
+name: CDN verification 090
+on:
+  push:
+    branches: [team/integration]
+    paths: ['.github/workflows/cdn-check-090.yml']
+permissions:
+  contents: read
+concurrency: xinghong-cdn-090
+jobs:
+  verify:
+    if: github.repository == 'maybefishs/xinghong-brawl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Prepare an isolated preview only on this runner
+        run: |
+          set -eu
+          grep -q 'v1221e-xinghong-cdn' index.html
+          sed -i 's/1221e/1221qacdn/g' index.html
+          git -c user.name=ci -c user.email=ci@localhost commit -m 'Preview only' -- index.html
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://v1221qacdn-xinghong-cdn.xinghong-brawl.workers.dev/index.html)" = 404
+          npx --yes wrangler@4 --version
+      - name: Upload with the existing release script
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          npm_config_offline: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          python3 tools/cdn_upload.py
+      - name: Verify preview bytes, CORS and repeat-upload guard
+        run: |
+          set -eu
+          for f in index.html js/main.js art/kart/chaos/pray.webp bgm/kart.mp3; do
+            curl -fsSL --retry 5 --retry-all-errors --max-time 30 -D "$RUNNER_TEMP/head" "https://v1221qacdn-xinghong-cdn.xinghong-brawl.workers.dev/$f" -o "$RUNNER_TEMP/check"
+            cmp "$RUNNER_TEMP/check" "$f"
+            grep -iq '^access-control-allow-origin: \*' "$RUNNER_TEMP/head"
+            echo "$f OK"
+          done
+          python3 tools/cdn_upload.py | tee "$RUNNER_TEMP/again"
+          grep -q '已經在 CDN 上，跳過' "$RUNNER_TEMP/again"
