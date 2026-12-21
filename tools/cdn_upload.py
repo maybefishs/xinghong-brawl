@@ -13,7 +13,7 @@ tmp = pathlib.Path(tempfile.mkdtemp(prefix='xhcdn-'))
 try:
     tar = subprocess.run(['git', 'archive', '--format=tar', 'HEAD'], cwd=ROOT, check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
-        t.extractall(tmp, members=[m for m in t.getmembers() if not m.name.startswith(SKIP) and not m.name.endswith('.md')], filter='data')
+        t.extractall(tmp, members=[m for m in t.getmembers() if not m.name.startswith(SKIP) and not m.name.endswith('.md')], **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))   # 舊版 Python 沒有 filter
     (tmp / '_headers').write_text('/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=31536000, immutable\n', encoding='utf-8')
     (tmp / '.assetsignore').write_text('wrangler.jsonc\n', encoding='utf-8')
     (tmp / 'wrangler.jsonc').write_text('{"name":"xinghong-cdn","compatibility_date":"2026-12-01","workers_dev":true,"preview_urls":true,"assets":{"directory":"."}}', encoding='utf-8')
