@@ -810,6 +810,13 @@ window.Q = window.Q || {};
   const officeStart=branch+positionOnStraight(office,TK.officeEntry);
   Q.kartZone=(s) => s>=officeStart ? 'office' : covered(s) ? 'tunnel' : 'street';
   const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
+  const inArcade=(s,lat) => {
+    if (s>=branch) return 0;
+    const ls=lapDistance(s);
+    for (const a of TK.arcades || []) if (Math.sign(lat)===a.side && Math.abs(ls-a.s)<=a.len/2) return a.extra;
+    return 0;
+  };
+  Q.inArcade=inArcade;
   const wallAt=(s) => {
     if (s>=officeStart) return TK.officeEdge*KS-Q.KART.r;
     const local=lapDistance(s);
@@ -899,7 +906,8 @@ window.Q = window.Q || {};
       // 重力沿車頭投影。坡面改變能維持的極速，重力影響加速度，限制在最弱載具仍能起步的範圍。
       const grade = air ? 0 : k0 * Math.cos(f.h - Math.atan2(n0.fx, n0.fz));
       const gravity = clamp(grade * KC.slopeG, -5.6, 5.6);
-      const off = Math.abs(n0.lat) > HW && !under(n0.s);
+      const arc0 = st.cx ? inArcade(n0.s, n0.lat) : 0;
+      const off = Math.abs(n0.lat) > HW + arc0 && !under(n0.s);
       const pw = st.cx && Q.kpow ? Math.max(0.25, 1 + 0.125 * Q.kpow.cells(st, f)) : 1;   // 個人技的格數照這台載具的極速比例加減
       const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * pw + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
       const fric = off ? KC.offDec : KC.coast;
@@ -950,7 +958,7 @@ window.Q = window.Q || {};
       else f.y = g1;
       f.gy = g1;
       // 撞牆（地下道裡是擋土牆、分隔島）：推回、掉速
-      const wl = wallAt(n.s), mid = (UND.lo + UND.hi) / 2;
+      const wl = wallAt(n.s) + (st.cx ? inArcade(n.s, n.lat) : 0), mid = (UND.lo + UND.hi) / 2;
       const push = Math.abs(n.lat) > wl ? (Math.abs(n.lat) - wl) * Math.sign(n.lat)
         : divider(n.s) && n.lat > UND.lo && n.lat < UND.hi ? n.lat - (n0.lat <= mid ? UND.lo : UND.hi) : 0;   // 分隔島：從哪邊來就推回哪邊
       if (push) {

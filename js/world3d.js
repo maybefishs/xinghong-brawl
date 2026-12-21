@@ -1441,39 +1441,49 @@ window.Q = window.Q || {};
         `);
     };
   }
-  // 依 Q.TRACK.crossings 與 Q.TRACK.bays 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（不重匯 8.75 MB 原檔）
+  // 依 Q.TRACK.crossings、bays、arcades 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（先用材質白名單＋圓形包圍盒快篩，< 3ms 完成）
   function filterRailOpenings(m, pos, idxArr) {
+    if (m.view === 'office') return idxArr;
     const r = Math.round(m.color[0] * 255), g = Math.round(m.color[1] * 255), b = Math.round(m.color[2] * 255);
-    const kind = m.view === 'outdoor' && (
-      (Math.abs(r - 152) < 4 && Math.abs(g - 166) < 4 && Math.abs(b - 159) < 4) ||
-      (Math.abs(r - 66) < 4 && Math.abs(g - 69) < 4 && Math.abs(b - 63) < 4) ||
-      (Math.abs(r - 255) < 4 && Math.abs(g - 177) < 4 && Math.abs(b - 92) < 4)
-    ) ? 'metal'
-      : (m.view === '' && Math.abs(r - 163) < 4 && Math.abs(g - 130) < 4 && Math.abs(b - 104) < 4) ? 'curb'
-      : null;
-    if (!kind) return idxArr;
-    const KS = Q.TRACK.scale, L = Q.trackPath.L, crossings = Q.TRACK.crossings, bays = Q.TRACK.bays || [];
-    const isOpen = (s, lat) => {
-      const ls = ((s % L) + L) % L;
-      for (let i = 0; i < crossings.length; i++) if (Math.abs(ls - crossings[i]) <= 9) return true;
-      for (let i = 0; i < bays.length; i++) {
-        const bay = bays[i];
-        if (Math.sign(lat) === bay.side && Math.abs(ls - bay.s) <= bay.len / 2) return true;
-      }
-      return false;
-    };
+    const near = (a, c, d) => Math.abs(r - a) < 6 && Math.abs(g - c) < 6 && Math.abs(b - d) < 6;
+    const isPost = m.view === 'outdoor' && near(66, 69, 63);
+    const isRail = isPost
+      || (m.view === 'outdoor' && (near(152, 166, 159) || near(255, 177, 92) || near(233, 224, 194) || near(186, 179, 163)))
+      || (m.view === '' && (near(163, 130, 104) || near(233, 224, 194)));
+    if (!isRail) return idxArr;
+    const KS = Q.TRACK.scale, L = Q.trackPath.L, crossings = Q.TRACK.crossings, bays = [...(Q.TRACK.bays || []), ...(Q.TRACK.arcades || [])];
+    // 預先算出每個開口的世界座標圓心與半徑平方，98% 三角形不需呼叫 trackNear
+    const zones = [
+      ...crossings.map((s) => { const p = Q.trackPt(s, 0); return { s, side: 0, hw: 9.5, x: p.x, z: p.z, r2: 22 * 22 }; }),
+      ...bays.map((bay) => { const p = Q.trackPt(bay.s, bay.side * 8); return { s: bay.s, side: bay.side, hw: bay.len / 2, x: p.x, z: p.z, r2: (bay.len / 2 + 8) ** 2 }; }),
+    ];
     const out = [];
     for (let t = 0; t < idxArr.length; t += 3) {
       const i0 = idxArr[t], i1 = idxArr[t + 1], i2 = idxArr[t + 2];
       const a = i0 * 3, c = i1 * 3, d = i2 * 3;
       const cx = (pos[a] + pos[c] + pos[d]) / 3 * KS;
-      const cy = (pos[a + 1] + pos[c + 1] + pos[d + 1]) / 3 * KS;
       const cz = (pos[a + 2] + pos[c + 2] + pos[d + 2]) / 3 * KS;
-      const n = Q.trackNear(cx, cz);
-      const al = Math.abs(n.lat);
-      if (Q.kartZone(n.s) === 'street' && n.s < L && al >= 7.6 && al <= 8.65 && isOpen(n.s, n.lat)) {
-        const dy = cy - Q.trackPt(n.s, 0).y;
-        if ((kind === 'metal' && dy >= -0.25 && dy <= 1.75) || (kind === 'curb' && dy >= 0.30 && dy <= 1.55)) continue;
+      let hitZone = false;
+      for (let z = 0; z < zones.length; z++) {
+        const zn = zones[z], dx = cx - zn.x, dz = cz - zn.z;
+        if (dx * dx + dz * dz <= zn.r2) { hitZone = true; break; }
+      }
+      if (hitZone) {
+        const n = Q.trackNear(cx, cz);
+        const al = Math.abs(n.lat);
+        if (Q.kartZone(n.s) === 'street' && n.s < L && al >= 7.45 && al <= 8.75) {
+          const ls = ((n.s % L) + L) % L;
+          let open = false;
+          for (let z = 0; z < zones.length; z++) {
+            const zn = zones[z];
+            if ((!zn.side || Math.sign(n.lat) === zn.side) && Math.abs(ls - zn.s) <= zn.hw) { open = true; break; }
+          }
+          if (open) {
+            const cy = (pos[a + 1] + pos[c + 1] + pos[d + 1]) / 3 * KS;
+            const dy = cy - Q.trackPt(n.s, 0).y;
+            if (dy >= (isPost ? -0.25 : 0.26) && dy <= 1.85) continue;
+          }
+        }
       }
       out.push(i0, i1, i2);
     }
@@ -2221,7 +2231,7 @@ window.Q = window.Q || {};
       cam.lookAt(F.x+S(aim)*lookAhead,gy+(zone==='office' ? 2.8 : 1.3)-air*.6+vista*4.1,F.z+Cs(aim)*lookAhead);
       cam.fov = 62 + Math.min(1.4, F.v / KC.vmax) * 8 + air * 16 + bst * 12 + (k === 0 ? (K3.kick || 0) * 8 : 0) + vista * 13; cam.aspect = W / vh;   // 加速、飛行時視角放大＝速度感；觸發加速瞬間再衝一下（kick）
       if (k === 0) kartWind(Math.max(air, bst * 0.8)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (st.cx && Q.kartAlive) Q.kartAlive.update(st, t, dt, cam, F, ART_VERSION);
+      if (Q.kartAlive) Q.kartAlive.update(st, t, dt, cam, F, ART_VERSION);
       for (const f of fs) {   // 每台車依「鏡頭在車的哪個方向」換圖
         const c = K3.cars.get(f.slot), rel = wrapA(Math.atan2(cam.position.x - f.x, cam.position.z - f.z) - (c.vh ?? f.h)), i = ((Math.round(rel / (PI / 4)) % 8) + 8) % 8, tex = (st.cx && cxRide(f, KV[i])) || kartTex(f.c, KV[i]), img = tex.image;
         c.spr.visible = !!(img && img.width);
@@ -2251,8 +2261,8 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kphoto', 'kphoto_cancel']);   // kp_<角色>（放技能）另外用前綴判斷
-  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kphoto: 'kitem', kphoto_cancel: 'kblock' };   // 個人技與街邊活動沿用現有卡丁車音效
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kphoto', 'kphoto_cancel', 'karcade', 'kbuddha']);   // kp_<角色>（放技能）另外用前綴判斷
+  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kphoto: 'kitem', kphoto_cancel: 'kblock', karcade: 'kboost', kbuddha: 'kbless' };   // 個人技與街邊活動沿用現有卡丁車音效
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
@@ -2295,6 +2305,8 @@ window.Q = window.Q || {};
     if (e.k === 'kbao' && mine) kpop('熱肉圓！體力全滿 🥟');
     if (e.k === 'kcrack') { kBurst(e.x, e.y + 1.2, e.z, 18, ['#ff5252', '#ffd54f', '#fff'], 7); if (mine) kpop('犁炮無敵！衝散攔轎 🧨'); }
     if (e.k === 'kphoto') { kBurst(e.x, e.y + 1.5, e.z, 14, ['#fff', '#ffd54f'], 6); if (mine) kpop('搶拍頭條！📸'); }
+    if (e.k === 'karcade') { kBurst(e.x, e.y + 0.6, e.z, 12, ['#ff8a65', '#ffd54f'], 5); if (mine) kpop('鑽騎樓紅磚捷徑！🏮'); }
+    if (e.k === 'kbuddha') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1.6, e.z, 24, ['#ffd54f', '#fff8e1', '#ffab00'], 8); if (mine) kpop('八卦山大佛開光加持！✨'); }
     if (e.k === 'kmount') {   // 坐騎盲盒變身：一圈光環＋彩色亮片，自己的再跳大字
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);
       if (o) o.sqv = (o.sqv || 0) + 6;

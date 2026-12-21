@@ -69,7 +69,10 @@ window.Q = window.Q || {};
     // 4：神轎、路邊信徒 cx.pray、8+9 攔轎事件
     // 5：三座路口、騎士翻車時間與連撞、坡道物理
     // 6：路肩避車彎護欄開口座標、5 種台灣街邊活事件與連鎖、垃圾袋軟障礙 bags
-    V: 6,
+    // 7：彎道內側台灣騎樓紅磚微捷徑（karcade）與八卦山大佛開光金光加持（kbuddha）
+    V: 7,
+    // 八卦山大佛開光週期（每 10 秒一輪：3.5~5.5s 眉心暖光預告，5.5~10s 金光束降臨跳台頂）
+    buddhaPhase: (t) => { const m = ((t % 10) + 10) % 10; return m >= 5.5 ? 2 : m >= 3.5 ? 1 : 0; },
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
     // 合法載具名：只認字串、Q.VEHICLES 自己的鍵（constructor 等原型鍵、陣列都不算）。選單、大廳、開局共用
     isCar: (k) => typeof k === 'string' && Object.hasOwn(Q.VEHICLES, k),
@@ -242,6 +245,23 @@ window.Q = window.Q || {};
           if (!f.it) { f.it = 'meat'; fx(st, 'kitem', f, f.slot); return false; }
           return true;
         });
+        // 風景互動 1：彎道內側台灣騎樓／紅磚廟埕微捷徑（每圈每座騎樓領一次順暢切彎微加速，步輪車額外回體力）
+        const nNow = Q.trackNear(f.x, f.z, f.ti), lapNow = Q.trackLap(f.prog), localNow = f.prog - (lapNow - 1) * Q.trackPath.L;
+        if (Q.inArcade?.(f.prog, nNow.lat) > 0 && Math.abs(nNow.lat) > HW() + 0.35) {
+          const aid = lapNow + ':' + (localNow < 400 ? 0 : 1);
+          if (f.arcKey !== aid) {
+            f.arcKey = aid;
+            if (V.sta) f.sta = Math.min(V.sta.max, f.sta + 22);
+            f.boost = Math.max(f.boost, 0.65);
+            fx(st, 'karcade', f, f.slot); log(st, { k: 'arcade', id: ++c.n, from: -1, dep: 0, who: f.slot });
+          }
+        }
+        // 風景互動 2：八卦山大佛開光金光加持（金光期間從山頂跳台騰空、雯雯飛天或騎神轎經過山頂，每圈領一次大佛保佑加速）
+        if (this.buddhaPhase(st.t) === 2 && localNow >= 346 && localNow <= 394 && (f.fly > 0 || f.khov > 0 || f.car === 'jiao') && f.budLap !== lapNow) {
+          f.budLap = lapNow;
+          f.boost = Math.max(f.boost, 1.45);
+          fx(st, 'kbuddha', f, f.slot); log(st, { k: 'buddha', id: ++c.n, from: -1, dep: 0, who: f.slot });
+        }
       }
       c.food = c.food.filter((m) => st.t < m.t1);
       c.bags = (c.bags || []).filter((b) => {

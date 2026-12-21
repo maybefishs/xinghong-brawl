@@ -143,16 +143,50 @@ test('5 種新街邊活事件：預警、利用、連鎖上限皆正確', () => 
 test('動態圖集大小與空間音樂上限（9 人 + 3 坐騎 + 3 街邊音源、最多 3 音軌）', () => {
   const crowd = fs.statSync(path.join(root, 'art/kart/chaos/crowd-atlas.webp')).size;
   const props = fs.statSync(path.join(root, 'art/kart/chaos/props-atlas.webp')).size;
+  const scen  = fs.statSync(path.join(root, 'art/kart/chaos/scenery-atlas.webp')).size;
   assert.ok(crowd <= 250 * 1024, `crowd-atlas.webp ${(crowd / 1024).toFixed(1)} KB > 250 KB`);
   assert.ok(props <= 120 * 1024, `props-atlas.webp ${(props / 1024).toFixed(1)} KB > 120 KB`);
+  assert.ok(scen  <= 160 * 1024, `scenery-atlas.webp ${(scen / 1024).toFixed(1)} KB > 160 KB`);
   assert.equal(Q.kartAlive.MAX_VOICES, 3);
   for (const k of ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'kai', 'qi', 'jiao', 'boar', 'walker', 'garbage', 'campaign', 'firecracker']) {
     assert.ok(Q.kartAlive.THEMES[k]?.notes?.length >= 6, `缺少音效主題 ${k}`);
   }
 });
 
-test('chaos 版本升為 V6，舊版客戶端被阻擋', () => {
-  assert.equal(Q.chaos.V, 6);
-  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 5 }]));
-  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 6 }]));
+test('九大指定店名招牌、彎道騎樓紅磚微捷徑與八卦山大佛開光金光加持', () => {
+  assert.deepEqual(Q.kartAlive.JEREMY_SHOPS, [
+    '星鴻社宅・租房攏來',
+    '正宗彰化肉圓（山豬嚴選）',
+    '小闲手工豆花',
+    '小耕紫微命理館',
+    '小昕專業包膜',
+    '牛牛灌酒會館',
+    '阿米 AI 網咖（附沙發）',
+    '靖雯光速代書',
+    '琪琪重低音網美改裝廠',
+  ]);
+  // 1. 騎樓微捷徑：混亂版步輪車切進 s=72, lat=+7.6 紅磚騎樓不撞隱形護欄、回體力並觸發 karcade
+  const W = lab('walker', { at: 72, lat: 7.6, v: 6 });
+  W.f.sta = 40;
+  const ev1 = W.run(4, K.U);
+  assert.ok(ev1.some((e) => e.k === 'karcade'), '切進騎樓應觸發 karcade');
+  assert.ok(W.f.sta > 55 && W.f.boost > 0, '步輪車鑽騎樓應回體力並獲得微加速');
+
+  // 2. 八卦山大佛開光加持：金光時段 (t=7.0) 於山頂跳台區 (s=362) 飛天／騰空／神轎領取 kbuddha（每圈限一次）
+  assert.equal(Q.chaos.buddhaPhase(1.0), 0);
+  assert.equal(Q.chaos.buddhaPhase(4.2), 1);
+  assert.equal(Q.chaos.buddhaPhase(7.0), 2);
+  const B = lab('jiao', { at: 362, v: 10 });
+  B.s.t = 7.0;
+  const ev2 = B.run(3, K.U);
+  assert.ok(ev2.some((e) => e.k === 'kbuddha'), '神轎沐浴大佛金光應觸發 kbuddha');
+  assert.ok(B.f.boost >= 1.3);
+  const ev3 = B.run(3, K.U);
+  assert.ok(!ev3.some((e) => e.k === 'kbuddha'), '同一圈不重複觸發 kbuddha');
+});
+
+test('chaos 版本升為 V7，舊版客戶端被阻擋', () => {
+  assert.equal(Q.chaos.V, 7);
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 6 }]));
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
 });
