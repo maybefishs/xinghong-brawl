@@ -177,6 +177,23 @@ test('5. 沒存過的媒體：抓這一版的網址（Cloudflare v1220p-），�
   assert.equal(env2.fetches.length, 0, '換程式版號 0 次網路請求');
 });
 
+test('5b. bgm Range 沒存過、CDN 回 200 整首：SW 自己切 206，並存進 v<AV>- 鍵', async () => {
+  const env = makeEnv({ v: '1220p', av: '1220o', onFetch: () => new Response(Buffer.from('0123456789'), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } }) });
+  const res = await env.handleFetch(`${cdn('1220p')}/bgm/boss.mp3`, { headers: { Range: 'bytes=0-3' } });
+  assert.equal(res.status, 206);
+  assert.equal(res.headers.get('Content-Range'), 'bytes 0-3/10');
+  assert.equal(await res.text(), '0123');
+  assert.equal(env.fetches[0].mode, 'cors');
+  assert.ok(env.store.has(`${cdn('1220o')}/bgm/boss.mp3`));
+});
+
+test('5c. CDN 媒體用 cors 抓（<img> 沒寫 crossorigin 也存得進快取）', async () => {
+  const env = makeEnv({ v: '1220p', av: '1220o' });
+  await env.handleFetch(`${cdn('1220p')}/art/ui/cover.webp?v=1220o`, { mode: 'no-cors' });
+  assert.equal(env.fetches[0].mode, 'cors');
+  assert.ok(env.store.has(`${cdn('1220o')}/art/ui/cover.webp?v=1220o`));
+});
+
 test('6. 同源沒版號的媒體（CDN 失敗備援、本機）：先給存的、背景更新，之後拿到新版', async () => {
   let body = 'v1';
   const env = makeEnv({ v: '1220p', av: '1220o', onFetch: () => new Response(body, { status: 200 }) });

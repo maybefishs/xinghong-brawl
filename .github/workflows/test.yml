@@ -53,10 +53,10 @@ jobs:
         run: |
           av=$(grep -o 'data-av="[0-9a-z]*"' index.html | head -1 | cut -d'"' -f2)
           test -n "$av" && printf '%s' "$av" | grep -qE '^[0-9]{4}[a-z]+$'
-      - name: 改了 js 或 css 就要換 ?v=
-        run: |
-          if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|css/|style\.css)'; then
-            git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "js/css 有改但 index.html 的 ?v= 沒換"; exit 1; }
+      - name: 改了上 CDN 的檔案（程式、樣式、美術、音訊）就要換 ?v=
+        run: |   # CDN 每版只傳一次（immutable）：沒換版號，新檔就上不去
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|css/|style\.css|art/|bgm/|maps/|assets/|vendor/|cine/)'; then
+            git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "上 CDN 的檔案有改但 index.html 的 ?v= 沒換"; exit 1; }
           fi
       - name: 改了美術或音訊就要換 data-av
         run: |

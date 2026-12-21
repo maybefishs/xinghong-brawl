@@ -40,16 +40,21 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 })()));
 
 const put = (key, res) => { if (res.ok && res.status === 200) caches.open(C).then((c) => c.put(key, res)); };
-const net = (req, key = req) => fetch(req).then((res) => { put(key, res.clone()); return res; });
+// CDN 一律用 cors 抓：沒寫 crossorigin 的 <img>／CSS 背景是 no-cors，拿到的回應看不到狀態、存不進快取
+const get = (req) => (isCdn(new URL(req.url)) ? fetch(req.url, { mode: 'cors' }) : fetch(req));
+const net = (req, key = req) => get(req).then((res) => { put(key, res.clone()); return res; });
 
-// 音樂 <audio> 用 Range 一段一段要：存過整首就切給它，沒存過就照常串流、背景把整首存起來（以 v<AV>- 鍵存）
+// 音樂 <audio> 用 Range 一段一段要：Cloudflare 不支援 Range（一律回 200 整首），iPhone 拿到 200 可能不播 →
+// 沒存過就先抓整首存起來（以 v<AV>- 鍵存，1～2 MB），再自己切 206 給它
 async function range(req) {
   const key = canonicalMediaUrl(req.url);
   let hit = await caches.match(key);
   if (!hit && key !== req.url) hit = await caches.match(req.url);
   if (!hit) {
-    fetch(req.url).then((r) => put(key, r)).catch(() => {});
-    return fetch(req);
+    const full = await get(new Request(req.url)).catch(() => null);
+    if (!full || !full.ok || full.status !== 200) return fetch(req);
+    put(key, full.clone());
+    hit = full;
   }
   const buf = await hit.arrayBuffer(), n = buf.byteLength;
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range')) || [];
