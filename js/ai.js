@@ -7,9 +7,10 @@ window.Q = window.Q || {};
   // idle 每次想事情時發呆的機率（給玩家反擊空檔）、za 對齊判斷最寬可差多少（每次在 24～za 之間隨機；規則命中容許 40，超過就會揮空）
   const LV = {
     // dodge：躲投射物、走出對手預警圈／煙霧／法陣、對手被暈時追打的機率（只有這三級有；基準、魔王不變）
-    1: { think: 0.3, hit: 0.68, skill: 0.4, block: 0.28, idle: 0.06, za: 38, dodge: 0.3 },     // 簡單（12/7 第三次嫌太簡單：≈ 上一版普通＋會躲）
-    2: { think: 0.16, hit: 0.88, skill: 0.62, block: 0.55, idle: 0.02, za: 30, dodge: 0.55 },  // 普通（≈ 上一版困難＋會躲、多擋）
-    3: { think: 0.09, hit: 0.96, skill: 0.8, block: 0.75, idle: 0, za: 26, dodge: 0.85 },      // 困難（對上一版困難 40 場約贏 31～33 場）
+    // grace/skGap/skRate：玩家級難度開局不狂放技能的冷靜保護秒數、施放間隔與每次思考出手率（不動 ref/ally/boss 以守住平衡與魔王戰測試）
+    1: { think: 0.3, hit: 0.68, skill: 0.4, block: 0.28, idle: 0.06, za: 38, dodge: 0.3, grace: 4.2, skGap: 4.8, skRate: 0.14 },     // 簡單
+    2: { think: 0.16, hit: 0.88, skill: 0.62, block: 0.55, idle: 0.02, za: 30, dodge: 0.55, grace: 3.0, skGap: 3.2, skRate: 0.22 }, // 普通
+    3: { think: 0.09, hit: 0.96, skill: 0.8, block: 0.75, idle: 0, za: 26, dodge: 0.85, grace: 1.8, skGap: 2.0, skRate: 0.30 },     // 困難
     ally: { think: 0.28, hit: 0.55, skill: 0.4, block: 0.25, idle: 0.12, za: 40 }, // 章節的電腦隊友（舊的困難）：固定這組，調上面三級不會讓魔王戰變簡單
     ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
     boss: { think: 0.22, hit: 0.7, skill: 0.5, block: 0, idle: 0.05, za: 36 },    // 最終魔王：反應快、不防禦（霸體）；12/7 兩度調兇
@@ -112,10 +113,12 @@ window.Q = window.Q || {};
       }
     }
     // 防守：同一條線附近有人正在出招朝向我
+    const skOk = !m.lv.grace || (st.t >= m.lv.grace && st.t >= (m.skNext || 0));
+    const skRate = m.lv.skRate ?? (m.lv.skill * 0.4);
     const threat = foes.some((e) => (e.atk > 0 || e.sp > 0 || e.sk > 0) && Math.abs(e.x - f.x) < 200 && Math.abs(e.z - f.z) < 64 && Math.sign(f.x - e.x) === e.face);
     if (threat) {
-      const buff = [1, 2].find((n) => kit['s' + n].fire === undefined && !kit['s' + n].passive && f['cd' + n] <= 0);   // 被動技不用按
-      if (buff && f.ground && rnd() < m.lv.skill) return (m.move = 0) | (buff === 1 ? K.Q : K.E);
+      const buff = skOk && [1, 2].find((n) => kit['s' + n].fire === undefined && !kit['s' + n].passive && f['cd' + n] <= 0);   // 被動技不用按
+      if (buff && f.ground && rnd() < (m.lv.skRate ?? m.lv.skill)) { m.skNext = m.lv.skGap ? st.t + m.lv.skGap * (0.8 + rnd() * 0.4) : 0; return (m.move = 0) | (buff === 1 ? K.Q : K.E); }
       if (f.ground && f.dg <= 0 && rnd() < m.lv.block * 0.5) return (m.move = 0) | K.V;   // 滑鏟躲開
       if (f.ground && rnd() < m.lv.block) return (m.move = K.B);
     }
@@ -125,12 +128,13 @@ window.Q = window.Q || {};
       const left = dx > 0, wall = left ? f.x - Q.FLOOR.x0 < 80 : Q.FLOOR.x1 - f.x < 80;
       return (m.move = left !== wall ? K.L : K.R);
     }
-    if (f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < m.lv.skill * 0.6) act = K.S;
+    if (skOk && f.cd <= 0 && f.ground && Math.abs(dz) < 48 && dist < spRange(Q.SP[Q.CHARS[f.c].sp]) && rnd() < (m.lv.skRate ?? m.lv.skill * 0.6)) act = K.S;
     else {
-      const n = [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
-      if (n && rnd() < m.lv.skill * 0.4) act = n === 1 ? K.Q : K.E;
+      const n = skOk && [1, 2].find((k) => { const s = kit['s' + k]; return s.fire !== undefined && f.ground && f['cd' + k] <= 0 && lined && dist < skillRange(s); });
+      if (n && rnd() < skRate) act = n === 1 ? K.Q : K.E;
       else if (lined && dist < reach(kit.atk) && (bored || (m.lv.dodge && t.stun > 0 && rnd() < m.lv.dodge) || rnd() < m.lv.hit)) act = K.A;   // 對手被暈：追打
     }
+    if (act & (K.Q | K.E | K.S) && m.lv.skGap) m.skNext = st.t + m.lv.skGap * (0.8 + rnd() * 0.4);
     if (act & (K.A | K.Q | K.E | K.S)) m.acted = st.t;
     if (act) move = facing ? 0 : face;                    // 出招前先轉向（同一格轉身再出手）
     else {

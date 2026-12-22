@@ -1455,7 +1455,7 @@ window.Q = window.Q || {};
     // 預先算出每個開口的世界座標圓心與半徑平方，98% 三角形不需呼叫 trackNear
     const zones = [
       ...crossings.map((s) => { const p = Q.trackPt(s, 0); return { s, side: 0, hw: 9.5, x: p.x, z: p.z, r2: 22 * 22 }; }),
-      ...bays.map((bay) => { const p = Q.trackPt(bay.s, bay.side * 8); return { s: bay.s, side: bay.side, hw: bay.len / 2, x: p.x, z: p.z, r2: (bay.len / 2 + 8) ** 2 }; }),
+      ...bays.map((bay) => { const hw = bay.len / 2 + (bay.extra ? 3 : 0), p = Q.trackPt(bay.s, bay.side * 8); return { s: bay.s, side: bay.side, hw, x: p.x, z: p.z, r2: (hw + 8) ** 2 }; }),
     ];
     const out = [];
     for (let t = 0; t < idxArr.length; t += 3) {
@@ -2281,7 +2281,12 @@ window.Q = window.Q || {};
     if (!windEl || !windEl.isConnected) { windEl = document.createElement('div'); windEl.className = 'kwind'; document.getElementById('fxLayer').append(windEl); }
     windEl.style.opacity = CALM ? 0 : (a * 0.9).toFixed(2);
   }
-  const kpop = (str) => { const el = document.createElement('div'); el.className = 'kpop'; el.textContent = str; document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), 1200); };
+  const kpop = (str) => {
+    const layer = document.getElementById('fxLayer');
+    layer.querySelectorAll('.kpop').forEach((n) => n.remove());
+    const el = document.createElement('div'); el.className = 'kpop'; el.textContent = str;
+    layer.append(el); setTimeout(() => el.remove(), 1200);
+  };
   let ringG = null;
   const kBurst = (x, y, z, n, cs, sp) => {   // 往外噴的小亮片（K3.pp，render 裡跑重力、淡出）
     for (let i = 0; i < n; i++) {

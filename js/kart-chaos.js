@@ -248,14 +248,14 @@ window.Q = window.Q || {};
           if (!f.it) { f.it = 'meat'; fx(st, 'kitem', f, f.slot); return false; }
           return true;
         });
-        // 風景互動 1：彎道內側台灣騎樓／紅磚廟埕微捷徑（每圈每座騎樓領一次順暢切彎微加速，步輪車額外回體力）
+        // 風景互動 1：彎道內側台灣騎樓／紅磚廟埕微捷徑（每圈每座騎樓領一次順暢切彎加速＋躲雨，步輪車額外回體力）
         const nNow = Q.trackNear(f.x, f.z, f.ti), lapNow = Q.trackLap(f.prog), localNow = f.prog - (lapNow - 1) * Q.trackPath.L;
-        if (Q.inArcade?.(f.prog, nNow.lat) > 0 && Math.abs(nNow.lat) > HW() + 0.35) {
+        if (Q.inArcade?.(f.prog, nNow.lat) > 0 && Math.abs(nNow.lat) > HW() - 0.15) {
           const aid = lapNow + ':' + (Q.TRACK.arcades || []).findIndex((a) => Math.abs(localNow - a.s) < 100);
           if (f.arcKey !== aid) {
             f.arcKey = aid;
-            if (V.sta) f.sta = Math.min(V.sta.max, f.sta + 22);
-            f.boost = Math.max(f.boost, 0.65);
+            if (V.sta) f.sta = Math.min(V.sta.max, f.sta + 28);
+            f.boost = Math.max(f.boost, 1.1);
             fx(st, 'karcade', f, f.slot); log(st, { k: 'arcade', id: ++c.n, from: -1, dep: 0, who: f.slot });
           }
         }

@@ -193,3 +193,35 @@ test('坐騎限時：依招牌狀況的距離與效果長度給 12～24 秒，�
   run(s, Math.ceil(1.2 / Q.DT), () => ({}));
   assert.equal(me.car, 'kart', '暴衝完才變回');
 });
+
+test('096 AI 技能節奏重平衡：狂飆電腦開局不集體狂甩且有全域錯開；快打玩家級 AI 有冷靜期', () => {
+  // 1. 狂飆 AI：前 7 秒不開技，首波 6 台電腦不會同秒炸招
+  seedRandom(42);
+  const { s } = race('wen', 42);
+  const aiM = {};
+  const castTimes = [];
+  for (let i = 0; i < 60 * 25; i++) {
+    const inp = {};
+    for (const f of s.fighters) {
+      if (f.cpu) inp[f.slot] = Q.ai(s, f.slot, (aiM[f.slot] = aiM[f.slot] || Q.aiNew(2)));
+    }
+    Q.step(s, inp);
+    for (const e of s.events) if (e.k.startsWith('kp_')) castTimes.push({ t: s.t, n: e.n });
+    s.events = [];
+  }
+  assert.ok(castTimes.every((c) => c.t >= 6.9), '狂飆普通電腦前 7 秒不該開個人技: ' + JSON.stringify(castTimes));
+  for (let i = 1; i < castTimes.length; i++) {
+    assert.ok(castTimes[i].t - castTimes[i - 1].t >= 3.3, '兩台電腦技能間隔應 ≥ 3.5s: ' + JSON.stringify(castTimes));
+  }
+
+  // 2. 快打 AI：LV[1..3] 開局前 grace 秒不放技能或必殺
+  const bs = Q.newGame([{ slot: 0, c: 0 }, { slot: 1, c: 1, cpu: true }]);
+  bs.fighters[0].x = 900; bs.fighters[1].x = 960; bs.fighters[0].inv = 0; bs.fighters[1].inv = 0;
+  bs.fighters[1].cd = 0; bs.fighters[1].cd1 = 0; bs.fighters[1].cd2 = 0;
+  const bm = Q.aiNew(2);
+  for (let i = 0; i < 60 * 2; i++) {
+    bs.t = i * Q.DT;
+    const bits = Q.ai(bs, 1, bm);
+    assert.equal(bits & (K.Q | K.E | K.S), 0, '快打普通電腦開局前 3 秒不該亂放技能 t=' + bs.t.toFixed(2));
+  }
+});

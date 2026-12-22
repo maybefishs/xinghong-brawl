@@ -83,6 +83,8 @@ window.Q = window.Q || {};
     invite(id, r) { return send({ t: 'inv', to: id, r }); },
     onInvite(cb) { invCb = cb; },
     openNick() { open(true); },                                             // 還沒取暱稱：打開聊天室讓他取
+    connected() { return !!last; },                                         // 是否已連上在線名單
+    syncNick() { sayMe(); status(); },                                      // 玩家資料改完暱稱立即同步
   };
   status(); connect();
 })(window.Q);

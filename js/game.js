@@ -823,7 +823,10 @@ window.Q = window.Q || {};
   const inArcade=(s,lat) => {
     if (s>=branch) return 0;
     const ls=lapDistance(s);
-    for (const a of TK.arcades || []) if (Math.sign(lat)===a.side && Math.abs(ls-a.s)<=a.len/2) return a.extra;
+    for (const a of TK.arcades || []) {
+      const half=a.len/2, d=Math.abs(ls-a.s);
+      if (Math.sign(lat)===a.side && d<=half+2) return d<=half-2 ? a.extra : a.extra*clamp((half+2-d)/4,0,1);
+    }
     return 0;
   };
   Q.inArcade=inArcade;

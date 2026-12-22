@@ -543,15 +543,7 @@ window.Q = window.Q || {};
       flag.position.set(HW + 3.15, 4.1, fz);
       frame.add(pole, flag);
     }
-    // 雙道總部向上金色聚光燈柱（微透立體光錐）
-    for (const sz of [-4, 14]) {
-      const beamG = new T.ConeGeometry(2.6, 26, 12, 1, true);
-      const beamM = new T.MeshBasicMaterial({ color: '#ffd978', transparent: true, opacity: 0.08, side: T.DoubleSide, depthWrite: false });
-      const b = new T.Mesh(beamG, beamM);
-      b.position.set(HW + 9.5, 13, sz);
-      b.rotation.z = -0.18;
-      frame.add(b);
-    }
+    // 雙側總部迎賓旗幟（移除舊版巨大淡黃聚光柱，避免污染右側天空）
 
     // 4. 右側（-x in local frame）：3D 階梯式賽車主看台＋懸臂遮雨棚＋維修站護牆＋輪胎防撞牆
     const standPts = [];
@@ -684,15 +676,19 @@ window.Q = window.Q || {};
       screen.rotation.y = sx * (PI / 2);
       g.add(screen);
     }
-    // 底部雙道金色掃描探照燈光錐
-    const beamGeo = new T.ConeGeometry(11.5, 42, 14, 1, true);
-    beamGeo.translate(0, -21, 0);
-    const beamMat = new T.MeshBasicMaterial({ color: '#ffe082', transparent: true, opacity: 0.13, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false });
-    const searchL = new T.Mesh(beamGeo, beamMat); searchL.position.set(-2.5, -13.0, 5.5);
-    const searchR = new T.Mesh(beamGeo, beamMat); searchR.position.set(2.5, -13.0, -3.5);
-    g.add(hull, stripe, goldBand, gondola, beacon, searchL, searchR);
+    // 底部雙顆精緻發光探照燈燈座（移除 42m 巨型黃光錐，徹底消除側邊髒黃光霧）
+    const lampRimMat = new T.MeshBasicMaterial({ color: '#00e5ff' });
+    const lampBulbMat = new T.MeshBasicMaterial({ color: '#fff8e1' });
+    for (const sx of [-2.4, 2.4]) {
+      const rim = new T.Mesh(new T.CylinderGeometry(1.05, 1.25, 0.55, 12), lampRimMat);
+      rim.position.set(sx, -13.55, 1.5);
+      const bulb = new T.Mesh(new T.SphereGeometry(0.88, 12, 8), lampBulbMat);
+      bulb.position.set(sx, -13.78, 1.5);
+      g.add(rim, bulb);
+    }
+    g.add(hull, stripe, goldBand, gondola, beacon);
     g.position.set(-15, 34, 10);
-    return { group: g, ledCv, ledTex, searchL, searchR, beacon, beamMat };
+    return { group: g, ledCv, ledTex, beacon };
   }
 
   function updateBlimpBanner(S_, leaderCharIdx, weatherKey = 'sunny') {
@@ -724,16 +720,18 @@ window.Q = window.Q || {};
     S_.world.airship.ledTex.needsUpdate = true;
   }
 
-  function buildWorldStructures(T, artVersion) {
+  function buildWorldStructures(T, artVersion, roadFxTex) {
     const g = new T.Group();
     const HW = Q.TRACK.w / 2, KS = Q.TRACK.scale, E = Q.TRACK.roadEdge * KS;
-    const roadPos = [], roadIdx = [], linePos = [], lineIdx = [], brickPos = [], brickIdx = [];
-    const pushStrip = (s, len, side, l0, l1, yLift, pos, idx) => {
+    const roadPos = [], roadIdx = [], linePos = [], lineIdx = [], brickPos = [], brickIdx = [], brickUv = [];
+    const pushStrip = (s, len, side, l0, l1, yLift, pos, idx, uvOut) => {
       const base = pos.length / 3, steps = Math.max(2, Math.round(len / 2.5));
       for (let i = 0; i <= steps; i++) {
-        const ss = s - len / 2 + len * (i / steps);
+        const t = i / steps;
+        const ss = s - len / 2 + len * t;
         const a = Q.trackPt(ss, side * l0), b = Q.trackPt(ss, side * l1);
         pos.push(a.x, a.y + yLift, a.z, b.x, b.y + yLift, b.z);
+        if (uvOut) uvOut.push(0, t * (len / 4.0), (Math.abs(l1 - l0)) / 4.0, t * (len / 4.0));
         if (i) { const o = base + i * 2 - 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
       }
     };
@@ -744,16 +742,13 @@ window.Q = window.Q || {};
       for (const ds of [-b.len / 2 + 0.6, b.len / 2 - 0.6]) conePts.push(Q.trackPt(b.s + ds, b.side * (E + 0.1)));
     }
     for (const a of Q.TRACK.arcades || []) {
-      pushStrip(a.s, a.len, a.side, HW - 0.15, E + a.extra + 0.5, 0.062, brickPos, brickIdx);
-      pushStrip(a.s, a.len, a.side, HW + 0.05, HW + 0.28, 0.078, linePos, lineIdx);
-      for (const ds of [-a.len * 0.42, 0, a.len * 0.42]) {
-        const pt = Q.trackPt(a.s + ds, a.side * (E + a.extra + 0.35));
-        arcadePillars.push({ ...pt, side: a.side });
-      }
+      pushStrip(a.s, a.len + 4, a.side, HW - 0.45, E + a.extra + 0.65, 0.068, brickPos, brickIdx, brickUv);
+      pushStrip(a.s, a.len + 4, a.side, HW - 0.35, HW - 0.05, 0.082, linePos, lineIdx);
     }
-    const mkMesh = (pos, idx, mat) => {
+    const mkMesh = (pos, idx, mat, uvArr) => {
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      if (uvArr && uvArr.length) geo.setAttribute('uv', new T.Float32BufferAttribute(uvArr, 2));
       geo.setIndex(idx); geo.computeVertexNormals();
       return new T.Mesh(geo, mat);
     };
@@ -763,17 +758,25 @@ window.Q = window.Q || {};
       mkMesh(linePos, lineIdx, new T.MeshBasicMaterial({ color: '#ffd54f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }))
     );
     if (brickPos.length) {
-      const bCv = document.createElement('canvas'); bCv.width = 128; bCv.height = 128;
+      const bCv = document.createElement('canvas'); bCv.width = 256; bCv.height = 256;
       const bg = bCv.getContext('2d');
-      bg.fillStyle = '#8b3724'; bg.fillRect(0, 0, 128, 128);
-      bg.strokeStyle = '#c89b7e'; bg.lineWidth = 3;
-      for (let y = 0; y < 128; y += 32) {
-        bg.beginPath(); bg.moveTo(0, y); bg.lineTo(128, y); bg.stroke();
-        const off = (y / 32) % 2 ? 32 : 0;
-        for (let x = off; x < 128; x += 64) { bg.beginPath(); bg.moveTo(x, y); bg.lineTo(x, y + 32); bg.stroke(); }
+      bg.fillStyle = '#5c2519'; bg.fillRect(0, 0, 256, 256);
+      for (let row = 0; row < 8; row++) {
+        const y = row * 32, off = (row % 2) * 32;
+        for (let col = -1; col < 5; col++) {
+          const x = col * 64 + off;
+          const shade = ((row * 7 + col * 13) & 3);
+          bg.fillStyle = ['#8c3723', '#a0422b', '#7a2f1d', '#963d28'][shade];
+          bg.fillRect(x + 3, y + 3, 58, 26);
+          bg.fillStyle = 'rgba(255,220,190,0.08)';
+          bg.fillRect(x + 3, y + 3, 58, 4);
+        }
       }
-      const bTex = new T.CanvasTexture(bCv); bTex.wrapS = bTex.wrapT = T.RepeatWrapping; bTex.repeat.set(8, 8);
-      chaosG.add(mkMesh(brickPos, brickIdx, new T.MeshLambertMaterial({ map: bTex, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
+      const bTex = new T.CanvasTexture(bCv);
+      bTex.encoding = T.sRGBEncoding;
+      bTex.wrapS = bTex.wrapT = T.RepeatWrapping;
+      bTex.anisotropy = 4;
+      chaosG.add(mkMesh(brickPos, brickIdx, new T.MeshLambertMaterial({ map: bTex, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), brickUv));
     }
     // S3 夜市與 S4 改裝灣深灰石材人行道鋪面（讓街屋穩坐地面，不露底塊）＋關鍵彎心紅白立體路緣石（Apex Kerbs）
     const swPos = [], swIdx = [], kerbRPos = [], kerbRIdx = [], kerbWPos = [], kerbWIdx = [];
@@ -840,14 +843,14 @@ window.Q = window.Q || {};
     }
     g.add(bridgeG);
 
-    // 八卦山大佛開光金光束
+    // 八卦山大佛開光金光束（收細聚焦至跳台頂，不污染側邊天空與山坡）
     const buddhaPos = new T.Vector3(-35 * KS, 20.2 * KS, -53 * KS);
     const rampPt = Q.trackPt(Q.TRACK.ramps[0].at * Q.trackPath.L + 4, 0);
     const beamLen = buddhaPos.distanceTo(new T.Vector3(rampPt.x, rampPt.y + 1.2, rampPt.z));
-    const beamGeo = new T.ConeGeometry(8.5, beamLen, 20, 1, true);
+    const beamGeo = new T.ConeGeometry(3.6, beamLen, 16, 1, true);
     beamGeo.translate(0, -beamLen / 2, 0);
     beamGeo.rotateX(-PI / 2);
-    const beamMat = new T.MeshBasicMaterial({ color: '#ffca28', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, fog: false });
+    const beamMat = new T.MeshBasicMaterial({ color: '#ffca28', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, fog: true });
     const beamMesh = new T.Mesh(beamGeo, beamMat);
     beamMesh.position.copy(buddhaPos);
     beamMesh.lookAt(rampPt.x, rampPt.y + 1.2, rampPt.z);
@@ -857,106 +860,251 @@ window.Q = window.Q || {};
     g.add(plaza.group);
     const airship = buildAirship3D(T);
     g.add(airship.group);
-    const shopZoneVis = buildShopZones3D(T);
+    const arcadeVis = buildArcadeShortcuts3D(T, roadFxTex);
+    g.add(arcadeVis.group);
+    const shopZoneVis = buildShopZones3D(T, roadFxTex);
     g.add(shopZoneVis.group);
-    const weatherVis = buildWeather3D(T);
+    const weatherVis = buildWeather3D(T, roadFxTex);
     g.add(weatherVis.group);
 
-    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, shopZoneVis, weatherVis };
+    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, arcadeVis, shopZoneVis, weatherVis };
   }
 
-  // 建立貼合路面曲率（每 1.5m 採樣）的條帶幾何，徹底避免剛性平板在彎道／坡道穿模或懸空
-  function buildCurvedStripGeo(T, sCenter, len, l0, l1, yLift = 0.075, stepM = 1.5) {
-    const pos = [], idx = [];
+  // road-fx-atlas.webp（3x2 = 1152x768）：每格 384x384 透明羽化高品質貼圖
+  const RFX = {
+    cyber:  [0 / 3, 1 / 2, 1 / 3, 1 / 2], // (0,0) 科技青紫加速箭頭
+    bass:   [1 / 3, 1 / 2, 1 / 3, 1 / 2], // (1,0) 品紅金重低音音浪箭頭
+    amber:  [2 / 3, 1 / 2, 1 / 3, 1 / 2], // (2,0) 琥珀金流光甩尾箭頭
+    arcade: [0 / 3, 0 / 2, 1 / 3, 1 / 2], // (0,1) 紅燈籠斜切騎樓捷徑箭頭
+    ice:    [1 / 3, 0 / 2, 1 / 3, 1 / 2], // (1,1) 結晶冰裂黑冰
+    puddle: [2 / 3, 0 / 2, 1 / 3, 1 / 2], // (2,1) 深藍反光漣漪水窪
+  };
+
+  // 建立貼合路面曲率（每 1.5m 採樣）且帶正確 UV 座標的條帶幾何，徹底消除純色色塊
+  function buildCurvedStripGeo(T, sCenter, len, l0, l1, yLift = 0.085, stepM = 1.5, rect = null) {
+    const pos = [], uv = [], idx = [];
     const steps = Math.max(2, Math.round(len / stepM));
+    const [u0, v0, du, dv] = rect || [0, 0, 1, 1];
     for (let i = 0; i <= steps; i++) {
-      const ss = sCenter - len / 2 + len * (i / steps);
+      const t = i / steps;
+      const ss = sCenter - len / 2 + len * t;
       const a = Q.trackPt(ss, l0), b = Q.trackPt(ss, l1);
       pos.push(a.x, a.y + yLift, a.z, b.x, b.y + yLift, b.z);
+      const vCoord = v0 + dv * t;
+      uv.push(u0, vCoord, u0 + du, vCoord);
       if (i) { const o = i * 2 - 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     return geo;
   }
 
-  // 建立八大潮店賽道互動機關的貼地曲率光帶與完整有柱光門視覺（零浮空、零穿模）
-  function buildShopZones3D(T) {
+  // 建立雙面高解析暗底霓虹功能指示牌紋理（騎樓捷徑／八大潮店龍門共用）
+  function makeBannerTex(T, title, sub, accentHex, bgHex = '#101622') {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const cg = cv.getContext('2d');
+    cg.fillStyle = bgHex;
+    cg.beginPath(); cg.roundRect(4, 6, 504, 116, 14); cg.fill();
+    cg.strokeStyle = accentHex; cg.lineWidth = 6; cg.stroke();
+    cg.textAlign = 'center'; cg.textBaseline = 'middle';
+    cg.save();
+    cg.shadowColor = accentHex; cg.shadowBlur = 12;
+    cg.fillStyle = '#ffffff';
+    cg.font = '900 44px "Microsoft JhengHei", system-ui, sans-serif';
+    cg.fillText(title, 256, 48, 468);
+    cg.restore();
+    cg.fillStyle = accentHex;
+    cg.font = '800 26px "Microsoft JhengHei", system-ui, sans-serif';
+    cg.fillText(sub, 256, 94, 468);
+    const tx = new T.CanvasTexture(cv);
+    tx.encoding = T.sRGBEncoding; tx.anisotropy = 4;
+    return tx;
+  }
+
+  // 建立高辨識 3D 台灣紅磚騎樓捷徑（紅磚拱柱＋斜瓦遮雨棚＋紅燈籠串＋雙面霓虹招牌＋地面斜切導引貼花）
+  function buildArcadeShortcuts3D(T, roadFxTex) {
+    const g = new T.Group();
+    g.name = 'ArcadeShortcuts3D';
+    const HW = Q.TRACK.w / 2, KS = Q.TRACK.scale, E = Q.TRACK.roadEdge * KS;
+    const brickMat = new T.MeshLambertMaterial({ color: '#9c3d28' });
+    const trimMat = new T.MeshLambertMaterial({ color: '#d7a86e' });
+    const roofMat = new T.MeshLambertMaterial({ color: '#5c3525', emissive: '#1e100a' });
+    const lanternMat = new T.MeshBasicMaterial({ color: '#ff3d2e' });
+    const lanternCap = new T.MeshBasicMaterial({ color: '#ffd54f' });
+    const bannerTex = makeBannerTex(T, '🏮 騎樓捷徑 ▸', '躲雨 · 回體 · 加速！', '#ff7043', '#230d0b');
+    const bannerMat = new T.MeshBasicMaterial({ map: bannerTex, side: T.DoubleSide });
+    const entryArrows = [];
+    for (const a of Q.TRACK.arcades || []) {
+      const lIn = HW - 0.15, lOut = E + a.extra + 0.55, span = lOut - lIn;
+      const midLat = a.side * (lIn + span / 2);
+      // 1. 入口＆出口紅磚拱門與雙面發光「騎樓捷徑」招牌
+      for (const [ds, isEntry] of [[-a.len / 2 + 1.2, true], [a.len / 2 - 1.2, false]]) {
+        const pm = Q.trackPt(a.s + ds, midLat);
+        const ag = new T.Group();
+        ag.position.set(pm.x, pm.y, pm.z);
+        ag.rotation.y = pm.h;
+        for (const sx of [-1, 1]) {
+          const col = new T.Mesh(new T.BoxGeometry(0.62, 5.2, 0.72), brickMat);
+          col.position.set(sx * (span / 2 + 0.05), 2.6, 0);
+          const cap = new T.Mesh(new T.BoxGeometry(0.84, 0.42, 0.92), trimMat);
+          cap.position.set(sx * (span / 2 + 0.05), 5.2, 0);
+          ag.add(col, cap);
+        }
+        const beam = new T.Mesh(new T.BoxGeometry(span + 1.0, 0.65, 0.85), roofMat);
+        beam.position.set(0, 5.45, 0);
+        ag.add(beam);
+        if (isEntry) {
+          const signBack = new T.Mesh(new T.BoxGeometry(span + 0.8, 1.48, 0.24), new T.MeshLambertMaterial({ color: '#1b1110' }));
+          signBack.position.set(0, 5.85, 0);
+          ag.add(signBack);
+          for (const fz of [-0.16, 0.16]) {
+            const sp = new T.Mesh(new T.PlaneGeometry(span + 0.6, 1.38), bannerMat);
+            sp.position.set(0, 5.85, fz);
+            if (fz < 0) sp.rotation.y = PI;
+            ag.add(sp);
+          }
+        }
+        // 紅燈籠串
+        for (let k = -1; k <= 1; k++) {
+          const lx = k * (span * 0.28);
+          const lan = new T.Mesh(new T.SphereGeometry(0.34, 10, 8), lanternMat);
+          lan.scale.set(1, 1.28, 1);
+          lan.position.set(lx, 4.78, 0);
+          const top = new T.Mesh(new T.CylinderGeometry(0.14, 0.14, 0.14, 8), lanternCap);
+          top.position.set(lx, 5.18, 0);
+          ag.add(lan, top);
+        }
+        g.add(ag);
+      }
+      // 2. 沿騎樓走廊內緣的中段紅磚柱、斜瓦屋簷與燈籠（清楚傳達「這是遮雨紅磚騎樓」）
+      const nMid = Math.max(2, Math.round(a.len / 10));
+      for (let i = 1; i < nMid; i++) {
+        const ss = a.s - a.len / 2 + a.len * (i / nMid);
+        const po = Q.trackPt(ss, a.side * (lOut + 0.05));
+        const col = new T.Mesh(new T.BoxGeometry(0.55, 4.9, 0.55), brickMat);
+        col.position.set(po.x, po.y + 2.45, po.z);
+        g.add(col);
+        const pm = Q.trackPt(ss, a.side * (lIn + span * 0.5));
+        const eave = new T.Mesh(new T.BoxGeometry(span + 1.0, 0.28, a.len / nMid + 0.35), roofMat);
+        eave.position.set(pm.x, pm.y + 5.1, pm.z);
+        eave.rotation.y = pm.h;
+        eave.rotation.z = a.side * -0.14;
+        g.add(eave);
+        const lan = new T.Mesh(new T.SphereGeometry(0.28, 8, 6), lanternMat);
+        lan.position.set(pm.x, pm.y + 4.45, pm.z);
+        g.add(lan);
+      }
+      // 3. 入口前 12m 主車道左側斜切導引箭頭貼花（road-fx-atlas.webp 紅燈籠斜箭頭）
+      for (const ds of [-10, -4.5]) {
+        const am = new T.MeshBasicMaterial({ map: roadFxTex, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+        const decal = new T.Mesh(buildCurvedStripGeo(T, a.s - a.len / 2 + ds, 5.2, a.side * (HW - 3.6), a.side * (HW + 0.9), 0.11, 1.3, RFX.arcade), am);
+        g.add(decal);
+        entryArrows.push({ mat: am, phase: ds });
+      }
+    }
+    return { group: g, bannerTex, entryArrows };
+  }
+
+  // 建立八大潮店賽道互動機關：街機透明流光貼花（零純色方塊）＋雙面功能指示金屬龍門牌
+  function buildShopZones3D(T, roadFxTex) {
     const g = new T.Group();
     g.name = 'ShopZones3D';
     const HW = Q.TRACK.w / 2;
     let fortuneL = null, fortuneR = null;
-    const bassBars = [];
-    const postM = new T.MeshLambertMaterial({ color: '#222b33' });
-    const glowMat = (color, opacity = 0.56) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-    const addArchFrame = (s, l0, l1, h, color) => {
+    const pulsePads = [];
+    const bannerTexes = [];
+    const postM = new T.MeshLambertMaterial({ color: '#1f2833' });
+
+    const SHOP_META = {
+      fortune: { title: '☯ 小耕吉凶門', sub: '金門充氮＋道具', color: '#ffd54f', tile: RFX.amber },
+      steam:   { title: '♨ 肉圓蒸氣帶', sub: '補滿體力 · 加速', color: '#ff8a65', tile: RFX.amber },
+      tofu:    { title: '🍮 豆花糖水彎', sub: '甩尾切過秒衝！', color: '#ffca28', tile: RFX.amber },
+      ai:      { title: '💻 AI 導引軌', sub: '自動對齊 · 充氮', color: '#00e5ff', tile: RFX.cyber },
+      express: { title: '⚡ 70+ 測速門', sub: '超速核准大加速', color: '#00e676', tile: RFX.cyber },
+      pub:     { title: '🍻 熱炒微跳坡', sub: '騰空飛躍加速', color: '#ff6e40', tile: RFX.amber },
+      wrap:    { title: '✨ 包膜淨化門', sub: '清除負面 · 提速', color: '#18ffff', tile: RFX.cyber },
+      bass:    { title: '🔊 重低音音浪', sub: '低音砲彈射衝刺', color: '#ff40ff', tile: RFX.bass },
+    };
+
+    const addLabeledGate = (s, l0, l1, h, meta) => {
       const pm = Q.trackPt(s, (l0 + l1) / 2);
       const ag = new T.Group();
       ag.position.set(pm.x, pm.y, pm.z);
       ag.rotation.y = pm.h;
       const w = Math.abs(l1 - l0);
+      const trimMat = new T.MeshBasicMaterial({ color: meta.color });
       for (const sx of [-1, 1]) {
         const post = new T.Mesh(new T.BoxGeometry(0.42, h, 0.42), postM);
-        post.position.set(sx * (w / 2 + 0.15), h / 2, 0);
-        const strip = new T.Mesh(new T.BoxGeometry(0.16, h * 0.85, 0.48), new T.MeshBasicMaterial({ color }));
-        strip.position.set(sx * (w / 2 + 0.15), h / 2, 0);
+        post.position.set(sx * (w / 2 + 0.16), h / 2, 0);
+        const strip = new T.Mesh(new T.BoxGeometry(0.14, h * 0.88, 0.48), trimMat);
+        strip.position.set(sx * (w / 2 + 0.16), h / 2, 0);
         ag.add(post, strip);
       }
-      const bar = new T.Mesh(new T.BoxGeometry(w + 0.72, 0.52, 0.52), new T.MeshBasicMaterial({ color }));
-      bar.position.set(0, h, 0);
-      ag.add(bar);
+      const bTex = makeBannerTex(T, meta.title, meta.sub, meta.color);
+      bannerTexes.push(bTex);
+      const bMat = new T.MeshBasicMaterial({ map: bTex, side: T.DoubleSide });
+      const back = new T.Mesh(new T.BoxGeometry(w + 0.56, 1.38, 0.24), postM);
+      back.position.set(0, h + 0.12, 0);
+      ag.add(back);
+      for (const fz of [-0.16, 0.16]) {
+        const sp = new T.Mesh(new T.PlaneGeometry(Math.min(w + 0.4, 6.2), 1.30), bMat);
+        sp.position.set(0, h + 0.12, fz);
+        if (fz < 0) sp.rotation.y = PI;
+        ag.add(sp);
+      }
       g.add(ag);
-      return bar.material;
+      return trimMat;
     };
+
+    const addDecalRun = (sCenter, len, l0, l1, rect, count, phaseOff = 0) => {
+      const seg = Math.min(4.8, len / count * 0.92);
+      for (let i = 0; i < count; i++) {
+        const ss = sCenter - len / 2 + len * ((i + 0.5) / count);
+        const mat = new T.MeshBasicMaterial({
+          map: roadFxTex, transparent: true, opacity: 0.86,
+          side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
+        });
+        g.add(new T.Mesh(buildCurvedStripGeo(T, ss, seg, l0, l1, 0.095, 1.2, rect), mat));
+        pulsePads.push({ mat, phase: phaseOff + i * 0.85, base: 0.82 });
+      }
+    };
+
     for (const z of Q.TRACK.shopZones || []) {
-      const laneW = z.side === 0 ? HW * 0.88 : HW * 0.76;
-      const lCenter = z.side * (HW * 0.48);
-      const l0 = lCenter - laneW / 2, l1 = lCenter + laneW / 2;
+      const meta = SHOP_META[z.id];
+      if (!meta) continue;
+      // 騎樓旁的 tofu / bass 視覺貼花收在主車道內側 [0.7, 5.2]，徹底不與最左側紅磚騎樓捷徑重疊！
+      const isArcadeNeighbor = z.id === 'tofu' || z.id === 'bass';
+      const l0 = z.side === 0 ? -(HW * 0.55) : isArcadeNeighbor ? 0.7 : z.side * 0.65;
+      const l1 = z.side === 0 ?  (HW * 0.55) : isArcadeNeighbor ? 5.2 : z.side * 5.2;
+      const lo = Math.min(l0, l1), hi = Math.max(l0, l1);
+
       if (z.id === 'fortune') {
         const mkGate = (sx) => {
-          const gl0 = sx > 0 ? 0.35 : -(HW - 0.35);
-          const gl1 = sx > 0 ? (HW - 0.35) : -0.35;
-          const barMat = addArchFrame(z.s, gl0, gl1, 5.6, '#ffd54f');
-          const padMat = glowMat('#ffd54f', 0.42);
-          g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len * 0.82, gl0, gl1, 0.08), padMat));
+          const gl0 = sx > 0 ? 0.35 : -(HW - 0.45);
+          const gl1 = sx > 0 ? (HW - 0.45) : -0.35;
+          const barMat = addLabeledGate(z.s, gl0, gl1, 5.6, meta);
+          const padMat = new T.MeshBasicMaterial({ map: roadFxTex, color: '#ffd54f', transparent: true, opacity: 0.88, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+          g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, 5.4, gl0 + 0.5, gl1 - 0.5, 0.095, 1.3, RFX.amber), padMat));
           return { barMat, padMat };
         };
         fortuneL = mkGate(1);
         fortuneR = mkGate(-1);
-      } else if (z.id === 'steam') {
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#fff3e0', 0.48)));
-        addArchFrame(z.s, l0, l1, 5.0, '#ff8a65');
-      } else if (z.id === 'tofu') {
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#ffb74d', 0.52)));
-        addArchFrame(z.s, l0, l1, 4.8, '#ffca28');
-      } else if (z.id === 'ai') {
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#00e5ff', 0.44)));
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, lCenter - 0.3, lCenter + 0.3, 0.095), glowMat('#b388ff', 0.88)));
-        addArchFrame(z.s - z.len * 0.42, l0, l1, 5.2, '#00e5ff');
       } else if (z.id === 'express') {
-        addArchFrame(z.s, -HW - 0.4, HW + 0.4, 6.0, '#00e676');
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, 3.2, -HW + 0.3, HW - 0.3, 0.085), glowMat('#00e676', 0.56)));
-      } else if (z.id === 'pub') {
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.085), glowMat('#ff6e40', 0.50)));
-        addArchFrame(z.s, l0, l1, 5.0, '#ff6e40');
-      } else if (z.id === 'wrap') {
-        addArchFrame(z.s, l0, l1, 5.4, '#18ffff');
-        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#18ffff', 0.46)));
-      } else if (z.id === 'bass') {
-        addArchFrame(z.s, l0, l1, 5.4, '#e040fb');
-        for (let k = -2; k <= 2; k++) {
-          const bm = glowMat('#e040fb', 0.5);
-          g.add(new T.Mesh(buildCurvedStripGeo(T, z.s + k * 3.8, 1.8, l0, l1, 0.09), bm));
-          bassBars.push({ mat: bm, phase: k * 0.9 });
-        }
+        addLabeledGate(z.s, -HW - 0.2, HW + 0.2, 6.0, meta);
+        addDecalRun(z.s, 10, -2.6, 2.6, RFX.cyber, 2, 0.3);
+      } else {
+        addLabeledGate(z.s, lo, hi, 5.3, meta);
+        const cnt = z.len >= 20 ? 3 : 2;
+        addDecalRun(z.s, z.len * 0.82, lo + 0.3, hi - 0.3, meta.tile, cnt, z.s * 0.01);
       }
     }
-    return { group: g, fortuneL, fortuneR, bassBars };
+    return { group: g, fortuneL, fortuneR, pulsePads, bannerTexes };
   }
 
-  // 台灣四段微氣候 3D 物件：貼地黑冰反光帶、積水水窪、單一輕量雪／雨粒子池（130 顆）、落雷預警圈與 3D 閃電柱
+  // 台灣四段微氣候 3D 物件：寫實結晶冰裂黑冰貼圖、深藍反光漣漪水窪貼圖、輕量雪／雨粒子池、落雷與閃電柱
   const WEATHER_PAL = {
     sunny:    { fog: [0xcf, 0xdf, 0xdb], near: 96, far: 430, hemi: 1.10, sun: 1.00, sky0: '#71b7dc', sky1: '#c9e7ed', sky2: '#f5e5c7' },
     snow:     { fog: [0xc6, 0xd8, 0xe8], near: 72, far: 310, hemi: 1.18, sun: 0.78, sky0: '#7a9ec2', sky1: '#c7dce8', sky2: '#edf4f9' },
@@ -965,21 +1113,19 @@ window.Q = window.Q || {};
     tunnel:   { fog: [0x2e, 0x26, 0x1d], near: 36, far: 160, hemi: 0.64, sun: 0.44, sky0: '#211c16', sky1: '#342c24', sky2: '#443628' },
   };
   const WX_COUNT = 130;
-  function buildWeather3D(T) {
+  function buildWeather3D(T, roadFxTex) {
     const g = new T.Group();
     g.name = 'TaiwanWeather3D';
     const WZ = Q.TRACK.weatherZones || {};
-    // 1. 雪區黑冰反光帶（貼地曲率）
-    const iceMat = new T.MeshBasicMaterial({ color: '#b3e5fc', transparent: true, opacity: 0.56, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    // 1. 寫實結晶冰裂黑冰貼圖（不規則羽化邊緣，零實心方塊）
+    const iceMat = new T.MeshBasicMaterial({ map: roadFxTex, transparent: true, opacity: 0.90, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const p of WZ.snow?.icePatches || []) {
-      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w / 2, p.lat + p.w / 2, 0.072, 1.5), iceMat));
+      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w * 0.62, p.lat + p.w * 0.62, 0.082, 1.5, RFX.ice), iceMat));
     }
-    // 2. 雷陣雨積水水窪（深藍微亮鏡面感，貼地曲率）
-    const pudMat = new T.MeshBasicMaterial({ color: '#1b4965', transparent: true, opacity: 0.62, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    const pudRimMat = new T.MeshBasicMaterial({ color: '#81d4fa', transparent: true, opacity: 0.34, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    // 2. 寫實深藍反光漣漪水窪貼圖（同心雨滴漣漪，零實心藍塊）
+    const pudMat = new T.MeshBasicMaterial({ map: roadFxTex, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const p of WZ.storm?.puddles || []) {
-      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w / 2, p.lat + p.w / 2, 0.070, 1.5), pudMat));
-      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len * 0.72, p.lat - p.w * 0.34, p.lat + p.w * 0.34, 0.076, 1.5), pudRimMat));
+      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w * 0.62, p.lat + p.w * 0.62, 0.080, 1.5, RFX.puddle), pudMat));
     }
     // 3. 單一輕量鏡頭周圍雪／雨粒子池（THREE.Points，上限 130 顆，零 GC）
     const pos = new Float32Array(WX_COUNT * 3);
@@ -1301,9 +1447,12 @@ window.Q = window.Q || {};
     const streetTex = loader.load('art/kart/chaos/street.webp' + q, (tx) => {
       tx.encoding = T.sRGBEncoding; tx.anisotropy = 4; tx.needsUpdate = true;
     });
+    const roadFxTex = loader.load('art/kart/chaos/road-fx-atlas.webp' + q, (tx) => {
+      tx.encoding = T.sRGBEncoding; tx.anisotropy = 4; tx.needsUpdate = true;
+    });
     const signTex  = buildSignAtlasTexture(T);
 
-    const world = buildWorldStructures(T, artVersion);
+    const world = buildWorldStructures(T, artVersion, roadFxTex);
     const { list: actors, fixed: propsFixed } = buildActors(world.plaza.worldStandSeats);
     const scenData = buildSceneryPlacements();
 
@@ -1335,7 +1484,7 @@ window.Q = window.Q || {};
       crowdM: crowdIM.mesh, propM: propIM.mesh, scenM: scenIM.mesh, signM: signIM.mesh,
       cGeo: crowdIM.geo, pGeo: propIM.geo, scGeo: scenIM.geo, sgGeo: signIM.geo,
       crowdMat: crowdIM.mat, propMat: propIM.mat, scenMat: scenIM.mat, signMat: signIM.mat,
-      crowdTex, propTex, scenTex, signTex,
+      crowdTex, propTex, scenTex, signTex, roadFxTex,
       actors, propsFixed,
       tmpMat: new T.Matrix4(), tmpPos: new T.Vector3(), tmpQ: new T.Quaternion(),
       tmpScl: new T.Vector3(), tmpEuler: new T.Euler(),
@@ -1367,6 +1516,14 @@ window.Q = window.Q || {};
     S_.world.group.visible = !inOffice;
     if (inOffice && isPrimary && Q.ambientRain) Q.ambientRain(false);
     S_.world.chaosG.visible = !!st.cx && !inOffice;
+    if (S_.world.arcadeVis?.group) {
+      S_.world.arcadeVis.group.visible = !!st.cx && !inOffice;
+      if (S_.world.arcadeVis.group.visible) {
+        for (const ar of S_.world.arcadeVis.entryArrows) {
+          ar.mat.opacity = 0.62 + 0.34 * Math.max(0, S(t * 7.5 - ar.phase * 0.4));
+        }
+      }
+    }
     if (S_.world.shopZoneVis?.group) {
       const sv = S_.world.shopZoneVis;
       sv.group.visible = !!st.cx && !inOffice;
@@ -1382,7 +1539,7 @@ window.Q = window.Q || {};
           sv.fortuneR.barMat.color.setHex(hexR);
           sv.fortuneR.padMat.color.setHex(hexR);
         }
-        for (const bb of sv.bassBars) bb.mat.opacity = 0.25 + 0.35 * Math.max(0, S(t * 10 - bb.phase));
+        for (const pp of sv.pulsePads) pp.mat.opacity = 0.48 + 0.44 * Math.max(0, S(t * 8 - pp.phase));
       }
     }
 
@@ -1512,8 +1669,6 @@ window.Q = window.Q || {};
       const bx2 = -12 + Math.sin(ba + 0.06) * 118, bz2 = 14 + Math.sin((ba + 0.06) * 2) * 78;
       air.position.set(bx, 33 + S(t * 0.9) * 2.6, bz);
       air.rotation.y = Math.atan2(bx2 - bx, bz2 - bz);
-      if (airObj.searchL) { airObj.searchL.rotation.z = S(t * 1.1) * 0.36; airObj.searchL.rotation.x = Cs(t * 0.8) * 0.28; }
-      if (airObj.searchR) { airObj.searchR.rotation.z = -S(t * 0.95 + 1.2) * 0.38; airObj.searchR.rotation.x = -Cs(t * 0.7 + 0.8) * 0.25; }
       if (airObj.beacon) airObj.beacon.visible = S(t * 8) > 0;
 
       // 2. 民生地下道上方「台鐵火車跨線橋」動態列車
@@ -1530,16 +1685,16 @@ window.Q = window.Q || {};
         }
       }
 
-      // 3. 八卦山大佛開光金光束與光輪
+      // 3. 八卦山大佛開光金光束與光輪（僅於金光加持階段聚焦跳台頂，不污染側邊天空）
       const bPhase = st.cx && Q.chaos?.buddhaPhase ? Q.chaos.buddhaPhase(st.t) : 0;
       const bp = S_.world.buddhaPos;
-      if (bPhase > 0) {
-        const pulse = bPhase === 2 ? 0.19 + 0.05 * S(t * 6) : 0.08 + 0.03 * S(t * 4);
-        S_.world.beamMat.opacity = pulse;
+      if (bPhase === 2) {
+        S_.world.beamMat.opacity = 0.11 + 0.02 * S(t * 5);
         S_.world.beamMesh.visible = true;
-        scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.halo, bp.x, bp.y + 2.5, bp.z, bPhase === 2 ? 17 : 12, bPhase === 2 ? 17 : 12, bYaw, false, t * 0.9);
+        scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.halo, bp.x, bp.y + 2.5, bp.z, 15, 15, bYaw, false, t * 0.9);
       } else {
         S_.world.beamMesh.visible = false;
+        if (bPhase === 1) scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.halo, bp.x, bp.y + 2.5, bp.z, 11, 11, bYaw, false, t * 0.6);
       }
 
       // 4. 騎樓拱柱＋留白行道樹
@@ -1766,6 +1921,9 @@ window.Q = window.Q || {};
       state.crowdMat.dispose(); state.propMat.dispose(); state.scenMat.dispose(); state.signMat.dispose();
       state.crowdTex.dispose(); state.propTex.dispose(); state.scenTex.dispose(); state.signTex.dispose();
       state.streetTex.dispose();
+      state.roadFxTex?.dispose();
+      state.world.arcadeVis?.bannerTex?.dispose();
+      for (const tx of state.world.shopZoneVis?.bannerTexes || []) tx.dispose();
       state.world.weatherVis?.skyTex?.dispose();
       state.world.weatherVis?.warnTex?.dispose();
       state.world.weatherVis?.pTex?.dispose();

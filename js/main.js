@@ -67,7 +67,7 @@
     const popMenu = id === 'modeMenu' && selectedGame === 'pop' || id === 'result' && resultState()?.pop || id === 'lobby' && room?.game === 'pop' ||
       ['select', 'online'].includes(id) && selectedGame === 'pop';
     document.body.classList.toggle('popMenuOn', popMenu);
-    if (popMenu) Q.popView.preload();
+    if (popMenu) { Q.popView.preload(); loadPopAI().catch(() => {}); }
     // 玩命關頭：一進選單、選角、多人大廳就先下載賽道場景與坐騎圖，按開戰時大多已經在快取裡
     if (['modeMenu', 'select', 'online', 'lobby'].includes(id) && (room?.game || selectedGame) === 'kart') Q.kartPreload?.([]);
     if (id !== 'battle' && $('#keysBox').matches(':popover-open')) $('#keysBox').hidePopover();
@@ -371,8 +371,23 @@
     b.disabled = true; b.textContent = '角色載入中…';
     Q.artFor(cs).then(() => { b.disabled = false; b.textContent = label; if (screen === at) go(); });   // 等待中按了返回就不開打
   };
+  // 爆爆樂 AI（pop-ai.js）：首頁不載入（省下 11.5 KB），進爆爆樂選單或開局才按需下載。
+  let popAiLoad = null;
+  const loadPopAI = () => Q.popAI ? Promise.resolve() : popAiLoad || (popAiLoad = new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.crossOrigin = 'anonymous';
+    s.src = 'js/pop-ai.js' + (VER ? '?v=' + VER : '');
+    s.onload = () => (Q.popAI ? ok() : no(new Error('pop-ai')));
+    s.onerror = () => { s.remove(); no(new Error('pop-ai')); };
+    document.body.append(s);
+  }).catch((e) => { popAiLoad = null; throw e; }));
   const noArt = (k) => k === 'kart' || k === 'pop';   // 卡丁車、爆爆樂有自己的圖，不用角色對戰圖
-  const fightLocal = (btn) => { const list = roll(localPlayers()); afterArt(btn, () => startLocal(list), noArt(selectedGame) ? [] : list.map((p) => p.c)); };   // 先抽「？」，只等上場的角色
+  const fightLocal = (btn) => {
+    const list = roll(localPlayers());
+    const run = () => afterArt(btn, () => startLocal(list), noArt(selectedGame) ? [] : list.map((p) => p.c));
+    if (selectedGame === 'pop') return loadPopAI().then(run, () => { const b = btn && $(btn); if (b) b.textContent = '載入失敗，再試一次'; });
+    run();
+  };   // 先抽「？」，只等上場的角色
   function startLocal(list) {
     mode = 'local';
     if (selectedGame === 'kart') { loot = null; return startChapter(list, 0, {}, '#btnFight'); }   // 不帶劇情寶物
@@ -394,6 +409,7 @@
     $('#graphicsWait').hidden = pop || !graphicsLost;
     if (pop) {
       Q.resetInput();
+      loadPopAI().catch(() => {});
       Q.popView.start(state?.fighters || []);
     }
     show('battle');   // 章節／合作關卡：開場字幕（重播動畫）
@@ -549,8 +565,8 @@
     }
   }
   const NAMES = () => Q.CHARS.map((_, i) => Q.nameOf(i));   // 舊版客戶端（快取）要有 names 才肯進大廳，照送
-  const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
-    game: room.game,
+    const lobbyMsg = () => ({ t: 'lobby', max: room.max, code: room.code, names: NAMES(), map: cfg.map, recruit: room.recruit ? 1 : 0,
+    game: room.game, ...(room.game === 'kart' ? { chaos: 1 } : {}),
     players: room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu, ...(p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })) });   // n／tt：暱稱與裝備稱號；chaos／car：混亂版房才有（舊版客戶端不認得，會略過）
   function pushLobby() { if (room && room.host && room.phase === 'lobby') Q.net.broadcast(lobbyMsg()); }
   function hostStart() {
@@ -558,6 +574,7 @@
     const pop = room.game === 'pop';
     if (sideGame(room.game) && !popCompat()) return hostToLobby();
     if (room.game === 'kart') { mode = 'host'; loot = null; return startChapter(roll(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu }))), 0, {}, '#btnStart'); }
+    if (pop && !Q.popAI) return loadPopAI().then(hostStart, () => { $('#lobbyWait').textContent = '爆爆樂電腦模組載入失敗，請再試一次。'; });
     room.phase = 'battle'; mode = 'host'; pendingEv = [];
     for (const p of room.players) { p.inp = p.popPress = 0; p.inpT = 0; }
     Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map: cfg.map, ...(pop ? { pop: 1 } : {}) });
@@ -1050,7 +1067,8 @@
     }
     chap = { team: t, ch, carry };
     if (!host) mode = 'local';
-    cpus = Object.fromEntries(t.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew('ally')]));
+    cpus = Object.fromEntries(t.filter((p) => p.cpu).map((p) => [p.slot, Q.aiNew(kartOnly() ? cfg.lv : 'ally')]));
+    if (Q.CHAPTERS[ch].k === 'pop' && !Q.popAI) return loadPopAI().then(() => startChapter(team, ch, carry, btn), () => {});
     if (Q.CHAPTERS[ch].k === 'boss') cpus[Q.BOSS.slot] = Q.aiNew('boss');
     afterArt(btn, () => {
       const map = Q.CHAPTERS[ch].map, s = Q.newChapter(t, ch, carry);
@@ -1150,20 +1168,67 @@
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
-  // ===== 邀請在線玩家：房主在大廳看在線名單（聊天室那條連線回報的暱稱、狀態），點名字送邀請；收到邀請的人上方跳出「加入」 =====
+  // ===== 邀請在線玩家：房主在大廳第一屏看在線名單（聊天室連線回報的暱稱與狀態），點名字或「全部邀請」送邀請；收到邀請的人最上層跳出「加入」 =====
   const invSent = {};
+  let invAllTimer = null, invAllLeft = [];
+  function sendInvOne(id) {
+    if (!room || !room.code) return false;
+    const ok = Q.chat.invite(id, room.code);
+    if (ok) {
+      invSent[id] = Date.now() + 10000;
+      setTimeout(renderInvite, 10100);
+    }
+    return ok;
+  }
+  function stopInvAll() { clearTimeout(invAllTimer); invAllTimer = null; invAllLeft = []; }
   function renderInvite() {
-    const box = $('#invite'), ppl = Q.chat.others(), on = !!(ppl && room && room.host && room.code && screen === 'lobby' && room.phase === 'lobby' && room.players.length < room.max);
+    const box = $('#invite'), ppl = Q.chat.others();
+    const humans = room ? room.players.filter((p) => !p.cpu).length : 0;
+    const on = !!(room && room.host && room.code && screen === 'lobby' && room.phase === 'lobby' && humans < room.max);
     if (box.hidden === on) box.hidden = !on;
-    if (!on) return;
+    if (!on) { stopInvAll(); return; }
     const now = Date.now();
+    const countEl = $('#invCount'), allBtn = $('#btnInvAll');
+    if (!ppl) {
+      if (countEl) countEl.textContent = Q.chat.connected() ? '' : '（連線中…）';
+      if (allBtn) allBtn.hidden = true;
+      $('#invList').replaceChildren(el('span', 'sub', Q.chat.connected() ? '目前無法取得在線名單' : '正在連線讀取在線玩家…'));
+      return;
+    }
+    const free = ppl.filter((x) => !x.p && !(invSent[x.id] > now));
+    if (countEl) countEl.textContent = `（${ppl.length} 人在線，${free.length} 人可邀）`;
+    if (allBtn) {
+      allBtn.hidden = free.length === 0 && !invAllTimer;
+      allBtn.disabled = !!invAllTimer;
+      allBtn.textContent = invAllTimer ? `邀請中（剩 ${invAllLeft.length + 1}）…` : `全部邀請（${free.length}）`;
+      allBtn.onclick = () => {
+        if (invAllTimer || !free.length) return;
+        const queue = free.map((x) => x.id);
+        const tick = () => {
+          const id = queue.shift();
+          invAllLeft = queue;
+          if (!id || !room || !room.host || screen !== 'lobby') { stopInvAll(); renderInvite(); return; }
+          sendInvOne(id);
+          if (queue.length) {
+            invAllTimer = setTimeout(tick, 2100); // 配合伺服器每 2 秒限流
+          } else {
+            invAllTimer = null;
+          }
+          renderInvite();
+        };
+        tick();
+      };
+    }
     $('#invList').replaceChildren(...(ppl.length ? ppl.map((x) => {
-      const sent = invSent[x.id] > now, b = el('button', '', (x.n || '訪客' + (x.id % 1000)) + (x.p === 'play' ? '（對戰中）' : x.p ? '（在房間）' : sent ? '（已邀請）' : ''));
+      const sent = invSent[x.id] > now;
+      const nm = x.n || ('訪客' + (x.id % 1000));
+      const b = el('button', '', x.p === 'play' ? `${nm}（對戰中）` : x.p ? `${nm}（在房間）` : sent ? `${nm}（已邀請）` : `＋ 邀請 ${nm}`);
+      b.type = 'button';
       b.disabled = !!x.p || sent;
-      b.onclick = () => { if (Q.chat.invite(x.id, room.code)) { invSent[x.id] = Date.now() + 10000; renderInvite(); setTimeout(renderInvite, 10100); } };   // 同一個人 10 秒內不重複邀
+      b.onclick = () => { if (sendInvOne(x.id)) renderInvite(); };
       return b;
-    }) : [el('span', 'sub', '目前沒有其他人在線上')]),
-    ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱，對方才知道是誰邀請'), { onclick: () => Q.chat.openNick() })]));
+    }) : [el('span', 'sub', '目前沒有其他人在線上，也可以先分享房號或 QR 碼')]),
+    ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱讓對方認得你'), { type: 'button', onclick: () => Q.chat.openNick() })]));
   }
   Q.chat.onStat(renderInvite);
   let invT = 0;
@@ -1601,7 +1666,7 @@
           }
         }
         for (const f of st.fighters) if (f.cpu && !cpus[f.slot]) cpus[f.slot] = Q.aiNew(f.boss ? 'boss' : 'ref');   // 黑化分身（魔王、凱哥戰勝自己）中途才出現：用基準電腦
-        for (const k in cpus) inputs[k] = st.pop ? Q.popAI(st, +k, cfg.lv) : Q.ai(st, +k, cpus[k]);
+        for (const k in cpus) inputs[k] = st.pop ? (Q.popAI ? Q.popAI(st, +k, cfg.lv) : 0) : Q.ai(st, +k, cpus[k]);
         prevF = new Map(st.fighters.map((f) => [f.slot, { x: f.x, y: f.y, z: f.z, walk: f.walk }]));
         Q.step(st, inputs);
         for (const e of st.events) { (st.pop ? Q.popView.event : Q.fx)(e); Q.prof.ev(e, st, 0); if (mode === 'host') pendingEv.push(e); }
@@ -1743,10 +1808,11 @@
     if (M.cover) art.style.setProperty('--mode-cover', `url("${M.cover}")`);   // 跟標題卡片（style.css）同一個網址，不重複下載
     else art.style.removeProperty('--mode-cover');
     show('modeMenu');
+    $('#modeLocal').hidden = !!Q.isTouch;
     $('#modeSolo').focus({ preventScroll: true });
   }; });
   on('#modeSolo', () => selectLocal(true));
-  on('#modeLocal', () => selectLocal(false));
+  on('#modeLocal', () => { if (Q.isTouch) return; selectLocal(false); });
   on('#modeOnline', () => openOnline());
   on('#btnSettings', () => show('settings'));
   on('#btnFight', () => fightLocal('#btnFight'));
@@ -1810,7 +1876,12 @@
 
   // 掃 QR / 分享連結進來：#1234 自動加入
   // 頁面已經開著時再點房間連結只會改網址 # 後面，不會重新載入 → 也要監聽 hashchange
-  function joinCode(h) { if (room && room.code === h) return; show('online'); $('#codeInput').value = h; joinRoom(h); }   // 房間連結、收到邀請按加入
+  function joinCode(h) {
+    if (room && room.code === h) return;
+    if (screen === 'town') Q.town?.close?.();
+    if (room) leaveRoom();
+    show('online'); $('#codeInput').value = h; joinRoom(h);
+  }   // 房間連結、收到邀請按加入
   const joinFromHash = () => {
     const h = location.hash.slice(1);
     if (!/^\d{4}$/.test(h)) return false;

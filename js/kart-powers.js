@@ -133,19 +133,36 @@ window.Q = window.Q || {};
         Object.assign(g, { spin: KC.spin * 0.6, v: g.v * 0.55, dr: 0, dc: 0, boost: 0 }); ev(st, 'kslip', g, g.slot);
       }
     },
-    // 電腦：技能好了就看時機放（範圍技要有人在範圍內，豆花要後面有人，審件要前面有人）
+    // 電腦：開局冷靜保護期＋依位次錯開＋全域電腦間隔＋情境戰術判定（避免開場瞬間全場狂甩技能）
     ai(st, f, m, bits) {
       const p = P[idOf(f)];
       if (!p || f.ksk > 0 || f.ksa > 0 || st.intro > 0) return bits;
-      if (!m.skT) m.skT = st.t + 1 + Math.random() * 3;
-      if (st.t < m.skT) return bits;
+      const idle = m?.lv?.idle ?? 0.05;
+      const tier = idle >= 0.05 ? 0 : idle <= 0.01 ? 2 : 1; // 0=簡單, 1=普通/ref, 2=困難
+      const baseGrace = [10, 7, 5.5][tier], slotStagger = [4.5, 3.5, 2.5][tier], globalGap = [5.0, 3.5, 2.5][tier];
+      const gapLo = [5.0, 2.5, 1.0][tier], gapSpan = [5.0, 3.5, 2.5][tier];
+      if (!m.skT) {
+        m.skT = baseGrace + (f.slot % 6) * slotStagger + Math.random() * 4;
+        m.skWait = m.skT + 12;
+      }
+      if (st.t < m.skT || st.t < (st._aiSkAt ?? st._aiSkAt === 0 ? st._aiSkAt : 0)) return bits;
+      if (st._aiSkAt && st.t < st._aiSkAt) return bits;
       const id = idOf(f), others = st.fighters.filter((g) => g !== f && live(g));
       const near = (r) => others.some((g) => (g.x - f.x) ** 2 + (g.z - f.z) ** 2 < r * r);
-      const go = p.r && id !== 'jing' ? near(p.r * 0.8)
-        : id === 'xian' ? others.some((g) => g.prog < f.prog && f.prog - g.prog < 25)
-        : id === 'jing' ? others.some((g) => g.prog > f.prog && g.prog - f.prog < 40)
-        : f.v > Q.KART.vmax * 0.3;
-      if (go) { m.skT = 0; return bits | K.S; }
+      const patient = st.t > (m.skWait || 0);
+      const go = p.r && id !== 'jing'
+        ? near(p.r * 0.72) && (f.rank > 1 || near(p.r * 0.55) || patient)
+        : id === 'xian'
+        ? others.some((g) => g.prog < f.prog - 4 && f.prog - g.prog < 22)
+        : id === 'jing'
+        ? others.some((g) => g.prog > f.prog + 4 && g.prog - f.prog < 36)
+        : f.v > Q.KART.vmax * 0.45 && (f.rank >= 3 || near(22) || patient);
+      if (go) {
+        m.skT = st.t + p.cd + gapLo + Math.random() * gapSpan;
+        m.skWait = m.skT + 12;
+        st._aiSkAt = st.t + globalGap;
+        return bits | K.S;
+      }
       return bits;
     },
   };

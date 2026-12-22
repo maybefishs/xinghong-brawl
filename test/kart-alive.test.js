@@ -303,7 +303,7 @@ test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="1222f"/, '更新 095 天氣／幾何／互動後 data-av 應與版號同步為 1222f');
+  assert.match(html, /data-av="1222g"/, '更新 096 貼花／騎樓／去黃光／邀請／AI 後 data-av 應與版號同步為 1222g');
 });
 
 test('092/093 三圈三首純電音重低音配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {
@@ -441,4 +441,34 @@ test('095 V9 台灣四段微氣候、騎樓遮雨、落雷、警察守法獎勵�
   const w3 = fs.readFileSync(path.join(root, 'js/world3d.js'), 'utf8');
   assert.match(w3, /kshop_/, 'world3d.js 應轉送 kshop_* 事件至 kartFx');
   for (const k of ['kcop_ok', 'kice', 'ksplash', 'kzap', 'kvolt', 'kslipstream']) assert.match(w3, new RegExp(k), 'KEV 應包含 ' + k);
+});
+
+test('096 實圖貼花、去黃光、紅磚騎樓捷徑加寬與 UV、手機隱藏同機雙人與多人邀請升級', () => {
+  // 1. road-fx-atlas.webp 存在且符合體積預算
+  const fxSz = fs.statSync(path.join(root, 'art/kart/chaos/road-fx-atlas.webp')).size;
+  assert.ok(fxSz > 40 * 1024 && fxSz <= 280 * 1024, `road-fx-atlas.webp ${(fxSz / 1024).toFixed(1)} KB 超出目標`);
+
+  // 2. 騎樓捷徑加寬加長、平滑過渡、紅磚 UV 與去黃光
+  assert.equal(Q.TRACK.arcades.length, 2);
+  for (const a of Q.TRACK.arcades) {
+    assert.ok(a.len >= 44 && a.extra >= 3.0, `騎樓捷徑應加寬加長 len=${a.len} extra=${a.extra}`);
+  }
+  assert.ok(Q.inArcade(610, 7) >= 3.0 && Q.inArcade(610 - 23, 7) > 0, '騎樓入口應有平滑過渡寬度');
+  const aliveSrc = fs.readFileSync(path.join(root, 'js/kart-alive.js'), 'utf8');
+  assert.doesNotMatch(aliveSrc, /searchL\s*=\s*new\s*T\.Mesh/, '飛船不應再掛載 42m 巨型黃光錐');
+  assert.match(aliveSrc, /brickUv/, '騎樓紅磚地面必須設定 UV 座標');
+  assert.match(aliveSrc, /buildArcadeShortcuts3D/, '應有獨立紅磚騎樓捷徑 3D 招牌建築');
+  assert.match(aliveSrc, /騎樓捷徑/, '騎樓入口應顯示中文功能招牌');
+
+  // 3. 手機隱藏同機雙人（鍵盤）
+  const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.match(css, /@media\s*\(pointer:\s*coarse\)\s*\{[^}]*#modeLocal[^}]*display:\s*none/s, '手機 CSS 應隱藏 #modeLocal');
+  assert.match(mainSrc, /\$\('#modeLocal'\)\.hidden\s*=\s*!!Q\.isTouch/, '開啟模式選單時應依 Q.isTouch 隱藏 #modeLocal');
+
+  // 4. 大廳第一屏邀請與 pop-ai 按需載入
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('id="invite"') < html.indexOf('id="lobbyPick"'), '#invite 應移到 #lobbyPick 之前（第一屏可見）');
+  assert.doesNotMatch(html, /src="js\/pop-ai\.js/, 'pop-ai.js 不應再同步載入首頁');
+  assert.match(mainSrc, /loadPopAI/, 'main.js 應按需載入 pop-ai.js');
 });

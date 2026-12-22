@@ -40,6 +40,7 @@ window.Q = window.Q || {};
     P = merge(P, prof); P.achv = achv; P.srv = { ...prof.achv };   // srv：伺服器已確認的成就
     if (prof.bag) P.bag = { ...prof.bag };   // 背包整包以伺服器為準（用完的道具伺服器會刪 key，深合併會留舊值）
     if (prof.nick && prof.nick !== Q.store.get('qsj.nick')) Q.store.set('qsj.nick', prof.nick);
+    Q.chat?.syncNick?.();
     if (prof.story && prof.story.clear && !Q.kaiOpen()) Q.store.set('qsj.kai', '1');   // 換裝置還原：劇情通關（解鎖凱哥）跟著回來
     save();
   };
@@ -202,7 +203,7 @@ window.Q = window.Q || {};
       catch (e) { if (old) Q.store.set(KC, old); else Q.store.del(KC); throw new Error(e.status === 401 ? '恢復碼不對，請再確認一次' : '連不上伺服器，請稍後再試'); }
     },
     async set(fields) {   // 暱稱、頭像、常用角色、稱號
-      if (fields.nick !== undefined) { const n = String(fields.nick).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 8); if (n) { Q.store.set('qsj.nick', n); P.nick = n; } }
+      if (fields.nick !== undefined) { const n = String(fields.nick).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 8); if (n) { Q.store.set('qsj.nick', n); P.nick = n; Q.chat?.syncNick?.(); } }
       for (const k of ['avatar', 'fav', 'title']) if (fields[k] !== undefined) P[k] = fields[k];
       save();
       if (cred()) take((await api('/api/profile', fields)).profile);
