@@ -218,23 +218,31 @@ test('091 街景合圖、九間指定店屋配置不侵佔車道與內嵌 R 倒�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="1222a"/, '更新三階段配樂後 data-av 應與版號同步為 1222a');
+  assert.match(html, /data-av="1222c"/, '更新 V3 逐圈電音配樂後 data-av 應與版號同步為 1222c');
 });
 
-test('092 三階段動態重低音配樂：音檔預算、圈數／路段切換與 io.js 音量接線', () => {
+test('092/093 三圈三首純電音重低音配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {
   for (const f of ['bgm/kart.mp3', 'bgm/kart-rush.mp3', 'bgm/kart-final.mp3']) {
     const sz = fs.statSync(path.join(root, f)).size;
-    assert.ok(sz > 100 * 1024 && sz <= 1024 * 1024, `${f} 大小異常: ${(sz / 1024).toFixed(1)} KB`);
+    assert.ok(sz > 100 * 1024 && sz <= 850 * 1024, `${f} 大小異常: ${(sz / 1024).toFixed(1)} KB`);
   }
   const L = Q.trackPath.L;
   assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: 40 }), 'street');
-  assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: 310 }), 'rush');
+  assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: 310 }), 'street');
+  assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: L + 20 }), 'rush');
   assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: L + 700 }), 'rush');
   assert.equal(Q.kartAlive.bgmStage({ kart: true }, { prog: L * 2 + 20 }), 'final');
   assert.equal(Q.kartAlive.bgmStage({ kart: false }, { prog: L * 2 + 20 }), 'street');
 
   const ioSrc = fs.readFileSync(path.join(root, 'js/io.js'), 'utf8');
-  assert.match(ioSrc, /kart:\s*'bgm\/kart\.mp3\?v=3'/, 'BGM.kart 應升為 ?v=3');
-  assert.match(ioSrc, /kart:\s*0\.2\b/, 'LOUD.kart 應調校為 0.2');
+  assert.match(ioSrc, /kart:\s*'bgm\/kart\.mp3\?v=4'/, 'BGM.kart 應升為 ?v=4');
+  assert.match(ioSrc, /kart:\s*0\.21\b/, 'LOUD.kart 應調校為 0.21');
   assert.match(ioSrc, /kartLoud:\s*LOUD\.kart/, 'Q._audioBus 應提供 kartLoud');
+
+  const aliveSrc = fs.readFileSync(path.join(root, 'js/kart-alive.js'), 'utf8');
+  assert.match(aliveSrc, /rush:\s*'bgm\/kart-rush\.mp3\?v=2'/, 'kart-rush.mp3 應升為 ?v=2');
+  assert.match(aliveSrc, /final:\s*'bgm\/kart-final\.mp3\?v=2'/, 'kart-final.mp3 應升為 ?v=2');
+  assert.match(aliveSrc, /dynLap2Played/, '應有 dynLap2Played 提示旗標');
+  assert.match(aliveSrc, /dynGen/, '應保留 dynGen 釋放守衛');
+  assert.match(aliveSrc, /needRestore/, '應保留 needRestore 音量還原守衛');
 });

@@ -70,12 +70,12 @@ window.Q = window.Q || {};
   let audioEnabled = true;
   let ducked = false, baseBusGain = 0.2;
 
-  // ===== 1b. 三階段動態重低音賽車配樂（首頁只載 Stage 1，Stage 2/3 進狂飆按需 fetch + Web Audio 解碼）=====
+  // ===== 1b. 三圈三首《玩命關頭》純電音重低音配樂（首頁只載 Lap 1，Lap 2/3 進狂飆按需 fetch + Web Audio 解碼）=====
   // 透過 Web Audio AudioBufferSourceNode 接 musBus 播放，避開 iOS / LINE WebView 手勢自動播放限制，並與音樂滑桿連動
-  const DYN_BGM_URLS = { rush: 'bgm/kart-rush.mp3?v=1', final: 'bgm/kart-final.mp3?v=1' };
+  const DYN_BGM_URLS = { rush: 'bgm/kart-rush.mp3?v=2', final: 'bgm/kart-final.mp3?v=2' };
   const dynBufs = { rush: null, final: null };
   const dynLoading = { rush: false, final: false };
-  let dynStage = 'street', dynPending = null, dynHoldT = 0, dynFinalPlayed = false, dynGen = 0;
+  let dynStage = 'street', dynPending = null, dynHoldT = 0, dynLap2Played = false, dynFinalPlayed = false, dynGen = 0;
   let dynCur = { rush: null, final: null }; // { src, filter, gain }
   let dynMix = { street: 1, rush: 0, final: 0 };
 
@@ -85,9 +85,7 @@ window.Q = window.Q || {};
     const lap = Q.trackLap ? Q.trackLap(me.prog) : (Math.floor((me.prog || 0) / L) + 1);
     const maxLaps = Q.KART?.laps || 3;
     if (lap >= maxLaps) return 'final';
-    if (Q.kartZone?.(me.prog) === 'tunnel') return 'rush';
-    const s = (((me.prog || 0) % L) + L) % L;
-    if (s >= 255 && s <= 415) return 'rush';
+    if (lap === 2) return 'rush';
     return 'street';
   }
 
@@ -143,6 +141,7 @@ window.Q = window.Q || {};
       dynBufs.final = null;
       dynLoading.rush = false;
       dynLoading.final = false;
+      dynLap2Played = false;
       dynFinalPlayed = false;
     }
   }
@@ -180,7 +179,10 @@ window.Q = window.Q || {};
     if (ac.state !== 'running') return;
     const loud = busInfo.kartLoud || 0.2;
     baseBusGain = loud;
-    if ((st.t < 2) || (me && (Q.trackLap ? Q.trackLap(me.prog) : 1) === 1)) dynFinalPlayed = false;
+    if ((st.t < 2) || (me && (Q.trackLap ? Q.trackLap(me.prog) : 1) === 1)) {
+      dynLap2Played = false;
+      dynFinalPlayed = false;
+    }
     loadDynBuffer(ac, 'rush');
     loadDynBuffer(ac, 'final');
 
@@ -198,10 +200,13 @@ window.Q = window.Q || {};
 
     if (want !== dynStage) {
       dynStage = want;
-      if (want === 'final' && !dynFinalPlayed) {
+      if (want === 'rush' && !dynLap2Played) {
+        dynLap2Played = true;
+        showHeadline('⚡ LAP 2！重低音電音加速！');
+      } else if (want === 'final' && !dynFinalPlayed) {
         dynFinalPlayed = true;
         playFinalLapSting(busInfo);
-        showHeadline('🔥 FINAL LAP！最後一圈全力衝刺！');
+        showHeadline('🔥 FINAL LAP！氮氣電音全開！');
       }
     }
     if (want === 'rush' && !dynCur.rush) startDynDeck(ac, musBus, 'rush');
