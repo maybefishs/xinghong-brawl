@@ -2311,37 +2311,13 @@ window.Q = window.Q || {};
     }
     if (e.k === 'kbless') { kBurst(e.x, e.y + 1.4, e.z, 18, ['#ffd54f', '#fff8e1', '#ff8f00'], 5); if (mine) kpop('神明保佑！加速 🙏'); }
     if (e.k === 'kgang') { kBurst(e.x, e.y + 1, e.z, 12, ['#90a4ae', '#fff'], 4); if (o) o.sqv = (o.sqv || 0) - 5; if (mine) { kart.shake = Math.max(kart.shake, 0.35); kpop('被 8+9 攔轎！'); } }
-    if (Q.kartAlive) Q.kartAlive.onEvent(e, mine);
+    if (Q.kartAlive) Q.kartAlive.onEvent(e, mine, { kRing, kBurst, kick: (v) => { if (!CALM) kart.kick = Math.max(kart.kick || 0, v); }, shake: (v) => { kart.shake = Math.max(kart.shake, v); }, pop: kpop });
     if (e.k === 'kvote' && mine) kpop('凍蒜加持！加速 📣');
     if (e.k === 'kbao' && mine) kpop('熱肉圓！體力全滿 🥟');
     if (e.k === 'kcrack') { kBurst(e.x, e.y + 1.2, e.z, 18, ['#ff5252', '#ffd54f', '#fff'], 7); if (mine) kpop('犁炮無敵！衝散攔轎 🧨'); }
     if (e.k === 'kphoto') { kBurst(e.x, e.y + 1.5, e.z, 14, ['#fff', '#ffd54f'], 6); if (mine) kpop('搶拍頭條！📸'); }
     if (e.k === 'karcade') { kBurst(e.x, e.y + 0.6, e.z, 12, ['#ff8a65', '#ffd54f'], 5); if (mine) kpop('鑽騎樓紅磚捷徑！🏮'); }
     if (e.k === 'kbuddha') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1.6, e.z, 24, ['#ffd54f', '#fff8e1', '#ffab00'], 8); if (mine) kpop('八卦山大佛開光加持！✨'); }
-    if (e.k.startsWith('kshop_')) {
-      const SHOP_FX = {
-        kshop_fortune: [['#ffd54f', '#b388ff', '#fff'], '吉門加持！☯'],
-        kshop_steam: [['#fff3e0', '#ff8a65', '#ffd54f'], '蒸氣順風！♨'],
-        kshop_tofu: [['#ffe082', '#ffab40', '#fff'], '糖水甩尾！🍮'],
-        kshop_ai: [['#00e5ff', '#b388ff', '#fff'], 'AI 充氮！💻'],
-        kshop_express: [['#00e676', '#b9f6ca', '#fff'], '光速過件！⚡'],
-        kshop_pub: [['#ff6e40', '#ffd54f', '#fff'], '飛越跳坡！🍻'],
-        kshop_wrap: [['#18ffff', '#ffffff', '#80d8ff'], '包膜淨化！✨'],
-        kshop_bass: [['#ff40ff', '#e040fb', '#00e5ff'], '音浪彈射！🔊'],
-      };
-      const [cols, txt] = SHOP_FX[e.k] || [['#00e5ff', '#fff'], '潮店加速！'];
-      kRing(e.x, e.y, e.z);
-      kBurst(e.x, e.y + 0.85, e.z, 22, cols, 7.5);
-      if (mine) { if (!CALM) kart.kick = Math.max(kart.kick || 0, 0.85); kart.shake = Math.max(kart.shake, 0.18); kpop(txt); }
-    }
-    if (e.k === 'kcop' && mine) { kart.shake = Math.max(kart.shake, 0.42); kpop('超速攔停！🚨'); }
-    if (e.k === 'kcop_ok') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 14, ['#69f0ae', '#40c4ff', '#fff'], 6); if (mine) { if (!CALM) kart.kick = 0.7; kpop('良民模範加速！👮'); } }
-    if (e.k === 'kclose' && mine) { kBurst(e.x, e.y + 0.7, e.z, 16, ['#ffca28', '#ff6e40', '#fff'], 7); if (!CALM) kart.kick = Math.max(kart.kick || 0, 0.75); kpop('極限閃三寶！'); }
-    if (e.k === 'kice') { kBurst(e.x, e.y + 0.3, e.z, 12, ['#e0f7fa', '#80deea', '#fff'], 5); if (mine) { kart.shake = Math.max(kart.shake, 0.22); kpop('黑冰微滑！❄'); } }
-    if (e.k === 'ksplash') { kBurst(e.x, e.y + 0.4, e.z, 16, ['#4fc3f7', '#b3e5fc', '#fff'], 6); if (mine) { kart.shake = Math.max(kart.shake, 0.2); kpop('水漂打滑！💦'); } }
-    if (e.k === 'kzap') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1.2, e.z, 22, ['#fff59d', '#40c4ff', '#fff'], 9); if (mine) { kart.shake = Math.max(kart.shake, 0.55); kpop('被雷劈到！⚡'); } }
-    if (e.k === 'kvolt') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.9, e.z, 18, ['#80d8ff', '#fff59d', '#fff'], 8); if (mine) { if (!CALM) kart.kick = Math.max(kart.kick || 0, 0.85); kpop('靜電超載！⚡'); } }
-    if (e.k === 'kslipstream') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.6, e.z, 14, ['#e3f2fd', '#ffffff', '#80d8ff'], 6); if (mine) { if (!CALM) kart.kick = Math.max(kart.kick || 0, 0.7); kpop('破風尾流超車！💨'); } }
     if (e.k === 'kmount') {   // 坐騎盲盒變身：一圈光環＋彩色亮片，自己的再跳大字
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);
       if (o) o.sqv = (o.sqv || 0) + 6;

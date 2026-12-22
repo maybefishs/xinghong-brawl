@@ -809,6 +809,16 @@ window.Q = window.Q || {};
   const covered=(s) => lapDistance(s)>=roofStart && lapDistance(s)<=roofEnd;
   const officeStart=branch+positionOnStraight(office,TK.officeEntry);
   Q.kartZone=(s) => s>=officeStart ? 'office' : covered(s) ? 'tunnel' : 'street';
+  Q.kartWeather=(s) => {
+    if (s>=officeStart) return 'office';
+    if (covered(s)) return 'tunnel';
+    const ls=lapDistance(s), WZ=TK.weatherZones;
+    if (!WZ) return 'sunny';
+    if (ls>=WZ.snow.from && ls<WZ.snow.to) return 'snow';
+    if (ls>=WZ.storm.from && ls<WZ.storm.to) return 'storm';
+    if (ls>=WZ.overcast.from && ls<WZ.overcast.to) return 'overcast';
+    return 'sunny';
+  };
   const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
   const inArcade=(s,lat) => {
     if (s>=branch) return 0;
@@ -900,7 +910,8 @@ window.Q = window.Q || {};
       if (press & K.V && f.nb > 0) { f.nb--; f.boost = Math.max(f.boost, NI.t); ev(st, 'kboost', f.x, f.y, f.z, f.slot); }   // 加速鍵
       if (press & K.A && f.it) useItem(st, f);                                                                                // 道具鍵
       const sv = Math.abs(f.v), fast = clamp((sv - KC.vmax * .5) / (KC.vmax * .5), 0, 1);
-      const grip = f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast;
+      const wm = st.cx && Q.chaos.weatherMod ? Q.chaos.weatherMod(st, f) : null;
+      const grip = (f.cpu || f.dr ? 1 : 1 - (1 - tuning.turnFast) * fast) * (wm ? wm.grip : 1);
       const turn = tuning.turn * (cm ? cm.turn : 1) * Math.min(1, sv / tuning.turnV) * grip * (air ? (f.fly === 2 ? KC.airTurn : 0.4) : 1) * (f.v < 0 ? -1 : 1);
       f.h = wrapA(f.h + turn * DT * (f.dr ? f.dr * KC.driftX * (steer === f.dr ? 1.2 : steer ? 0.6 : 0.9) : f.sw));
       // 重力沿車頭投影。坡面改變能維持的極速，重力影響加速度，限制在最弱載具仍能起步的範圍。
@@ -909,7 +920,7 @@ window.Q = window.Q || {};
       const arc0 = st.cx ? inArcade(n0.s, n0.lat) : 0;
       const off = Math.abs(n0.lat) > HW + arc0 && !under(n0.s);
       const pw = st.cx && Q.kpow ? Math.max(0.25, 1 + 0.125 * Q.kpow.cells(st, f)) : 1;   // 個人技的格數照這台載具的極速比例加減
-      const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * pw + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
+      const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * pw * (wm ? wm.vmax : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
       const fric = off ? KC.offDec : KC.coast;
       if (f.spin > 0) f.v -= Math.sign(f.v) * Math.min(sv, 20 * DT);
       else if (inp & K.D) {   // 倒車鍵（12/11：按住就好）：往前開時先煞停，停了繼續按住就倒退
@@ -1055,7 +1066,7 @@ window.Q = window.Q || {};
     st.fighters.some((f) => f.slot === st.winner && f.of === undefined && !f.cpu && !f.gone);
 
   // 傳給線上客戶端的快照（去掉只有房主需要的欄位，數字四捨五入）
-  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'gl', 'cprev', 'stk', 'gcdT', 'kprev', 'jq']);   // 後九個：混亂版導演內部狀態
+  const HOST_ONLY = new Set(['tm', 'hit', 'prev', 'events', 'stage', 'd', 'eff', 'cbD', 'cbT', 'grp', 'pg', 'cc', 'jn', 'dodged', 'sf', 'pull', 'peT', 'rh', 'hovUsed', 'aweL', 'wave', 'cdS', 'cdA', 'cdG', 'cdR', 'cdM', 'seen', 'bad', 'rs', 'clog', 'ccd', 'caff', 'chains', 'gl', 'cprev', 'stk', 'gcdT', 'kprev', 'jq', 'szcd', 'wcd', 'slp', 'boltNext']);   // 後十三個：混亂版導演與天氣內部狀態
   Q.snapshot = (st) => {
     const precision = st?.pop ? 1000 : 10;
     return JSON.stringify(st, (k, v) =>

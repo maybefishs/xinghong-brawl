@@ -847,8 +847,10 @@ window.Q = window.Q || {};
     g.add(airship.group);
     const shopZoneVis = buildShopZones3D(T);
     g.add(shopZoneVis.group);
+    const weatherVis = buildWeather3D(T);
+    g.add(weatherVis.group);
 
-    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, shopZoneVis };
+    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, shopZoneVis, weatherVis };
   }
 
   // 建立貼合路面曲率（每 1.5m 採樣）的條帶幾何，徹底避免剛性平板在彎道／坡道穿模或懸空
@@ -940,6 +942,78 @@ window.Q = window.Q || {};
       }
     }
     return { group: g, fortuneL, fortuneR, bassBars };
+  }
+
+  // 台灣四段微氣候 3D 物件：貼地黑冰反光帶、積水水窪、單一輕量雪／雨粒子池（130 顆）、落雷預警圈與 3D 閃電柱
+  const WEATHER_PAL = {
+    sunny:    { fog: [0xcf, 0xdf, 0xdb], near: 96, far: 430, hemi: 1.10, sun: 1.00, sky0: '#71b7dc', sky1: '#c9e7ed', sky2: '#f5e5c7' },
+    snow:     { fog: [0xc6, 0xd8, 0xe8], near: 72, far: 310, hemi: 1.18, sun: 0.78, sky0: '#7a9ec2', sky1: '#c7dce8', sky2: '#edf4f9' },
+    storm:    { fog: [0x2a, 0x28, 0x42], near: 54, far: 250, hemi: 0.68, sun: 0.36, sky0: '#1c1b33', sky1: '#353152', sky2: '#55466e' },
+    overcast: { fog: [0x9f, 0xae, 0xb6], near: 76, far: 340, hemi: 0.90, sun: 0.62, sky0: '#607482', sky1: '#9aaab4', sky2: '#cfd6d9' },
+    tunnel:   { fog: [0x2e, 0x26, 0x1d], near: 36, far: 160, hemi: 0.64, sun: 0.44, sky0: '#211c16', sky1: '#342c24', sky2: '#443628' },
+  };
+  const WX_COUNT = 130;
+  function buildWeather3D(T) {
+    const g = new T.Group();
+    g.name = 'TaiwanWeather3D';
+    const WZ = Q.TRACK.weatherZones || {};
+    // 1. 雪區黑冰反光帶（貼地曲率）
+    const iceMat = new T.MeshBasicMaterial({ color: '#b3e5fc', transparent: true, opacity: 0.56, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const p of WZ.snow?.icePatches || []) {
+      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w / 2, p.lat + p.w / 2, 0.072, 1.5), iceMat));
+    }
+    // 2. 雷陣雨積水水窪（深藍微亮鏡面感，貼地曲率）
+    const pudMat = new T.MeshBasicMaterial({ color: '#1b4965', transparent: true, opacity: 0.62, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const pudRimMat = new T.MeshBasicMaterial({ color: '#81d4fa', transparent: true, opacity: 0.34, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    for (const p of WZ.storm?.puddles || []) {
+      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w / 2, p.lat + p.w / 2, 0.070, 1.5), pudMat));
+      g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len * 0.72, p.lat - p.w * 0.34, p.lat + p.w * 0.34, 0.076, 1.5), pudRimMat));
+    }
+    // 3. 單一輕量鏡頭周圍雪／雨粒子池（THREE.Points，上限 130 顆，零 GC）
+    const pos = new Float32Array(WX_COUNT * 3);
+    for (let i = 0; i < WX_COUNT; i++) {
+      pos[i * 3] = ((i * 73) % 44) - 22;
+      pos[i * 3 + 1] = ((i * 29) % 24);
+      pos[i * 3 + 2] = ((i * 97) % 44) - 22;
+    }
+    const pGeo = new T.BufferGeometry();
+    pGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    const pMat = new T.PointsMaterial({ color: '#ffffff', size: 0.52, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const points = new T.Points(pGeo, pMat);
+    points.frustumCulled = false;
+    points.visible = false;
+    g.add(points);
+    // 4. 落雷預警光圈與 3D 閃電柱（預建 2 組物件池）
+    const boltPool = [0, 1].map(() => {
+      const bg = new T.Group();
+      const ringM = new T.MeshBasicMaterial({ color: '#40c4ff', transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending });
+      const ring = new T.Mesh(new T.RingGeometry(2.6, 3.5, 24).rotateX(-PI / 2), ringM);
+      ring.position.y = 0.14;
+      const coreM = new T.MeshBasicMaterial({ color: '#fff59d', transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending });
+      const boltCol = new T.Mesh(new T.CylinderGeometry(0.42, 0.95, 42, 6, 1, true), coreM);
+      boltCol.position.y = 21;
+      const outer = new T.Mesh(new T.CylinderGeometry(1.8, 3.2, 42, 8, 1, true), new T.MeshBasicMaterial({ color: '#40c4ff', transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+      outer.position.y = 21;
+      const strikeGroup = new T.Group();
+      strikeGroup.add(boltCol, outer);
+      strikeGroup.visible = false;
+      bg.add(ring, strikeGroup);
+      bg.visible = false;
+      g.add(bg);
+      return { bg, ring, ringM, strikeGroup };
+    });
+    // 5. 可重繪的天空漸層 CanvasTexture（只在氣候切換時重繪，平常零成本）
+    const skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 128;
+    const skyTex = new T.CanvasTexture(skyCv); skyTex.encoding = T.sRGBEncoding;
+    return { group: g, points, pGeo, pMat, boltPool, skyCv, skyTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
+  }
+  function paintSky(wv, key) {
+    const pal = WEATHER_PAL[key] || WEATHER_PAL.sunny;
+    const cg = wv.skyCv.getContext('2d');
+    const gr = cg.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, pal.sky0); gr.addColorStop(0.67, pal.sky1); gr.addColorStop(1, pal.sky2);
+    cg.fillStyle = gr; cg.fillRect(0, 0, 4, 128);
+    wv.skyTex.needsUpdate = true;
   }
 
   // 70% 乾淨駕駛視野 ＋ 30% 主題商圈配置：
@@ -1231,6 +1305,7 @@ window.Q = window.Q || {};
     }
     if (!window.THREE || !st?.kart) {
       if (state?.grp) state.grp.visible = false;
+      if (Q.ambientRain) Q.ambientRain(false);
       stopAudio();
       return;
     }
@@ -1243,6 +1318,7 @@ window.Q = window.Q || {};
     S_.houses.visible = outdoors && !!S_.streetTex.image;
     S_.grp.visible = true;
     S_.world.group.visible = !inOffice;
+    if (inOffice && isPrimary && Q.ambientRain) Q.ambientRain(false);
     S_.world.chaosG.visible = !!st.cx && !inOffice;
     if (S_.world.shopZoneVis?.group) {
       const sv = S_.world.shopZoneVis;
@@ -1309,6 +1385,75 @@ window.Q = window.Q || {};
         const x = -10 + Math.cos(a) * cl.rad, z = 10 + Math.sin(a) * cl.rad;
         scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.cloud, x, cl.y, z, cl.size, cl.size * 0.62, bYaw, false, 0);
       }
+      // 台灣四段微氣候視覺、霧光平滑插值、單一輕量雪／雨粒子池、落雷預警與閃電柱
+      const wv = S_.world.weatherVis;
+      if (wv) {
+        const wKeyNow = st.cx && Q.kartWeather ? Q.kartWeather(me?.prog || 0) : 'sunny';
+        const pal = WEATHER_PAL[wKeyNow] || WEATHER_PAL.sunny;
+        const K3s = Q._kart?.();
+        if (wv.lastKey !== wKeyNow) {
+          wv.lastKey = wKeyNow;
+          paintSky(wv, wKeyNow);
+          if (K3s?.s) K3s.s.background = wv.skyTex;
+        }
+        const lk = Math.min(1, Math.max(0, dt) * 2.2);
+        for (let i = 0; i < 3; i++) wv.fogRgb[i] += (pal.fog[i] - wv.fogRgb[i]) * lk;
+        wv.fogNear += (pal.near - wv.fogNear) * lk;
+        wv.fogFar += (pal.far - wv.fogFar) * lk;
+        if (wv.flashT > 0) wv.flashT = Math.max(0, wv.flashT - dt);
+        if (K3s?.s?.fog) {
+          const fl = wv.flashT > 0 ? 110 * (wv.flashT / 0.22) : 0;
+          K3s.s.fog.color.setRGB(Math.min(1, (wv.fogRgb[0] + fl) / 255), Math.min(1, (wv.fogRgb[1] + fl) / 255), Math.min(1, (wv.fogRgb[2] + fl) / 255));
+          K3s.s.fog.near = wv.fogNear;
+          K3s.s.fog.far = wv.fogFar;
+        }
+        if (K3s?.hemi && K3s?.sun && wKeyNow !== 'tunnel') {
+          K3s.hemi.intensity = pal.hemi + (wv.flashT > 0 ? 1.4 : 0);
+          K3s.sun.intensity = pal.sun + (wv.flashT > 0 ? 1.8 : 0);
+        }
+        if (isPrimary && Q.ambientRain) Q.ambientRain(!!st.cx && wKeyNow === 'storm' && !st.over);
+        // 粒子系統：寒流白雪／雷雨斜雨絲（地下道／晴空／陰天立即隱藏）
+        const showWx = !!st.cx && (wKeyNow === 'snow' || wKeyNow === 'storm');
+        wv.points.visible = showWx;
+        if (showWx) {
+          wv.points.position.set(camX, Math.max(0, (me?.y || 0) - 2), camZ);
+          const isSnow = wKeyNow === 'snow';
+          wv.pMat.color.setHex(isSnow ? 0xffffff : 0xb3e5fc);
+          wv.pMat.size = isSnow ? 0.56 : 0.34;
+          wv.pMat.opacity = isSnow ? 0.88 : 0.65;
+          const arr = wv.pGeo.attributes.position.array;
+          const fall = isSnow ? 4.2 : 34.0;
+          const driftX = isSnow ? S(t * 1.4) * 2.2 : -8.5;
+          for (let i = 0; i < WX_COUNT; i++) {
+            const j = i * 3;
+            arr[j] += driftX * dt;
+            arr[j + 1] -= fall * dt;
+            if (arr[j + 1] < -2) { arr[j + 1] += 24; arr[j] = ((i * 73 + Math.round(t * 19)) % 44) - 22; }
+            if (arr[j] < -22) arr[j] += 44; else if (arr[j] > 22) arr[j] -= 44;
+          }
+          wv.pGeo.attributes.position.needsUpdate = true;
+        }
+        // 落雷預警圈與 3D 閃電柱
+        const bolts = st.cx?.bolts || [];
+        wv.boltPool.forEach((bp, i) => {
+          const b = bolts[i];
+          if (!b) { bp.bg.visible = false; return; }
+          bp.bg.visible = true;
+          bp.bg.position.set(b.x, b.y, b.z);
+          if (!b.struck) {
+            const pulse = 0.72 + 0.28 * S(t * 18);
+            bp.ring.visible = true;
+            bp.ring.scale.setScalar(0.85 + 0.2 * S(t * 14));
+            bp.ringM.opacity = pulse * 0.9;
+            bp.strikeGroup.visible = false;
+          } else {
+            bp.ring.visible = false;
+            bp.strikeGroup.visible = (st.t - b.t0) < 0.35;
+            if ((st.t - b.t0) < 0.08 && wv.flashT <= 0) wv.flashT = 0.22;
+          }
+        });
+      }
+
       // 2.2x 巨型星鴻旗艦飛船：低空 30~35m 黃金視野 8 字航線巡航＋探照燈擺動＋實況天氣看板
       const leader = st.fighters.find((f) => !f.gone && f.rank === 1) || st.fighters[0];
       const wKey = Q.kartWeather ? Q.kartWeather(me?.prog || 0) : 'sunny';
@@ -1466,7 +1611,37 @@ window.Q = window.Q || {};
     if (isPrimary) updateAudio(st, cam, me, dt);
   }
 
-  function onEvent(e, mine) {
+  const JUICE_FX = {
+    kshop_fortune: [['#ffd54f', '#b388ff', '#fff'], '吉門加持！☯', 1, 22, 7.5, 0.85, 0.18],
+    kshop_steam: [['#fff3e0', '#ff8a65', '#ffd54f'], '蒸氣順風！♨', 1, 22, 7.5, 0.85, 0.18],
+    kshop_tofu: [['#ffe082', '#ffab40', '#fff'], '糖水甩尾！🍮', 1, 22, 7.5, 0.85, 0.18],
+    kshop_ai: [['#00e5ff', '#b388ff', '#fff'], 'AI 充氮！💻', 1, 22, 7.5, 0.85, 0.18],
+    kshop_express: [['#00e676', '#b9f6ca', '#fff'], '光速過件！⚡', 1, 22, 7.5, 0.85, 0.18],
+    kshop_pub: [['#ff6e40', '#ffd54f', '#fff'], '飛越跳坡！🍻', 1, 22, 7.5, 0.85, 0.18],
+    kshop_wrap: [['#18ffff', '#ffffff', '#80d8ff'], '包膜淨化！✨', 1, 22, 7.5, 0.85, 0.18],
+    kshop_bass: [['#ff40ff', '#e040fb', '#00e5ff'], '音浪彈射！🔊', 1, 22, 7.5, 0.85, 0.18],
+    kcop: [null, '超速攔停！🚨', 0, 0, 0, 0, 0.42],
+    kcop_ok: [['#69f0ae', '#40c4ff', '#fff'], '良民模範加速！👮', 1, 14, 6, 0.7, 0],
+    kclose: [['#ffca28', '#ff6e40', '#fff'], '極限閃三寶！', 0, 16, 7, 0.75, 0],
+    kice: [['#e0f7fa', '#80deea', '#fff'], '黑冰微滑！❄', 0, 12, 5, 0, 0.22],
+    ksplash: [['#4fc3f7', '#b3e5fc', '#fff'], '水漂打滑！💦', 0, 16, 6, 0, 0.2],
+    kzap: [['#fff59d', '#40c4ff', '#fff'], '被雷劈到！⚡', 1, 22, 9, 0, 0.55],
+    kvolt: [['#80d8ff', '#fff59d', '#fff'], '靜電超載！⚡', 1, 18, 8, 0.85, 0],
+    kslipstream: [['#e3f2fd', '#ffffff', '#80d8ff'], '破風尾流超車！💨', 1, 14, 6, 0.7, 0],
+  };
+
+  function onEvent(e, mine, ctx) {
+    const jf = ctx && JUICE_FX[e.k];
+    if (jf) {
+      const [cols, txt, ring, cnt, spd, kick, sh] = jf;
+      if (ring) ctx.kRing(e.x, e.y, e.z);
+      if (cols && cnt) ctx.kBurst(e.x, e.y + 0.8, e.z, cnt, cols, spd);
+      if (mine) {
+        if (kick) ctx.kick(kick);
+        if (sh) ctx.shake(sh);
+        if (txt) ctx.pop(txt);
+      }
+    }
     if (!mine) return;
     if (e.k === 'kphoto') showHeadline('📸 本日頭條！甩尾／飛躍搶拍成功！');
     else if (e.k === 'kphoto_cancel') showHeadline('👻 凱哥閃現嚇跌攝影師！閃光取消！');
@@ -1484,10 +1659,17 @@ window.Q = window.Q || {};
     else if (e.k === 'kshop_pub') showHeadline('🍻 牛牛熱炒微跳坡！騰空加速！');
     else if (e.k === 'kshop_wrap') showHeadline('✨ 小昕雷射包膜！淨化狀態＋幻彩提速！');
     else if (e.k === 'kshop_bass') showHeadline('🔊 琪琪重低音音浪！彈射出彎！');
+    else if (e.k === 'kcop_ok') showHeadline('👮 守法通過臨檢！良民模範加速！');
+    else if (e.k === 'kice') showHeadline('❄ 壓到黑冰微側滑！甩尾可順過！');
+    else if (e.k === 'ksplash') showHeadline('💦 積水水漂減速！鑽騎樓可躲雨！');
+    else if (e.k === 'kzap') showHeadline('⚡ 被落雷劈到！短暫麻痺！');
+    else if (e.k === 'kvolt') showHeadline('⚡ 閃電擦邊感應！靜電充氮加速！');
+    else if (e.k === 'kslipstream') showHeadline('💨 緊貼前車破風！尾流超車加速！');
   }
 
   function dispose() {
     stopAudio(true);
+    if (Q.ambientRain) Q.ambientRain(false);
     headlineTimer = 0;
     const el = document.getElementById('kHeadline');
     if (el) el.remove();

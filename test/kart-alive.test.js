@@ -192,9 +192,9 @@ test('八大夥伴潮店（無重複星鴻社宅小店）、彎道騎樓紅磚�
 });
 
 test('chaos 版本升為 V8，舊版客戶端被阻擋', () => {
-  assert.equal(Q.chaos.V, 8);
-  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
-  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 8 }]));
+  assert.equal(Q.chaos.V, 9);
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 8 }]));
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 9 }]));
 });
 
 test('094 V8 八大潮店賽道互動機關：觸發、回饋、冷卻與經典模式不受影響', () => {

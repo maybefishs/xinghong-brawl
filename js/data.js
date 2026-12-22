@@ -341,6 +341,21 @@ window.Q = window.Q || {};
       { id: 'wrap',    s: 1265, len: 16, side: -1 }, // 小昕專業包膜：Pit-Lane 雷射包膜潔淨門
       { id: 'bass',    s: 1380, len: 22, side: 1 },  // 琪琪重低音網美改裝廠：重低音音浪推進帶
     ],
+    // 台灣四段分區微氣候（chaos V9 確定性同步）：晴空暖陽 / 寒流飄雪＆黑冰 / 午後雷陣雨＆積水＆落雷 / 地下道遮雨→海線陰天順風
+    weatherZones: {
+      snow: { from: 290, to: 515, icePatches: [
+        { s: 330, lat: -1.5, len: 18, w: 5.2 },
+        { s: 418, lat: 1.8, len: 20, w: 5.5 },
+        { s: 470, lat: -1.2, len: 18, w: 5.2 },
+      ] },
+      storm: { from: 515, to: 1005, puddles: [
+        { s: 552, lat: -2.6, len: 16, w: 4.8 },
+        { s: 668, lat: 2.4, len: 16, w: 4.8 },
+        { s: 772, lat: -2.4, len: 18, w: 5.0 },
+        { s: 868, lat: 2.2, len: 16, w: 4.8 },
+      ], boltSpots: [585, 725, 835, 925] },
+      overcast: { from: 1005, to: 1450, tailwindFrom: 1160, tailwindTo: 1360 },
+    },
   };
   // 卡丁車道具：名次越後面越容易拿到好道具（odds：[第一名, 最後一名] 的權重，中間照名次內插）
   Q.KITEMS = {

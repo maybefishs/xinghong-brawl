@@ -71,7 +71,8 @@ window.Q = window.Q || {};
     // 6：路肩避車彎護欄開口座標、5 種台灣街邊活事件與連鎖、垃圾袋軟障礙 bags
     // 7：彎道內側台灣騎樓紅磚微捷徑（karcade）與八卦山大佛開光金光加持（kbuddha）
     // 8：賽道加長至 ~1,540m 與八大夥伴潮店專屬賽道互動機關（shopZones）
-    V: 8,
+    // 9：台灣四段分區微氣候（雪地黑冰／雷雨積水與落雷／騎樓遮雨／海線順風）、警察守法獎勵、高速蛇行三寶與尾流超車
+    V: 9,
     // 八卦山大佛開光週期（每 10 秒一輪：3.5~5.5s 眉心暖光預告，5.5~10s 金光束降臨跳台頂）
     buddhaPhase: (t) => { const m = ((t % 10) + 10) % 10; return m >= 5.5 ? 2 : m >= 3.5 ? 1 : 0; },
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
@@ -97,7 +98,7 @@ window.Q = window.Q || {};
     init(st, opt = {}) {
       const seed = (opt.seed >>> 0) || 1;
       const mb = this.mountRows().flatMap((s, row) => Q.KMOUNT.lat.map((lat) => { const p = Q.trackPt(s, lat); return { row, s, x: p.x, y: p.y, z: p.z, t: 0 }; }));
-      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], bags: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {},
+      st.cx = { seed, rs: seed, n: 0, ev: [], food: [], bags: [], bolts: [], clog: [], ccd: {}, caff: {}, next: 0, gcdT: 0, boltNext: 4.0, used: 0, laps: {}, chains: [], mb, pray: this.prayRows(), gl: {},
         cross: Q.TRACK.crossings.map((s, i) => {
           const side = i % 2 ? -1 : 1;
           return { s, side, lat: side * (HW() + 0.8), speed: 0, steps: 0, wait: 0 };
@@ -225,10 +226,11 @@ window.Q = window.Q || {};
         if (f.bolt <= 0 && f.boltFrom !== undefined) delete f.boltFrom;
         if (f.bolt > 0 && f.wall > 0.35) f.bolt = 0;   // 暴衝撞牆就停
         if (f.eat > 0 && (f.eat -= DT) <= 0) { f.eat = 0; f.boost = Math.max(f.boost, V.lure.boost); fx(st, 'keat', f, f.slot); }
-        if (V.sta) {   // 步輪車體力：越快踩越累（慢慢踩幾乎不耗），放開回得快；用完喘一下
+        if (V.sta) {   // 步輪車體力：越快踩越累（慢慢踩幾乎不耗），放開回得快；寒流雪區散熱 +20%；用完喘一下
           const on = (raw & K.U) && !(f.spin > 0) && !(f.hold > 0) && f.v > 2, k = Math.min(1, f.v / (Q.KART.vmax * V.vmax)) ** 2;
-          if (on && !(f.pant > 0)) f.sta += (V.sta.regen * 0.25 * (1 - k) - V.sta.drain * k) * DT;
-          else f.sta += V.sta.regen * DT;
+          const cool = Q.kartWeather?.(f.prog) === 'snow' ? 1.2 : 1;
+          if (on && !(f.pant > 0)) f.sta += (V.sta.regen * 0.25 * cool * (1 - k) - V.sta.drain * k) * DT;
+          else f.sta += V.sta.regen * cool * DT;
           f.sta = Math.min(V.sta.max, f.sta);
           if (f.sta <= 0) { f.sta = 0; f.pant = V.sta.pant; fx(st, 'kpant', f, f.slot); }
         }
@@ -265,7 +267,10 @@ window.Q = window.Q || {};
         }
         // 風景互動 3（V8）：八大夥伴潮店專屬賽道互動機關（確定性物理，每車每區冷卻 4 秒）
         this.stepShopZones(st, f, localNow, nNow, V);
+        // 台灣四段微氣候互動（V9）：雪地黑冰／雷雨積水（騎樓紅磚遮雨免疫）
+        this.stepWeatherCar(st, f, localNow, nNow);
       }
+      this.stepWeatherBolts(st);
       c.food = c.food.filter((m) => st.t < m.t1);
       c.bags = (c.bags || []).filter((b) => {
         if (st.t >= b.t1) return false;
@@ -288,6 +293,59 @@ window.Q = window.Q || {};
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
+    },
+    weatherMod(st, f) {
+      const w = Q.kartWeather?.(f.prog);
+      if (w === 'snow') return { grip: f.car === 'boar' ? 0.96 : 0.86, vmax: 1 };
+      const WZ = w === 'overcast' && Q.TRACK.weatherZones?.overcast, ls = f.prog - (Q.trackLap(f.prog) - 1) * Q.trackPath.L;
+      return { grip: 1, vmax: WZ && ls >= WZ.tailwindFrom && ls <= WZ.tailwindTo ? 1.03 : 1 };
+    },
+    stepWeatherCar(st, f, ls, nNow) {
+      const WZ = Q.TRACK.weatherZones, lat = nNow.lat;
+      if (!WZ || st.intro > 0 || f.prog >= Q.trackPath.branch || f.fly || f.khov > 0 || f.kinv > 0) return;
+      const wcd = cx(st).wcd || (cx(st).wcd = {});
+      const hit = (list, key, fn) => {
+        for (const p of list || []) if (Math.abs(ls - p.s) <= p.len / 2 && Math.abs(lat - p.lat) <= p.w / 2) {
+          if (st.t < (wcd[key] || 0)) break;
+          wcd[key] = st.t + 4;
+          if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); break; }
+          fn(p); break;
+        }
+      };
+      if (ls >= WZ.snow.from && ls < WZ.snow.to && f.car !== 'boar' && !f.dr)
+        hit(WZ.snow.icePatches, f.slot + ':ice', (p) => { f.h = Math.atan2(Math.sin(f.h + (lat >= p.lat ? 0.14 : -0.14)), Math.cos(f.h + (lat >= p.lat ? 0.14 : -0.14))); f.slip = Math.max(f.slip || 0, 0.5); fx(st, 'kice', f, f.slot); });
+      if (ls >= WZ.storm.from && ls < WZ.storm.to && f.car !== 'jiao' && Math.abs(f.v) > 10 && !(Q.inArcade?.(f.prog, lat) > 0 && Math.abs(lat) > HW() - 0.15))
+        hit(WZ.storm.puddles, f.slot + ':pud', () => { f.v *= 0.84; f.slip = Math.max(f.slip || 0, 0.7); fx(st, 'ksplash', f, f.slot); });
+    },
+    stepWeatherBolts(st) {
+      const c = cx(st), WZ = Q.TRACK.weatherZones?.storm; if (!WZ) return;
+      c.bolts = c.bolts || [];
+      if (st.intro <= 0 && !st.over && st.t >= (c.boltNext || 4) && c.bolts.length < 2) {
+        const ins = st.fighters.filter((f) => !f.gone && !f.fin && f.prog < Q.trackPath.branch && Q.kartWeather?.(f.prog) === 'storm');
+        c.boltNext = st.t + (ins.length ? 7.5 : 1.5);
+        if (ins.length) {
+          const tg = ins[Math.floor(rand(st) * ins.length) % ins.length];
+          const s = Math.min(Q.trackPath.branch - 20, tg.prog + 22 + rand(st) * 14), lat = (rand(st) - 0.5) * Q.TRACK.w * 0.72, p = Q.trackPt(s, lat);
+          c.bolts.push({ id: ++c.n, s, lat, x: p.x, y: p.y, z: p.z, born: st.t, t0: st.t + 1.6, t1: st.t + 2.5, struck: false, hit: [], dep: 0 });
+        }
+      }
+      for (const b of c.bolts) if (!b.struck && st.t >= b.t0) {
+        b.struck = true; st.events.push({ k: 'kthunder', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z), n: -1 }); this.scareBoars(st, b);
+        for (const f of st.fighters) {
+          if (f.gone || f.fin || b.hit.includes(f.slot)) continue;
+          const d = Math.hypot(f.x - b.x, f.z - b.z), nl = Q.trackNear(f.x, f.z, f.ti).lat, dry = Q.inArcade?.(f.prog, nl) > 0 && Math.abs(nl) > HW() - 0.15;
+          if (d < 3.4 && !dry) {
+            b.hit.push(f.slot); if (f.kinv > 0 || f.khov > 0) continue;
+            if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); continue; }
+            f.v *= 0.65; f.hold = Math.max(f.hold || 0, 0.75); fx(st, 'kzap', f, f.slot);
+          } else if (d < 7.2) {
+            b.hit.push(f.slot);
+            if (f.nb < Q.KART.nitro.max && (Q.VEHICLES[f.car] || Q.VEHICLES.kart).v === 'nitro') { f.n = (f.n || 0) + 0.5; if (f.n >= 1) { f.n -= 1; f.nb++; } }
+            f.boost = Math.max(f.boost, 0.7); fx(st, 'kvolt', f, f.slot);
+          }
+        }
+      }
+      c.bolts = c.bolts.filter((b) => st.t < b.t1);
     },
     // 八大夥伴潮店專屬賽道互動機關（確定性、不依賴亂數、每車每區冷卻 4 秒；冷卻存於 st.cx.szcd 避免污染快照）
     stepShopZones(st, f, localNow, nNow, V) {
