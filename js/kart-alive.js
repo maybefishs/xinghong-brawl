@@ -621,55 +621,94 @@ window.Q = window.Q || {};
     return { group: g, startLights, worldStandSeats, arches, banTex };
   }
 
-  // 真 3D 遠空星鴻實況飛艇（不再是黏在鏡頭右上角的 2D 貼紙）
+  // 2.2x 星鴻旗艦實況飛船（長約 68m、珍珠白＋金青霓虹腰帶＋雙側實況 LED 巨幕＋雙道向下掃描探照燈＋低空 8 字航線）
   function buildAirship3D(T) {
     const g = new T.Group();
     g.name = 'XinghongAirship3D';
-    const hullGeo = new T.SphereGeometry(7.2, 20, 14);
-    hullGeo.scale(1, 0.82, 2.35);
-    const hullMat = new T.MeshLambertMaterial({ color: '#1b3145' });
+    // 主氣囊（珍珠白高對比塗裝，陰雨天與晴空都極為搶眼）
+    const hullGeo = new T.SphereGeometry(13.8, 22, 14);
+    hullGeo.scale(1, 0.78, 2.48);
+    const hullMat = new T.MeshLambertMaterial({ color: '#eef3f8', emissive: '#1e2c38', emissiveIntensity: 0.45 });
     const hull = new T.Mesh(hullGeo, hullMat);
-    const stripeGeo = new T.CylinderGeometry(6.95, 6.95, 3.2, 20, 1, true);
+    // 企業金＋星鴻青雙層腰線環
+    const stripeGeo = new T.CylinderGeometry(13.55, 13.55, 4.6, 22, 1, true);
     stripeGeo.rotateX(PI / 2);
-    stripeGeo.scale(1, 0.84, 1);
-    const stripe = new T.Mesh(stripeGeo, new T.MeshBasicMaterial({ color: '#d4a644', side: T.DoubleSide }));
-    const finMat = new T.MeshLambertMaterial({ color: '#c63d2f' });
+    stripeGeo.scale(1, 0.80, 1);
+    const stripe = new T.Mesh(stripeGeo, new T.MeshBasicMaterial({ color: '#00d2c8', side: T.DoubleSide }));
+    const goldGeo = new T.CylinderGeometry(13.68, 13.68, 1.4, 22, 1, true);
+    goldGeo.rotateX(PI / 2);
+    goldGeo.scale(1, 0.805, 1);
+    const goldBand = new T.Mesh(goldGeo, new T.MeshBasicMaterial({ color: '#f5c75d', side: T.DoubleSide }));
+    goldBand.position.z = 3.2;
+    // 十字尾翼＋警示紅燈
+    const finMat = new T.MeshLambertMaterial({ color: '#d32f2f', emissive: '#4a0c0c' });
     for (const r of [0, PI / 2, PI, -PI / 2]) {
-      const fin = new T.Mesh(new T.BoxGeometry(0.45, 5.2, 6.8), finMat);
-      fin.position.set(Math.sin(r) * 4.5, Math.cos(r) * 4.5, -12.5);
+      const fin = new T.Mesh(new T.BoxGeometry(0.95, 9.8, 12.2), finMat);
+      fin.position.set(Math.sin(r) * 8.6, Math.cos(r) * 8.6, -24.5);
       fin.rotation.z = -r;
       g.add(fin);
     }
-    const gondola = new T.Mesh(new T.BoxGeometry(3.2, 2.0, 6.8), new T.MeshLambertMaterial({ color: '#cfd8dc' }));
-    gondola.position.set(0, -6.5, 0);
-    // 雙側 LED 實況跑馬燈（顯示 1ST <領先者>）
-    const ledCv = document.createElement('canvas'); ledCv.width = 512; ledCv.height = 128;
-    const ledTex = new T.CanvasTexture(ledCv); ledTex.encoding = T.sRGBEncoding;
+    const beacon = new T.Mesh(new T.SphereGeometry(1.15, 10, 8), new T.MeshBasicMaterial({ color: '#ff1744' }));
+    beacon.position.set(0, 0, -34.2);
+    // 吊艙與左右發光推進器引擎莢
+    const gondola = new T.Mesh(new T.BoxGeometry(5.6, 3.4, 13.5), new T.MeshLambertMaterial({ color: '#1b2a38', emissive: '#0c1824' }));
+    gondola.position.set(0, -11.8, 1.5);
+    const podMat = new T.MeshBasicMaterial({ color: '#00e5ff' });
+    for (const sx of [-1, 1]) {
+      const eng = new T.Mesh(new T.CylinderGeometry(1.3, 1.7, 5.2, 10).rotateX(PI / 2), new T.MeshLambertMaterial({ color: '#37474f' }));
+      eng.position.set(sx * 4.2, -11.4, -1.5);
+      const glow = new T.Mesh(new T.CircleGeometry(1.4, 10), podMat);
+      glow.position.set(sx * 4.2, -11.4, -4.2);
+      glow.rotation.y = PI;
+      g.add(eng, glow);
+    }
+    // 雙側巨型實況 LED 巨幕（1ST 領先者 ＋ 即時天氣警報）
+    const ledCv = document.createElement('canvas'); ledCv.width = 768; ledCv.height = 192;
+    const ledTex = new T.CanvasTexture(ledCv); ledTex.encoding = T.sRGBEncoding; ledTex.anisotropy = 4;
     const ledMat = new T.MeshBasicMaterial({ map: ledTex, side: T.DoubleSide });
     for (const sx of [-1, 1]) {
-      const screen = new T.Mesh(new T.PlaneGeometry(14, 3.4), ledMat);
-      screen.position.set(sx * 7.25, 0, 0);
+      const screen = new T.Mesh(new T.PlaneGeometry(29, 7.2), ledMat);
+      screen.position.set(sx * 14.2, 0.2, 1.0);
       screen.rotation.y = sx * (PI / 2);
       g.add(screen);
     }
-    g.add(hull, stripe, gondola);
-    g.position.set(-20, 64, -20);
-    return { group: g, ledCv, ledTex };
+    // 底部雙道金色掃描探照燈光錐
+    const beamGeo = new T.ConeGeometry(11.5, 42, 14, 1, true);
+    beamGeo.translate(0, -21, 0);
+    const beamMat = new T.MeshBasicMaterial({ color: '#ffe082', transparent: true, opacity: 0.13, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false });
+    const searchL = new T.Mesh(beamGeo, beamMat); searchL.position.set(-2.5, -13.0, 5.5);
+    const searchR = new T.Mesh(beamGeo, beamMat); searchR.position.set(2.5, -13.0, -3.5);
+    g.add(hull, stripe, goldBand, gondola, beacon, searchL, searchR);
+    g.position.set(-15, 34, 10);
+    return { group: g, ledCv, ledTex, searchL, searchR, beacon, beamMat };
   }
 
-  function updateBlimpBanner(S_, leaderCharIdx) {
-    if (S_.lastLeader === leaderCharIdx || !S_.world?.airship?.ledCv) return;
-    S_.lastLeader = leaderCharIdx;
+  function updateBlimpBanner(S_, leaderCharIdx, weatherKey = 'sunny') {
+    const tag = `${leaderCharIdx}:${weatherKey}`;
+    if (S_.lastLeader === tag || !S_.world?.airship?.ledCv) return;
+    S_.lastLeader = tag;
     const g = S_.world.airship.ledCv.getContext('2d');
-    g.fillStyle = '#091420'; g.fillRect(0, 0, 512, 128);
-    g.strokeStyle = '#00e5ff'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 120);
+    const wInfo = {
+      sunny: ['☀ 晴空乾地', '#ffd54f'],
+      snow: ['❄ 寒流飄雪', '#80deea'],
+      storm: ['⛈ 雷陣雨區', '#ff80ab'],
+      overcast: ['💨 海線陣風', '#b0bec5'],
+      tunnel: ['🚇 地下道', '#ffab40'],
+      indoor: ['🏢 總部衝刺', '#a5d6a7'],
+    }[weatherKey] || ['☀ 晴空', '#ffd54f'];
+    g.fillStyle = '#08121d'; g.fillRect(0, 0, 768, 192);
+    g.strokeStyle = wInfo[1]; g.lineWidth = 10; g.strokeRect(5, 5, 758, 182);
+    g.fillStyle = '#ffd54f'; g.fillRect(18, 22, 138, 148);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#ffd54f';
-    g.font = '900 44px system-ui, "Microsoft JhengHei", sans-serif';
-    g.fillText('1ST', 86, 64);
+    g.fillStyle = '#0b141e';
+    g.font = '900 54px system-ui, "Microsoft JhengHei", sans-serif';
+    g.fillText('1ST', 87, 96);
     g.fillStyle = '#ffffff';
-    g.font = '900 54px "Microsoft JhengHei", system-ui, sans-serif';
-    g.fillText((leaderCharIdx != null ? Q.nameOf(leaderCharIdx) : '星鴻車神') + ' 領先', 310, 66, 340);
+    g.font = '900 68px "Microsoft JhengHei", system-ui, sans-serif';
+    g.fillText((leaderCharIdx != null ? Q.nameOf(leaderCharIdx) : '星鴻車神') + ' 領先', 455, 76, 540);
+    g.fillStyle = wInfo[1];
+    g.font = '800 38px "Microsoft JhengHei", system-ui, sans-serif';
+    g.fillText('星鴻 GP 實況  ·  ' + wInfo[0], 455, 144, 540);
     S_.world.airship.ledTex.needsUpdate = true;
   }
 
@@ -724,6 +763,38 @@ window.Q = window.Q || {};
       const bTex = new T.CanvasTexture(bCv); bTex.wrapS = bTex.wrapT = T.RepeatWrapping; bTex.repeat.set(8, 8);
       chaosG.add(mkMesh(brickPos, brickIdx, new T.MeshLambertMaterial({ map: bTex, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
     }
+    // S3 夜市與 S4 改裝灣深灰石材人行道鋪面（讓街屋穩坐地面，不露底塊）＋關鍵彎心紅白立體路緣石（Apex Kerbs）
+    const swPos = [], swIdx = [], kerbRPos = [], kerbRIdx = [], kerbWPos = [], kerbWIdx = [];
+    for (const [s0, s1] of [[505, 945], [1205, 1445]]) {
+      const steps = Math.round((s1 - s0) / 4);
+      for (const side of [-1, 1]) {
+        const base = swPos.length / 3;
+        for (let i = 0; i <= steps; i++) {
+          const ss = s0 + (s1 - s0) * (i / steps);
+          const a = Q.trackPt(ss, side * (E + 0.05)), b = Q.trackPt(ss, side * (E + 13.5));
+          swPos.push(a.x, a.y + 0.06, a.z, b.x, b.y + 0.02, b.z);
+          if (i) { const o = base + i * 2 - 2; swIdx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+        }
+      }
+    }
+    for (const [k0, k1] of [[390, 430], [540, 585], [650, 700], [815, 860], [1210, 1260], [1340, 1390]]) {
+      for (let ss = k0, ki = 0; ss < k1; ss += 3.2, ki++) {
+        const pArr = ki % 2 === 0 ? kerbRPos : kerbWPos;
+        const iArr = ki % 2 === 0 ? kerbRIdx : kerbWIdx;
+        for (const side of [-1, 1]) {
+          const base = pArr.length / 3;
+          const a0 = Q.trackPt(ss, side * (HW + 0.05)), b0 = Q.trackPt(ss, side * (HW + 0.85));
+          const a1 = Q.trackPt(ss + 3.2, side * (HW + 0.05)), b1 = Q.trackPt(ss + 3.2, side * (HW + 0.85));
+          pArr.push(a0.x, a0.y + 0.14, a0.z, b0.x, b0.y + 0.18, b0.z, a1.x, a1.y + 0.14, a1.z, b1.x, b1.y + 0.18, b1.z);
+          iArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+    }
+    g.add(
+      mkMesh(swPos, swIdx, new T.MeshLambertMaterial({ color: '#4e565e', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })),
+      mkMesh(kerbRPos, kerbRIdx, new T.MeshLambertMaterial({ color: '#d32f2f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })),
+      mkMesh(kerbWPos, kerbWIdx, new T.MeshLambertMaterial({ color: '#eceff1', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })),
+    );
     g.add(chaosG);
 
     // 360° 八卦山城環景天際線筒（半徑擴大至 440 完整包覆 1,540m 賽道）
@@ -780,81 +851,93 @@ window.Q = window.Q || {};
     return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, shopZoneVis };
   }
 
-  // 建立八大潮店賽道互動機關的 3D 地面光帶與龍門視覺（低 Draw Call）
+  // 建立貼合路面曲率（每 1.5m 採樣）的條帶幾何，徹底避免剛性平板在彎道／坡道穿模或懸空
+  function buildCurvedStripGeo(T, sCenter, len, l0, l1, yLift = 0.075, stepM = 1.5) {
+    const pos = [], idx = [];
+    const steps = Math.max(2, Math.round(len / stepM));
+    for (let i = 0; i <= steps; i++) {
+      const ss = sCenter - len / 2 + len * (i / steps);
+      const a = Q.trackPt(ss, l0), b = Q.trackPt(ss, l1);
+      pos.push(a.x, a.y + yLift, a.z, b.x, b.y + yLift, b.z);
+      if (i) { const o = i * 2 - 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // 建立八大潮店賽道互動機關的貼地曲率光帶與完整有柱光門視覺（零浮空、零穿模）
   function buildShopZones3D(T) {
     const g = new T.Group();
     g.name = 'ShopZones3D';
     const HW = Q.TRACK.w / 2;
     let fortuneL = null, fortuneR = null;
     const bassBars = [];
-    const glowMat = (color, opacity = 0.52) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    const postM = new T.MeshLambertMaterial({ color: '#222b33' });
+    const glowMat = (color, opacity = 0.56) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    const addArchFrame = (s, l0, l1, h, color) => {
+      const pm = Q.trackPt(s, (l0 + l1) / 2);
+      const ag = new T.Group();
+      ag.position.set(pm.x, pm.y, pm.z);
+      ag.rotation.y = pm.h;
+      const w = Math.abs(l1 - l0);
+      for (const sx of [-1, 1]) {
+        const post = new T.Mesh(new T.BoxGeometry(0.42, h, 0.42), postM);
+        post.position.set(sx * (w / 2 + 0.15), h / 2, 0);
+        const strip = new T.Mesh(new T.BoxGeometry(0.16, h * 0.85, 0.48), new T.MeshBasicMaterial({ color }));
+        strip.position.set(sx * (w / 2 + 0.15), h / 2, 0);
+        ag.add(post, strip);
+      }
+      const bar = new T.Mesh(new T.BoxGeometry(w + 0.72, 0.52, 0.52), new T.MeshBasicMaterial({ color }));
+      bar.position.set(0, h, 0);
+      ag.add(bar);
+      g.add(ag);
+      return bar.material;
+    };
     for (const z of Q.TRACK.shopZones || []) {
-      const p = Q.trackPt(z.s, 0);
-      const zg = new T.Group();
-      zg.position.set(p.x, p.y, p.z);
-      zg.rotation.y = p.h;
-      const laneW = z.side === 0 ? HW * 0.85 : HW * 0.72;
-      const cx = z.side * (HW * 0.48);
+      const laneW = z.side === 0 ? HW * 0.88 : HW * 0.76;
+      const lCenter = z.side * (HW * 0.48);
+      const l0 = lCenter - laneW / 2, l1 = lCenter + laneW / 2;
       if (z.id === 'fortune') {
-        // 左右雙色八卦吉凶光門（update() 每 6 秒輪替金吉／紫煞）
         const mkGate = (sx) => {
-          const mat = glowMat('#ffd54f', 0.36);
-          const arch = new T.Mesh(new T.BoxGeometry(laneW, 0.28, 0.55), mat);
-          arch.position.set(sx * (HW * 0.48), 5.6, 0);
-          const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len * 0.7).rotateX(-PI / 2), mat);
-          pad.position.set(sx * (HW * 0.48), 0.08, 0);
-          zg.add(arch, pad);
-          return mat;
+          const gl0 = sx > 0 ? 0.35 : -(HW - 0.35);
+          const gl1 = sx > 0 ? (HW - 0.35) : -0.35;
+          const barMat = addArchFrame(z.s, gl0, gl1, 5.6, '#ffd54f');
+          const padMat = glowMat('#ffd54f', 0.42);
+          g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len * 0.82, gl0, gl1, 0.08), padMat));
+          return { barMat, padMat };
         };
         fortuneL = mkGate(1);
         fortuneR = mkGate(-1);
       } else if (z.id === 'steam') {
-        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#fff3e0', 0.44));
-        pad.position.set(cx, 0.08, 0);
-        zg.add(pad);
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#fff3e0', 0.48)));
+        addArchFrame(z.s, l0, l1, 5.0, '#ff8a65');
       } else if (z.id === 'tofu') {
-        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#ffb74d', 0.48));
-        pad.position.set(cx, 0.08, 0);
-        zg.add(pad);
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#ffb74d', 0.52)));
+        addArchFrame(z.s, l0, l1, 4.8, '#ffca28');
       } else if (z.id === 'ai') {
-        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#00e5ff', 0.42));
-        pad.position.set(cx, 0.08, 0);
-        const rail = new T.Mesh(new T.PlaneGeometry(0.45, z.len).rotateX(-PI / 2), glowMat('#b388ff', 0.85));
-        rail.position.set(cx, 0.1, 0);
-        zg.add(pad, rail);
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#00e5ff', 0.44)));
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, lCenter - 0.3, lCenter + 0.3, 0.095), glowMat('#b388ff', 0.88)));
+        addArchFrame(z.s - z.len * 0.42, l0, l1, 5.2, '#00e5ff');
       } else if (z.id === 'express') {
-        // 測速龍門
-        const postM = new T.MeshLambertMaterial({ color: '#263238' });
-        for (const sx of [-1, 1]) {
-          const post = new T.Mesh(new T.BoxGeometry(0.45, 6.2, 0.45), postM);
-          post.position.set(sx * (HW + 0.8), 3.1, 0);
-          zg.add(post);
-        }
-        const bar = new T.Mesh(new T.BoxGeometry(HW * 2 + 2.0, 0.65, 0.5), new T.MeshBasicMaterial({ color: '#00e676' }));
-        bar.position.set(0, 6.1, 0);
-        const line = new T.Mesh(new T.PlaneGeometry(HW * 1.9, 1.4).rotateX(-PI / 2), glowMat('#00e676', 0.5));
-        line.position.set(0, 0.08, 0);
-        zg.add(bar, line);
+        addArchFrame(z.s, -HW - 0.4, HW + 0.4, 6.0, '#00e676');
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, 3.2, -HW + 0.3, HW - 0.3, 0.085), glowMat('#00e676', 0.56)));
       } else if (z.id === 'pub') {
-        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#ff6e40', 0.46));
-        pad.position.set(cx, 0.08, 0);
-        zg.add(pad);
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.085), glowMat('#ff6e40', 0.50)));
+        addArchFrame(z.s, l0, l1, 5.0, '#ff6e40');
       } else if (z.id === 'wrap') {
-        const arch = new T.Mesh(new T.BoxGeometry(laneW + 0.8, 0.45, 0.45), new T.MeshBasicMaterial({ color: '#18ffff' }));
-        arch.position.set(cx, 5.2, 0);
-        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#18ffff', 0.4));
-        pad.position.set(cx, 0.08, 0);
-        zg.add(arch, pad);
+        addArchFrame(z.s, l0, l1, 5.4, '#18ffff');
+        g.add(new T.Mesh(buildCurvedStripGeo(T, z.s, z.len, l0, l1, 0.08), glowMat('#18ffff', 0.46)));
       } else if (z.id === 'bass') {
+        addArchFrame(z.s, l0, l1, 5.4, '#e040fb');
         for (let k = -2; k <= 2; k++) {
-          const bm = glowMat('#e040fb', 0.45);
-          const strip = new T.Mesh(new T.PlaneGeometry(laneW, 1.5).rotateX(-PI / 2), bm);
-          strip.position.set(cx, 0.09, k * 3.8);
-          zg.add(strip);
+          const bm = glowMat('#e040fb', 0.5);
+          g.add(new T.Mesh(buildCurvedStripGeo(T, z.s + k * 3.8, 1.8, l0, l1, 0.09), bm));
           bassBars.push({ mat: bm, phase: k * 0.9 });
         }
       }
-      g.add(zg);
     }
     return { group: g, fortuneL, fortuneR, bassBars };
   }
@@ -950,14 +1033,14 @@ window.Q = window.Q || {};
         const u = side * (half - 0.35);
         face(12, 0xe4e0d8, at(u, 0, -depth), at(u, 0, -0.08), at(u, top, -0.08), at(u, top, -depth));
         face(13, trim, at(u, top - 0.48, -depth), at(u, top - 0.48, 0), at(u, top, 0), at(u, top, -depth));
-        face(13, 0x8f9296, at(u, -7, -depth), at(u, -7, 0.5), at(u, 0.06, 0.5), at(u, 0.06, -depth));
+        face(13, 0x525a62, at(u, -7, -depth), at(u, -7, 0.5), at(u, 0.06, 0.5), at(u, 0.06, -depth));
       }
       const b = half - 0.35;
       face(12, 0xd4d0c8, at(-b, 0, -depth), at(b, 0, -depth), at(b, top, -depth), at(-b, top, -depth));
       face(13, trim, at(-b, top - 0.48, -depth), at(b, top - 0.48, -depth), at(b, top, -depth), at(-b, top, -depth));
-      face(13, 0x888c92, at(-b, -7, 0.5), at(b, -7, 0.5), at(b, 0.06, 0.5), at(-b, 0.06, 0.5));
-      face(13, 0xb2b6bc, at(-b, 0.06, -depth), at(b, 0.06, -depth), at(b, 0.06, 0.5), at(-b, 0.06, 0.5));
-      face(13, 0x888c92, at(-b, -7, -depth), at(b, -7, -depth), at(b, 0, -depth), at(-b, 0, -depth));
+      face(13, 0x4e565e, at(-b, -7, 0.5), at(b, -7, 0.5), at(b, 0.06, 0.5), at(-b, 0.06, 0.5));
+      face(13, 0x626b73, at(-b, 0.06, -depth), at(b, 0.06, -depth), at(b, 0.06, 0.5), at(-b, 0.06, 0.5));
+      face(13, 0x4e565e, at(-b, -7, -depth), at(b, -7, -depth), at(b, 0, -depth), at(-b, 0, -depth));
     }
     const geo = new T.BufferGeometry();
     for (const [name, arr, size] of [['position', pos, 3], ['uv', uv, 2], ['color', color, 3]])
@@ -1166,8 +1249,16 @@ window.Q = window.Q || {};
       sv.group.visible = !!st.cx && !inOffice;
       if (sv.group.visible) {
         const luckyLeft = Math.floor(st.t / 6) % 2 === 1;
-        if (sv.fortuneL) sv.fortuneL.color.setHex(luckyLeft ? 0xffd54f : 0x7c4dff);
-        if (sv.fortuneR) sv.fortuneR.color.setHex(luckyLeft ? 0x7c4dff : 0xffd54f);
+        if (sv.fortuneL) {
+          const hexL = luckyLeft ? 0xffd54f : 0x7c4dff;
+          sv.fortuneL.barMat.color.setHex(hexL);
+          sv.fortuneL.padMat.color.setHex(hexL);
+        }
+        if (sv.fortuneR) {
+          const hexR = luckyLeft ? 0x7c4dff : 0xffd54f;
+          sv.fortuneR.barMat.color.setHex(hexR);
+          sv.fortuneR.padMat.color.setHex(hexR);
+        }
         for (const bb of sv.bassBars) bb.mat.opacity = 0.25 + 0.35 * Math.max(0, S(t * 10 - bb.phase));
       }
     }
@@ -1218,15 +1309,20 @@ window.Q = window.Q || {};
         const x = -10 + Math.cos(a) * cl.rad, z = 10 + Math.sin(a) * cl.rad;
         scn = pushInst(S_.scenM, scAttr, scn, MAX_SCEN, SCEN_COLS, SCEN_ROWS, SC.cloud, x, cl.y, z, cl.size, cl.size * 0.62, bYaw, false, 0);
       }
-      // 真 3D 遠空星鴻飛艇沿賽道高空橢圓航線巡航
+      // 2.2x 巨型星鴻旗艦飛船：低空 30~35m 黃金視野 8 字航線巡航＋探照燈擺動＋實況天氣看板
       const leader = st.fighters.find((f) => !f.gone && f.rank === 1) || st.fighters[0];
-      updateBlimpBanner(S_, leader ? leader.c : 0);
-      const air = S_.world.airship.group;
-      const ba = t * 0.085;
-      const bx = -10 + Math.cos(ba) * 145, bz = 18 + Math.sin(ba) * 115;
-      const bx2 = -10 + Math.cos(ba + 0.05) * 145, bz2 = 18 + Math.sin(ba + 0.05) * 115;
-      air.position.set(bx, 66 + S(t * 0.8) * 3.5, bz);
+      const wKey = Q.kartWeather ? Q.kartWeather(me?.prog || 0) : 'sunny';
+      updateBlimpBanner(S_, leader ? leader.c : 0, wKey);
+      const airObj = S_.world.airship;
+      const air = airObj.group;
+      const ba = t * 0.14;
+      const bx = -12 + Math.sin(ba) * 118, bz = 14 + Math.sin(ba * 2) * 78;
+      const bx2 = -12 + Math.sin(ba + 0.06) * 118, bz2 = 14 + Math.sin((ba + 0.06) * 2) * 78;
+      air.position.set(bx, 33 + S(t * 0.9) * 2.6, bz);
       air.rotation.y = Math.atan2(bx2 - bx, bz2 - bz);
+      if (airObj.searchL) { airObj.searchL.rotation.z = S(t * 1.1) * 0.36; airObj.searchL.rotation.x = Cs(t * 0.8) * 0.28; }
+      if (airObj.searchR) { airObj.searchR.rotation.z = -S(t * 0.95 + 1.2) * 0.38; airObj.searchR.rotation.x = -Cs(t * 0.7 + 0.8) * 0.25; }
+      if (airObj.beacon) airObj.beacon.visible = S(t * 8) > 0;
 
       // 2. 民生地下道上方「台鐵火車跨線橋」動態列車
       const up = S_.world.upPt, bh = up.h + PI / 2;
