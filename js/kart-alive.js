@@ -45,24 +45,24 @@ window.Q = window.Q || {};
   ];
   const JEREMY_SHOPS = SHOP_DEFS.slice(0, 8).map((d) => d.t);
 
-  // ===== 1. 空間音樂與都卜勒混音引擎（嚴格最多 3 音軌）=====
+  // ===== 1. 4x 空間音樂、雙振盪器厚實音色、BGM 智慧閃避與都卜勒混音引擎（嚴格最多 3 音軌）=====
   const MAX_VOICES = 3;
   const THEMES = {
-    wen:  { wave: 'triangle', step: 0.22, gain: 0.055, notes: [523, 659, 784, 1046, 784, 659, 988, 0] },
-    niu:  { wave: 'sawtooth', step: 0.20, gain: 0.042, notes: [392, 440, 494, 587, 494, 440, 392, 330] },
-    geng: { wave: 'sine',     step: 0.28, gain: 0.060, notes: [294, 0, 294, 0, 440, 523, 392, 0] },
-    xin:  { wave: 'square',   step: 0.16, gain: 0.032, notes: [659, 0, 659, 784, 0, 880, 0, 523] },
-    xian: { wave: 'triangle', step: 0.24, gain: 0.060, notes: [587, 440, 392, 0, 523, 659, 0, 0] },
-    ami:  { wave: 'sine',     step: 0.34, gain: 0.050, notes: [262, 330, 392, 0, 247, 330, 0, 0] },
-    jing: { wave: 'square',   step: 0.12, gain: 0.028, notes: [988, 0, 1175, 0, 988, 1319, 0, 0] },
-    kai:  { wave: 'sawtooth', step: 0.30, gain: 0.040, notes: [196, 233, 294, 0, 196, 0, 311, 294] },
-    qi:   { wave: 'sawtooth', step: 0.15, gain: 0.038, notes: [110, 220, 165, 220, 110, 330, 220, 196] },
-    jiao:   { wave: 'sawtooth', step: 0.18, gain: 0.050, notes: [587, 659, 784, 659, 880, 784, 659, 0] },
-    boar:   { wave: 'triangle', step: 0.16, gain: 0.055, notes: [130, 110, 146, 0, 123, 98, 138, 0] },
-    walker: { wave: 'square',   step: 0.14, gain: 0.026, notes: [180, 0, 150, 0, 180, 0, 140, 0] },
-    garbage:     { wave: 'sine',     step: 0.24, gain: 0.075, notes: [659, 587, 523, 587, 659, 659, 659, 0, 587, 587, 587, 0, 659, 784, 784, 0] },
-    campaign:    { wave: 'sawtooth', step: 0.22, gain: 0.048, notes: [440, 554, 659, 0, 659, 554, 440, 0] },
-    firecracker: { wave: 'square',   step: 0.08, gain: 0.042, notes: [220, 980, 180, 1120, 0, 880, 150, 1340] },
+    wen:  { wave: 'triangle', step: 0.22, gain: 0.20, notes: [523, 659, 784, 1046, 784, 659, 988, 0] },
+    niu:  { wave: 'sawtooth', step: 0.20, gain: 0.16, notes: [392, 440, 494, 587, 494, 440, 392, 330] },
+    geng: { wave: 'sine',     step: 0.28, gain: 0.21, notes: [294, 0, 294, 0, 440, 523, 392, 0] },
+    xin:  { wave: 'square',   step: 0.16, gain: 0.12, notes: [659, 0, 659, 784, 0, 880, 0, 523] },
+    xian: { wave: 'triangle', step: 0.24, gain: 0.21, notes: [587, 440, 392, 0, 523, 659, 0, 0] },
+    ami:  { wave: 'sine',     step: 0.34, gain: 0.18, notes: [262, 330, 392, 0, 247, 330, 0, 0] },
+    jing: { wave: 'square',   step: 0.12, gain: 0.11, notes: [988, 0, 1175, 0, 988, 1319, 0, 0] },
+    kai:  { wave: 'sawtooth', step: 0.30, gain: 0.15, notes: [196, 233, 294, 0, 196, 0, 311, 294] },
+    qi:   { wave: 'sawtooth', step: 0.15, gain: 0.15, notes: [110, 220, 165, 220, 110, 330, 220, 196] },
+    jiao:   { wave: 'sawtooth', step: 0.18, gain: 0.19, notes: [587, 659, 784, 659, 880, 784, 659, 0] },
+    boar:   { wave: 'triangle', step: 0.16, gain: 0.20, notes: [130, 110, 146, 0, 123, 98, 138, 0] },
+    walker: { wave: 'square',   step: 0.14, gain: 0.11, notes: [180, 0, 150, 0, 180, 0, 140, 0] },
+    garbage:     { wave: 'sine',     step: 0.24, gain: 0.22, notes: [659, 587, 523, 587, 659, 659, 659, 0, 587, 587, 587, 0, 659, 784, 784, 0] },
+    campaign:    { wave: 'sawtooth', step: 0.22, gain: 0.17, notes: [440, 554, 659, 0, 659, 554, 440, 0] },
+    firecracker: { wave: 'square',   step: 0.08, gain: 0.15, notes: [220, 980, 180, 1120, 0, 880, 150, 1340] },
   };
 
   let voices = new Map();
@@ -213,7 +213,7 @@ window.Q = window.Q || {};
 
     const step = Math.min(1, Math.max(0, dt) / 0.55);
     const inTunnel = !!(me && Q.kartZone?.(me.prog) === 'tunnel');
-    const duckMul = duck ? 0.73 : 1.0;
+    const duckMul = duck ? 0.56 : 1.0;
     ducked = !!duck;
     const now = ac.currentTime;
     for (const k of ['street', 'rush', 'final']) {
@@ -240,11 +240,12 @@ window.Q = window.Q || {};
     const id = Q.CHARS[f.c]?.id;
     return THEMES[id] ? id : 'wen';
   }
+  let loudestSlot = -1;
   function dropVoice(id) {
     const v = voices.get(id);
     if (!v) return;
-    try { v.osc.stop(); } catch {}
-    try { v.osc.disconnect(); v.filter.disconnect(); v.panner.disconnect(); v.gain.disconnect(); } catch {}
+    try { v.osc.stop(); v.sub?.stop(); } catch {}
+    try { v.osc.disconnect(); v.sub?.disconnect(); v.subGain?.disconnect(); v.filter.disconnect(); v.panner.disconnect(); v.gain.disconnect(); } catch {}
     voices.delete(id);
   }
   function stopAudio(releaseBuffers = false) {
@@ -267,16 +268,24 @@ window.Q = window.Q || {};
     const osc = ac.createOscillator();
     osc.type = th.wave;
     osc.frequency.value = 0.01;
+    const sub = ac.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.value = 0.01;
+    const subGain = ac.createGain();
+    subGain.gain.value = 0.48;
     const filter = ac.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 2600;
+    filter.frequency.value = 3400;
     const panner = ac.createStereoPanner ? ac.createStereoPanner() : null;
     const gain = ac.createGain();
     gain.gain.value = 0.0001;
-    if (panner) osc.connect(filter).connect(panner).connect(gain).connect(sfxBus);
-    else osc.connect(filter).connect(gain).connect(sfxBus);
+    osc.connect(filter);
+    sub.connect(subGain).connect(filter);
+    if (panner) filter.connect(panner).connect(gain).connect(sfxBus);
+    else filter.connect(gain).connect(sfxBus);
     osc.start();
-    v = { osc, filter, panner: panner || { pan: { value: 0 }, disconnect() {} }, gain, theme: themeKey, idx: 0, acc: 0, prevDist: null };
+    sub.start();
+    v = { osc, sub, subGain, filter, panner: panner || { pan: { value: 0 }, disconnect() {} }, gain, theme: themeKey, idx: 0, acc: 0, prevDist: null };
     voices.set(id, v);
     return v;
   }
@@ -290,7 +299,7 @@ window.Q = window.Q || {};
     }
     const { ac, sfxBus, bus, vol } = busInfo;
     if (ac.state !== 'running') return;
-    const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+    const refX = me ? me.x : cam.position.x, refY = me ? (me.y || 0) : cam.position.y, refZ = me ? me.z : cam.position.z;
     let rightX = -Math.cos(cam.rotation.y || 0), rightZ = -Math.sin(cam.rotation.y || 0);
     if (cam.matrixWorld?.elements) {
       rightX = cam.matrixWorld.elements[0];
@@ -299,16 +308,16 @@ window.Q = window.Q || {};
     const carCands = [];
     for (const f of st.fighters) {
       if (f.gone || f.fin || (me && f.slot === me.slot)) continue;
-      const d = Math.hypot(f.x - cx, (f.y || 0) - cy, f.z - cz);
-      if (d < 28) carCands.push({ id: 'car:' + f.slot, x: f.x, z: f.z, d, maxD: 28, theme: themeForCar(f), zone: Q.kartZone?.(f.prog) });
+      const d = Math.hypot(f.x - refX, (f.y || 0) - refY, f.z - refZ);
+      if (d < 42) carCands.push({ id: 'car:' + f.slot, slot: f.slot, x: f.x, z: f.z, d, maxD: 42, theme: themeForCar(f), zone: Q.kartZone?.(f.prog) });
     }
     carCands.sort((a, b) => a.d - b.d);
 
     const evCands = [];
     for (const e of st.cx.ev || []) {
       if (!THEMES[e.k] || st.t < e.t0 - 1.5) continue;
-      const d = Math.hypot(e.x - cx, (e.y || 0) - cy, e.z - cz);
-      if (d < 32) evCands.push({ id: 'ev:' + e.id, x: e.x, z: e.z, d, maxD: 32, theme: e.k, zone: Q.kartZone?.(e.s) });
+      const d = Math.hypot(e.x - refX, (e.y || 0) - refY, e.z - refZ);
+      if (d < 46) evCands.push({ id: 'ev:' + e.id, slot: -1, x: e.x, z: e.z, d, maxD: 46, theme: e.k, zone: Q.kartZone?.(e.s) });
     }
     evCands.sort((a, b) => a.d - b.d);
 
@@ -318,21 +327,23 @@ window.Q = window.Q || {};
 
     const now = ac.currentTime;
     const inTunnel = me && Q.kartZone?.(me.prog) === 'tunnel';
-    let duck = false;
+    let duck = false, bestCarD = 1e9;
+    loudestSlot = -1;
     for (const p of picked) {
       const v = ensureVoice(ac, sfxBus, p.id, p.theme);
       const th = THEMES[p.theme];
       const atten = Math.max(0, 1 - p.d / p.maxD);
-      const level = th.gain * atten * atten * (vol.sfx / 100);
-      if (atten > 0.35 && (p.theme === 'garbage' || p.theme === 'campaign' || p.theme === 'jiao' || p.theme === 'firecracker')) duck = true;
-      const pan = Math.max(-1, Math.min(1, ((p.x - cx) * rightX + (p.z - cz) * rightZ) / Math.max(4, p.d)));
+      const level = th.gain * Math.pow(atten, 1.25) * (vol.sfx / 100);
+      if (p.d < 14) duck = true;
+      if (p.slot >= 0 && p.d < 22 && p.d < bestCarD) { bestCarD = p.d; loudestSlot = p.slot; }
+      const pan = Math.max(-1, Math.min(1, ((p.x - refX) * rightX + (p.z - refZ) * rightZ) / Math.max(3, p.d)));
       if (v.panner.pan) v.panner.pan.value = pan;
-      v.filter.frequency.value = inTunnel || p.zone === 'tunnel' ? 980 : 2800;
-      v.filter.Q.value = inTunnel || p.zone === 'tunnel' ? 4.5 : 0.8;
+      v.filter.frequency.value = inTunnel || p.zone === 'tunnel' ? 1100 : 3400;
+      v.filter.Q.value = inTunnel || p.zone === 'tunnel' ? 4.2 : 0.9;
       let doppler = 1;
       if (v.prevDist != null && dt > 0.004) {
         const radial = (v.prevDist - p.d) / dt;
-        doppler = Math.max(0.84, Math.min(1.18, 1 + radial * 0.008));
+        doppler = Math.max(0.82, Math.min(1.22, 1 + radial * 0.01));
       }
       v.prevDist = p.d;
       v.acc += dt;
@@ -340,6 +351,7 @@ window.Q = window.Q || {};
       const hz = th.notes[v.idx];
       if (hz > 0 && level > 0.001) {
         v.osc.frequency.setTargetAtTime(hz * doppler, now, 0.02);
+        v.sub.frequency.setTargetAtTime(hz * doppler * 0.5, now, 0.02);
         v.gain.gain.setTargetAtTime(level, now, 0.03);
       } else {
         v.gain.gain.setTargetAtTime(0.0001, now, 0.02);
@@ -1005,7 +1017,36 @@ window.Q = window.Q || {};
     // 5. 可重繪的天空漸層 CanvasTexture（只在氣候切換時重繪，平常零成本）
     const skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 128;
     const skyTex = new T.CanvasTexture(skyCv); skyTex.encoding = T.sRGBEncoding;
-    return { group: g, points, pGeo, pMat, boltPool, skyCv, skyTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
+    // 6. 警察紅藍爆閃光錐＋雷射測速線池（最多 2 組）
+    const copPool = [0, 1].map(() => {
+      const cg = new T.Group();
+      const redM = new T.MeshBasicMaterial({ color: '#ff1744', transparent: true, opacity: 0.34, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false });
+      const bluM = new T.MeshBasicMaterial({ color: '#2979ff', transparent: true, opacity: 0.34, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false });
+      const cGeo = new T.ConeGeometry(4.2, 8.5, 10, 1, true);
+      const redCone = new T.Mesh(cGeo, redM); redCone.position.set(-0.9, 4.4, 0);
+      const bluCone = new T.Mesh(cGeo, bluM); bluCone.position.set(0.9, 4.4, 0);
+      const laser = new T.Mesh(new T.PlaneGeometry(Q.TRACK.w * 0.96, 0.36).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#ff1744', transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }));
+      laser.position.set(0, 0.14, 0);
+      cg.add(redCone, bluCone, laser);
+      cg.visible = false;
+      g.add(cg);
+      return { cg, redCone, bluCone, laser };
+    });
+    // 7. 三寶預警方向燈箭頭帶（最多 2 組）
+    const warnCv = document.createElement('canvas'); warnCv.width = 512; warnCv.height = 96;
+    const wg = warnCv.getContext('2d');
+    wg.fillStyle = '#332000'; wg.fillRect(0, 0, 512, 96);
+    wg.strokeStyle = '#ffab00'; wg.lineWidth = 6; wg.strokeRect(3, 3, 506, 90);
+    wg.fillStyle = '#ffd54f'; wg.font = '900 44px "Microsoft JhengHei", sans-serif'; wg.textAlign = 'center'; wg.textBaseline = 'middle';
+    wg.fillText('>>> 三寶切入！ >>>', 256, 48);
+    const warnTex = new T.CanvasTexture(warnCv); warnTex.encoding = T.sRGBEncoding;
+    const sbPool = [0, 1].map(() => {
+      const m = new T.Mesh(new T.PlaneGeometry(Q.TRACK.w * 0.85, 2.2).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: warnTex, transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }));
+      m.visible = false;
+      g.add(m);
+      return m;
+    });
+    return { group: g, points, pGeo, pMat, boltPool, copPool, sbPool, skyCv, skyTex, warnTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
   }
   function paintSky(wv, key) {
     const pal = WEATHER_PAL[key] || WEATHER_PAL.sunny;
@@ -1601,6 +1642,40 @@ window.Q = window.Q || {};
         }
       }
       for (const b of st.cx.bags || []) pushProp(PR.bag, b.x, b.y, b.z, 1.65, 1.65);
+      // 警察紅藍爆閃光錐＋橫跨車道紅色雷射測速線
+      const wv2 = S_.world.weatherVis;
+      if (wv2?.copPool) {
+        const cops = (st.cx.ev || []).filter((e) => e.k === 'police');
+        wv2.copPool.forEach((cp, i) => {
+          const e = cops[i];
+          if (!e) { cp.cg.visible = false; return; }
+          const pt = Q.trackPt(e.s, 0);
+          cp.cg.visible = true;
+          cp.cg.position.set(pt.x, pt.y, pt.z);
+          cp.cg.rotation.y = pt.h;
+          const flash = S(t * 20) > 0;
+          cp.redCone.visible = flash;
+          cp.bluCone.visible = !flash;
+          cp.laser.position.y = 0.14 + 0.03 * S(t * 14);
+        });
+      }
+      // 三寶預警期路面琥珀色方向燈警示帶
+      if (wv2?.sbPool) {
+        const sbs = (st.cx.ev || []).filter((e) => e.k === 'sanbao' && st.t < e.t0);
+        wv2.sbPool.forEach((sm, i) => {
+          const e = sbs[i];
+          if (!e || S(t * 18) < -0.25) { sm.visible = false; return; }
+          const pt = Q.trackPt(e.s, 0);
+          sm.visible = true;
+          sm.position.set(pt.x, pt.y + 0.13, pt.z);
+          sm.rotation.y = pt.h;
+        });
+      }
+      // 最響鄰近對手車旁跳動霓虹音浪光環（讓「聽見誰的車刷過去」視覺化）
+      if (loudestSlot >= 0) {
+        const rf = st.fighters.find((f) => f.slot === loudestSlot && !f.gone);
+        if (rf) pushProp(PR.fxBass, rf.x, rf.y + 2.55 + Math.abs(S(t * 14)) * 0.25, rf.z, 2.2, 2.2, false, S(t * 9) * 0.2);
+      }
     }
 
     S_.crowdM.count = cn; S_.crowdM.instanceMatrix.needsUpdate = true; cAttr.needsUpdate = true;

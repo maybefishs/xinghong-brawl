@@ -191,7 +191,7 @@ test('八大夥伴潮店（無重複星鴻社宅小店）、彎道騎樓紅磚�
   assert.ok(!ev3.some((e) => e.k === 'kbuddha'), '同一圈不重複觸發 kbuddha');
 });
 
-test('chaos 版本升為 V8，舊版客戶端被阻擋', () => {
+test('chaos 版本升為 V9，舊版客戶端被阻擋', () => {
   assert.equal(Q.chaos.V, 9);
   assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 8 }]));
   assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 9 }]));
@@ -370,4 +370,75 @@ test('094 賽道模型：第一圈路面上方沒有舊護欄／草坡，柏油�
   }
   assert.deepEqual(blocked.slice(0, 8), [], '路面上有東西擋著（共 ' + blocked.length + ' 點）');
   assert.deepEqual(holes.slice(0, 8), [], '柏油有破洞（共 ' + holes.length + ' 點）');
+});
+
+test('095 V9 台灣四段微氣候、騎樓遮雨、落雷、警察守法獎勵、蛇行三寶、尾流超車與 4 倍空間音訊', () => {
+  // 1. 四段氣候邊界
+  assert.equal(Q.kartWeather(40), 'sunny');
+  assert.equal(Q.kartWeather(360), 'snow');
+  assert.equal(Q.kartWeather(650), 'storm');
+  assert.equal(Q.kartWeather(1250), 'overcast');
+  assert.equal(Q.kartWeather(Q.trackPath.branch + 50), 'office');
+  // 2. 雪區黑冰微滑（山豬免疫）
+  {
+    const L = lab('kart', { at: 330, lat: -1.5, v: 14 });
+    assert.ok(L.run(2, K.U).some((e) => e.k === 'kice'));
+    const B = lab('boar', { at: 330, lat: -1.5, v: 14 });
+    assert.ok(!B.run(2, K.U).some((e) => e.k === 'kice'));
+  }
+  // 3. 雷雨積水水漂 vs 騎樓遮雨免疫
+  {
+    const L = lab('kart', { at: 552, lat: -2.6, v: 16 });
+    assert.ok(L.run(2, K.U).some((e) => e.k === 'ksplash'));
+    const D = lab('kart', { at: 610, lat: 7.4, v: 16 });
+    D.s.cx.weatherTest = 1;
+    assert.ok(!D.run(2, K.U).some((e) => e.k === 'ksplash'));
+  }
+  // 4. 確定性落雷：麻痺 / 擦邊充氮 / 嚇山豬
+  {
+    const L = lab('kart', { at: 650, lat: 0, v: 14 });
+    const p = Q.trackPt(650, 0);
+    L.s.cx.bolts = [{ id: 88, s: 650, lat: 0, x: p.x, y: p.y, z: p.z, born: 0, t0: 0, t1: 2, struck: false, hit: [], dep: 0 }];
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kthunder') && ev.some((e) => e.k === 'kzap') && L.f.hold > 0);
+    const N = lab('kart', { at: 655, lat: 0, v: 14 });
+    const pn = Q.trackPt(650, 0);
+    N.f.n = 0;
+    N.s.cx.bolts = [{ id: 89, s: 650, lat: 0, x: pn.x, y: pn.y, z: pn.z, born: 0, t0: 0, t1: 2, struck: false, hit: [], dep: 0 }];
+    assert.ok(N.run(2, K.U).some((e) => e.k === 'kvolt') && N.f.n >= 0.49);
+  }
+  // 5. 警察守法獎勵 kcop_ok
+  {
+    const lim = Q.KEVENTS.police.limit * Q.KART.vmax;
+    const L = lab('kart', { at: 100, lat: 0, v: lim - 3 });
+    L.s.cx.ev.push({ id: 77, k: 'police', s: 100, lat: 5, x: 0, y: 0, z: 0, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] });
+    assert.ok(L.run(2, K.U).some((e) => e.k === 'kcop_ok') && L.f.boost > 0);
+  }
+  // 6. 高速蛇行三寶（e.weave 向前推進且橫移）
+  {
+    const L = lab('kart', { at: 110, lat: 0, v: 10 });
+    const e = { k: 'sanbao', s: 110, side: 1, lat: 6, speed: 8.4, weave: 1, t0: 0, dep: 0, pass: [], id: 66 };
+    for (let i = 0; i < 20; i++) Q.chaos.sanbao(L.s, e);
+    assert.ok(e.s > 111 && e.lat < 4, '蛇行三寶應斜向前快速切入');
+  }
+  // 7. 尾流超車 kslipstream
+  {
+    const L = lab('kart', { at: 80, lat: 0, v: 16 });
+    const front = L.s.fighters.find((x) => x !== L.f);
+    const qp = Q.trackPt(88, 0);
+    Object.assign(front, { gone: false, fin: 0, x: qp.x, z: qp.z, y: qp.y, gy: qp.y, h: qp.h, ti: qp.i, prog: 88, v: 16 });
+    let hit = false;
+    for (let i = 0; i < 65; i++) {
+      const p0 = Q.trackPt(80, 0), p1 = Q.trackPt(88, 0);
+      Object.assign(L.f, { x: p0.x, z: p0.z, y: p0.y, gy: p0.y, prog: 80, v: 16 });
+      Object.assign(front, { x: p1.x, z: p1.z, y: p1.y, gy: p1.y, prog: 88, v: 16 });
+      if (L.run(1, K.U).some((e) => e.k === 'kslipstream')) { hit = true; break; }
+    }
+    assert.ok(hit && L.f.boost > 0, '緊跟前車應觸發 kslipstream');
+  }
+  // 8. 空間音樂 4 倍增益 & world3d.js 路由 kshop_* / 天氣事件
+  assert.ok(Q.kartAlive.THEMES.garbage.gain >= 0.2 && Q.kartAlive.THEMES.wen.gain >= 0.18);
+  const w3 = fs.readFileSync(path.join(root, 'js/world3d.js'), 'utf8');
+  assert.match(w3, /kshop_/, 'world3d.js 應轉送 kshop_* 事件至 kartFx');
+  for (const k of ['kcop_ok', 'kice', 'ksplash', 'kzap', 'kvolt', 'kslipstream']) assert.match(w3, new RegExp(k), 'KEV 應包含 ' + k);
 });

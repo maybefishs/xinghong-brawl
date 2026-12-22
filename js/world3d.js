@@ -2105,7 +2105,7 @@ window.Q = window.Q || {};
         else if (e.k === 'food') { if (st.t < e.t1) put('truck', '🚚', e.x, e.y, e.z, 4.2); }
         else if (e.k === 'gang') e.men.forEach((m, j) => put(j % 2 ? 'gang-2' : 'gang', '💪', m.x, m.y, m.z, 2.4));   // 兩種造型輪流
         else if (e.k === 'police') {
-          put('police', '🚓', e.x, e.y, e.z, 3.2);
+          put('police', '🚓', e.x, e.y, e.z, 3.8);
           const p = Q.trackPt(e.s - 16, (e.side || 1) * (Q.TRACK.w / 2 + 0.15));
           const limit = Math.round(E.limit * Q.KART.vmax * 3.6);
           put('sign-limit', `限速 ${limit}`, p.x, p.y + 0.4, p.z, 4.2, limit);

@@ -50,9 +50,9 @@ window.Q = window.Q || {};
   Q.KMOUNT = { at: [0.22, 0.72], lat: [-3.2, 0, 3.2], r: 1.8, respawn: 8, mounts: ['boar', 'walker', 'jiao'], time: { pad: 3, min: 12, max: 24 } };
   // 路邊膜拜的信徒：一圈幾個固定位置（左右輪流，路邊內側），神轎到了就起身離開，respawn 秒後換人回來
   Q.KPRAY = { at: [0.1, 0.36, 0.5, 0.86], lat: 5.6, r: 2.2, respawn: 12 };
-  // 導演硬限制
-  Q.KDIR = { tick: 0.5, quiet: 7, gcd: 6, live: 2, perLap: 3, perRace: 9, chainDepth: 2, chainPerMin: 4,
-    ahead: 26, foodMax: 8, foodTTL: 14, bagMax: 6, bagTTL: 3, stuck: 4, whistle: 25, near: [1.6, 3.6] };
+  // 導演硬限制（依 1,540m 賽道調優節奏）
+  Q.KDIR = { tick: 0.5, quiet: 4.5, gcd: 4.2, live: 3, perLap: 5, perRace: 15, chainDepth: 2, chainPerMin: 4,
+    ahead: 26, foodMax: 8, foodTTL: 14, bagMax: 6, bagTTL: 3, stuck: 4, whistle: 25, near: [1.6, 3.8] };
 
   const cx = (st) => st.cx;
   // mulberry32：狀態存在 st.cx.rs（整數），同種子同順序就同結果
@@ -265,10 +265,9 @@ window.Q = window.Q || {};
           f.boost = Math.max(f.boost, 1.45);
           fx(st, 'kbuddha', f, f.slot); log(st, { k: 'buddha', id: ++c.n, from: -1, dep: 0, who: f.slot });
         }
-        // 風景互動 3（V8）：八大夥伴潮店專屬賽道互動機關（確定性物理，每車每區冷卻 4 秒）
         this.stepShopZones(st, f, localNow, nNow, V);
-        // 台灣四段微氣候互動（V9）：雪地黑冰／雷雨積水（騎樓紅磚遮雨免疫）
         this.stepWeatherCar(st, f, localNow, nNow);
+        this.stepSlipstream(st, f, nNow);
       }
       this.stepWeatherBolts(st);
       c.food = c.food.filter((m) => st.t < m.t1);
@@ -293,6 +292,14 @@ window.Q = window.Q || {};
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
+    },
+    stepSlipstream(st, f, nNow) {
+      if (st.intro > 0 || f.v < 12 || f.fly) return;
+      const slp = cx(st).slp || (cx(st).slp = {}), k = f.slot;
+      if (st.t < (slp[k + 'c'] || 0)) return;
+      const hit = st.fighters.some((g) => g !== f && !g.gone && !g.fin && g.prog > f.prog + 3 && g.prog < f.prog + 13 && Math.abs(Q.trackNear(g.x, g.z, g.ti).lat - nNow.lat) < 2.1);
+      slp[k] = hit ? (slp[k] || 0) + DT : 0;
+      if (slp[k] >= 1.0) { slp[k] = 0; slp[k + 'c'] = st.t + 5; f.boost = Math.max(f.boost, 0.7); fx(st, 'kslipstream', f, f.slot); }
     },
     weatherMod(st, f) {
       const w = Q.kartWeather?.(f.prog);
@@ -446,7 +453,7 @@ window.Q = window.Q || {};
       if (c.ev.filter((e) => e.dep === 0).length >= D.live || c.used >= D.perRace) return;
       const lead = st.fighters.reduce((a, f) => (f.gone || f.fin ? a : Math.max(a, f.prog)), -1e9), lap = Q.trackLap(lead);
       if ((c.laps[lap] || 0) >= D.perLap) return;
-      const can = st.fighters.filter((f) => !f.gone && !f.fin).sort((a, b) => (c.caff[a.slot] ?? -1) - (c.caff[b.slot] ?? -1) || a.slot - b.slot);
+      const can = st.fighters.filter((f) => !f.gone && !f.fin).sort((a, b) => (a.cpu - b.cpu) || ((c.caff[a.slot] ?? -1) - (c.caff[b.slot] ?? -1)) || a.slot - b.slot);
       for (const f of can) {
         const kinds = Object.entries(Q.KEVENTS).filter(([k, E]) => E.pri > 0 && t >= (c.ccd[k] || 0) && !c.ev.some((e) => Q.KEVENTS[e.k].grp === E.grp));
         if (!kinds.length) return;
@@ -460,7 +467,7 @@ window.Q = window.Q || {};
         const local = s - (Q.trackLap(s) - 1) * Q.trackPath.L;
         if (!this.safe(s, (E.len || 10) + 6) || c.cross.some(p => local < p.s + 16 && local + (E.len || 0) > p.s - 16)) continue;
         // 依事件類型決定相對路肩橫向位置：全部避開 ±8.0m 護欄線
-        const latOff = k === 'police' ? HW() - 0.55
+        const latOff = k === 'police' ? HW() - 1.35
           : k === 'food' ? HW() - 0.15
           : k === 'campaign' ? HW() - 0.55
           : k === 'garbage' ? HW() - 0.65
@@ -470,7 +477,7 @@ window.Q = window.Q || {};
           : HW() + 0.7;
         const p = Q.trackPt(s, side * latOff);
         const e = { id: ++c.n, k, s, lat: side * latOff, x: p.x, y: p.y, z: p.z, h: p.h, born: t, t0: t + E.warn, t1: t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side, pass: [] };
-        if (k === 'sanbao') e.speed = (HW() + 0.7) / Math.max(1, Math.min(2.5, (s - f.prog) / Math.max(6, f.v) - E.warn));
+        if (k === 'sanbao') { e.speed = 8.4; e.weave = 1; }
         if (k === 'delivery') e.speed = 4.6;
         c.ev.push(e); c.ccd[k] = t + E.cd; c.gcdT = t + D.gcd; c.used++; c.laps[lap] = (c.laps[lap] || 0) + 1; c.caff[f.slot] = t;
         log(st, { k, id: e.id, from: -1, dep: 0, who: f.slot });
@@ -547,8 +554,10 @@ window.Q = window.Q || {};
       if (st.t < e.t0) return;
       const W = HW() + 0.75, R = 1.5;
       if (e.down) return this.pileup(st, e);
-      // s 固定，僅改道路法向座標，車頭不隨玩家位置偏轉。
-      e.lat -= e.side * (e.speed || 3.2) * DT;
+      // s 固定，僅改道路法向座標（導演生成 e.weave=1 時高速斜切並 S 型蛇行猶豫擺動）
+      const latSpd = e.weave ? (e.speed || 8.4) * (1 + 0.55 * Math.sin((st.t - e.t0) * 9.5)) : (e.speed || 3.2);
+      e.lat -= e.side * latSpd * DT;
+      if (e.weave) e.s += 5.2 * DT;
       const p = Q.trackPt(e.s, e.lat); e.x = p.x; e.y = p.y; e.z = p.z;
       if (Math.abs(e.lat) > W && Math.sign(e.lat) === -e.side) { e.t1 = st.t; return; }
       for (const f of st.fighters) {
@@ -602,7 +611,8 @@ window.Q = window.Q || {};
       for (const f of st.fighters) {
         if (f.gone || f.fin || e.pass.includes(f.slot) || f.prog < e.s - 2 || f.prog > e.s + E.len) continue;
         e.pass.push(f.slot);
-        if (f.v <= lim || f.kinv > 0) continue;   // 酒駕無敵：警察也攔不住
+        if (f.v <= lim) { if (f.v >= 8) { f.boost = Math.max(f.boost, 0.55); fx(st, 'kcop_ok', f, f.slot); } continue; }
+        if (f.kinv > 0) continue;   // 酒駕無敵：警察也攔不住
         if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); continue; }
         f.v = Math.min(f.v, 3); f.hold = E.stop; f.boost = 0; f.bolt = 0; fx(st, 'kcop', f, f.slot);
         log(st, { k: 'stop', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
