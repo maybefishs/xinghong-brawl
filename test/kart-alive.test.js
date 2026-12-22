@@ -303,7 +303,7 @@ test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="1222e"/, '更新 094 賽道／起跑主場／潮店互動後 data-av 應與版號同步為 1222e');
+  assert.match(html, /data-av="1222f"/, '更新 095 天氣／幾何／互動後 data-av 應與版號同步為 1222f');
 });
 
 test('092/093 三圈三首純電音重低音配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {

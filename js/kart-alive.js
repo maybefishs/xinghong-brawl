@@ -990,7 +990,13 @@ window.Q = window.Q || {};
     }
     const pGeo = new T.BufferGeometry();
     pGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    const pMat = new T.PointsMaterial({ color: '#ffffff', size: 0.52, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const pCv = document.createElement('canvas'); pCv.width = 32; pCv.height = 32;
+    const pg = pCv.getContext('2d');
+    const pGr = pg.createRadialGradient(16, 16, 1, 16, 16, 15);
+    pGr.addColorStop(0, 'rgba(255,255,255,1)'); pGr.addColorStop(0.55, 'rgba(255,255,255,0.65)'); pGr.addColorStop(1, 'rgba(255,255,255,0)');
+    pg.fillStyle = pGr; pg.fillRect(0, 0, 32, 32);
+    const pTex = new T.CanvasTexture(pCv);
+    const pMat = new T.PointsMaterial({ color: '#ffffff', map: pTex, size: 0.68, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
     const points = new T.Points(pGeo, pMat);
     points.frustumCulled = false;
     points.visible = false;
@@ -1046,7 +1052,7 @@ window.Q = window.Q || {};
       g.add(m);
       return m;
     });
-    return { group: g, points, pGeo, pMat, boltPool, copPool, sbPool, skyCv, skyTex, warnTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
+    return { group: g, points, pGeo, pMat, pTex, boltPool, copPool, sbPool, skyCv, skyTex, warnTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
   }
   function paintSky(wv, key) {
     const pal = WEATHER_PAL[key] || WEATHER_PAL.sunny;
@@ -1460,7 +1466,7 @@ window.Q = window.Q || {};
           wv.points.position.set(camX, Math.max(0, (me?.y || 0) - 2), camZ);
           const isSnow = wKeyNow === 'snow';
           wv.pMat.color.setHex(isSnow ? 0xffffff : 0xb3e5fc);
-          wv.pMat.size = isSnow ? 0.56 : 0.34;
+          wv.pMat.size = isSnow ? 0.72 : 0.42;
           wv.pMat.opacity = isSnow ? 0.88 : 0.65;
           const arr = wv.pGeo.attributes.position.array;
           const fall = isSnow ? 4.2 : 34.0;
@@ -1760,6 +1766,9 @@ window.Q = window.Q || {};
       state.crowdMat.dispose(); state.propMat.dispose(); state.scenMat.dispose(); state.signMat.dispose();
       state.crowdTex.dispose(); state.propTex.dispose(); state.scenTex.dispose(); state.signTex.dispose();
       state.streetTex.dispose();
+      state.world.weatherVis?.skyTex?.dispose();
+      state.world.weatherVis?.warnTex?.dispose();
+      state.world.weatherVis?.pTex?.dispose();
     } catch {}
     state.disposed = true;
     state = null;

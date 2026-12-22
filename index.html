@@ -10,12 +10,12 @@
 <!-- 12/11 載入加速：GitHub Pages 每個檔案常卡 8～12 秒才回應，圖片、音樂、程式改從 CDN 拿。12/21 起從 jsDelivr 換成 Cloudflare（jsDelivr 整包超過 50 MB 會隨機 403）：
      每一版上傳一份，網址開頭 v版號-（CI 推 main 時跑 tools/cdn_upload.py）。
      base 直接寫在 HTML：瀏覽器預先抓檔時就走 CDN，不會兩邊各抓一次；下面的程式在本機、版號對不上或 CDN 掛掉時改回自己站上 -->
-<base href="https://v1222e-xinghong-cdn.xinghong-brawl.workers.dev/" data-av="1222e">
-<link rel="manifest" href="app.webmanifest?v=1222e">
-<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1222e">
+<base href="https://v1222f-xinghong-cdn.xinghong-brawl.workers.dev/" data-av="1222f">
+<link rel="manifest" href="app.webmanifest?v=1222f">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png?v=1222f">
 <script>
 (function () {
-  var b = document.querySelector('base'), v = '?v=1222e'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  var b = document.querySelector('base'), v = '?v=1222f'.slice(3), here = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
   window.Q_ASSET_V = b.getAttribute('data-av') || v;
   var cdn = sessionStorage.cdnBase || /\.github\.io$/.test(location.hostname) && b.href.indexOf('//v' + v + '-') > 0 && b.href;   // cdnBase：本機測試跨網域用
   if (!cdn || sessionStorage.noCdn) { b.href = here; return; }
@@ -27,7 +27,7 @@
   }, true);
 })();
 </script>
-<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1222e">
+<link rel="stylesheet" crossorigin="anonymous" href="style.css?v=1222f">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -458,29 +458,29 @@
 <!-- 12/11：整個遊戲（從首頁開始）只做橫向；手機直拿時蓋住全部畫面，Android 點一下就自動轉 -->
 <div id="rotate" role="button" tabindex="0">請把手機轉成橫向<small>點這裡自動轉（iPhone 請直接把手機轉橫）</small></div>
 
-<script crossorigin="anonymous" src="js/mobile.js?v=1222e"></script>
+<script crossorigin="anonymous" src="js/mobile.js?v=1222f"></script>
 <!-- 第三方程式庫放自己站上（12/10：不再等 unpkg，離線快取也收得到） -->
 <script crossorigin="anonymous" src="vendor/three-r149.min.js"></script>
 <!-- 每次部署把所有 ?v= 換成新值（同一個），新首頁就一定搭新程式，不會混到快取的舊檔；美術／音訊版號獨立寫在 <base data-av="..."> -->
-<script crossorigin="anonymous" src="js/data.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/game.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/ai.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/kart-chaos.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/kart-powers.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/pop.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/pop-ai.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/sprites.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/poses.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/world3d.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/io.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/net.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/icons.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/chat.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/pop-view.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/achv.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/profile.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/main.js?v=1222e"></script>
-<script crossorigin="anonymous" src="js/meta.js?v=1222e"></script>
+<script crossorigin="anonymous" src="js/data.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/game.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/ai.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/kart-chaos.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/kart-powers.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/pop.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/pop-ai.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/sprites.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/poses_xiaogeng.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/poses.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/world3d.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/io.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/net.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/icons.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/chat.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/pop-view.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/achv.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/profile.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/main.js?v=1222f"></script>
+<script crossorigin="anonymous" src="js/meta.js?v=1222f"></script>
 </body>
 </html>
