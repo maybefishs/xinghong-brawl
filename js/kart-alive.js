@@ -473,7 +473,7 @@ window.Q = window.Q || {};
     const panoTex = new T.TextureLoader().load('art/kart/scene/pano_nb.webp' + q, (tx) => {
       tx.encoding = T.sRGBEncoding; tx.wrapS = T.RepeatWrapping; tx.repeat.set(2, 1); tx.needsUpdate = true;
     });
-    const panoGeo = new T.CylinderGeometry(330, 330, 135, 48, 1, true);
+    const panoGeo = new T.CylinderGeometry(440, 440, 165, 48, 1, true);
     const panoMat = new T.MeshBasicMaterial({ map: panoTex, side: T.BackSide, transparent: true, alphaTest: 0.04, fog: false, depthWrite: false });
     const panoMesh = new T.Mesh(panoGeo, panoMat);
     panoMesh.position.set(-32, 34, -18);

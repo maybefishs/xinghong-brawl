@@ -1576,7 +1576,7 @@ window.Q = window.Q || {};
       sky.addColorStop(0,'#71b7dc'); sky.addColorStop(.67,'#c9e7ed'); sky.addColorStop(1,'#f5e5c7');
       g.fillStyle=sky; g.fillRect(0,0,4,256);
     });
-    s.fog=new T.Fog('#cfdfdb',84,360);
+    s.fog=new T.Fog('#cfdfdb',96,430);
     const hemi=new T.HemisphereLight('#fff9ea','#666e64',1.10), sun=new T.DirectionalLight('#fff0d7',1.0);
     sun.position.set(-42,70,62); s.add(hemi,sun);
     const scale=Q.TRACK.scale, place=(obj,x,y,z) => { obj.position.set(x*scale,z*scale,-y*scale); s.add(obj); return obj; };

@@ -803,7 +803,7 @@ console.log('qi ok');
   const s = Q.newChapter(team, 0, {}), m = {}, x0 = s.fighters.map((f) => f.x);
   assert(s.kart && s.fighters.length === KC.n && new Set(s.fighters.map((f) => f.c)).size === KC.n && !s.fighters.some((f) => f.c === Q.KAI), 'six karts, no 凱哥');
   let walls = 0, maxLat = 0;
-  for (let i = 0; i < 60 * 200 && !s.over; i++) {
+  for (let i = 0; i < 60 * 360 && !s.over; i++) {
     const inp = {}; for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
     Q.step(s, inp);
     if (s.intro > 0) assert(s.fighters.every((f, j) => f.x === x0[j]), 'frozen during countdown');
@@ -813,7 +813,7 @@ console.log('qi ok');
     for (const f of s.fighters) maxLat = Math.max(maxLat, Math.abs(Q.trackNear(f.x, f.z, f.ti).lat));
   }
   assert(s.over && s.fighters.every((f) => f.fin > 0 || f.prog > Q.trackPath.finish - .2 * Q.trackPath.L), 'everyone (nearly) finishes: t=' + s.t.toFixed(1));   // 道具、互撞會拉開差距：自己隊跑完 2 秒就收，後面的可能差一點點
-  assert(s.t > 85 && s.t < 190, 'race length ' + s.t.toFixed(1));   // 2026-12-20 極速 24 → 20（玩家要求全部放慢、看得清楚）
+  assert(s.t > 140 && s.t < 320, 'race length ' + s.t.toFixed(1));   // 2026-12-22 單圈加長至 ~1,530m（極速 20）
   assert(walls <= 7 && maxLat < HW + KC.wall + 0.1, 'AI stays on track: walls ' + walls + ' maxLat ' + maxLat.toFixed(1));   // 2026-12-10 實測 30 個種子：6 台三圈共擦牆 2～6 次（原本 ≤3 只是剛好碰到好種子）；不出界由 maxLat 把關
   assert(s.fighters.map((f) => f.place).sort().join() === '1,2,3,4,5,6', 'unique places');
   const cr = Q.carryOut(s), me = s.fighters.find((f) => f.slot === 0), H = Q.hpMax(me);
@@ -822,7 +822,7 @@ console.log('qi ok');
   assert(!pz.fighters.some((f) => f.shield) && JSON.stringify(cr2.sh) === JSON.stringify(cr.sh), 'shield passes through puzzle');
   assert(bo.fighters.filter((f) => f.team === 0).every((f) => (f.shield || 0) === (cr.sh[f.slot] || 0)), 'boss gets place shield');
   const b = Q.newChapter([{ slot: 0, c: 0 }], 0, { 0: H * 0.5 });   // 真人整場不按：其他車跑完後 timeout 秒結束，掛機的排最後
-  for (let i = 0; i < 60 * 200 && !b.over; i++) { const inp = {}; for (const f of b.fighters) if (f.cpu) inp[f.slot] = Q.ai(b, f.slot, (m['b' + f.slot] = m['b' + f.slot] || Q.aiNew('ref'))); Q.step(b, inp); b.events = []; }
+  for (let i = 0; i < 60 * 360 && !b.over; i++) { const inp = {}; for (const f of b.fighters) if (f.cpu) inp[f.slot] = Q.ai(b, f.slot, (m['b' + f.slot] = m['b' + f.slot] || Q.aiNew('ref'))); Q.step(b, inp); b.events = []; }
   const p = b.fighters.find((f) => f.slot === 0);
   assert(b.over && p.place === KC.n && !p.fin && Math.abs(Q.carryOut(b)[0] - H * 0.5) < 0.01 && Q.carryOut(b).sh[0] === 0, 'idle human still ends, last, no shield');
   console.log('kart ok', s.t.toFixed(1) + 's'); }
@@ -974,8 +974,9 @@ console.log('qi ok');
   [s, A, B] = mk(); Object.assign(A, { x: uh.x, z: uh.z, h: uh.h, v: -0.01, y: uh.y }); A.ti = Q.trackNear(uh.x, uh.z).i;
   go(s, 60, () => ({ 0: K.U })); assert(A.v > 3, 'throttle pulls away uphill ' + A.v.toFixed(2));
   // 方向盤漸進：剛按的那一格只轉一點點，1/steerR 秒後打到底；放開也慢慢回正
-  [s, A, B] = mk(); A.v = 20; const h0 = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const d1 = Math.abs(A.h - h0);
-  go(s, Math.ceil(60 / KC.steerR), () => ({ 0: K.U | K.L })); const hA = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const dF = Math.abs(A.h - hA);
+  const ad = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  [s, A, B] = mk(); A.v = 20; const h0 = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const d1 = ad(A.h, h0);
+  go(s, Math.ceil(60 / KC.steerR), () => ({ 0: K.U | K.L })); const hA = A.h; go(s, 1, () => ({ 0: K.U | K.L })); const dF = ad(A.h, hA);
   assert(d1 > 0 && d1 < dF * 0.3 && Math.abs(A.sw - 1) < 1e-9, 'steering ramps in ' + d1.toFixed(4) + ' vs ' + dF.toFixed(4));
   go(s, 1, () => ({ 0: K.U })); assert(A.sw > 0 && A.sw < 1, 'steering ramps out');
   // 真人短按低速有反應，高速放開不再多轉一大段。
