@@ -774,8 +774,89 @@ window.Q = window.Q || {};
     g.add(plaza.group);
     const airship = buildAirship3D(T);
     g.add(airship.group);
+    const shopZoneVis = buildShopZones3D(T);
+    g.add(shopZoneVis.group);
 
-    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship };
+    return { group: g, chaosG, conePts, arcadePillars, panoTex, bridgeG, upPt, bridgeY, buddhaPos, beamMesh, beamMat, plaza, airship, shopZoneVis };
+  }
+
+  // 建立八大潮店賽道互動機關的 3D 地面光帶與龍門視覺（低 Draw Call）
+  function buildShopZones3D(T) {
+    const g = new T.Group();
+    g.name = 'ShopZones3D';
+    const HW = Q.TRACK.w / 2;
+    let fortuneL = null, fortuneR = null;
+    const bassBars = [];
+    const glowMat = (color, opacity = 0.52) => new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    for (const z of Q.TRACK.shopZones || []) {
+      const p = Q.trackPt(z.s, 0);
+      const zg = new T.Group();
+      zg.position.set(p.x, p.y, p.z);
+      zg.rotation.y = p.h;
+      const laneW = z.side === 0 ? HW * 0.85 : HW * 0.72;
+      const cx = z.side * (HW * 0.48);
+      if (z.id === 'fortune') {
+        // 左右雙色八卦吉凶光門（update() 每 6 秒輪替金吉／紫煞）
+        const mkGate = (sx) => {
+          const mat = glowMat('#ffd54f', 0.36);
+          const arch = new T.Mesh(new T.BoxGeometry(laneW, 0.28, 0.55), mat);
+          arch.position.set(sx * (HW * 0.48), 5.6, 0);
+          const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len * 0.7).rotateX(-PI / 2), mat);
+          pad.position.set(sx * (HW * 0.48), 0.08, 0);
+          zg.add(arch, pad);
+          return mat;
+        };
+        fortuneL = mkGate(1);
+        fortuneR = mkGate(-1);
+      } else if (z.id === 'steam') {
+        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#fff3e0', 0.44));
+        pad.position.set(cx, 0.08, 0);
+        zg.add(pad);
+      } else if (z.id === 'tofu') {
+        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#ffb74d', 0.48));
+        pad.position.set(cx, 0.08, 0);
+        zg.add(pad);
+      } else if (z.id === 'ai') {
+        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#00e5ff', 0.42));
+        pad.position.set(cx, 0.08, 0);
+        const rail = new T.Mesh(new T.PlaneGeometry(0.45, z.len).rotateX(-PI / 2), glowMat('#b388ff', 0.85));
+        rail.position.set(cx, 0.1, 0);
+        zg.add(pad, rail);
+      } else if (z.id === 'express') {
+        // 測速龍門
+        const postM = new T.MeshLambertMaterial({ color: '#263238' });
+        for (const sx of [-1, 1]) {
+          const post = new T.Mesh(new T.BoxGeometry(0.45, 6.2, 0.45), postM);
+          post.position.set(sx * (HW + 0.8), 3.1, 0);
+          zg.add(post);
+        }
+        const bar = new T.Mesh(new T.BoxGeometry(HW * 2 + 2.0, 0.65, 0.5), new T.MeshBasicMaterial({ color: '#00e676' }));
+        bar.position.set(0, 6.1, 0);
+        const line = new T.Mesh(new T.PlaneGeometry(HW * 1.9, 1.4).rotateX(-PI / 2), glowMat('#00e676', 0.5));
+        line.position.set(0, 0.08, 0);
+        zg.add(bar, line);
+      } else if (z.id === 'pub') {
+        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#ff6e40', 0.46));
+        pad.position.set(cx, 0.08, 0);
+        zg.add(pad);
+      } else if (z.id === 'wrap') {
+        const arch = new T.Mesh(new T.BoxGeometry(laneW + 0.8, 0.45, 0.45), new T.MeshBasicMaterial({ color: '#18ffff' }));
+        arch.position.set(cx, 5.2, 0);
+        const pad = new T.Mesh(new T.PlaneGeometry(laneW, z.len).rotateX(-PI / 2), glowMat('#18ffff', 0.4));
+        pad.position.set(cx, 0.08, 0);
+        zg.add(arch, pad);
+      } else if (z.id === 'bass') {
+        for (let k = -2; k <= 2; k++) {
+          const bm = glowMat('#e040fb', 0.45);
+          const strip = new T.Mesh(new T.PlaneGeometry(laneW, 1.5).rotateX(-PI / 2), bm);
+          strip.position.set(cx, 0.09, k * 3.8);
+          zg.add(strip);
+          bassBars.push({ mat: bm, phase: k * 0.9 });
+        }
+      }
+      g.add(zg);
+    }
+    return { group: g, fortuneL, fortuneR, bassBars };
   }
 
   // 70% 乾淨駕駛視野 ＋ 30% 主題商圈配置：
@@ -1080,6 +1161,16 @@ window.Q = window.Q || {};
     S_.grp.visible = true;
     S_.world.group.visible = !inOffice;
     S_.world.chaosG.visible = !!st.cx && !inOffice;
+    if (S_.world.shopZoneVis?.group) {
+      const sv = S_.world.shopZoneVis;
+      sv.group.visible = !!st.cx && !inOffice;
+      if (sv.group.visible) {
+        const luckyLeft = Math.floor(st.t / 6) % 2 === 1;
+        if (sv.fortuneL) sv.fortuneL.color.setHex(luckyLeft ? 0xffd54f : 0x7c4dff);
+        if (sv.fortuneR) sv.fortuneR.color.setHex(luckyLeft ? 0x7c4dff : 0xffd54f);
+        for (const bb of sv.bassBars) bb.mat.opacity = 0.25 + 0.35 * Math.max(0, S(t * 10 - bb.phase));
+      }
+    }
 
     // 連動 F1 起跑五燈倒數
     if (S_.world.plaza?.startLights) {
@@ -1289,6 +1380,14 @@ window.Q = window.Q || {};
     else if (e.k === 'ktrash') showHeadline('🚛 垃圾車順風節奏！');
     else if (e.k === 'karcade') showHeadline('🏮 鑽進台灣騎樓紅磚捷徑！切彎不掉速！');
     else if (e.k === 'kbuddha') showHeadline('✨ 八卦山大佛開光金光加持！');
+    else if (e.k === 'kshop_fortune') showHeadline('☯ 小耕紫微吉門！好運充氮＋道具！');
+    else if (e.k === 'kshop_steam') showHeadline('♨ 彰化肉圓蒸氣順風！體力與加速UP！');
+    else if (e.k === 'kshop_tofu') showHeadline('🍮 豆花糖水甩尾！秒滿甩尾火光！');
+    else if (e.k === 'kshop_ai') showHeadline('💻 阿米 AI 導引軌！順彎自動充氮！');
+    else if (e.k === 'kshop_express') showHeadline('⚡ 靖雯光速代書 70+ 核准加速！');
+    else if (e.k === 'kshop_pub') showHeadline('🍻 牛牛熱炒微跳坡！騰空加速！');
+    else if (e.k === 'kshop_wrap') showHeadline('✨ 小昕雷射包膜！淨化狀態＋幻彩提速！');
+    else if (e.k === 'kshop_bass') showHeadline('🔊 琪琪重低音音浪！彈射出彎！');
   }
 
   function dispose() {

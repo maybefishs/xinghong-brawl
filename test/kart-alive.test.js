@@ -185,10 +185,87 @@ test('八大夥伴潮店（無重複星鴻社宅小店）、彎道騎樓紅磚�
   assert.ok(!ev3.some((e) => e.k === 'kbuddha'), '同一圈不重複觸發 kbuddha');
 });
 
-test('chaos 版本升為 V7，舊版客戶端被阻擋', () => {
-  assert.equal(Q.chaos.V, 7);
-  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 6 }]));
-  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
+test('chaos 版本升為 V8，舊版客戶端被阻擋', () => {
+  assert.equal(Q.chaos.V, 8);
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 8 }]));
+});
+
+test('094 V8 八大潮店賽道互動機關：觸發、回饋、冷卻與經典模式不受影響', () => {
+  assert.equal(Q.TRACK.shopZones.length, 8);
+  // 1. fortune (s=392, t=1.0 -> luckySide=-1)
+  {
+    const L = lab('kart', { at: 392, lat: -3.5, v: 10 });
+    L.s.t = 1.0; L.f.n = 0; L.f.it = '';
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_fortune'), '吉門應觸發 kshop_fortune');
+    assert.ok(L.f.n >= 0.59 && (L.f.it === 'coffee' || L.f.it === 'shield'), '吉門應充氮＋給道具');
+    const ev2 = L.run(2, K.U);
+    assert.ok(!ev2.some((e) => e.k === 'kshop_fortune'), '4 秒冷卻內不重複觸發');
+  }
+  // 2. steam (s=530, side=-1): walker full sta + clear pant
+  {
+    const L = lab('walker', { at: 530, lat: -3.0, v: 5 });
+    L.f.sta = 12; L.f.pant = 1.8;
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_steam'));
+    assert.ok(L.f.sta >= 98, '應回滿體力（扣除單幀油門耗損）: ' + L.f.sta);
+    assert.equal(L.f.pant, 0);
+  }
+  // 3. tofu (s=610, side=+1): straight slows vs drift instant charge
+  {
+    const S1 = lab('kart', { at: 610, lat: 3.0, v: 14 });
+    const v0 = S1.f.v;
+    S1.run(10, 0);
+    assert.ok(S1.f.v < v0 - 0.5, '直壓糖水帶應微減速');
+    const D1 = lab('kart', { at: 610, lat: 3.0, v: 16 });
+    D1.f.dr = 1; D1.f.dc = 0;
+    const ev = D1.run(1, K.U | K.J | K.L);
+    assert.ok(ev.some((e) => e.k === 'kshop_tofu'), '甩尾過糖水帶應觸發 kshop_tofu');
+    assert.ok(D1.f.dc >= Q.KART.driftCharge && D1.f.boost >= 0.5);
+  }
+  // 4. ai (s=695, side=-1): gentle align + nitro charge
+  {
+    const L = lab('kart', { at: 695, lat: -3.0, v: 14 });
+    L.f.n = 0;
+    const ev = L.run(5, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_ai') && L.f.n > 0.02);
+  }
+  // 5. express (s=795, side=0): >=19.4 m/s triggers, slow does not
+  {
+    const Slow = lab('kart', { at: 795, lat: 0, v: 10 });
+    assert.ok(!Slow.run(2, 0).some((e) => e.k === 'kshop_express'), '低於 70km/h 不觸發測速加速');
+    const Fast = lab('kart', { at: 795, lat: 0, v: 20 });
+    assert.ok(Fast.run(2, K.U).some((e) => e.k === 'kshop_express') && Fast.f.boost >= 0.8);
+  }
+  // 6. pub (s=900, side=-1): hop + boost
+  {
+    const L = lab('kart', { at: 900, lat: -3.0, v: 14 });
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_pub') && L.f.fly === 1 && L.f.boost >= 0.65);
+  }
+  // 7. wrap (s=1265, side=-1): clears blind/negative fate + boost
+  {
+    const L = lab('kart', { at: 1265, lat: -3.0, v: 14 });
+    L.f.blind = 2.0; L.f.fate = -1;
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_wrap') && L.f.blind === 0 && L.f.fate === 0 && L.f.boost >= 0.95);
+  }
+  // 8. bass (s=1380, side=+1): subwoofer launch boost
+  {
+    const L = lab('kart', { at: 1380, lat: 3.0, v: 14 });
+    const ev = L.run(2, K.U);
+    assert.ok(ev.some((e) => e.k === 'kshop_bass') && L.f.boost >= 1.15);
+  }
+  // 經典模式（無 st.cx）完全不受影響
+  {
+    const cl = Q.newKart([{ slot: 0, c: 0 }]);
+    cl.fighters = [cl.fighters[0]];
+    const p = Q.trackPt(1380, 3.0);
+    Object.assign(cl.fighters[0], { x: p.x, z: p.z, y: p.y, gy: p.y, h: p.h, ti: p.i, prog: 1380, v: 14 });
+    for (let i = 0; i < 4; i++) Q.step(cl, { 0: K.U });
+    assert.ok(!cl.events.some((e) => e.k.startsWith('kshop_')));
+  }
 });
 
 test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店與內嵌 R 倒車圖示', () => {

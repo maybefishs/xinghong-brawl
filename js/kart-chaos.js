@@ -70,7 +70,8 @@ window.Q = window.Q || {};
     // 5：三座路口、騎士翻車時間與連撞、坡道物理
     // 6：路肩避車彎護欄開口座標、5 種台灣街邊活事件與連鎖、垃圾袋軟障礙 bags
     // 7：彎道內側台灣騎樓紅磚微捷徑（karcade）與八卦山大佛開光金光加持（kbuddha）
-    V: 7,
+    // 8：賽道加長至 ~1,540m 與八大夥伴潮店專屬賽道互動機關（shopZones）
+    V: 8,
     // 八卦山大佛開光週期（每 10 秒一輪：3.5~5.5s 眉心暖光預告，5.5~10s 金光束降臨跳台頂）
     buddhaPhase: (t) => { const m = ((t % 10) + 10) % 10; return m >= 5.5 ? 2 : m >= 3.5 ? 1 : 0; },
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
@@ -262,6 +263,8 @@ window.Q = window.Q || {};
           f.boost = Math.max(f.boost, 1.45);
           fx(st, 'kbuddha', f, f.slot); log(st, { k: 'buddha', id: ++c.n, from: -1, dep: 0, who: f.slot });
         }
+        // 風景互動 3（V8）：八大夥伴潮店專屬賽道互動機關（確定性物理，每車每區冷卻 4 秒）
+        this.stepShopZones(st, f, localNow, nNow, V);
       }
       c.food = c.food.filter((m) => st.t < m.t1);
       c.bags = (c.bags || []).filter((b) => {
@@ -285,6 +288,87 @@ window.Q = window.Q || {};
       for (const e of c.ev) this[e.k](st, e);
       c.ev = c.ev.filter((e) => st.t < e.t1);
       if (st.t >= c.next) { c.next = st.t + D.tick; this.direct(st); }
+    },
+    // 八大夥伴潮店專屬賽道互動機關（確定性、不依賴亂數、每車每區冷卻 4 秒；冷卻存於 st.cx.szcd 避免污染快照）
+    stepShopZones(st, f, localNow, nNow, V) {
+      const zones = Q.TRACK.shopZones;
+      if (!zones || !zones.length || st.intro > 0 || f.prog >= Q.trackPath.branch) return;
+      const lat = nNow.lat, KC = Q.KART, NI = KC.nitro, c = cx(st);
+      const cd = c.szcd || (c.szcd = {});
+      for (const z of zones) {
+        if (Math.abs(localNow - z.s) > z.len / 2) continue;
+        if (z.side !== 0 && Math.sign(lat) !== z.side && Math.abs(lat) > 2.2) continue;
+        const key = f.slot + ':' + z.id;
+        const onCd = st.t < (cd[key] || 0);
+        if (z.id === 'ai') {
+          // 持續效果：RGB 導引軌溫和對齊車道切線並每秒充 +0.45 氮氣
+          const ang = Math.atan2(Math.sin(Math.atan2(nNow.fx, nNow.fz) - f.h), Math.cos(Math.atan2(nNow.fx, nNow.fz) - f.h));
+          f.h = Math.atan2(Math.sin(f.h + ang * Math.min(1, 2.2 * DT)), Math.cos(f.h + ang * Math.min(1, 2.2 * DT)));
+          if (f.nb < NI.max && (!V || V.v === 'nitro')) {
+            f.n += 0.45 * DT;
+            if (f.n >= 1) { f.n -= 1; f.nb++; }
+          }
+          if (!onCd) { cd[key] = st.t + 4; fx(st, 'kshop_ai', f, f.slot); }
+          continue;
+        }
+        if (z.id === 'tofu') {
+          // 內彎糖水區：直壓微減速，但甩尾（f.dr）切過秒滿甩尾火光！
+          if (f.dr) {
+            if (!onCd) {
+              f.dc = Math.max(f.dc || 0, KC.driftCharge);
+              f.boost = Math.max(f.boost, 0.55);
+              cd[key] = st.t + 4;
+              fx(st, 'kshop_tofu', f, f.slot);
+            }
+          } else if (f.v > 4 && !f.fly && !(f.kinv > 0)) {
+            f.v = Math.max(4, f.v - 3.2 * DT);
+          }
+          continue;
+        }
+        if (onCd) continue;
+        if (z.id === 'fortune') {
+          // 每 6 秒輪替左右吉門：lat 符號符合 luckySide 即為金吉門
+          const luckySide = Math.floor(st.t / 6) % 2 === 0 ? -1 : 1;
+          if ((lat >= 0 ? 1 : -1) === luckySide) {
+            if (f.nb < NI.max && (!V || V.v === 'nitro')) {
+              f.n += 0.6;
+              if (f.n >= 1) { f.n -= 1; f.nb++; }
+            }
+            if (!f.it) f.it = Math.floor(st.t) % 2 === 0 ? 'coffee' : 'shield';
+            cd[key] = st.t + 4;
+            fx(st, 'kshop_fortune', f, f.slot);
+          }
+        } else if (z.id === 'steam') {
+          if (V.sta) { f.sta = V.sta.max; f.pant = 0; }
+          f.boost = Math.max(f.boost, f.car === 'boar' ? 1.1 : 0.55);
+          cd[key] = st.t + 4;
+          fx(st, 'kshop_steam', f, f.slot);
+        } else if (z.id === 'express') {
+          if (f.v >= 19.4) { // >= 70 km/h
+            f.boost = Math.max(f.boost, 0.85);
+            cd[key] = st.t + 4;
+            fx(st, 'kshop_express', f, f.slot);
+          }
+        } else if (z.id === 'pub') {
+          if (!f.fly) {
+            f.fly = 1;
+            f.vy = Math.max(f.vy || 0, 6.2);
+          }
+          f.boost = Math.max(f.boost, 0.7);
+          cd[key] = st.t + 4;
+          fx(st, 'kshop_pub', f, f.slot);
+        } else if (z.id === 'wrap') {
+          f.blind = 0;
+          if (f.fate < 0) f.fate = 0;
+          f.boost = Math.max(f.boost, 1.0);
+          cd[key] = st.t + 4;
+          fx(st, 'kshop_wrap', f, f.slot);
+        } else if (z.id === 'bass') {
+          f.boost = Math.max(f.boost, 1.2);
+          cd[key] = st.t + 4;
+          fx(st, 'kshop_bass', f, f.slot);
+        }
+      }
     },
     // 就近對齊開放的護欄避車彎／巷口（避免警察、三寶、貨車卡在護欄上）
     bayFor(s, side) {

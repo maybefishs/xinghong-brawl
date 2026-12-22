@@ -330,6 +330,17 @@ window.Q = window.Q || {};
     ],
     ramps: [{ at: 0.2351, len: 9, h: 2.1 }],
     boxes: [{ at: 0.036 }, { at: 0.19 }, { at: 0.44 }, { at: 0.81 }], boxLat: [-4.8, -1.6, 1.6, 4.8],
+    // 八大夥伴潮店專屬賽道互動機關（對齊 kart-alive.js FRONTAGES，chaos V8 確定性物理）
+    shopZones: [
+      { id: 'fortune', s: 392, len: 14, side: 0 },   // 小耕紫微命理館：雙色八卦吉凶光門（6 秒輪替左右）
+      { id: 'steam',   s: 530, len: 16, side: -1 },  // 正宗彰化肉圓：蒸氣順風帶
+      { id: 'tofu',    s: 610, len: 18, side: 1 },   // 小闲手工豆花：內彎糖水甩尾帶
+      { id: 'ai',      s: 695, len: 22, side: -1 },  // 阿米 AI 網咖：RGB 自動導引光軌
+      { id: 'express', s: 795, len: 12, side: 0 },   // 靖雯光速代書：70km/h 光速測速龍門
+      { id: 'pub',     s: 900, len: 14, side: -1 },  // 牛牛灌酒會館：霓虹微跳坡
+      { id: 'wrap',    s: 1265, len: 16, side: -1 }, // 小昕專業包膜：Pit-Lane 雷射包膜潔淨門
+      { id: 'bass',    s: 1380, len: 22, side: 1 },  // 琪琪重低音網美改裝廠：重低音音浪推進帶
+    ],
   };
   // 卡丁車道具：名次越後面越容易拿到好道具（odds：[第一名, 最後一名] 的權重，中間照名次內插）
   Q.KITEMS = {
