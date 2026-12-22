@@ -144,8 +144,8 @@ test('動態圖集大小與空間音樂上限（9 人 + 3 坐騎 + 3 街邊音�
   const crowd = fs.statSync(path.join(root, 'art/kart/chaos/crowd-atlas.webp')).size;
   const props = fs.statSync(path.join(root, 'art/kart/chaos/props-atlas.webp')).size;
   const scen  = fs.statSync(path.join(root, 'art/kart/chaos/scenery-atlas.webp')).size;
-  assert.ok(crowd <= 250 * 1024, `crowd-atlas.webp ${(crowd / 1024).toFixed(1)} KB > 250 KB`);
-  assert.ok(props <= 120 * 1024, `props-atlas.webp ${(props / 1024).toFixed(1)} KB > 120 KB`);
+  assert.ok(crowd <= 160 * 1024, `crowd-atlas.webp ${(crowd / 1024).toFixed(1)} KB > 160 KB`);
+  assert.ok(props <= 95 * 1024, `props-atlas.webp ${(props / 1024).toFixed(1)} KB > 95 KB`);
   assert.ok(scen  <= 160 * 1024, `scenery-atlas.webp ${(scen / 1024).toFixed(1)} KB > 160 KB`);
   assert.equal(Q.kartAlive.MAX_VOICES, 3);
   for (const k of ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'kai', 'qi', 'jiao', 'boar', 'walker', 'garbage', 'campaign', 'firecracker']) {
@@ -153,20 +153,20 @@ test('動態圖集大小與空間音樂上限（9 人 + 3 坐騎 + 3 街邊音�
   }
 });
 
-test('九大指定店名招牌、彎道騎樓紅磚微捷徑與八卦山大佛開光金光加持', () => {
+test('八大夥伴潮店（無重複星鴻社宅小店）、彎道騎樓紅磚微捷徑與八卦山大佛開光金光加持', () => {
   assert.deepEqual(Q.kartAlive.JEREMY_SHOPS, [
-    '星鴻社宅・租房攏來',
+    '小耕紫微命理館',
     '正宗彰化肉圓',
     '小闲手工豆花',
-    '小耕紫微命理館',
-    '小昕專業包膜',
-    '牛牛灌酒會館',
     '阿米 AI 網咖（附沙發）',
     '靖雯光速代書',
+    '牛牛灌酒會館',
+    '小昕專業包膜',
     '琪琪重低音網美改裝廠',
   ]);
-  // 1. 騎樓微捷徑：混亂版步輪車切進 s=72, lat=+7.6 紅磚騎樓不撞隱形護欄、回體力並觸發 karcade
-  const W = lab('walker', { at: 72, lat: 7.6, v: 6 });
+  assert.ok(!Q.kartAlive.JEREMY_SHOPS.some((n) => n.includes('星鴻')), '不可再放重複的星鴻社宅小店');
+  // 1. 騎樓微捷徑：混亂版步輪車切進 s=610, lat=+7.6 紅磚騎樓不撞隱形護欄、回體力並觸發 karcade
+  const W = lab('walker', { at: 610, lat: 7.6, v: 6 });
   W.f.sta = 40;
   const ev1 = W.run(4, K.U);
   assert.ok(ev1.some((e) => e.k === 'karcade'), '切進騎樓應觸發 karcade');
@@ -191,14 +191,15 @@ test('chaos 版本升為 V7，舊版客戶端被阻擋', () => {
   assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 7 }]));
 });
 
-test('091 街景合圖、九間指定店屋配置不侵佔車道與內嵌 R 倒車圖示', () => {
+test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店與內嵌 R 倒車圖示', () => {
   const streetSz = fs.statSync(path.join(root, 'art/kart/chaos/street.webp')).size;
-  assert.ok(streetSz > 50 * 1024 && streetSz <= 512 * 1024, `street.webp ${(streetSz / 1024).toFixed(1)} KB 超出預算`);
+  assert.ok(streetSz > 50 * 1024 && streetSz <= 480 * 1024, `street.webp ${(streetSz / 1024).toFixed(1)} KB 超出預算`);
 
   const lots = Q.kartAlive.streetLots();
-  assert.ok(lots.length >= 25, `街屋數量過少: ${lots.length}`);
-  const shopTiles = new Set(lots.filter((l) => l.tile < 9).map((l) => l.tile));
-  assert.equal(shopTiles.size, 9, `9 間指定店面未全數擺放: ${[...shopTiles]}`);
+  assert.ok(lots.length >= 20, `街屋數量過少: ${lots.length}`);
+  const shopTiles = new Set(lots.filter((l) => l.tile < 8).map((l) => l.tile));
+  assert.equal(shopTiles.size, 8, `8 間夥伴潮店未全數擺放: ${[...shopTiles]}`);
+  assert.ok(lots.every((l) => l.s >= 350 || l.s < 0), '起跑大道與前段行政區應保持乾淨不塞小店');
   for (const l of lots) {
     const near = Q.trackNear(l.cx, l.cz);
     const q = Q.trackPt(near.s);
