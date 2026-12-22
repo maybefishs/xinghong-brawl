@@ -68,7 +68,162 @@ window.Q = window.Q || {};
 
   let voices = new Map();
   let audioEnabled = true;
-  let ducked = false, baseBusGain = 0.13;
+  let ducked = false, baseBusGain = 0.2;
+
+  // ===== 1b. 三階段動態重低音賽車配樂（首頁只載 Stage 1，Stage 2/3 進狂飆按需 fetch + Web Audio 解碼）=====
+  // 透過 Web Audio AudioBufferSourceNode 接 musBus 播放，避開 iOS / LINE WebView 手勢自動播放限制，並與音樂滑桿連動
+  const DYN_BGM_URLS = { rush: 'bgm/kart-rush.mp3?v=1', final: 'bgm/kart-final.mp3?v=1' };
+  const dynBufs = { rush: null, final: null };
+  const dynLoading = { rush: false, final: false };
+  let dynStage = 'street', dynPending = null, dynHoldT = 0, dynFinalPlayed = false;
+  let dynCur = { rush: null, final: null }; // { src, filter, gain }
+  let dynMix = { street: 1, rush: 0, final: 0 };
+
+  function bgmStage(st, me) {
+    if (!st?.kart || !me) return 'street';
+    const L = Q.trackPath?.L || 972;
+    const lap = Q.trackLap ? Q.trackLap(me.prog) : (Math.floor((me.prog || 0) / L) + 1);
+    const maxLaps = Q.KART?.laps || 3;
+    if (lap >= maxLaps) return 'final';
+    if (Q.kartZone?.(me.prog) === 'tunnel') return 'rush';
+    const s = (((me.prog || 0) % L) + L) % L;
+    if (s >= 255 && s <= 415) return 'rush';
+    return 'street';
+  }
+
+  function loadDynBuffer(ac, key) {
+    if (dynBufs[key] || dynLoading[key] || !DYN_BGM_URLS[key] || typeof fetch !== 'function') return;
+    dynLoading[key] = true;
+    fetch(DYN_BGM_URLS[key], { mode: 'cors' })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((ab) => ac.decodeAudioData(ab))
+      .then((buf) => { dynBufs[key] = buf; })
+      .catch(() => {})
+      .finally(() => { dynLoading[key] = false; });
+  }
+
+  function startDynDeck(ac, musBus, key) {
+    if (dynCur[key] || !dynBufs[key]) return dynCur[key];
+    try {
+      const src = ac.createBufferSource();
+      src.buffer = dynBufs[key];
+      src.loop = true;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 20000;
+      filter.Q.value = 1.6;
+      const gain = ac.createGain();
+      gain.gain.value = 0.0001;
+      src.connect(filter).connect(gain).connect(musBus);
+      src.start();
+      dynCur[key] = { src, filter, gain };
+    } catch {}
+    return dynCur[key];
+  }
+
+  function stopDynDeck(key) {
+    const d = dynCur[key];
+    if (!d) return;
+    try { d.src.stop(); } catch {}
+    try { d.src.disconnect(); d.filter.disconnect(); d.gain.disconnect(); } catch {}
+    dynCur[key] = null;
+  }
+
+  function stopDynBgm(releaseBuffers = false) {
+    stopDynDeck('rush');
+    stopDynDeck('final');
+    dynStage = 'street';
+    dynPending = null;
+    dynHoldT = 0;
+    dynMix = { street: 1, rush: 0, final: 0 };
+    if (releaseBuffers) {
+      dynBufs.rush = null;
+      dynBufs.final = null;
+      dynFinalPlayed = false;
+    }
+  }
+
+  function playFinalLapSting(busInfo) {
+    if (!busInfo?.ac || !busInfo.sfxBus || !busInfo.vol?.sfx) return;
+    try {
+      const ac = busInfo.ac, now = ac.currentTime;
+      [[0, 587], [0.13, 659], [0.26, 740], [0.40, 880], [0.56, 988]].forEach(([dt, freq]) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sawtooth';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.001, now + dt);
+        g.gain.linearRampToValueAtTime(0.16, now + dt + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.35);
+        o.connect(g).connect(busInfo.sfxBus);
+        o.start(now + dt);
+        o.stop(now + dt + 0.4);
+      });
+    } catch {}
+  }
+
+  function updateDynamicBgm(st, me, dt, duck) {
+    const busInfo = Q._audioBus?.();
+    if (!audioEnabled || !busInfo?.ac || !busInfo.musBus || !busInfo.bus || !busInfo.vol?.music || Q.music?.track !== 'kart' || !st?.kart || st.over) {
+      if (dynCur.rush || dynCur.final) stopDynBgm(false);
+      if (ducked && busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
+        try { busInfo.bus.gain.setTargetAtTime(busInfo.kartLoud || baseBusGain, busInfo.ac.currentTime, 0.2); } catch {}
+        ducked = false;
+      }
+      return;
+    }
+    const { ac, musBus, bus } = busInfo;
+    if (ac.state !== 'running') return;
+    const loud = busInfo.kartLoud || 0.2;
+    baseBusGain = loud;
+    loadDynBuffer(ac, 'rush');
+    loadDynBuffer(ac, 'final');
+
+    let want = bgmStage(st, me);
+    if (want !== 'street' && !dynBufs[want]) want = 'street';
+    if (want === 'street' && dynStage !== 'street') {
+      if (dynPending !== 'street') { dynPending = 'street'; dynHoldT = 0; }
+      dynHoldT += Math.max(0, dt);
+      if (dynHoldT < 1.5) want = dynStage;
+      else { dynPending = null; dynHoldT = 0; }
+    } else {
+      dynPending = null;
+      dynHoldT = 0;
+    }
+
+    if (want !== dynStage) {
+      dynStage = want;
+      if (want === 'final' && !dynFinalPlayed) {
+        dynFinalPlayed = true;
+        playFinalLapSting(busInfo);
+        showHeadline('🔥 FINAL LAP！最後一圈全力衝刺！');
+      }
+    }
+    if (want === 'rush' && !dynCur.rush) startDynDeck(ac, musBus, 'rush');
+    if (want === 'final' && !dynCur.final) startDynDeck(ac, musBus, 'final');
+
+    const step = Math.min(1, Math.max(0, dt) / 0.55);
+    const inTunnel = !!(me && Q.kartZone?.(me.prog) === 'tunnel');
+    const duckMul = duck ? 0.73 : 1.0;
+    ducked = !!duck;
+    const now = ac.currentTime;
+    for (const k of ['street', 'rush', 'final']) {
+      const target = want === k ? 1 : 0;
+      dynMix[k] += (target - dynMix[k]) * step;
+      if (Math.abs(target - dynMix[k]) < 0.005) dynMix[k] = target;
+    }
+    try {
+      bus.gain.setTargetAtTime(Math.max(0.0001, loud * dynMix.street * duckMul), now, 0.08);
+    } catch {}
+    for (const k of ['rush', 'final']) {
+      const d = dynCur[k];
+      if (!d) continue;
+      try {
+        d.filter.frequency.setTargetAtTime(inTunnel ? 1150 : 20000, now, 0.16);
+        d.gain.gain.setTargetAtTime(Math.max(0.0001, loud * dynMix[k] * duckMul), now, 0.08);
+      } catch {}
+      if (dynMix[k] === 0 && want !== k) stopDynDeck(k);
+    }
+  }
 
   function themeForCar(f) {
     if (f.car && f.car !== 'kart' && THEMES[f.car]) return f.car;
@@ -82,12 +237,13 @@ window.Q = window.Q || {};
     try { v.osc.disconnect(); v.filter.disconnect(); v.panner.disconnect(); v.gain.disconnect(); } catch {}
     voices.delete(id);
   }
-  function stopAudio() {
+  function stopAudio(releaseBuffers = false) {
     for (const id of [...voices.keys()]) dropVoice(id);
+    stopDynBgm(releaseBuffers);
     if (ducked) {
       const busInfo = Q._audioBus?.();
       if (busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
-        try { busInfo.bus.gain.setTargetAtTime(baseBusGain, busInfo.ac.currentTime, 0.25); } catch {}
+        try { busInfo.bus.gain.setTargetAtTime(busInfo.kartLoud || baseBusGain, busInfo.ac.currentTime, 0.25); } catch {}
       }
       ducked = false;
     }
@@ -117,7 +273,8 @@ window.Q = window.Q || {};
   function updateAudio(st, cam, me, dt) {
     const busInfo = Q._audioBus?.();
     if (!audioEnabled || !busInfo?.ac || !busInfo.sfxBus || !busInfo.vol?.sfx || !st?.cx || !cam || st.over) {
-      if (voices.size) stopAudio();
+      if (voices.size) for (const id of [...voices.keys()]) dropVoice(id);
+      updateDynamicBgm(st, me, dt, false);
       return;
     }
     const { ac, sfxBus, bus, vol } = busInfo;
@@ -177,15 +334,7 @@ window.Q = window.Q || {};
         v.gain.gain.setTargetAtTime(0.0001, now, 0.02);
       }
     }
-    if (bus && bus.gain && Q.music?.track === 'kart') {
-      if (duck) {
-        if (!ducked) { baseBusGain = bus.gain.value > 0.05 ? bus.gain.value : 0.13; ducked = true; }
-        bus.gain.setTargetAtTime(baseBusGain * 0.73, now, 0.18);
-      } else if (ducked) {
-        bus.gain.setTargetAtTime(baseBusGain, now, 0.18);
-        ducked = false;
-      }
-    }
+    updateDynamicBgm(st, me, dt, duck);
   }
 
   // ===== 2. 四層活街景、互動微捷徑、大佛金光、撞飛小物與動態鄉親 =====
@@ -957,7 +1106,7 @@ window.Q = window.Q || {};
   }
 
   function dispose() {
-    stopAudio();
+    stopAudio(true);
     headlineTimer = 0;
     const el = document.getElementById('kHeadline');
     if (el) el.remove();
@@ -980,7 +1129,7 @@ window.Q = window.Q || {};
   }
 
   Q.kartAlive = {
-    THEMES, MAX_VOICES, JEREMY_SHOPS, SHOP_DEFS, streetLots, buildSceneryPlacements,
+    THEMES, MAX_VOICES, JEREMY_SHOPS, SHOP_DEFS, streetLots, buildSceneryPlacements, bgmStage,
     setAudio: (on) => { audioEnabled = !!on; if (!on) stopAudio(); },
     init, update, onEvent, stopAudio, dispose,
     _state: () => state,
