@@ -1330,9 +1330,10 @@
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P.S) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const k = 272 / Math.max(x1 - x0, z1 - z0), ox = 160 - (x0 + x1) / 2 * k, oz = 160 + (z0 + z1) / 2 * k, path = new Path2D();
         const draw=(p,pts) => pts.forEach(([x,z],i) => p[i?'lineTo':'moveTo'](ox+x*k,oz-z*k));
-        const loop=new Path2D(), office=new Path2D();
+        const loop=new Path2D(), office=new Path2D(), shortcut=new Path2D();
         draw(path,P.shared); draw(loop,P.loop); draw(office,P.office);
-        kMap = { k, ox, oz, path, loop, office };
+        if (Q.kartShortcut) draw(shortcut, [[Q.kartShortcut.A.x, Q.kartShortcut.A.z], [Q.kartShortcut.B.x, Q.kartShortcut.B.z]]);
+        kMap = { k, ox, oz, path, loop, office, shortcut };
       }
     }
     if (!document.body.classList.contains('kartOn')) Q.resetTouch();
@@ -1359,7 +1360,7 @@
     if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
       const d = e.s - F.prog, E = Q.KEVENTS[e.k];
       if (e.k === 'gang' && F.car !== 'jiao') continue;   // 8+9 只攔神轎
-      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} ${Math.max(0, Math.round(d))} 公尺 ${E.n}！${e.k === 'police' ? `限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'gang' ? '鑽空隙！' : ''}`; break; }
+      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} ${Math.max(0, Math.round(d))} 公尺 ${E.n}！${e.k === 'police' ? `限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'camera' ? `限速 ${Math.round(E.limit * 3.6)}` : e.k === 'gang' ? '鑽空隙！' : ''}`; break; }
     }
     if (!warn && cxs?.mb?.length) {   // 沒有事件時：前方 70 公尺內有還沒被吃掉的坐騎盲盒就提示
       const L = Q.trackPath.L, here = F.prog - (Q.trackLap(F.prog) - 1) * L;
@@ -1377,7 +1378,7 @@
     const V = cxs && Q.VEHICLES[F.car], now = performance.now();
     const gangHold = F.hold > 0 && F.car === 'jiao' && cxs?.ev.some((e) => e.k === 'gang' && Math.abs(e.s - F.prog) < 20);
     const hex = F.kmT > 0 ? F.kmk : '';
-    const cur = { sk: F.ksa > 0, hex: hex && hex + F.fate, flash: F.blind > 0, slip: F.slip > 0 && F.spin > 0, car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
+    const cur = { sk: F.ksa > 0, hex: hex && hex + F.fate, flash: F.blind > 0, cam: F.camFlash > 0, slip: F.slip > 0 && F.spin > 0, car: F.car, it: F.it || '', rush: !!F.rush, bolt: F.bolt > 0, eat: F.eat > 0, pant: F.pant > 0, spin: F.spin > 0, gang: !!gangHold, cop: F.hold > 0 && !gangHold,
       lure: !!(V?.lure && F.wild && !(F.eat > 0) && cxs && Q.chaos.lureOf(s, F)), wild: !!F.wild, low: !!(V?.sta && F.sta < 30) };
     if (kSay && !s.over) {
       const p = kSay.p, on = (k) => cur[k] && !p[k];
@@ -1385,6 +1386,7 @@
       const say = cur.car !== p.car ? ''
         : on('sk') && Q.kpow?.of(F)?.q ? `「${Q.kpow.of(F).q}」`
         : cur.hex && cur.hex !== p.hex ? (hex === 'fate' ? `小耕老師幫你算：${Q.KFATE[F.fate]}！` : hex === 'stamp' ? '靖雯超車！被蓋「補件」章，慢一格' : '被琪琪電到，腳軟慢一格～')
+        : on('cam') ? '📸 測速照相咔嚓！超速 80 被拍定格！'
         : on('flash') ? '全車包膜閃到眼睛都花了～' : on('slip') ? '踩到豆花芋圓，滑倒啦～'
         : on('rush') ? '前方有信徒！轎班控制不住衝過去啦～' : on('lure') ? '是肉！山豬不聽騎士使喚啦！' : on('bolt') ? '哨子一響！山豬暴衝啦！'
         : on('eat') ? '山豬埋頭狂吃，走不動啦…' : on('cop') ? '警察攔車！乖乖停一下～' : on('spin') ? '打滑啦！轉圈圈～'
@@ -1413,7 +1415,7 @@
       setTxt(hx.lastChild, hex === 'fate' ? `${Q.KFATE[F.fate]}　${F.fate ? (F.fate > 0 ? '+' : '−') + Math.abs(F.fate) : '速度不變'}` : hex === 'stamp' ? '補件' : '被電到 −1');
     }
     if (!hk) delete hx.dataset.k;
-    const kf = box.querySelector('.kFlash'), fa = F.blind > 0 && !F.fin ? Math.min(0.94, F.blind / 0.4) : 0;   // 一次漸入、最後 0.4 秒漸退，不連續閃
+    const kf = box.querySelector('.kFlash'), fa = F.fin ? 0 : Math.max(F.blind > 0 ? Math.min(0.94, F.blind / 0.4) : 0, F.camFlash > 0 ? Math.min(0.92, F.camFlash / 0.25) : 0);   // 一次漸入漸退；camFlash 為測速照相快門白閃
     setVar(kf, 'a', fa.toFixed(2)); kf.classList.toggle('on', fa > 0);
     ki.classList.toggle('has', !!I); if (itemPic && ki.firstChild.getAttribute('src') !== itemPic) ki.firstChild.src = itemPic; setTxt(ki.lastChild, I ? I.n : '道具');
     const kn = box.querySelector('.kNitro');   // 量條：卡丁車＝兩格氮氣；步輪車＝體力（兩格各 50）；山豬＝野性亮／收韁暗；神轎沒有
@@ -1448,6 +1450,9 @@
     const branch=Q.trackLap(F.prog)===KC.laps ? M.office : M.loop;
     g.stroke(branch); g.strokeStyle='#fff'; g.lineWidth=12; g.stroke(M.path);
     g.strokeStyle=branch===M.office ? '#dce978' : '#fff'; g.stroke(branch);
+    if (s.cx && branch === M.loop && M.shortcut) {   // 混亂版前兩圈顯示跨草地真捷徑金色虛線
+      g.save(); g.setLineDash([16, 12]); g.strokeStyle = '#ffd54f'; g.lineWidth = 10; g.stroke(M.shortcut); g.restore();
+    }
     for (const f of [...s.fighters].sort((a, b) => (a === F) - (b === F))) {   // 自己畫在最上面
       g.beginPath(); g.arc(M.ox + f.x * M.k, M.oz - f.z * M.k, f === F ? 16 : 10, 0, 7);
       g.fillStyle = f.team === 0 ? Q.PCOLORS[f.slot] : '#78909c'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#23222e'; g.stroke();

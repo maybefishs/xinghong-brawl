@@ -40,8 +40,8 @@ window.Q = window.Q || {};
       avoid: '預警引信期間繞開紅煙範圍', exploit: '神轎衝進鞭炮陣觸發犁炮無敵加速（可直接衝散 8+9 人牆）；巨響嚇爆 25 公尺內山豬', recover: '一般車踏入微抖減速 0.7 秒後離開' },
     garbage: { n: '垃圾車出沒', ic: '🚛', warn: 2.5, ttl: 10, cd: 24, pri: 2, grp: 'lane', cost: 1, spd: 4.8, len: 48,
       avoid: '避開垃圾車與後方追車阿嬤', exploit: '並排順風得微加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，3 秒後消失' },
-    wedding: { n: '婚紗搶拍團', ic: '📸', warn: 2.2, ttl: 5, cd: 24, pri: 2, grp: 'photo', cost: 1, r: 5.6,
-      avoid: '開出路邊取景框即可避開閃光', exploit: '甩尾或騰空／飛天入鏡搶拍成功送氮氣＋頭條小卡；凱哥瞬移進框直接嚇跌攝影師取消閃光', recover: '直開吃閃光僅 0.6 秒短暫白閃' },
+    camera: { n: '測速照相', ic: '📸', warn: 2.2, ttl: 12, cd: 22, pri: 2, grp: 'photo', cost: 1, limit: 80 / 3.6, stop: 0.9, len: 10,
+      avoid: '看到測速照相牌把車速壓到 80 以下即可安全通過', exploit: '普通巡航 72 沒事，開氮氣或加速技超過 80 就會被定格拍照', recover: '超速拍照定格 0.9 秒；護身公文可擋' },
   };
   // 混亂版專用道具（不進 Q.KITEMS，經典道具箱抽不到）
   Q.CHAOS_ITEMS = { meat: { n: '豬肉', ic: '🥩', d: '丟在車後，附近的山豬會被吸過去' } };
@@ -72,7 +72,8 @@ window.Q = window.Q || {};
     // 7：彎道內側台灣騎樓紅磚微捷徑（karcade）與八卦山大佛開光金光加持（kbuddha）
     // 8：賽道加長至 ~1,540m 與八大夥伴潮店專屬賽道互動機關（shopZones）
     // 9：台灣四段分區微氣候（雪地黑冰／雷雨積水與落雷／騎樓遮雨／海線順風）、警察守法獎勵、高速蛇行三寶與尾流超車
-    V: 9,
+    // 10：婚紗改固定式測速照相（限速 80 km/h 定格拍照＋獨立 camFlash）、移除潮店門樓與舊側邊騎樓、新增跨草地真捷徑（s=1320→1485）
+    V: 10,
     // 八卦山大佛開光週期（每 10 秒一輪：3.5~5.5s 眉心暖光預告，5.5~10s 金光束降臨跳台頂）
     buddhaPhase: (t) => { const m = ((t % 10) + 10) % 10; return m >= 5.5 ? 2 : m >= 3.5 ? 1 : 0; },
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
@@ -211,7 +212,7 @@ window.Q = window.Q || {};
       for (const f of fs) {
         if (f.gone || f.fin) continue;
         const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart, raw = inputs[f.slot] | 0;
-        for (const k of ['pant', 'hold', 'bolt', 'mcd', 'mT']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
+        for (const k of ['pant', 'hold', 'bolt', 'mcd', 'mT', 'camFlash']) if (f[k] > 0) f[k] = Math.max(0, f[k] - DT);
         if (f.mT === 0 && f.car !== 'kart' && !f.rush && !(f.bolt > 0) && !(f.eat > 0) && !(f.hold > 0) && !f.fly) {   // 坐騎時間到：變回自己的卡丁車
           delete f.mT; this.ride(f, 'kart'); f.mcd = 3;
           fx(st, 'kmount', f, f.slot); log(st, { k: 'unmount', id: ++c.n, from: -1, dep: 0, who: f.slot });
@@ -248,24 +249,13 @@ window.Q = window.Q || {};
           if (!f.it) { f.it = 'meat'; fx(st, 'kitem', f, f.slot); return false; }
           return true;
         });
-        // 風景互動 1：彎道內側台灣騎樓／紅磚廟埕微捷徑（每圈每座騎樓領一次順暢切彎加速＋躲雨，步輪車額外回體力）
         const nNow = Q.trackNear(f.x, f.z, f.ti), lapNow = Q.trackLap(f.prog), localNow = f.prog - (lapNow - 1) * Q.trackPath.L;
-        if (Q.inArcade?.(f.prog, nNow.lat) > 0 && Math.abs(nNow.lat) > HW() - 0.15) {
-          const aid = lapNow + ':' + (Q.TRACK.arcades || []).findIndex((a) => Math.abs(localNow - a.s) < 100);
-          if (f.arcKey !== aid) {
-            f.arcKey = aid;
-            if (V.sta) f.sta = Math.min(V.sta.max, f.sta + 28);
-            f.boost = Math.max(f.boost, 1.1);
-            fx(st, 'karcade', f, f.slot); log(st, { k: 'arcade', id: ++c.n, from: -1, dep: 0, who: f.slot });
-          }
-        }
-        // 風景互動 2：八卦山大佛開光金光加持（金光期間從山頂跳台騰空、雯雯飛天或騎神轎經過山頂，每圈領一次大佛保佑加速）
+        // 風景互動：八卦山大佛開光金光加持（金光期間從山頂跳台騰空、雯雯飛天或騎神轎經過山頂，每圈領一次大佛保佑加速）
         if (this.buddhaPhase(st.t) === 2 && localNow >= 346 && localNow <= 394 && (f.fly > 0 || f.khov > 0 || f.car === 'jiao') && f.budLap !== lapNow) {
           f.budLap = lapNow;
           f.boost = Math.max(f.boost, 1.45);
           fx(st, 'kbuddha', f, f.slot); log(st, { k: 'buddha', id: ++c.n, from: -1, dep: 0, who: f.slot });
         }
-        this.stepShopZones(st, f, localNow, nNow, V);
         this.stepWeatherCar(st, f, localNow, nNow);
         this.stepSlipstream(st, f, nNow);
       }
@@ -354,88 +344,8 @@ window.Q = window.Q || {};
       }
       c.bolts = c.bolts.filter((b) => st.t < b.t1);
     },
-    // 八大夥伴潮店專屬賽道互動機關（確定性、不依賴亂數、每車每區冷卻 4 秒；冷卻存於 st.cx.szcd 避免污染快照）
-    stepShopZones(st, f, localNow, nNow, V) {
-      const zones = Q.TRACK.shopZones;
-      if (!zones || !zones.length || st.intro > 0 || f.prog >= Q.trackPath.branch) return;
-      const lat = nNow.lat, KC = Q.KART, NI = KC.nitro, c = cx(st);
-      const cd = c.szcd || (c.szcd = {});
-      for (const z of zones) {
-        if (Math.abs(localNow - z.s) > z.len / 2) continue;
-        if (z.side !== 0 && Math.sign(lat) !== z.side && Math.abs(lat) > 2.2) continue;
-        const key = f.slot + ':' + z.id;
-        const onCd = st.t < (cd[key] || 0);
-        if (z.id === 'ai') {
-          // 持續效果：RGB 導引軌溫和對齊車道切線並每秒充 +0.45 氮氣
-          const ang = Math.atan2(Math.sin(Math.atan2(nNow.fx, nNow.fz) - f.h), Math.cos(Math.atan2(nNow.fx, nNow.fz) - f.h));
-          f.h = Math.atan2(Math.sin(f.h + ang * Math.min(1, 2.2 * DT)), Math.cos(f.h + ang * Math.min(1, 2.2 * DT)));
-          if (f.nb < NI.max && (!V || V.v === 'nitro')) {
-            f.n += 0.45 * DT;
-            if (f.n >= 1) { f.n -= 1; f.nb++; }
-          }
-          if (!onCd) { cd[key] = st.t + 4; fx(st, 'kshop_ai', f, f.slot); }
-          continue;
-        }
-        if (z.id === 'tofu') {
-          // 內彎糖水區：直壓微減速，但甩尾（f.dr）切過秒滿甩尾火光！
-          if (f.dr) {
-            if (!onCd) {
-              f.dc = Math.max(f.dc || 0, KC.driftCharge);
-              f.boost = Math.max(f.boost, 0.55);
-              cd[key] = st.t + 4;
-              fx(st, 'kshop_tofu', f, f.slot);
-            }
-          } else if (f.v > 4 && !f.fly && !(f.kinv > 0)) {
-            f.v = Math.max(4, f.v - 3.2 * DT);
-          }
-          continue;
-        }
-        if (onCd) continue;
-        if (z.id === 'fortune') {
-          // 每 6 秒輪替左右吉門：lat 符號符合 luckySide 即為金吉門
-          const luckySide = Math.floor(st.t / 6) % 2 === 0 ? -1 : 1;
-          if ((lat >= 0 ? 1 : -1) === luckySide) {
-            if (f.nb < NI.max && (!V || V.v === 'nitro')) {
-              f.n += 0.6;
-              if (f.n >= 1) { f.n -= 1; f.nb++; }
-            }
-            if (!f.it) f.it = Math.floor(st.t) % 2 === 0 ? 'coffee' : 'shield';
-            cd[key] = st.t + 4;
-            fx(st, 'kshop_fortune', f, f.slot);
-          }
-        } else if (z.id === 'steam') {
-          if (V.sta) { f.sta = V.sta.max; f.pant = 0; }
-          f.boost = Math.max(f.boost, f.car === 'boar' ? 1.1 : 0.55);
-          cd[key] = st.t + 4;
-          fx(st, 'kshop_steam', f, f.slot);
-        } else if (z.id === 'express') {
-          if (f.v >= 19.4) { // >= 70 km/h
-            f.boost = Math.max(f.boost, 0.85);
-            cd[key] = st.t + 4;
-            fx(st, 'kshop_express', f, f.slot);
-          }
-        } else if (z.id === 'pub') {
-          if (!f.fly) {
-            f.fly = 1;
-            f.vy = Math.max(f.vy || 0, 6.2);
-          }
-          f.boost = Math.max(f.boost, 0.7);
-          cd[key] = st.t + 4;
-          fx(st, 'kshop_pub', f, f.slot);
-        } else if (z.id === 'wrap') {
-          f.blind = 0; f.slip = 0;
-          if (f.km < 0) { f.km = 0; f.kmT = 0; f.kmk = ''; }   // 凶籤／補件章／電到的降速一起洗掉
-          if (f.fate < 0) f.fate = 0;
-          f.boost = Math.max(f.boost, 1.0);
-          cd[key] = st.t + 4;
-          fx(st, 'kshop_wrap', f, f.slot);
-        } else if (z.id === 'bass') {
-          f.boost = Math.max(f.boost, 1.2);
-          cd[key] = st.t + 4;
-          fx(st, 'kshop_bass', f, f.slot);
-        }
-      }
-    },
+    // 潮店門樓與地面色帶機關已移除（保留空函式相容性）
+    stepShopZones() {},
     // 就近對齊開放的護欄避車彎／巷口（避免警察、三寶、貨車卡在護欄上）
     bayFor(s, side) {
       const L = Q.trackPath.L, ls = ((s % L) + L) % L, list = Q.TRACK.bays || [];
@@ -472,7 +382,7 @@ window.Q = window.Q || {};
           : k === 'campaign' ? HW() - 0.55
           : k === 'garbage' ? HW() - 0.65
           : k === 'delivery' ? HW() + 0.55
-          : k === 'wedding' ? HW() + 0.45
+          : k === 'camera' ? HW() + 0.55
           : k === 'firecracker' ? 2.2
           : HW() + 0.7;
         const p = Q.trackPt(s, side * latOff);
@@ -738,30 +648,22 @@ window.Q = window.Q || {};
         }
       }
     },
-    wedding(st, e) {
-      if (st.t < e.t0 || e.snapped) return;
-      const E = Q.KEVENTS.wedding, fp = Q.trackPt(e.s, e.side * 1.5);
+    // 固定式測速照相（限速 80 km/h）：超速拍照閃光＋短暫定格 0.9s，絕不設 f.blind（避免誤觸「全車包膜」）
+    camera(st, e) {
+      if (st.t < e.t0) return;
+      const E = Q.KEVENTS.camera;
       for (const f of st.fighters) {
-        if (f.gone || f.fin) continue;
-        const d = Math.hypot(f.x - fp.x, f.z - fp.z);
-        if (d > E.r) continue;
-        if (Q.CHARS[f.c]?.id === 'kai' && f.ksa > 0) {   // 凱哥瞬移進鏡頭：嚇跌攝影師取消閃光
-          e.snapped = true; e.t1 = st.t + 1.2; e.canceled = 1;
-          fx(st, 'kphoto_cancel', f, f.slot); log(st, { k: 'photo_cancel', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
-          return;
-        }
-        if (f.dr || f.fly || f.khov > 0) {   // 甩尾／騰空／飛天搶拍頭條！
-          e.snapped = true; e.t1 = st.t + 1.5; e.star = f.slot;
-          const V = Q.VEHICLES[f.car] || Q.VEHICLES.kart;
-          if (V.v === 'nitro') { f.n = (f.n || 0) + 0.7; if (f.n >= 1 && f.nb < Q.KART.nitro.max) { f.n -= 1; f.nb++; } f.n = Math.min(f.n, 0.99); }
-          f.boost = Math.max(f.boost, 1.3);
-          fx(st, 'kphoto', f, f.slot); log(st, { k: 'photo', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
-          return;
-        }
-        if (!e.pass.includes(f.slot)) {
-          e.pass.push(f.slot);
-          if (!(f.kinv > 0)) f.blind = Math.max(f.blind || 0, 0.6);
-          fx(st, 'kflash', f, f.slot);
+        if (f.gone || f.fin || f.sc || e.pass.includes(f.slot)) continue;
+        if (Math.abs(f.prog - e.s) > 5) continue;
+        e.pass.push(f.slot);
+        if (Math.abs(f.v) > E.limit) {
+          if (f.kinv > 0 || f.khov > 0) continue;
+          if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); continue; }
+          f.stopUntil = Math.max(f.stopUntil || 0, st.t + E.stop);
+          f.v = 0; f.boost = 0; f.camFlash = 0.48;
+          fx(st, 'kcam', f, f.slot); log(st, { k: 'cam', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
+        } else {
+          fx(st, 'kcam_ok', f, f.slot);
         }
       }
     },

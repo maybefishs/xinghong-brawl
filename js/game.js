@@ -820,16 +820,29 @@ window.Q = window.Q || {};
     return 'sunny';
   };
   const divider=(s) => s<branch && lapDistance(s)>=dividerStart && lapDistance(s)<=dividerEnd;
-  const inArcade=(s,lat) => {
-    if (s>=branch) return 0;
-    const ls=lapDistance(s);
-    for (const a of TK.arcades || []) {
-      const half=a.len/2, d=Math.abs(ls-a.s);
-      if (Math.sign(lat)===a.side && d<=half+2) return d<=half-2 ? a.extra : a.extra*clamp((half+2-d)/4,0,1);
-    }
-    return 0;
-  };
+  const inArcade=() => 0;
   Q.inArcade=inArcade;
+  // 真跨草地捷徑幾何與投影（僅混亂版 st.cx 啟用；單一真實來源供 main.js 小地圖、world3d 護欄開口、kart-alive 3D 路面共用）
+  const SC_DEF=TK.shortcut;
+  const KSC=Q.kartShortcut=(() => {
+    if (!SC_DEF) return null;
+    const edgeLat=TK.w/2-0.4;
+    const A=trackPt(SC_DEF.s1,SC_DEF.side1*edgeLat), B=trackPt(SC_DEF.s2,SC_DEF.side2*edgeLat);
+    const dx=B.x-A.x, dz=B.z-A.z, len=Math.hypot(dx,dz), fx=dx/len, fz=dz/len, hw=SC_DEF.w/2, h=Math.atan2(dx,dz);
+    const proj=(x,z) => { const px=x-A.x, pz=z-A.z; return { u:px*fx+pz*fz, lat:px*fz-pz*fx }; };
+    const at=(u,lat=0) => {
+      const t=clamp(u/len,0,1);
+      return { x:A.x+dx*t+fz*lat, z:A.z+dz*t-fx*lat, y:A.y+(B.y-A.y)*t, h };
+    };
+    const gap=(s,lat) => {
+      if (s>=branch) return 0;
+      const ls=lapDistance(s), sg=Math.sign(lat);
+      if (sg===SC_DEF.side1 && Math.abs(ls-SC_DEF.s1)<=SC_DEF.entryHalf) return 1;
+      if (sg===SC_DEF.side2 && Math.abs(ls-SC_DEF.s2)<=SC_DEF.exitHalf) return 1;
+      return 0;
+    };
+    return { ...SC_DEF, A, B, dx, dz, len, fx, fz, hw, h, proj, at, gap };
+  })();
   const wallAt=(s) => {
     if (s>=officeStart) return TK.officeEdge*KS-Q.KART.r;
     const local=lapDistance(s);
@@ -842,6 +855,7 @@ window.Q = window.Q || {};
   Q.kartBoxes=BOXES;
   Q.kartChaseEye = (f, heading, back, lift, air) => {
     const desiredX=f.x-Math.sin(heading)*back, desiredZ=f.z-Math.cos(heading)*back;
+    if (f.sc) return { x:desiredX, y:f.y+lift, z:desiredZ, s:f.prog };
     const near=trackNear(desiredX,desiredZ,f.ti), margin=wallAt(near.s)-.64;
     const lane=clamp(near.lat,-margin,margin), eye=trackPt(near.s,lane);
     const floor=eye.y+rampH(near.s,lane);
@@ -901,7 +915,8 @@ window.Q = window.Q || {};
       if (st.cx && Q.kpow) inp = Q.kpow.input(st, f, inp);   // 個人技（kart-powers.js）：技能鍵、AI 代跑、超速審件接管方向盤；放在混亂版前面，警察攔車、山豬吃東西照樣停得住
       if (cm) inp = Q.chaos.input(st, f, inp);
       const press = inp & ~(f.prev | 0); f.prev = inp;
-      const n0 = trackNear(f.x, f.z, f.ti), [h0, k0, c0] = hill(n0.s), g0 = h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
+      const n0 = f.sc && KSC ? { s:f.prog, lat:0, fx:KSC.fx, fz:KSC.fz, i:f.ti } : trackNear(f.x, f.z, f.ti);
+      const [h0, k0, c0] = f.sc ? [f.gy, 0, 0] : hill(n0.s), g0 = f.sc ? f.gy : h0 + rampH(n0.s, n0.lat), air = !!f.fly;   // fly：騰空中（1 = 衝過坡頂、2 = 跳台）
       const steer = (inp & K.L ? 1 : 0) - (inp & K.R ? 1 : 0);
       const tuning = f.cpu ? KC : KC.driver;
       const steerStep = (steer ? tuning.steerR : tuning.steerReturn ?? tuning.steerR) * DT;
@@ -920,8 +935,8 @@ window.Q = window.Q || {};
       // 重力沿車頭投影。坡面改變能維持的極速，重力影響加速度，限制在最弱載具仍能起步的範圍。
       const grade = air ? 0 : k0 * Math.cos(f.h - Math.atan2(n0.fx, n0.fz));
       const gravity = clamp(grade * KC.slopeG, -5.6, 5.6);
-      const arc0 = st.cx ? inArcade(n0.s, n0.lat) : 0;
-      const off = Math.abs(n0.lat) > HW + arc0 && !under(n0.s);
+      const gap0 = st.cx && KSC && !f.sc ? KSC.gap(n0.s, n0.lat) : 0;
+      const off = !f.sc && !gap0 && Math.abs(n0.lat) > HW && !under(n0.s);
       const pw = st.cx && Q.kpow ? Math.max(0.25, 1 + 0.125 * Q.kpow.cells(st, f)) : 1;   // 個人技的格數照這台載具的極速比例加減
       const vmax = KC.vmax * ((cm ? cm.vmax : 1) * (off ? (cm ? cm.offX : KC.offX) : 1) * pw * (wm ? wm.vmax : 1) + (f.fly === 2 ? KC.flyAdd : f.boost > 0 ? KC.boostAdd : 0)) * (1 - gravity * 0.04);
       const fric = off ? KC.offDec : KC.coast;
@@ -951,6 +966,42 @@ window.Q = window.Q || {};
         if (!(f.wall>0) && Math.cos(f.h)*f.v< -2) { f.v*=.6; f.wall=.4; ev(st,'kwall',f.x,f.y,f.z,f.slot); }
       }
       const kd = Math.max(0, 1 - KC.knock * DT); f.kx *= kd; f.kz *= kd;
+      // 真跨草地捷徑：進入 / 通行 / 出口匯回主賽道（僅混亂版 st.cx 啟用，第 3 圈不跳過 office 支線）
+      if (st.cx && KSC) {
+        if (!f.sc && f.prog < branch) {
+          const sp = KSC.proj(f.x, f.z), ls0 = lapDistance(n0.s);
+          if (Math.abs(ls0 - KSC.s1) <= KSC.entryHalf && sp.u >= -2.5 && sp.u <= 18 && Math.abs(sp.lat) <= KSC.hw + 1.4 && (Math.abs(trackNear(f.x, f.z, f.ti).lat) > HW || sp.u > 2.2)) {
+            f.sc = 1; f.scLap = trackLap(n0.s);
+            ev(st, 'kshortcut', f.x, f.y, f.z, f.slot);
+          }
+        }
+        if (f.sc) {
+          const sp = KSC.proj(f.x, f.z), lim = KSC.hw - KC.r;
+          if (sp.u >= KSC.len - 1.5) {
+            const hint = segmentAt((f.scLap - 1) * L + KSC.s2);
+            const ne = trackNear(f.x, f.z, hint);
+            f.sc = 0; f.ti = ne.i; f.prog = ne.s; f.y = f.gy = hill(ne.s)[0]; f.vy = 0; f.fly = 0;
+            f.boost = Math.max(f.boost, 0.65); ev(st, 'kboost', f.x, f.y, f.z, f.slot);
+          } else if (sp.u < -3.5) {
+            const hint = segmentAt((f.scLap - 1) * L + KSC.s1);
+            const ne = trackNear(f.x, f.z, hint);
+            f.sc = 0; f.ti = ne.i; f.prog = ne.s; f.y = f.gy = hill(ne.s)[0]; f.vy = 0; f.fly = 0;
+          } else {
+            if (Math.abs(sp.lat) > lim) {
+              const pClamp = Math.sign(sp.lat) * lim;
+              f.x -= KSC.fz * (sp.lat - pClamp); f.z += KSC.fx * (sp.lat - pClamp);
+              f.kx = f.kz = 0; f.v *= 1 - 0.8 * DT;
+            }
+            const tSc = clamp(sp.u / KSC.len, 0, 1);
+            const ySc = KSC.A.y + (KSC.B.y - KSC.A.y) * tSc;
+            if (air) { f.vy -= KC.g * DT; f.y += f.vy * DT; if (f.y <= ySc) { f.y = ySc; f.vy = 0; f.fly = 0; ev(st, 'kland', f.x, f.y, f.z, f.slot); } }
+            else f.y = ySc;
+            f.gy = ySc;
+            f.prog = (f.scLap - 1) * L + KSC.s1 + (KSC.s2 - KSC.s1) * tSc;
+            continue;
+          }
+        }
+      }
       let n = trackNear(f.x, f.z, f.ti);
       if (n.s===cum[0]) {
         const [x,z]=S[0], behind=(f.x-x)*n.fx+(f.z-z)*n.fz;
@@ -971,8 +1022,9 @@ window.Q = window.Q || {};
       else if (va * va * c0 < -KC.g) { f.vy = va * k0; f.y = g0; f.fly = 1; ev(st, 'kjump', f.x, f.y, f.z, f.slot); }   // 衝太快過坡頂：路面往下彎得比重力快，車子飛起來
       else f.y = g1;
       f.gy = g1;
-      // 撞牆（地下道裡是擋土牆、分隔島）：推回、掉速
-      const wl = wallAt(n.s) + (st.cx ? inArcade(n.s, n.lat) : 0), mid = (UND.lo + UND.hi) / 2;
+      // 撞牆（地下道裡是擋土牆、分隔島）：推回、掉速（混亂版捷徑出入口側邊開放，不擋車）
+      const scOpen = st.cx && KSC ? KSC.gap(n.s, n.lat) : 0;
+      const wl = wallAt(n.s) + (scOpen ? 6.5 : 0), mid = (UND.lo + UND.hi) / 2;
       const push = Math.abs(n.lat) > wl ? (Math.abs(n.lat) - wl) * Math.sign(n.lat)
         : divider(n.s) && n.lat > UND.lo && n.lat < UND.hi ? n.lat - (n0.lat <= mid ? UND.lo : UND.hi) : 0;   // 分隔島：從哪邊來就推回哪邊
       if (push) {

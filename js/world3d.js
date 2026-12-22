@@ -1441,7 +1441,7 @@ window.Q = window.Q || {};
         `);
     };
   }
-  // 依 Q.TRACK.crossings、bays、arcades 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（先用材質白名單＋圓形包圍盒快篩，< 3ms 完成）
+  // 依 Q.TRACK.crossings 與 Q.TRACK.shortcut 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（先用材質白名單＋圓形包圍盒快篩，< 3ms 完成）
   function filterRailOpenings(m, pos, idxArr) {
     if (m.view === 'office') return idxArr;
     const r = Math.round(m.color[0] * 255), g = Math.round(m.color[1] * 255), b = Math.round(m.color[2] * 255);
@@ -1451,11 +1451,16 @@ window.Q = window.Q || {};
       || (m.view === 'outdoor' && (near(152, 166, 159) || near(255, 177, 92) || near(233, 224, 194) || near(186, 179, 163)))
       || (m.view === '' && (near(163, 130, 104) || near(233, 224, 194)));
     if (!isRail) return idxArr;
-    const KS = Q.TRACK.scale, L = Q.trackPath.L, crossings = Q.TRACK.crossings, bays = [...(Q.TRACK.bays || []), ...(Q.TRACK.arcades || [])];
+    const KS = Q.TRACK.scale, L = Q.trackPath.L, crossings = Q.TRACK.crossings;
+    const sc = Q.TRACK.shortcut;
+    const scZones = sc ? [
+      { s: sc.s1, side: sc.side1, hw: sc.entryHalf + 2 },
+      { s: sc.s2, side: sc.side2, hw: sc.exitHalf + 2 },
+    ] : [];
     // 預先算出每個開口的世界座標圓心與半徑平方，98% 三角形不需呼叫 trackNear
     const zones = [
       ...crossings.map((s) => { const p = Q.trackPt(s, 0); return { s, side: 0, hw: 9.5, x: p.x, z: p.z, r2: 22 * 22 }; }),
-      ...bays.map((bay) => { const hw = bay.len / 2 + (bay.extra ? 3 : 0), p = Q.trackPt(bay.s, bay.side * 8); return { s: bay.s, side: bay.side, hw, x: p.x, z: p.z, r2: (hw + 8) ** 2 }; }),
+      ...scZones.map((zn) => { const p = Q.trackPt(zn.s, zn.side * 8); return { ...zn, x: p.x, z: p.z, r2: (zn.hw + 8) ** 2 }; }),
     ];
     const out = [];
     for (let t = 0; t < idxArr.length; t += 3) {
@@ -2272,8 +2277,8 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kcop_ok', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kphoto', 'kphoto_cancel', 'karcade', 'kbuddha', 'kice', 'ksplash', 'kthunder', 'kzap', 'kvolt', 'kslipstream']);   // kp_<角色>、kshop_<店> 另外用前綴判斷
-  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kphoto: 'kitem', kphoto_cancel: 'kblock', karcade: 'kboost', kbuddha: 'kbless', kcop_ok: 'kbless', kice: 'kdrift', ksplash: 'kfall', kvolt: 'kboost', kzap: 'khit', kslipstream: 'kboost', kshop_fortune: 'kitem', kshop_steam: 'kbless', kshop_tofu: 'kdrift', kshop_ai: 'kboost', kshop_express: 'kboost', kshop_pub: 'kjump', kshop_wrap: 'kblock', kshop_bass: 'kboost' };   // 個人技、八大潮店、街邊活動與天氣音效
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kcop_ok', 'kcam', 'kcam_ok', 'kshortcut', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kbuddha', 'kice', 'ksplash', 'kthunder', 'kzap', 'kvolt', 'kslipstream']);   // kp_<角色> 另外用前綴判斷
+  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kcam: 'kcop', kcam_ok: 'kbless', kshortcut: 'kboost', kbuddha: 'kbless', kcop_ok: 'kbless', kice: 'kdrift', ksplash: 'kfall', kvolt: 'kboost', kzap: 'khit', kslipstream: 'kboost' };   // 個人技、測速照相、真捷徑、街邊活動與天氣音效
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
@@ -2320,8 +2325,8 @@ window.Q = window.Q || {};
     if (e.k === 'kvote' && mine) kpop('凍蒜加持！加速 📣');
     if (e.k === 'kbao' && mine) kpop('熱肉圓！體力全滿 🥟');
     if (e.k === 'kcrack') { kBurst(e.x, e.y + 1.2, e.z, 18, ['#ff5252', '#ffd54f', '#fff'], 7); if (mine) kpop('犁炮無敵！衝散攔轎 🧨'); }
-    if (e.k === 'kphoto') { kBurst(e.x, e.y + 1.5, e.z, 14, ['#fff', '#ffd54f'], 6); if (mine) kpop('搶拍頭條！📸'); }
-    if (e.k === 'karcade') { kBurst(e.x, e.y + 0.6, e.z, 12, ['#ff8a65', '#ffd54f'], 5); if (mine) kpop('鑽騎樓紅磚捷徑！🏮'); }
+    if (e.k === 'kcam') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1.5, e.z, 18, ['#ffffff', '#ffd54f', '#ff5252'], 7); if (mine) { kart.shake = Math.max(kart.shake, 0.35); kpop('📸 超速 80 拍照定格！'); } }
+    if (e.k === 'kshortcut') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 16, ['#ffd54f', '#00e5ff', '#fff'], 6); if (mine) { if (!CALM) kart.kick = Math.max(kart.kick || 0, 0.85); kpop('⚡ 抄捷徑超車！'); } }
     if (e.k === 'kbuddha') { kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1.6, e.z, 24, ['#ffd54f', '#fff8e1', '#ffab00'], 8); if (mine) kpop('八卦山大佛開光加持！✨'); }
     if (e.k === 'kmount') {   // 坐騎盲盒變身：一圈光環＋彩色亮片，自己的再跳大字
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 0.8, e.z, 24, ['#ffd54f', '#e040fb', '#40c4ff', '#fff'], 7);

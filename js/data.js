@@ -314,33 +314,16 @@ window.Q = window.Q || {};
     shutter: { y: 0.65, half: 4.45, height: 1.16, depth: 0.24 },
     pads: [{ at: 0.045, lat: 0, w: 6 }, { at: 0.34, lat: 0, w: 6 }, { at: 0.56, lat: 0, w: 6 }, { at: 0.86, lat: 0, w: 6 }],
     crossings: [118, 560, 880],   // 每圈的道路里程（公尺），避開道具、跳台與地下道
-    // 路肩避車彎／巷口開口區：濾除 changhua.bin 對應側護欄三角形並鋪延伸路肩，供臨檢／三寶／街邊活動自然進出
-    bays: [
-      { s: 86, side: -1, len: 18 },
-      { s: 170, side: 1, len: 18 },
-      { s: 472, side: -1, len: 20 },
-      { s: 640, side: 1, len: 20 },
-      { s: 760, side: -1, len: 20 },
-      { s: 1320, side: 1, len: 20 },
-    ],
-    // 彎道內側台灣騎樓／紅磚廟埕微捷徑（混亂版開啟護欄並拓寬可走紅磚走廊，不吃草地減速，躲雨＋切彎加速）
-    arcades: [
-      { s: 610, side: 1, len: 44, extra: 3.2 },
-      { s: 1380, side: 1, len: 46, extra: 3.2 },
-    ],
+    // 路肩避車彎（已移除路面凸出灰板與三角錐，保持賽道淨空）
+    bays: [],
+    // 舊側邊紅磚騎樓已廢除，改由真跨草地捷徑 Q.TRACK.shortcut 取代
+    arcades: [],
+    // 真跨草地捷徑（對齊 Jeremy 截圖一小地圖左上角紅線）：s=1320 左切直達 s=1485，直線約 63m，省約 102m
+    shortcut: { s1: 1320, s2: 1485, side1: -1, side2: -1, w: 7.6, entryHalf: 11, exitHalf: 11 },
     ramps: [{ at: 0.2351, len: 9, h: 2.1 }],
     boxes: [{ at: 0.036 }, { at: 0.19 }, { at: 0.44 }, { at: 0.81 }], boxLat: [-4.8, -1.6, 1.6, 4.8],
-    // 八大夥伴潮店專屬賽道互動機關（對齊 kart-alive.js FRONTAGES，chaos V8 確定性物理）
-    shopZones: [
-      { id: 'fortune', s: 392, len: 14, side: 0 },   // 小耕紫微命理館：雙色八卦吉凶光門（6 秒輪替左右）
-      { id: 'steam',   s: 530, len: 16, side: -1 },  // 正宗彰化肉圓：蒸氣順風帶
-      { id: 'tofu',    s: 610, len: 18, side: 1 },   // 小闲手工豆花：內彎糖水甩尾帶
-      { id: 'ai',      s: 695, len: 22, side: -1 },  // 阿米 AI 網咖：RGB 自動導引光軌
-      { id: 'express', s: 795, len: 12, side: 0 },   // 靖雯光速代書：70km/h 光速測速龍門
-      { id: 'pub',     s: 900, len: 14, side: -1 },  // 牛牛灌酒會館：霓虹微跳坡
-      { id: 'wrap',    s: 1265, len: 16, side: -1 }, // 小昕專業包膜：Pit-Lane 雷射包膜潔淨門
-      { id: 'bass',    s: 1380, len: 22, side: 1 },  // 琪琪重低音網美改裝廠：重低音音浪推進帶
-    ],
+    // 八大潮店門樓與地面色帶已依 Jeremy 指示全面移除（保留路邊建築外觀）
+    shopZones: [],
     // 台灣四段分區微氣候（chaos V9 確定性同步）：晴空暖陽 / 寒流飄雪＆黑冰 / 午後雷陣雨＆積水＆落雷 / 地下道遮雨→海線陰天順風
     weatherZones: {
       snow: { from: 290, to: 515, icePatches: [
