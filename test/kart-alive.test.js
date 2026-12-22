@@ -172,6 +172,12 @@ test('八大夥伴潮店（無重複星鴻社宅小店）、彎道騎樓紅磚�
   assert.ok(ev1.some((e) => e.k === 'karcade'), '切進騎樓應觸發 karcade');
   assert.ok(W.f.sta > 55 && W.f.boost > 0, '步輪車鑽騎樓應回體力並獲得微加速');
 
+  // 第二座騎樓同一圈也領得到
+  Object.assign(W.f, { arcKey: '1:0', sta: 40 });
+  const p2 = Q.trackPt(1380, 7.6);
+  Object.assign(W.f, { x: p2.x, z: p2.z, y: p2.y, gy: p2.y, h: p2.h, ti: p2.i, prog: 1380, v: 6 });
+  assert.ok(W.run(4, K.U).some((e) => e.k === 'karcade'), '同一圈第二座騎樓應再觸發');
+
   // 2. 八卦山大佛開光加持：金光時段 (t=7.0) 於山頂跳台區 (s=362) 飛天／騰空／神轎領取 kbuddha（每圈限一次）
   assert.equal(Q.chaos.buddhaPhase(1.0), 0);
   assert.equal(Q.chaos.buddhaPhase(4.2), 1);
@@ -247,9 +253,10 @@ test('094 V8 八大潮店賽道互動機關：觸發、回饋、冷卻與經典�
   // 7. wrap (s=1265, side=-1): clears blind/negative fate + boost
   {
     const L = lab('kart', { at: 1265, lat: -3.0, v: 14 });
-    L.f.blind = 2.0; L.f.fate = -1;
+    Object.assign(L.f, { blind: 2.0, fate: -1, km: -1, kmT: 6, kmk: 'fate', slip: 1.2 });
     const ev = L.run(2, K.U);
     assert.ok(ev.some((e) => e.k === 'kshop_wrap') && L.f.blind === 0 && L.f.fate === 0 && L.f.boost >= 0.95);
+    assert.ok(L.f.km === 0 && L.f.kmT === 0 && L.f.kmk === '' && L.f.slip === 0, '降速與打滑效果要一起淨化');
   }
   // 8. bass (s=1380, side=+1): subwoofer launch boost
   {
@@ -296,7 +303,7 @@ test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="1222d"/, '更新 094 賽道／起跑主場／潮店互動後 data-av 應與版號同步為 1222d');
+  assert.match(html, /data-av="1222e"/, '更新 094 賽道／起跑主場／潮店互動後 data-av 應與版號同步為 1222e');
 });
 
 test('092/093 三圈三首純電音重低音配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {
@@ -323,4 +330,44 @@ test('092/093 三圈三首純電音重低音配樂：音檔預算、逐圈切換
   assert.match(aliveSrc, /dynLap2Played/, '應有 dynLap2Played 提示旗標');
   assert.match(aliveSrc, /dynGen/, '應保留 dynGen 釋放守衛');
   assert.match(aliveSrc, /needRestore/, '應保留 needRestore 音量還原守衛');
+});
+
+test('094 賽道模型：第一圈路面上方沒有舊護欄／草坡，柏油沒有破洞', () => {
+  const raw = fs.readFileSync(path.join(root, 'art/kart/scene/changhua.bin'));
+  const size = raw.readUInt32LE(4), info = JSON.parse(raw.subarray(8, 8 + size).toString());
+  const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), k = Q.TRACK.scale, C = 4, grid = new Map();
+  let off = (8 + size + 3) & ~3;
+  info.forEach((m, mi) => {
+    const c = m.n * 3, pos = new Float32Array(ab, off, c); off = (off + c * 4 + c + 3) & ~3;
+    const idx = new Uint32Array(ab, off, m.i); off += m.i * 4;
+    if (m.view === 'office') return;
+    for (let t = 0; t < idx.length; t += 3) {
+      const [A, B, D] = [0, 1, 2].map((j) => { const a = idx[t + j] * 3; return [pos[a] * k, pos[a + 1] * k, pos[a + 2] * k]; });
+      const d = (B[2] - D[2]) * (A[0] - D[0]) + (D[0] - B[0]) * (A[2] - D[2]);
+      if (Math.abs(d) < 1e-6) continue;
+      const tri = { A, B, D, d, mi };
+      for (let i = Math.floor(Math.min(A[0], B[0], D[0]) / C); i <= Math.floor(Math.max(A[0], B[0], D[0]) / C); i++)
+        for (let j = Math.floor(Math.min(A[2], B[2], D[2]) / C); j <= Math.floor(Math.max(A[2], B[2], D[2]) / C); j++) {
+          const key = i * 100000 + j;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(tri);
+        }
+    }
+  });
+  const column = (x, z) => (grid.get(Math.floor(x / C) * 100000 + Math.floor(z / C)) || []).flatMap(({ A, B, D, d, mi }) => {
+    const u = ((B[2] - D[2]) * (x - D[0]) + (D[0] - B[0]) * (z - D[2])) / d;
+    const v = ((D[2] - A[2]) * (x - D[0]) + (A[0] - D[0]) * (z - D[2])) / d, w = 1 - u - v;
+    return u < -1e-6 || v < -1e-6 || w < -1e-6 ? [] : [{ y: u * A[1] + v * B[1] + w * D[1], mi }];
+  });
+  const blocked = [], holes = [];
+  for (let s = 0; s < Q.trackPath.L; s += 0.5) {
+    if (Q.kartZone(s) !== 'street' || Q.kartUnder.under(s, 6)) continue;
+    for (const lat of [-6, -4, -2, 0, 2, 4, 6]) {
+      const p = Q.trackPt(s, lat), col = column(p.x, p.z);
+      if (col.some((h) => h.y - p.y > 0.3 && h.y - p.y < 3)) blocked.push(s + '@' + lat);
+      if (!col.some((h) => h.mi === 35 && Math.abs(h.y - p.y) < 0.3)) holes.push(s + '@' + lat);
+    }
+  }
+  assert.deepEqual(blocked.slice(0, 8), [], '路面上有東西擋著（共 ' + blocked.length + ' 點）');
+  assert.deepEqual(holes.slice(0, 8), [], '柏油有破洞（共 ' + holes.length + ' 點）');
 });

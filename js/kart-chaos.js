@@ -249,7 +249,7 @@ window.Q = window.Q || {};
         // 風景互動 1：彎道內側台灣騎樓／紅磚廟埕微捷徑（每圈每座騎樓領一次順暢切彎微加速，步輪車額外回體力）
         const nNow = Q.trackNear(f.x, f.z, f.ti), lapNow = Q.trackLap(f.prog), localNow = f.prog - (lapNow - 1) * Q.trackPath.L;
         if (Q.inArcade?.(f.prog, nNow.lat) > 0 && Math.abs(nNow.lat) > HW() + 0.35) {
-          const aid = lapNow + ':' + (localNow < 400 ? 0 : 1);
+          const aid = lapNow + ':' + (Q.TRACK.arcades || []).findIndex((a) => Math.abs(localNow - a.s) < 100);
           if (f.arcKey !== aid) {
             f.arcKey = aid;
             if (V.sta) f.sta = Math.min(V.sta.max, f.sta + 22);
@@ -358,7 +358,8 @@ window.Q = window.Q || {};
           cd[key] = st.t + 4;
           fx(st, 'kshop_pub', f, f.slot);
         } else if (z.id === 'wrap') {
-          f.blind = 0;
+          f.blind = 0; f.slip = 0;
+          if (f.km < 0) { f.km = 0; f.kmT = 0; f.kmk = ''; }   // 凶籤／補件章／電到的降速一起洗掉
           if (f.fate < 0) f.fate = 0;
           f.boost = Math.max(f.boost, 1.0);
           cd[key] = st.t + 4;
