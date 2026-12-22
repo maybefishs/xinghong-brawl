@@ -75,7 +75,7 @@ window.Q = window.Q || {};
   const DYN_BGM_URLS = { rush: 'bgm/kart-rush.mp3?v=1', final: 'bgm/kart-final.mp3?v=1' };
   const dynBufs = { rush: null, final: null };
   const dynLoading = { rush: false, final: false };
-  let dynStage = 'street', dynPending = null, dynHoldT = 0, dynFinalPlayed = false;
+  let dynStage = 'street', dynPending = null, dynHoldT = 0, dynFinalPlayed = false, dynGen = 0;
   let dynCur = { rush: null, final: null }; // { src, filter, gain }
   let dynMix = { street: 1, rush: 0, final: 0 };
 
@@ -94,12 +94,13 @@ window.Q = window.Q || {};
   function loadDynBuffer(ac, key) {
     if (dynBufs[key] || dynLoading[key] || !DYN_BGM_URLS[key] || typeof fetch !== 'function') return;
     dynLoading[key] = true;
+    const gen = dynGen;
     fetch(DYN_BGM_URLS[key], { mode: 'cors' })
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status))))
       .then((ab) => ac.decodeAudioData(ab))
-      .then((buf) => { dynBufs[key] = buf; })
+      .then((buf) => { if (gen === dynGen) dynBufs[key] = buf; })
       .catch(() => {})
-      .finally(() => { dynLoading[key] = false; });
+      .finally(() => { if (gen === dynGen) dynLoading[key] = false; });
   }
 
   function startDynDeck(ac, musBus, key) {
@@ -137,8 +138,11 @@ window.Q = window.Q || {};
     dynHoldT = 0;
     dynMix = { street: 1, rush: 0, final: 0 };
     if (releaseBuffers) {
+      dynGen++;
       dynBufs.rush = null;
       dynBufs.final = null;
+      dynLoading.rush = false;
+      dynLoading.final = false;
       dynFinalPlayed = false;
     }
   }
@@ -164,17 +168,19 @@ window.Q = window.Q || {};
   function updateDynamicBgm(st, me, dt, duck) {
     const busInfo = Q._audioBus?.();
     if (!audioEnabled || !busInfo?.ac || !busInfo.musBus || !busInfo.bus || !busInfo.vol?.music || Q.music?.track !== 'kart' || !st?.kart || st.over) {
-      if (dynCur.rush || dynCur.final) stopDynBgm(false);
-      if (ducked && busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
+      const needRestore = ducked || !!(dynCur.rush || dynCur.final) || dynMix.street < 0.99;
+      if (dynCur.rush || dynCur.final || dynStage !== 'street' || dynMix.street < 0.99) stopDynBgm(false);
+      if (needRestore && busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
         try { busInfo.bus.gain.setTargetAtTime(busInfo.kartLoud || baseBusGain, busInfo.ac.currentTime, 0.2); } catch {}
-        ducked = false;
       }
+      ducked = false;
       return;
     }
     const { ac, musBus, bus } = busInfo;
     if (ac.state !== 'running') return;
     const loud = busInfo.kartLoud || 0.2;
     baseBusGain = loud;
+    if ((st.t < 2) || (me && (Q.trackLap ? Q.trackLap(me.prog) : 1) === 1)) dynFinalPlayed = false;
     loadDynBuffer(ac, 'rush');
     loadDynBuffer(ac, 'final');
 
@@ -239,14 +245,15 @@ window.Q = window.Q || {};
   }
   function stopAudio(releaseBuffers = false) {
     for (const id of [...voices.keys()]) dropVoice(id);
+    const needRestore = ducked || !!(dynCur.rush || dynCur.final) || dynMix.street < 0.99;
     stopDynBgm(releaseBuffers);
-    if (ducked) {
+    if (needRestore) {
       const busInfo = Q._audioBus?.();
       if (busInfo?.bus && busInfo.ac && Q.music?.track === 'kart') {
         try { busInfo.bus.gain.setTargetAtTime(busInfo.kartLoud || baseBusGain, busInfo.ac.currentTime, 0.25); } catch {}
       }
-      ducked = false;
     }
+    ducked = false;
   }
   function ensureVoice(ac, sfxBus, id, themeKey) {
     let v = voices.get(id);
