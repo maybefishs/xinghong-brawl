@@ -647,8 +647,9 @@ window.Q = window.Q || {};
       for (const f of st.fighters) {
         if (f.gone || f.fin || f.fly || f.khov > 0) continue;
         const d = Math.hypot(f.x - e.x, f.z - e.z);
-        if (d < 2.6 && !(f.kinv > 0) && !(st.t < (f.bagSafe || 0)) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
-          e.pass.push('hit' + f.slot); f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); f.bagSafe = st.t + 2.5; fx(st, 'kbag', f, f.slot);
+        if (d < 2.6 && !(f.kinv > 0) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
+          e.pass.push('hit' + f.slot);   // 撞過這台就拿不到它的超車加速（免疫中穿過去也算撞過）
+          if (!(st.t < (f.bagSafe || 0))) { f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); f.bagSafe = st.t + 2.5; fx(st, 'kbag', f, f.slot); }
         } else if (d >= 2.6 && d < 8.5 && f.prog - e.s > 1.5 && f.prog - e.s < 6 && !e.pass.includes(f.slot) && !e.pass.includes('hit' + f.slot)) {   // 車頭真的超過垃圾車才給
           e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.9); fx(st, 'ktrash', f, f.slot);
         }

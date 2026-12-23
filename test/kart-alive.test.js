@@ -211,14 +211,14 @@ test('098 狀況出現在車道上；垃圾車邊開邊丟袋子、超車加速�
   assert.ok(ec.some((e) => e.k === 'kbag') && !ec.some((e) => e.k === 'ktrash'), '追撞是減速，不可同時給順風加速');
   assert.ok(C.f.v < 8, `追撞應減速（v=${C.f.v.toFixed(2)}）`);
 
-  // 從後面一路追上同車道的垃圾車：還沒超過它之前不可以發「超車加速」
+  // 從後面一路追上、始終沒換線：不管撞到幾次，都不可以拿到「超車加速」
   for (const v of [8, 18]) {
     const D = lab('kart', { at: 118, v });
     const r = Q.trackPt(118, 2.4); Object.assign(D.f, { x: r.x, z: r.z, ti: r.i });
     const t = truck(D, 130, 2.4);
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 300; i++) {
       const ev = D.run(1, K.U);
-      if (ev.some((e) => e.k === 'ktrash' && e.n === D.f.slot)) assert.ok(D.f.prog > t.s + 1, `v=${v}：還在垃圾車後面就給了超車加速（落後 ${(t.s - D.f.prog).toFixed(1)}）`);
+      assert.ok(!ev.some((e) => e.k === 'ktrash' && e.n === D.f.slot), `v=${v}：沒換線（穿過車身）卻拿到超車加速，t=${(i / 60).toFixed(2)}`);
     }
   }
 });
