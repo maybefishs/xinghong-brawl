@@ -1590,15 +1590,15 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
     radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(255,246,214,calc(var(--spot) * .9)), rgba(255,246,214,0) 61.8%),
     linear-gradient(115deg, transparent 20%, rgba(255,92,172,calc(var(--spot) * .36)) 36%, rgba(96,224,255,calc(var(--spot) * .46)) 50%, rgba(255,226,112,calc(var(--spot) * .36)) 64%, transparent 80%) calc(var(--hx, .5) * 100%) 0 / 300% 100% no-repeat,
     linear-gradient(90deg, rgba(20,18,32,.82), rgba(20,18,32,.2) 61.8%, transparent); }
-#title:not([hidden]) .home .entry.story { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards, tRim 4.8s ease-in-out 1s infinite alternate; }
+#title:not([hidden]) .home > .entry.story { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards, tRim 4.8s ease-in-out 1s infinite alternate; }
 @media (hover: hover) {
   button.entry:hover:not(:disabled) { transform: perspective(640px) translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); box-shadow: 0 8px 0 var(--ink), 0 0 24px rgba(255,201,60,.5); --spot: .4; }
-  #title:not([hidden]) .home .entry.story:hover { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow), 0 8px 0 var(--ink), 0 0 32px rgba(255,201,60,.7); }
+  #title:not([hidden]) .home > .entry.story:hover { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow), 0 8px 0 var(--ink), 0 0 32px rgba(255,201,60,.7); }
   .entry:hover::after { scale: 1.04; }
 }
 .entry:focus-visible { --spot: .4; }
 button.entry:active:not(:disabled) { transform: translateY(4px) scale(.98); box-shadow: 0 0 0 var(--ink); transition-duration: .06s; }
-#title:not([hidden]) .home .entry.story:active { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow); }
+#title:not([hidden]) .home > .entry.story:active { animation: tIn .4s cubic-bezier(.2,.8,.2,1) .06s backwards; box-shadow: 0 0 0 4px var(--yellow); }
 .subNav button, .meCard { transition: transform .16s ease-out; }
 .subNav button:active, .meCard:active { transform: translateY(4px); box-shadow: none; transition-duration: .06s; }
 @keyframes tFx { from { opacity: 0; } }
@@ -1609,14 +1609,10 @@ button.entry:active:not(:disabled) { transform: translateY(4px) scale(.98); box-
 @keyframes tKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.06) translate(-1%, -1%); } }
 @keyframes tRim { from { box-shadow: 0 0 0 4px var(--yellow), var(--edge), 0 0 8px 0 rgba(255,201,60,.2); } to { box-shadow: 0 0 0 4px var(--yellow), var(--edge), 0 0 32px 8px rgba(255,201,60,.56); } }
 @media (prefers-reduced-motion: reduce) {
-  .titleFx, #title .logo, #title .logo h1 span::after, #title:not([hidden]) .home > *, #title:not([hidden]) .home .entry.story, .entry::after { animation: none; }
+  .titleFx, #title .logo, #title .logo h1 span::after, #title:not([hidden]) .home > *, #title:not([hidden]) .home > .entry.story, .entry::after { animation: none; }
   #title .logo { translate: none; } .entry, .entry::after { transition: none; } button.entry:hover:not(:disabled) { transform: none; }
 }
 /* 手機／觸控裝置隱藏同機雙人（鍵盤）與電腦按鍵設定 */
 @media (pointer: coarse) {
   #modeLocal, .keyset { display: none !important; }
 }
-/* Two independent entries, keep the original home row count and media budget. */
-.featurePair #btnRichman { --cover: url(art/meta/world.webp); }
-.featurePair .entry { min-width: 0; padding-inline: var(--s1); }
-.featurePair .entry .nm { font-size: clamp(1rem, 2.5vw, 1.5rem); white-space: nowrap; }
