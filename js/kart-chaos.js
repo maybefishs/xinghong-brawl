@@ -39,7 +39,7 @@ window.Q = window.Q || {};
     firecracker: { n: '進香鞭炮陣', hint: '鞭炮陣！繞開紅圈', ic: '🧨', warn: 2.5, ttl: 5, cd: 22, pri: 2, grp: 'road', cost: 1, r: 4.4,
       avoid: '預警引信期間繞開紅煙範圍', exploit: '神轎衝進鞭炮陣觸發犁炮無敵加速（可直接衝散 8+9 人牆）；巨響嚇爆 25 公尺內山豬', recover: '一般車踏入微抖減速 0.7 秒後離開' },
     garbage: { n: '垃圾車出沒', hint: '垃圾車邊開邊丟！換線閃', ic: '🚛', warn: 2.5, ttl: 10, cd: 24, pri: 2, grp: 'lane', cost: 1, spd: 4.8, len: 48,
-      avoid: '換線避開垃圾車和它沿路丟的垃圾袋', exploit: '從旁邊超過去得順風加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，3 秒後消失' },
+      avoid: '換線避開垃圾車和它沿路丟的垃圾袋', exploit: '從旁邊超過去得順風加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，5 秒後消失' },
     camera: { n: '測速照相', hint: '測速照相！', ic: '📸', warn: 2.2, ttl: 12, cd: 22, pri: 2, grp: 'photo', cost: 1, limit: 80 / 3.6, stop: 0.9, len: 10,
       avoid: '看到測速照相牌把車速壓到 80 以下即可安全通過', exploit: '普通巡航 72 沒事，開氮氣或加速技超過 80 就會被定格拍照', recover: '超速拍照定格 0.9 秒；護身公文可擋' },
   };
@@ -265,9 +265,9 @@ window.Q = window.Q || {};
       c.bags = (c.bags || []).filter((b) => {
         if (st.t >= b.t1) return false;
         for (const f of fs) {
-          if (f.gone || f.fin || f.fly || f.khov > 0 || f.kinv > 0) continue;
+          if (f.gone || f.fin || f.fly || f.khov > 0 || f.kinv > 0 || st.t < (f.bagSafe || 0)) continue;   // 剛撞過垃圾：2.5 秒內不連踩
           if ((b.x - f.x) ** 2 + (b.z - f.z) ** 2 < 1.6 ** 2 && Math.abs(f.y - b.y) < 1.6) {
-            f.v *= 0.82; f.hold = Math.max(f.hold || 0, 0.4); fx(st, 'kbag', f, f.slot);
+            f.v *= 0.82; f.hold = Math.max(f.hold || 0, 0.4); f.bagSafe = st.t + 2.5; fx(st, 'kbag', f, f.slot);
             return false;
           }
         }
@@ -518,6 +518,8 @@ window.Q = window.Q || {};
       if (st.t < e.t0) return;
       const E = Q.KEVENTS.police, lim = E.limit * Q.KART.vmax;
       for (const f of st.fighters) {
+        // 警車停在車道上：撞到會被擋開（跟宣傳車一樣），不可直接穿過去
+        if (!f.gone && !f.fin && !f.fly && !(f.khov > 0) && Math.hypot(f.x - e.x, f.z - e.z) < 2.1 && Math.abs(f.y - e.y) < 1.8) { f.v *= 0.9; f.kx += (f.x - e.x) * 1.5; f.kz += (f.z - e.z) * 1.5; }
         if (f.gone || f.fin || e.pass.includes(f.slot) || f.prog < e.s - 2 || f.prog > e.s + E.len) continue;
         e.pass.push(f.slot);
         if (f.v <= lim) { if (f.v >= 8) { f.boost = Math.max(f.boost, 0.55); fx(st, 'kcop_ok', f, f.slot); } continue; }
@@ -643,8 +645,8 @@ window.Q = window.Q || {};
         if (f.gone || f.fin || f.fly || f.khov > 0) continue;
         const d = Math.hypot(f.x - e.x, f.z - e.z);
         if (d < 2.6 && !(f.kinv > 0) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
-          e.pass.push('hit' + f.slot); f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); fx(st, 'kbag', f, f.slot);
-        } else if (d >= 2.6 && d < 8.5 && Math.abs(f.prog - e.s) < 6 && !e.pass.includes(f.slot) && !e.pass.includes('hit' + f.slot)) {
+          e.pass.push('hit' + f.slot); f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); f.bagSafe = st.t + 2.5; fx(st, 'kbag', f, f.slot);
+        } else if (d >= 2.6 && d < 8.5 && f.prog - e.s > 1.5 && f.prog - e.s < 6 && !e.pass.includes(f.slot) && !e.pass.includes('hit' + f.slot)) {   // 車頭真的超過垃圾車才給
           e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.9); fx(st, 'ktrash', f, f.slot);
         }
         if (d < 2.3 && !e.dropped && this.chainOK(st, e.dep + 1)) {
@@ -691,7 +693,7 @@ window.Q = window.Q || {};
           const me = Q.trackNear(f.x, f.z, f.ti).lat, away = e.lat > me ? K.R : K.L;   // 往騎士的另一邊閃
           if (Math.abs(e.lat - me) < 4) bits = (bits & ~(K.L | K.R)) | away;
         }
-        if ((e.k === 'garbage' || e.k === 'campaign') && ahead > 0 && ahead < 18 && st.t > e.t0 - 1) {
+        if ((e.k === 'garbage' || e.k === 'campaign' || e.k === 'police') && ahead > 0 && ahead < 18 && st.t > e.t0 - 1) {
           const me = Q.trackNear(f.x, f.z, f.ti).lat;
           if (Math.abs(e.lat - me) < 3) bits = (bits & ~(K.L | K.R)) | (e.lat > me ? K.R : K.L);
         }

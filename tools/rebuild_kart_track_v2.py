@@ -420,8 +420,17 @@ def _road_near(P, line):
         d2 = (p[:, None, 0] - line[None, :, 0]) ** 2 + (p[:, None, 2] - line[None, :, 2]) ** 2
         j = d2.argmin(1)
         d[i : i + 2048] = np.sqrt(d2[np.arange(len(p)), j])
-        y[i : i + 2048] = line[j, 1]
         k[i : i + 2048] = j
+        # 路面高度要投影到線段上內插：只拿最近取樣點的高度，上坡路段會壓出波浪
+        best, h = np.full(len(p), np.inf), line[j, 1].copy()
+        for nb in (np.maximum(j - 1, 0), np.minimum(j + 1, len(line) - 1)):
+            a, e = line[j], line[nb] - line[j]
+            L2 = e[:, 0] ** 2 + e[:, 2] ** 2
+            t = np.clip(((p[:, 0] - a[:, 0]) * e[:, 0] + (p[:, 2] - a[:, 2]) * e[:, 2]) / np.maximum(L2, 1e-12), 0, 1)
+            dist = (p[:, 0] - a[:, 0] - t * e[:, 0]) ** 2 + (p[:, 2] - a[:, 2] - t * e[:, 2]) ** 2
+            use = (L2 > 1e-9) & (L2 < 4.0) & (dist < best)   # 兩段取樣接點距離很遠，不可拿來內插
+            best[use], h[use] = dist[use], a[use, 1] + t[use] * e[use, 1]
+        y[i : i + 2048] = h
     return d, y, k
 
 
@@ -652,7 +661,7 @@ def main():
 
     # 整圈路面走廊整形：地面與舊柏油壓到路面下、護欄與路緣推回原位（室內 view=office 不動）
     whole = np.concatenate([sample_cr_blender(shared_new, sub=20), sample_cr_blender(loop_new, sub=20)])
-    for m_idx, target, above in ((0, -0.06, -0.04), (24, -0.06, -0.04), (49, -0.06, -0.04), (35, -0.012, 0.025)):
+    for m_idx, target, above in ((0, -0.06, -0.04), (24, -0.06, -0.04), (49, -0.06, -0.04), (35, -0.012, float(sys.argv[1]) if len(sys.argv) > 1 else 0.08)):
         print(f"壓平 mesh[{m_idx}]: {press_below_road(meshes[m_idx], whole, 4.85, target, above, drop_hidden=m_idx != 35)} 頂點")
 
     # 舊護欄、舊草坡、舊路緣伸進新路面的部分切掉（室內 view=office 不動）
@@ -699,8 +708,20 @@ def main():
         dropped, pushed = tidy_edge_strip(meshes[m_idx], whole, edge, to)
         print(f"整理 mesh[{m_idx}]: 拿掉 {dropped} 片、推回 {pushed} 頂點")
 
+    # 路緣／裙邊伸進車道的碎片（half 3.4 < 路緣內緣 3.75，正常路緣不動）
+    for m_idx in (36, 38):
+        print(f"壓掉碎片 mesh[{m_idx}]: {press_below_road(meshes[m_idx], whole, 3.4, -0.06, -0.04)} 頂點")
+
     # Upgrade asphalt albedo (idx 35) from near-black [0.034,0.044,0.051] to sleek dark-slate racing tarmac
     meshes[35]["meta"]["color"] = [0.09, 0.10, 0.115]
+    # 追加的新路段三角形繞向朝下：雙面材質會把法向量翻面，打出比舊路段黑很多的色塊，接合處像多出一塊路。柏油與漆線一律朝上
+    for m_idx in (35, 37, 39):
+        P, tri = meshes[m_idx]["pos"], meshes[m_idx]["idx"].copy().reshape(-1, 3)
+        a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
+        down = (b[:, 2] - a[:, 2]) * (c[:, 0] - a[:, 0]) - (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) < 0
+        tri[down] = tri[down][:, [0, 2, 1]]
+        meshes[m_idx]["idx"] = tri.reshape(-1)
+        print(f"mesh[{m_idx}] 翻正 {int(down.sum())} 片")
 
     out_bytes = pack_xkm1(meshes)
     if len(out_bytes) > MAX_BYTES:

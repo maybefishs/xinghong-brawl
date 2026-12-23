@@ -198,8 +198,8 @@ test('098 狀況出現在車道上；垃圾車邊開邊丟袋子、超車加速�
   A.run(60 * 4, 0);
   assert.ok(A.s.cx.bags.length >= 2, `沿路應持續丟垃圾袋（${A.s.cx.bags.length}）`);
 
-  const B = lab('kart', { at: 130, v: 8 });
-  const p = Q.trackPt(130, -2.4); Object.assign(B.f, { x: p.x, z: p.z, ti: p.i });
+  const B = lab('kart', { at: 133, v: 8 });
+  const p = Q.trackPt(133, -2.4); Object.assign(B.f, { x: p.x, z: p.z, ti: p.i });
   truck(B, 130, 2.4);
   const eb = B.run(2, 0);
   assert.ok(eb.some((e) => e.k === 'ktrash') && B.f.boost >= 0.8, '從旁邊超過應得加速');
@@ -210,6 +210,17 @@ test('098 狀況出現在車道上；垃圾車邊開邊丟袋子、超車加速�
   const ec = C.run(2, 0);
   assert.ok(ec.some((e) => e.k === 'kbag') && !ec.some((e) => e.k === 'ktrash'), '追撞是減速，不可同時給順風加速');
   assert.ok(C.f.v < 8, `追撞應減速（v=${C.f.v.toFixed(2)}）`);
+
+  // 從後面一路追上同車道的垃圾車：還沒超過它之前不可以發「超車加速」
+  for (const v of [8, 18]) {
+    const D = lab('kart', { at: 118, v });
+    const r = Q.trackPt(118, 2.4); Object.assign(D.f, { x: r.x, z: r.z, ti: r.i });
+    const t = truck(D, 130, 2.4);
+    for (let i = 0; i < 150; i++) {
+      const ev = D.run(1, K.U);
+      if (ev.some((e) => e.k === 'ktrash' && e.n === D.f.slot)) assert.ok(D.f.prog > t.s + 1, `v=${v}：還在垃圾車後面就給了超車加速（落後 ${(t.s - D.f.prog).toFixed(1)}）`);
+    }
+  }
 });
 
 test('097 跨草地真捷徑（s=1320→1485）：順暢切入、全速通行、單調進度省 >100m 且經典模式不受影響', () => {
@@ -310,6 +321,8 @@ test('094 賽道模型：第一圈路面上方沒有舊護欄／草坡，柏油�
     for (let t = 0; t < idx.length; t += 3) {
       const [A, B, D] = [0, 1, 2].map((j) => { const a = idx[t + j] * 3; return [pos[a] * k, pos[a + 1] * k, pos[a + 2] * k]; });
       const d = (B[2] - D[2]) * (A[0] - D[0]) + (D[0] - B[0]) * (A[2] - D[2]);
+      // 098：柏油一律朝上。朝下的面在雙面材質下會打成黑塊，接合處像多出一截路
+      if (mi === 35 && (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]) < -1e-6) assert.fail('柏油有朝下的三角形（mesh 35）');
       if (Math.abs(d) < 1e-6) continue;
       const tri = { A, B, D, d, mi };
       for (let i = Math.floor(Math.min(A[0], B[0], D[0]) / C); i <= Math.floor(Math.max(A[0], B[0], D[0]) / C); i++)

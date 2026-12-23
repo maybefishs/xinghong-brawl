@@ -1005,7 +1005,7 @@ window.Q = window.Q || {};
     g.name = 'TaiwanWeather3D';
     const WZ = Q.TRACK.weatherZones || {};
     // 1. 寫實結晶冰裂黑冰貼圖（不規則羽化邊緣，零實心方塊）
-    const iceMat = new T.MeshBasicMaterial({ map: roadFxTex, transparent: true, opacity: 0.90, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const iceMat = new T.MeshBasicMaterial({ map: roadFxTex, color: '#a8dcff', transparent: true, opacity: 0.90, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const p of WZ.snow?.icePatches || []) {
       g.add(new T.Mesh(buildCurvedStripGeo(T, p.s, p.len, p.lat - p.w * 0.62, p.lat + p.w * 0.62, 0.082, 1.5, RFX.ice), iceMat));
     }
@@ -1114,7 +1114,7 @@ window.Q = window.Q || {};
     for (let y = 24; y < 256; y += 48) { dg.beginPath(); dg.moveTo(12, y + 20); dg.lineTo(32, y); dg.lineTo(52, y + 20); dg.stroke(); }
     const draftTex = new T.CanvasTexture(draftCv); draftTex.encoding = T.sRGBEncoding;
     const flat = { transparent: true, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 };
-    const draft = new T.Mesh(new T.PlaneGeometry(3.4, 11).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: draftTex, opacity: 0.85, ...flat }));
+    const draft = new T.Mesh(new T.PlaneGeometry(3.4, 8.5).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: draftTex, opacity: 0.85, ...flat }));
     draft.rotation.order = 'YXZ';
     const danger = new T.Group(), dr = Q.KEVENTS.firecracker.r;
     danger.add(new T.Mesh(new T.CircleGeometry(dr, 40).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#ff1744', opacity: 0.22, ...flat })),
@@ -1741,9 +1741,9 @@ window.Q = window.Q || {};
         const cam = (st.cx.ev || []).find((e) => e.k === 'campaign');
         marks.draft.visible = !!cam;
         if (cam) {
-          const a = Q.trackPt(cam.s - 12.5, cam.lat), b = Q.trackPt(cam.s - 1.5, cam.lat);
+          const a = Q.trackPt(cam.s - 10, cam.lat), b = Q.trackPt(cam.s - 1.5, cam.lat);
           marks.draft.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.12, (a.z + b.z) / 2);
-          marks.draft.rotation.set(Math.atan2(b.y - a.y, 11), Math.atan2(b.x - a.x, b.z - a.z) + PI, 0);
+          marks.draft.rotation.set(Math.atan2(b.y - a.y, 8.5), Math.atan2(b.x - a.x, b.z - a.z) + PI, 0);
         }
         const fc = (st.cx.ev || []).find((e) => e.k === 'firecracker');
         marks.danger.visible = !!fc;
