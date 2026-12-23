@@ -36,6 +36,60 @@ async function loop(players,n){
   const scores=await Promise.all(players.map(p=>p.locator('.ranks').textContent()));
   assert.equal(new Set(scores).size,1);
 }
+async function classic(b){
+  const h=await open(b,true),g=await open(b);
+  await shot(h,'basic-menu');
+  await h.click(key('solo'));await h.waitForSelector(key('classic:roll'));
+  await shot(h,'basic-map');
+  await h.click(key('town:1'));await h.click(key('close'));
+  await h.click(key('help'));await h.click(key('close'));
+  await h.click(key('rank'));await h.click(key('close'));
+  const seen=new Set();
+  const step=async(p,phase)=>{
+    const btn=p.locator('#decision button').first();
+    await btn.waitFor();
+    const action=await btn.getAttribute('data-key');
+    if(phase==='act'){
+      const type=await p.locator('.fee').count()?((await p.locator('.fee').innerText()).includes('−')?'fee':'waived'):action.slice(8);
+      if(!seen.has(type)){seen.add(type);await shot(p,'classic-'+type);}
+      assert(['classic:buy','classic:upgrade','classic:flip','classic:pass'].includes(action));
+    }else assert.equal(action,'classic:'+phase);
+    await btn.evaluate(b=>b.click());
+  };
+  for(let i=0;i<8;i++){
+    if(i===0)await step(h,'roll');
+    await step(h,'act');
+    if(i<7)await step(h,'next');
+  }
+  await h.waitForSelector('.finish');await h.click(key('exit'));
+  await h.click('summary');await h.click(key('count:2'));await h.click(key('rounds:16'));await h.click(key('host'));
+  const code=await h.locator('#code').innerText();
+  await g.goto(url+'&room='+code);await g.waitForSelector('#code');
+  await h.click(key('start'));await g.waitForSelector(key('classic:roll'));
+  const both=[h,g];
+  for(let i=0;i<16;i++){
+    await Promise.all(both.map(p=>step(p,'roll')));
+    await Promise.all(both.map(p=>p.waitForSelector('#decision button:not([data-key="classic:roll"])')));
+    if(i===2){
+      const before=await g.locator('.hud').innerText();
+      await g.reload();await g.waitForSelector('#decision');assert.equal(await g.locator('.hud').innerText(),before);
+    }
+    await Promise.all(both.map(p=>step(p,'act')));
+    if(i<15){
+      await Promise.all(both.map(p=>p.waitForSelector(key('classic:next'))));
+      for(const p of both)if(await p.locator('.flip').count()&&!seen.has('revealed')){
+        seen.add('revealed');await shot(p,'classic-card');
+      }
+      await Promise.all(both.map(p=>step(p,'next')));
+      await Promise.all(both.map(p=>p.waitForSelector(key('classic:roll'))));
+    }
+  }
+  const scores=await Promise.all(both.map(p=>p.locator('.finish .ranks').innerText()));
+  assert.equal(scores[0],scores[1]);
+  await h.click(key('again'));await g.waitForSelector(key('classic:roll'));
+  await Promise.all(both.map(p=>p.close()));
+  console.log('classic solo and multiplayer passed',Array.from(seen));
+}
 async function solo(b){
   const p=await open(b,true);
   await p.setViewportSize({width:844,height:390});
@@ -50,7 +104,7 @@ async function solo(b){
   await p.waitForSelector(key('solo'));
   await p.setViewportSize({width:390,height:844});
   await shot(p,'menu');
-  await p.click(key('rounds:8'));await p.click(key('solo'));
+  await p.click(key('mode:pro'));await p.click(key('rounds:8'));await p.click(key('solo'));
   assert.equal(await p.locator('.tile').count(),26);
   await shot(p,'map');
   await p.click(key('town:3'));await p.click(key('close'));
@@ -70,7 +124,7 @@ async function solo(b){
 async function conflict(b){
   const players=await Promise.all([open(b),open(b,true),open(b)]);
   const [host,guest,rival]=players;
-  await host.click(key('count:3'));await host.click(key('rounds:8'));await host.click(key('host'));
+  await host.click(key('mode:pro'));await host.click(key('count:3'));await host.click(key('rounds:8'));await host.click(key('host'));
   const code=await host.locator('#code').innerText();
   for(const p of [guest,rival]){
     await p.goto(url+'&room='+code);await p.waitForSelector('#code');
@@ -111,7 +165,7 @@ async function conflict(b){
 async function multi(b,times){
   const players=await Promise.all(Array.from({length:8},(_,i)=>open(b,!!(i%2))));
   const host=players[0];
-  await host.click(key('count:8'));await host.click(key('rounds:8'));await host.click(key('host'));
+  await host.click(key('mode:pro'));await host.click(key('count:8'));await host.click(key('rounds:8'));await host.click(key('host'));
   const code=await host.locator('#code').innerText();
   console.log('room',code);
   await Promise.all(players.slice(1).map(async p=>{
@@ -158,6 +212,7 @@ async function multi(b,times){
 (async()=>{
   const b=await chromium.launch({channel:'chrome',headless:true,args:['--host-resolver-rules=MAP localhost 127.0.0.1,MAP * ~NOTFOUND,EXCLUDE 127.0.0.1','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
   try{
+    if(!process.argv[3]||process.argv[3]==='classic')await classic(b);
     if(!process.argv[3])await solo(b);
     if(!process.argv[3] || process.argv[3]==='conflict')await conflict(b);
     if(+process.argv[2])await multi(b,+process.argv[2]);

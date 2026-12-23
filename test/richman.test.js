@@ -164,3 +164,68 @@ test('房主只送可公開的盤面，鎖定不接受改單，斷線先保留�
   room.send('lock',{choice:B('next')});assert.equal(view.s.round,2);
   tick();assert.equal(view.s.phase,'act');tick();assert.equal(view.s.phase,'report');
 });
+
+require('../js/richman/classic.js');
+const C=Q.Classic;
+function classicState(){
+  const s=C.create(['ami','niu'],8,100);
+  s.lots=s.lots.map(()=>[]);
+  return s;
+}
+test('經典版：只在落地時自動付費，同輪收入不能拿來抵本次扣款，重送無效',()=>{
+  const s=classicState(), [a,b]=s.players;
+  // 由同一個種子的落點布置地契，避免依賴固定骰值。
+  const preview=structuredClone(s);
+  C.move(preview,['roll','roll']);
+  const x=8,y=16;
+  a.pos=x-preview.players[0].roll;b.pos=y-preview.players[1].roll;
+  s.lots[x]=[1,1];s.lots[y]=[0];
+  a.cash=300;b.cash=0;
+  C.move(s,['roll','roll']);
+  assert.equal(a.fee.due,1400);assert.equal(a.fee.paid,300);
+  assert.equal(a.cash,0);assert.equal(b.cash,300);
+  assert.equal(b.fee.paid,0);
+  assert.throws(()=>C.move(s,['roll','roll']));
+  assert(!C.valid(s,a,B('buy')));
+  C.settle(s,[B('pass'),B('pass')]);
+  assert.deepEqual([a.cash,b.cash],[0,300]);
+});
+test('經典版：多人搶買按先手，升級增加過路費，資產同價轉換，不發每輪被動收入',()=>{
+  const s=classicState();s.phase='act';s.priority=1;
+  for(const q of s.players)q.pos=2;
+  const [a,b]=s.players, value=C.worth(s,b);
+  C.settle(s,[B('buy'),B('buy')]);
+  assert.equal(a.cash,value);assert.equal(b.cash,value-C.prices[0]);assert.equal(C.worth(s,b),value);
+  assert.equal(C.owner(s,2),1);assert.equal(C.toll(s,2),600);
+  s.phase='act';C.settle(s,[B('pass'),B('upgrade')]);
+  assert.equal(C.toll(s,2),1400);assert.equal(C.worth(s,b),value);
+  s.phase='act';C.settle(s,[B('pass'),B('upgrade')]);assert.equal(C.toll(s,2),2600);
+  s.phase='act';assert.deepEqual(C.actions(s,b),['pass']);
+});
+test('經典版：免付券只用一次，翻牌前沒有牌面，翻牌不重複結算',()=>{
+  const s=classicState(), [a,b]=s.players;
+  const preview=structuredClone(s);C.move(preview,['roll','roll']);a.pos=8-preview.players[0].roll;s.lots[8]=[1];
+  a.shield=true;C.move(s,['roll','roll']);
+  assert(a.fee.free);assert(!a.shield);assert.equal(b.received,0);
+  a.pos=1;b.pos=5;
+  assert.equal(a.card,null);assert.deepEqual(C.actions(s,a),['flip']);
+  C.settle(s,[B('flip'),B('flip')]);
+  assert.equal(a.card.deck,'機會');assert.equal(b.card.deck,'命運');
+  assert.throws(()=>C.settle(s,[B('flip'),B('flip')]));
+  C.next(s);assert.equal(a.card,null);
+});
+test('經典版：二至八人各輪數模擬，沒有負現金、重疊地契或牌格被買，過路費收付相等',()=>{
+  for(let n=2;n<=8;n++)for(let j=0;j<30;j++){
+    const s=C.create(Object.keys(R.roles).slice(0,n),[8,16,24][j%3],j*30103);
+    while(s.phase!=='end'){
+      C.move(s,s.players.map(p=>C.bot(s,p).id));
+      C.settle(s,s.players.map(p=>C.bot(s,p)));
+      assert(s.players.every(p=>p.cash>=0&&Number.isSafeInteger(p.cash)));
+      assert.equal(s.players.reduce((n,p)=>n+p.paid-p.received,0),0);
+      assert(s.lots.every((l,t)=>l.length<=3&&new Set(l).size<=1&&(!C.sites[t]||!l.length)));
+      if(s.phase==='report')C.next(s);
+    }
+    assert.equal(s.history.length,s.rounds);
+    assert.equal(C.worth(s,C.rank(s)[0]),Math.max(...s.history.at(-1)));
+  }
+});

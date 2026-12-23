@@ -1,6 +1,6 @@
 (function(Q){
   'use strict';
-  const R=Q.Rich, room=Q.RichRoom, root=document.querySelector('main'), modal=document.querySelector('dialog');
+  const C=Q.Classic, R=Q.Rich, room=Q.RichRoom, root=document.querySelector('main'), modal=document.querySelector('dialog');
   const $=s=>document.querySelector(s);
   const cells=[0,1,2,7,8,3,4,9,14,19,24,29,28,23,22,27,26,25,20,21,16,15,10,11,6,5];
   const colors=['#0966cc','#c33532','#087247','#8051b9','#a34808','#b42071','#006976','#495028'];
@@ -13,7 +13,7 @@
     lukang:'lukang-street',xianxi:'clam_barracks'
   };
   const fmt=n=>'$'+n.toLocaleString('en-US');
-  const plus=n=>(n>=0?'+':'−')+fmt(Math.abs(n));
+  const plus=n=>n===0?fmt(0):(n>=0?'+':'−')+fmt(Math.abs(n));
   const head=c=>'<img class="head" alt="" src="art/select/'+c+'-head.webp">';
   const paint=i=>'style="--player:'+colors[i]+'"';
   const tag=p=>'<b class="tag" '+paint(p.i)+'>'+ (p.i+1)+' '+R.name(p)+'</b>';
@@ -21,7 +21,7 @@
   const info=(h,b)=>'<strong>'+h+'</strong><small>'+b+'</small>';
   const dice=(n,cl='')=>'<b class="die '+cl+'">'+Array.from({length:9},(_,i)=>
     '<i class="'+([[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]][n-1].includes(i)?'dot':'')+'"></i>').join('')+'</b>';
-  let v=null, s, p, choice, last, deadline, character='ami', count=4, rounds=16, noticeId;
+  let v=null, s, p, choice, last, deadline, character='ami', count=4, simple=true, rounds=8, noticeId;
   const key='qsj.richman.muted';
   let muted=Q.store.get(key)==='1', track='', ctx;
   const music=new Audio();music.loop=true;
@@ -54,7 +54,80 @@
     if(!modal.open) modal.showModal();
     modal.scrollTop=0;
   };
+  function classicHelp(){
+    popup('擲骰、買地、收過路費',`<article>
+      <h3>最後總資產最高的人贏</h3>
+      <p>總資產就是手上現金加上地契和房子的原價。大家同時擲一顆骰子，按箭頭前進，繞完一圈經過伸港領 ${fmt(C.salary)}。</p>
+      <h3>停在哪裡，就做哪件事</h3>
+      <p>空地可以買。停回自己的地可以蓋房，停到別人的地就自動付錢給地主。只路過不用付。點任何地格都能查價。</p>
+      ${C.prices.map((cost,k)=>'<p>'+(k?'升到 '+(k+1)+' 級':'買地')+'　花 '+fmt(cost)+'　過路費 '+fmt(C.tolls[k+1])+'</p>').join('')}
+      <p>現金不足只付手上的錢，仍能繼續玩。同輪先付再收。多人想買同一塊地，從本輪先手依座位順序決定，沒買到不扣錢。</p>
+      <h3>未知的兩種牌</h3><p>黃色機會、紫色命運，停下才翻牌。可能免費蓋房、拿到免付券，也可能被房客叫去修冷氣。免付券下次遇到別人的地會自動用掉。</p>
+      <p>所有角色玩法相同。連線時逾時自動擲骰、翻牌或放棄購買。房主要保持連線。</p>
+    </article>`);
+  }
+  const deckStyle=deck=>deck==='機會'?'chance':'fate';
+  function classicTown(t,list){
+    const who=C.owner(s,t), deck=C.sites[t];
+    const text=deck?'停在這裡就抽一張'+deck+'牌':who==null?'空地 · 買地 '+fmt(C.prices[0]):
+      tag(s.players[who])+'　'+C.level(s,t)+' 級 · 過路費 '+fmt(C.toll(s,t));
+    popup(R.at(t),'<h3>'+text+'</h3><p>停留中　'+(list.map(tag).join(' ')||'無人')+'</p>'+
+      s.recent[t].map(m=>'<p>'+m+'</p>').join(''));
+  }
+  function balance(){
+    return '<div class="ranks">'+C.rank(s).map(q=>'<div class="rank '+(q===p?'me':'')+'"><b>'+
+      (1+s.players.filter(x=>C.compare(s,x,q)<0).length)+'</b>'+tag(q)+'<small>現金 '+fmt(q.cash)+'<br>房地 '+fmt(C.worth(s,q)-q.cash)+'</small><b>'+fmt(C.worth(s,q))+'</b></div>').join('')+'</div>';
+  }
+  function receipt(){
+    const card=p.card;
+    const flipped=card?'<div class="flip '+deckStyle(card.deck)+'"><small>'+card.deck+'　／　'+R.at(p.pos)+'</small><h2>'+card.title+'</h2>'+card.desc+'<strong>'+card.outcome+'</strong></div>':'';
+    const lines=p.line.filter(m=>!card||!m.includes('抽到「'+card.title+'」'));
+    if(card&&!lines.length)return flipped;
+    return flipped+'<div class="summary">'+
+      (lines.map(m=>'<p>'+m+'</p>').join('')||'<p>在'+R.at(p.pos)+'休息，現金不變。</p>')+'</div>';
+  }
+  function classicPanel(){
+    const t=p.pos, deck=C.sites[t], lv=C.level(s,t), price=C.prices[lv];
+    const act=(id,label,cl='primary big')=>button('classic:'+id,label,cl);
+    if(v.locked)return '<p class="wait">已確認，等其他人完成…</p>';
+    if(s.phase==='route')return '<h3>'+(s.round===1?'先擲骰，看看會停在哪裡':'從'+R.at(t)+'出發')+'</h3>'+
+      act('roll','擲骰子')+'<p>空地能買，踩到別人的地就要付錢。</p>';
+    if(s.phase==='report')return '<h3>本輪現金 '+plus(p.delta)+'</h3>'+receipt()+act('next',v.code?'下一輪':'擲下一輪');
+    const landed='<h3>擲出 '+p.roll+'　到達'+R.at(t)+'</h3>';
+    if(deck)return landed+act('flip','<strong>'+(deck==='機會'?'？':'！')+'</strong>翻開'+deck+'牌','big cardBack '+deckStyle(deck));
+    if(p.fee)return landed+'<div class="fee">'+head(s.players[p.fee.j].c)+
+      '<div>'+info('地主 '+R.name(s.players[p.fee.j]),p.fee.free?'免付券已使用':p.fee.paid<p.fee.due?'現金不足，付到零為止':'已支付過路費')+'</div><strong>'+plus(-p.fee.paid)+'</strong></div>'+act('pass','看本輪收支');
+    if(!price||p.cash<price)return landed+'<p>'+(!price?'這裡已蓋到最高級。':'現金不足，這次先保留現金。')+'</p>'+act('pass','看本輪收支');
+    const contest=s.players.filter(q=>q.pos===t).length>1 && !lv;
+    return landed+'<p>'+(lv?'你的地！過路費 '+fmt(C.toll(s,t))+' → ':'買下來，別人踩到就付你 ')+
+      '<b>'+fmt(C.tolls[lv+1])+'</b></p>'+(contest?'<small>有人也到了！'+R.name(s.players[s.priority])+' 先手，沒買到不扣款。</small>':'')+
+      '<div class="row">'+act(lv?'upgrade':'buy',(lv?'蓋房 ':'買地 ')+fmt(price),'primary')+act('pass','先不要','')+'</div>';
+  }
+  function classicPlay(){
+    const worth=C.worth(s,p), stage={route:'擲骰',act:'抵達',report:'本輪收支'};
+    const badge=1+s.players.filter(x=>C.compare(s,x,p)<0).length;
+    const visitors=s.players.filter(q=>q.fee?.j===p.i && q.fee.paid);
+    const collected=visitors.reduce((sum,q)=>sum+q.fee.paid,0);
+    const hint=collected?'<b class="collected">'+visitors.map(R.name).join('、')+' 踩到你的地！收到 '+plus(collected)+'</b>':s.phase==='route'?'黃色 ？ 機會　紫色 ！ 命運　白框是你':p.fee?(p.fee.paid?'過路費已轉給地主':'這次不用付過路費'):C.sites[p.pos]?'翻牌才知道是福還是禍':'點地圖可查地主和過路費';
+    return `<section class="game classic">
+      <div class="map">
+        <div class="hud">${head(p.c)}<div>${tag(p)} <b>${fmt(p.cash)}</b><small>現金　${R.at(p.pos)} ${p.shield?' · 持有免付券':''}</small></div>
+        ${button('rank',info('第 '+badge+' 名','總資產 '+fmt(worth)))}</div>
+        ${board()}<div class="ticker">${hint}</div>
+      </div>
+      <div class="console"><div class="phase"><b>${stage[s.phase]}　${v.code?'房 '+v.code:'單人'}</b><span id="time"></span></div>
+      <div id="decision" aria-live="polite">${classicPanel()}</div>
+      <div class="row tools">${button('rank','總資產')}${button('log','本輪紀錄')}${button('quit','離開')}</div></div></section>`;
+  }
+  function classicEnd(){
+    const winners=s.players.filter(q=>C.compare(s,q,C.rank(s)[0])===0);
+    return '<section class="setup finish"><small>經典版　／　最後一輪</small><h2>'+winners.map(R.name).join('、')+
+      (winners.length>1?' 並列':'')+'奪冠！</h2>'+receipt()+'<p>你收了 '+fmt(p.received)+' 過路費，付出 '+fmt(p.paid)+'。</p>'+
+      '<h3>總資產排名</h3>'+balance()+button('log','最後一輪紀錄','big')+
+      (!v.i?button('again','再玩一局','primary big')+(v.code?button('lobby','回到房間','big'):''):'<p>等房主開下一局</p>')+button('exit','回選角','big')+'</section>';
+  }
   function help(){
+    if(v?.classic??simple)return classicHelp();
     popup('怎麼玩',`<article>
       <h3>最後現金最多的人贏</h3>
       <p>每輪一起擲兩顆骰子。金骰向前，綠骰往回。選一條路後鎖定，大家一起走。兩張直達券能指定任何鄉鎮。</p>
@@ -73,20 +146,24 @@
       const locked=c==='kai'&&!Q.kaiOpen(), taken=seats.some((q,i)=>!q.cpu && i!==v?.i && q.c===c);
       return button('char:'+c,(locked?'<b class="mystery">?</b>':head(c))+
         '<span>'+(locked?'劇情解鎖':R.name({c}))+'</span>',current===c?'on':'',locked||taken);
-    }).join('')+'</div><div class="skilltext">'+info(R.roles[current][0],R.roles[current].slice(1).join(' ・ '))+'</div>';
+    }).join('')+'</div>'+((v?.classic??simple)?'':'<div class="skilltext">'+info(R.roles[current][0],R.roles[current].slice(1).join(' ・ '))+'</div>');
   }
   function home(error=''){
     const group=(key,values,cur,labels)=>'<div class="options">'+values.map((n,i)=>button(key+':'+n,labels?labels[i]:n,n===cur?'on':'')).join('')+'</div>';
     root.innerHTML=`<section class="start">
       <div class="cover">
-        <div class="coverTitle"><b>彰化爭霸篇</b><h1>星鴻<br>大富翁</h1><p>彰化 26 鄉鎮，搶下一戶。<br>這次，你相信誰？</p></div>
+        <div class="coverTitle"><b>彰化爭霸篇</b><h1>星鴻<br>大富翁</h1><p>${simple?'買下彰化的地，<br>等朋友來付過路費。':'彰化 26 鄉鎮，搶下一戶。<br>這次，你相信誰？'}</p></div>
         <img class="actor" src="art/select/${character}-still.webp" alt="${R.name({c:character})}">
-        <div class="strap">插旗收租　／　暗中攻防　／　搬家接龍</div>
+        <div class="strap">${simple?'擲骰買地　／　收過路費　／　抽機會命運':'插旗收租　／　暗中攻防　／　搬家接龍'}</div>
       </div>
       <section class="setup">
+        <div class="row modes">${button('mode:basic','經典版',simple?'on':'')}${button('mode:pro','進階攻防',simple?'':'on')}</div>
+        <p class="intro">${simple?'擲骰買地，踩到別人的地就付錢。最後現金加房地價值最高的人贏。':'選路、暗守、搶案和合作。最後現金最多的人贏。'}</p>
         <h2>選擇你的角色</h2>${cast(character)}
+        ${simple?'<details class="settings"><summary>對局設定　'+count+' 人 · '+rounds+' 輪</summary>':''}
         <label>參賽人數 <small>空位由電腦補上</small></label>${group('count',[2,3,4,5,6,7,8],count)}
         <label>對局長度</label>${group('rounds',[8,16,24],rounds,['快速 8 輪','標準 16 輪','爭霸 24 輪'])}
+        ${simple?'</details>':''}
         ${button('solo','開始單人對戰','primary big')}
         <div class="row">${button('host','建立房間')}${button('join','輸入房號')}</div>
         <strong id="error"></strong>
@@ -96,7 +173,7 @@
   function lobby(){
     const c=v.seats[v.i].c;
     root.innerHTML=`<section class="setup lobby"><h2>房號 <em id="code">${v.code}</em>　${v.rounds} 輪</h2>
-      <p>朋友從大富翁輸入房號加入，開局時空位由電腦補上。</p>
+      <p>${v.classic?'經典版':'進階攻防'} · 輸入房號加入，空位由電腦補上。</p>
       <div class="seats">${v.seats.map((q,i)=>'<div '+paint(i)+'>'+head(q.c)+
         info((i+1)+' '+R.name(q),q.cpu?'電腦候補':q.away?'離線':i===0?'房主':i===v.i?'你':'已加入')+'</div>').join('')}</div>
       ${cast(c,v.seats)}
@@ -104,30 +181,32 @@
       <div class="row">${button('copy','複製邀請連結')}${button('exit','離開房間')}</div></section>`;
   }
   function board(){
-    const allowed=s.phase==='route'?R.routes(s,p).filter(r=>!r.cost):[];
+    const allowed=!s.classic && s.phase==='route'?R.routes(s,p).filter(r=>!r.cost):[];
     return '<div class="board">'+cells.map((cell,t)=>{
-      const l=s.lots[t], who=s.signs[t], q=s.players[who], crowd=s.players.filter(x=>x.pos===t);
+      const l=s.lots[t], who=s.classic?C.owner(s,t):s.signs[t], q=s.players[who], crowd=s.players.filter(x=>x.pos===t);
       const to=cells[(t+1)%26]-cell;
       const ids=[...new Set(l)];
-      const mark=q?R.name(q)+' ×'+l.filter(i=>i===who).length:l.length?'共同經營':'空地';
-      const desc=ids.map(i=>R.name(s.players[i])+l.filter(k=>k===i).length+'戶').join('、')||'空地';
+      const deck=s.classic&&C.sites[t];
+      const mark=s.classic?(deck||(q?R.name(q)+' '+C.toll(s,t):'空地')):q?R.name(q)+' ×'+l.filter(i=>i===who).length:l.length?'共同經營':'空地';
+      const desc=s.classic?mark:ids.map(i=>R.name(s.players[i])+l.filter(k=>k===i).length+'戶').join('、')||'空地';
       const hint=allowed.find(r=>r.t===t);
       const art=landmarks[R.towns[t].id];
-      return `<button aria-label="${R.at(t)}，${desc}" data-key="town:${t}" class="tile ${hint?'possible':''} ${t===p.pos?'here':''}"
+      return `<button aria-label="${R.at(t)}，${desc}" data-key="town:${t}" class="tile ${deck?deckStyle(deck):''} ${hint?'possible':''} ${t===p.pos?'here':''}"
         style="grid-area:${Math.floor(cell/5)+1}/${cell%5+1};--player:${colors[who]||'#596e68'}">
-        <span class="skyline">${l.length?l.map((i,n)=>'<img alt="" src="art/town/'+(n===2?art:'house')+'.png">').join(''):'<img class="landmark" alt="" src="art/town/'+art+'.png">'}</span>
+        <span class="skyline">${deck?'<b class="mysteryMark">'+(deck==='機會'?'？':'！')+'</b>':l.length?l.map((i,n)=>'<img alt="" src="art/town/'+(n===2?art:'house')+'.png">').join(''):'<img class="landmark" alt="" src="art/town/'+art+'.png">'}</span>
         <span class="place">${R.at(t)}</span>
         <span class="land">${mark}</span>
         <span class="owners">${l.map(i=>'<i '+paint(i)+'>'+(i+1)+'</i>').join('')}</span>
         <span class="crowd">${crowd.length?head((crowd.includes(p)?p:crowd[0]).c)+(crowd.length>1?'<b>'+crowd.length+'</b>':''):''}</span>
         <span class="arrow">${({1:'›','-1':'‹',5:'⌄','-5':'⌃'})[to]}</span>
-        ${s.hotNow.includes(t)?'<span class="hot">★</span>':''}</button>`;
+        ${!s.classic && s.hotNow.includes(t)?'<span class="hot">★</span>':''}</button>`;
     }).join('')+`<div class="center"><strong>第 ${s.round} / ${s.rounds} 輪</strong>
-      <div class="dice">${dice(s.dice[0])}${dice(s.dice[1],'green')}</div>
+      <div class="dice">${s.classic?(p.roll?dice(p.roll):'<b class="questionDie">?</b>'):dice(s.dice[0])+dice(s.dice[1],'green')}</div>
       <small>先手　${R.name(s.players[s.priority])}</small></div></div>`;
   }
   function town(t){
     const z=R.towns[t].zone, list=s.players.filter(q=>q.pos===t);
+    if(s.classic)return classicTown(t,list);
     const option=s.phase==='route'&&!v.locked?R.routes(s,p).filter(r=>r.t===t):[];
     popup(R.at(t),`<p>${R.districts[z].slice(0,2).join('　')}${s.hotNow.includes(t)?' · ★ 熱門':''}</p>
       <h3>地盤歸屬</h3>${s.lots[t].map(i=>'<p>'+tag(s.players[i])+'　管理 1 戶</p>').join('')||'尚未開發'}
@@ -263,14 +342,32 @@
     if(v?.waiting)root.textContent=v.waiting;
     else if(!s && v?.seats) lobby();
     else if(!s) home(v?.error);
-    else if(s.phase==='end')root.innerHTML=end();
+    else if(s.phase==='end')root.innerHTML=s.classic?classicEnd():end();
     else{
-      root.innerHTML=play();updatePanel();clock();
+      root.innerHTML=s.classic?classicPlay():play();
+      if(!s.classic)updatePanel();
+      clock();
+      if(switched && s.classic){
+        if(s.phase==='act' && p.fee?.paid)tone(160);
+        if(s.phase==='act' && s.players.some(q=>q.fee?.j===p.i && q.fee.paid)) [660,880,1320].forEach((f,i)=>setTimeout(()=>tone(f),i*96));
+        if(s.phase==='report' && p.card)tone(p.card.amount<0?190:980);
+        const box=$('#decision');
+        if(box.getBoundingClientRect().bottom>innerHeight)box.scrollIntoView({block:'end'});
+      }
       if(switched && s.phase==='act' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
         for(const q of s.players){
+          if(s.classic && q!==p && s.players.some(x=>x.pos===q.pos && (x===p || x.i<q.i)))continue;
           const source=$('[data-key="town:'+q.from+'"]').getBoundingClientRect();
           const target=$('[data-key="town:'+q.pos+'"] .crowd');
           const dest=target.getBoundingClientRect();
+          if(s.classic){
+            const trail=Array.from({length:q.roll+1},(_,i)=>{
+              const spot=$('[data-key="town:'+((q.from+i)%R.towns.length)+'"] .crowd').getBoundingClientRect();
+              return {transform:'translate('+(spot.right-dest.right)+'px,'+(spot.bottom-dest.bottom)+'px)'};
+            });
+            target.animate(trail,{duration:q.roll*96+160,easing:'ease-out'});
+            continue;
+          }
           target.animate([{transform:'translate('+(source.x-dest.x)+'px,'+(source.y-dest.y)+'px) scale(1.4)'},{transform:'none'}],{duration:480});
         }
       }
@@ -278,8 +375,8 @@
     sound();
   }
   function log(){
-    const turn=s.history.length;
-    popup(turn?'第 '+turn+' 輪 · 戰報':'戰報',s.log.map(m=>'<p>'+m+'</p>').join('')||'<p>首輪結算後顯示</p>');
+    const turn=s.classic?s.round:s.history.length;
+    popup(turn?'第 '+turn+' 輪 · 戰報':'戰報',s.log.map(m=>'<p>'+m+'</p>').join('')||'<p>目前沒有紀錄</p>');
   }
   function busy(fn){
     modal.close();root.innerHTML='<p class="setup">正在連線…</p>'+button('exit','取消');
@@ -298,11 +395,18 @@
       case 'close':return modal.close();
       case 'help':return help();
       case 'sound':muted=!muted;Q.store.set(key,muted?'1':'0');return sound();
+      case 'mode':simple=arg==='basic';return home();
+      case 'classic':{
+        const rollAgain=arg==='next'&&!v.code;
+        room.send('lock',{choice:R.blank(arg)});
+        if(rollAgain && s?.phase==='route')room.send('lock',{choice:R.blank('roll')});
+        return;
+      }
       case 'char':if(v?.seats)return room.send('pick',{c:arg});character=arg;return home();
-      case 'count':count=+arg;return home();
-      case 'rounds':rounds=+arg;return home();
-      case 'solo':return room.open(character,count,rounds,false);
-      case 'host':return busy(()=>room.open(character,count,rounds,true));
+      case 'count':count=+arg;home();if(simple)$('details.settings').open=true;return;
+      case 'rounds':rounds=+arg;home();if(simple)$('details.settings').open=true;return;
+      case 'solo':return room.open(character,count,rounds,false,simple);
+      case 'host':return busy(()=>room.open(character,count,rounds,true,simple));
       case 'join':popup('加入房間','<form><input id="roomCode" aria-label="四位房號" required inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="四位房號">'+button('enter','加入','primary big')+'</form>');return;
       case 'enter':e.preventDefault();return enter($('#roomCode').value);
       case 'copy':{
@@ -317,7 +421,7 @@
       case 'quit':return popup('離開本局？','<p>'+(v.code && !v.i?'房主離開後，房間會關閉。':'離開後無法接回本局。')+'</p>'+button('exit','確定離開','big primary'));
       case 'exit':modal.close();return room.exit();
       case 'town':return town(+arg);
-      case 'rank':return popup('即時排名',rankings());
+      case 'rank':return s.classic?popup('總資產 · 現金加房地',balance()):popup('即時排名',rankings());
       case 'log':return log();
       case 'profile':return popup('經營狀況',s.pending.map(x=>'<p>'+R.at(x.t)+' · 第 '+x.from+' 輪接案，第 '+x.due+' 輪揭曉</p>').join('')+
         s.lots.map((l,t)=>l.includes(p.i)?button('town:'+t,R.at(t)+'　'+l.filter(i=>i===p.i).length+' 戶','big'):'').join('')+'<p>人脈 '+p.cards+' / 3　直達券 '+p.tickets+'</p>');

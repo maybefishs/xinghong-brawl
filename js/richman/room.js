@@ -16,12 +16,14 @@
     table=ticket=view=null;attempt=0;save();
   }
   function display(v){view=v;render(v);}
+  const rules=()=>table.classic?Q.Classic:R;
   function snapshot(i){
     const {s,seats,choices,seq,code,rounds,expires}=table;
-    const v={i,seq,code,rounds,seats:seats.map(({c,cpu,away})=>({c,cpu,away})),
+    const v={classic:!!table.classic,i,seq,code,rounds,seats:seats.map(({c,cpu,away})=>({c,cpu,away})),
       ms:expires?Math.max(0,expires-Date.now()):0, locked:!!choices[i], count:choices.filter(Boolean).length};
     if(s){
       const {rng,schedule,offers,pending,players,...state}=s;
+      if(s.classic){v.s={...state,players};return v;}
       const me=players[i];
       v.s={...state,players:players.map(({extra,...p})=>({...p,extra:p.i===i?extra:[]})),
         offers:offers.map(({person,type})=>({person,type})),
@@ -53,17 +55,18 @@
   function advance(){
     const {s,choices,seats}=table;
     if(!s || s.phase==='end') return;
-    if(s.phase==='report') R.next(s);
+    const game=rules();
+    if(s.phase==='report') game.next(s);
     else{
       for(const p of s.players){
         if(!choices[p.i]){
           const seat=seats[p.i];
-          choices[p.i]=seat.cpu||seat.away?R.bot(s,p,p.i%4):
+          choices[p.i]=seat.cpu||seat.away?game.bot(s,p,p.i%4):s.classic?game.auto(s,p):
             R.blank(s.phase==='route'?'go':p.route.pair!=null?R.actions(s,p)[0].id:'cash');
         }
       }
-      if(s.phase==='route') R.move(s,choices.map(c=>c.id));
-      else R.settle(s,choices);
+      if(s.phase==='route') game.move(s,choices.map(c=>c.id));
+      else game.settle(s,choices);
     }
     phase();
   }
@@ -84,14 +87,14 @@
     }
     if(choices[i] || s.phase==='end') return;
     const p=s.players[i];
-    if(m.t==='peek' && s.phase==='route' && p.c==='geng' && p.ready<=s.round){
+    if(!s.classic && m.t==='peek' && s.phase==='route' && p.c==='geng' && p.ready<=s.round){
       table.peek[i]=true; p.ready=s.round+4;publish();return;
     }
     if(m.t!=='lock' || !m.choice) return;
     const {id,card,skill}=m.choice;
     if(s.phase==='report'){
       if(id!=='next')return;
-    }else if(skill==='geng' || !R.valid(s,p,{id,card,skill})) return;
+    }else if(skill==='geng' || !rules().valid(s,p,{id,card,skill})) return;
     choices[i]=s.phase==='report'?R.blank('next'):{id,card,skill};
     if(ready())advance();
     else {
@@ -115,7 +118,7 @@
       const ids=list.map(q=>q.c);
       list.forEach((q,i)=>q.c=ids[(i+1)%ids.length]);
     }
-    table.s=R.create(seats.map(q=>q.c),table.rounds,crypto.getRandomValues(new Uint32Array(1))[0]);
+    table.s=rules().create(seats.map(q=>q.c),table.rounds,crypto.getRandomValues(new Uint32Array(1))[0]);
     phase();
   }
   function lobby(){
@@ -134,7 +137,7 @@
       },
       key:i=>table.seats[i].key,
       join(conn,re){
-        if(re?.game!==protocol) return -1;
+        if(re?.game!==protocol || (table.classic && !re.classic)) return -1;
         if(re.key){
           const q=table.seats[re.slot];
           if(!q || q.cpu || !Number.isInteger(re.slot) || re.slot<=0 || re.key!==q.key) return -1;
@@ -154,7 +157,7 @@
         if(m.t==='bye'){
           const q=table.seats[i];
           q.away=false;q.cpu=true;q.key=null;
-          if(table.s && ready()) advance();else publish();
+          if(table.s && table.s.phase!=='end' && ready()) advance();else publish();
         }else if(!table.seats[i]?.cpu) lock(i,m);
       },
       leave(i){
@@ -165,11 +168,12 @@
       error:fail,
     },resume?ticket:undefined);
   }
-  function open(c,count,rounds,online){
+  function open(c,count,rounds,online,classic=false){
+    if(![8,16,24].includes(rounds)||!Number.isInteger(count)||count<2||count>8||!Object.hasOwn(R.roles,c))return;
     stop();
     const pool=Q.CAST.map(i=>Q.CHARS[i].id).filter(id=>id!==c);
     const seats=[c,...pool].slice(0,count).map((id,i)=>({c:id,cpu:i!==0,away:false,kai:i===0 && Q.kaiOpen()}));
-    table={seats,rounds,s:null,choices:[],seq:0,code:'',peek:[]};
+    table={classic,seats,rounds,s:null,choices:[],seq:0,code:'',peek:[]};
     if(online)host(false);
     else{ticket={solo:true};start();}
   }
@@ -183,7 +187,7 @@
   function connect(){
     const {code}=ticket;
     net.join(code,{
-      hello:()=>({t:'hi',re:{...ticket,game:protocol,kai:Q.kaiOpen()}}),
+      hello:()=>({t:'hi',re:{...ticket,game:protocol,classic:true,kai:Q.kaiOpen()}}),
       data(m){
         if(!m || typeof m!=='object')return;
         if(m.t==='locked' && view?.seq===m.seq) display({...view,locked:true,count:m.count,ms:Math.max(0,view.until-Date.now())});

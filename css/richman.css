@@ -154,3 +154,59 @@ dialog header{margin-bottom:8px}
   .rank .tag{padding:4px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.modes button{font-size:20px}
+.intro{padding:8px 16px;background:#d8eddf;border-radius:8px}
+.classic .land{font-size:12px;line-height:16px}
+.classic .here{outline-color:#fff;box-shadow:0 0 0 8px #064a46;z-index:3}
+.classic .here .place{background:#fff;color:#103c40;padding-inline:4px;border-radius:4px}
+.chance{--ticket:#ffce46;--print:#5c3208;--edge:#bd7218}
+.fate{--ticket:#5d3ba1;--print:#fff5d9;--edge:#352468}
+.tile.chance,.tile.fate,.cardBack,.flip{background:var(--ticket);color:var(--print);box-shadow:inset 0 0 0 4px #ffffff50,0 4px var(--edge)}
+.tile.chance .land,.tile.fate .land{background:var(--edge)}
+.tile.fate .place,.tile.fate .arrow{color:white;text-shadow:none}
+.mysteryMark{font-size:32px;line-height:32px;font-weight:1000}
+.questionDie{background:#ffce46;color:#163936;font-size:32px;line-height:48px;width:48px;text-align:center;border-radius:12px;box-shadow:0 4px #b26c08;transform:rotate(-8deg)}
+.classic .row button{min-width:0}
+#decision{scroll-margin-bottom:16px}
+#decision .row button,.cardBack{min-height:64px}
+.cardBack{font-size:20px}
+.cardBack strong{display:inline-block;font-size:24px;margin-right:8px}
+.fee,.flip{border-radius:16px;padding:16px;margin:8px 0}
+.fee{display:flex;gap:8px;align-items:center;background:#ffe1c8}
+.fee strong:last-child{margin-left:auto;color:#932b13;font-size:24px}
+.flip{animation:turnCard .4s ease-out}
+.flip strong{display:block;font-size:24px}
+@keyframes turnCard{from{transform:perspective(640px) rotateY(88deg)}to{transform:perspective(640px) rotateY(0)}}
+@media(max-width:736px){
+  .mysteryMark{font-size:20px;line-height:20px}
+  .intro{font-size:16px;padding:8px}
+  .modes button{font-size:16px}
+  .classic .ticker{font-size:12px}
+  .classic .tile .place{padding:0}
+  .classic .tile .land{font-size:12px}
+  .classic .questionDie{width:40px;line-height:40px}
+  .classic .center{gap:4px}
+  .classic .center strong{font-size:12px}
+  .classic .center small{line-height:16px}
+  .classic .phase{font-size:12px}
+  .classic .console{overflow:visible}
+  #decision .row button{font-size:16px}
+  .start .setup label{margin:8px 0}
+  .start .setup{padding:8px 16px 16px}
+  .start .cover{aspect-ratio:16/9}
+}
+.classic .tile.here .place{color:#103c40}
+.settings{border-radius:8px;background:#e4eddc;padding:8px;margin-top:8px}
+.settings summary{cursor:pointer;line-height:32px}
+.collected{color:#ffe780;display:block;animation:arrive .32s ease-out}
+.classic .dice .die{animation:rollIn .4s ease-out}
+@keyframes rollIn{from{transform:rotate(-180deg) scale(.72)}to{transform:none}}
+@media(max-width:736px){
+  .start:has(.settings) .cover{width:80%;justify-self:start;overflow:visible;box-shadow:none}
+  .start:has(.settings) .cover:before{content:"";position:absolute;inset:0 -25% 0 0;background:inherit;z-index:-1;border-radius:16px}
+  .start:has(.settings) .actor{right:-16%}
+  .game .hud .head{width:32px}
+  .classic .hud .tag{font-size:12px}
+  .classic .hud button{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:520px){.classic .tile .place{font-size:12px}.mysteryMark{font-size:20px;line-height:20px}.classic .skyline img,.classic .skyline .landmark{max-height:24px}}
