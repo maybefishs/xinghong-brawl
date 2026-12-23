@@ -27,7 +27,7 @@ window.Q = window.Q || {};
       avoid: '看到路邊閃燈就換線或減速', exploit: '近身閃過送一點氮氣／體力；暴衝山豬撞倒他會留下路障', recover: '被撞打轉 1 秒多；摔車的路障 3 秒後消失' },
     food: { n: '肉販掉豬肉', hint: '掉豬肉！撿來引開山豬', ic: '🚚', warn: 2, ttl: 0.6, cd: 20, pri: 1, grp: 'drop', cost: 1,
       avoid: '從豬肉旁邊開過', exploit: '撿起豬肉當道具，丟在後面引開山豬；山豬吃了會加速', recover: '豬肉 14 秒後消失' },
-    police: { n: '警察臨檢', hint: '警察臨檢！', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 60 / 3.6 / Q.KART.vmax, len: 16, stop: 1,   // 限速時速 60
+    police: { n: '警察臨檢', hint: '警車臨檢！換線＋', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 60 / 3.6 / Q.KART.vmax, len: 16, stop: 1,   // 限速時速 60
       avoid: '看到限速牌就減速，照限速通過沒事', exploit: '攔人時吹哨，附近山豬受驚暴衝（山豬玩家可以拿來衝刺）', recover: '攔停 1 秒；護身公文可擋' },
     // pri 0：導演不抽，神轎開近民生地下道才出現（step）；六個人排兩排交錯，只攔神轎
     gang: { n: '8+9 攔轎', ic: '💪', warn: 1.5, ttl: 8, cd: 0, pri: 0, grp: 'gang', cost: 0, at: 26, rows: [[-4.5, 0, 4.5], [-6.2, -2.25, 2.25]], gap: 6, r: 1.3, stop: 2,
@@ -519,10 +519,13 @@ window.Q = window.Q || {};
       const E = Q.KEVENTS.police, lim = E.limit * Q.KART.vmax;
       for (const f of st.fighters) {
         // 警車停在車道上：撞到會被擋開（跟宣傳車一樣），不可直接穿過去
-        if (!f.gone && !f.fin && !f.fly && !(f.khov > 0) && Math.hypot(f.x - e.x, f.z - e.z) < 2.1 && Math.abs(f.y - e.y) < 1.8) { f.v *= 0.9; f.kx += (f.x - e.x) * 1.5; f.kz += (f.z - e.z) * 1.5; }
+        if (!f.gone && !f.fin && !f.fly && !(f.khov > 0) && !(f.kinv > 0) && Math.hypot(f.x - e.x, f.z - e.z) < 2.1 && Math.abs(f.y - e.y) < 1.8) {
+          f.v *= 0.9; f.kx += (f.x - e.x) * 1.5; f.kz += (f.z - e.z) * 1.5;
+          if (!e.pass.includes('bump' + f.slot)) { e.pass.push('bump' + f.slot); fx(st, 'kbump', f, f.slot); }
+        }
         if (f.gone || f.fin || e.pass.includes(f.slot) || f.prog < e.s - 2 || f.prog > e.s + E.len) continue;
         e.pass.push(f.slot);
-        if (f.v <= lim) { if (f.v >= 8) { f.boost = Math.max(f.boost, 0.55); fx(st, 'kcop_ok', f, f.slot); } continue; }
+        if (f.v <= lim) { if (f.v >= 8 && Math.abs(Q.trackNear(f.x, f.z, f.ti).lat - e.lat) > 2.5) { /* 還在警車那一線（等等會撞上）就不誇 */ f.boost = Math.max(f.boost, 0.55); fx(st, 'kcop_ok', f, f.slot); } continue; }
         if (f.kinv > 0) continue;   // 酒駕無敵：警察也攔不住
         if (f.ksh > 0) { f.ksh = 0; fx(st, 'kblock', f, f.slot); continue; }
         f.v = Math.min(f.v, 3); f.hold = E.stop; f.boost = 0; f.bolt = 0; fx(st, 'kcop', f, f.slot);
@@ -644,7 +647,7 @@ window.Q = window.Q || {};
       for (const f of st.fighters) {
         if (f.gone || f.fin || f.fly || f.khov > 0) continue;
         const d = Math.hypot(f.x - e.x, f.z - e.z);
-        if (d < 2.6 && !(f.kinv > 0) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
+        if (d < 2.6 && !(f.kinv > 0) && !(st.t < (f.bagSafe || 0)) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
           e.pass.push('hit' + f.slot); f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); f.bagSafe = st.t + 2.5; fx(st, 'kbag', f, f.slot);
         } else if (d >= 2.6 && d < 8.5 && f.prog - e.s > 1.5 && f.prog - e.s < 6 && !e.pass.includes(f.slot) && !e.pass.includes('hit' + f.slot)) {   // 車頭真的超過垃圾車才給
           e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.9); fx(st, 'ktrash', f, f.slot);

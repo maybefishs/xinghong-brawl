@@ -661,7 +661,7 @@ def main():
 
     # 整圈路面走廊整形：地面與舊柏油壓到路面下、護欄與路緣推回原位（室內 view=office 不動）
     whole = np.concatenate([sample_cr_blender(shared_new, sub=20), sample_cr_blender(loop_new, sub=20)])
-    for m_idx, target, above in ((0, -0.06, -0.04), (24, -0.06, -0.04), (49, -0.06, -0.04), (35, -0.012, float(sys.argv[1]) if len(sys.argv) > 1 else 0.08)):
+    for m_idx, target, above in ((0, -0.06, -0.04), (24, -0.06, -0.04), (49, -0.06, -0.04), (35, -0.012, 0.08)):
         print(f"壓平 mesh[{m_idx}]: {press_below_road(meshes[m_idx], whole, 4.85, target, above, drop_hidden=m_idx != 35)} 頂點")
 
     # 舊護欄、舊草坡、舊路緣伸進新路面的部分切掉（室內 view=office 不動）
@@ -721,6 +721,11 @@ def main():
         down = (b[:, 2] - a[:, 2]) * (c[:, 0] - a[:, 0]) - (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) < 0
         tri[down] = tri[down][:, [0, 2, 1]]
         meshes[m_idx]["idx"] = tri.reshape(-1)
+        # 原本靠雙面翻面才打對光的面（繞向、法向量都朝下），翻正繞向後法向量也要一起朝上
+        nrm = meshes[m_idx]["nrm"].copy()
+        under = nrm[:, 1] < 0
+        nrm[under] = -np.maximum(nrm[under], -127)
+        meshes[m_idx]["nrm"] = nrm
         print(f"mesh[{m_idx}] 翻正 {int(down.sum())} 片")
 
     out_bytes = pack_xkm1(meshes)

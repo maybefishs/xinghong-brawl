@@ -315,7 +315,8 @@ test('094 賽道模型：第一圈路面上方沒有舊護欄／草坡，柏油�
   const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), k = Q.TRACK.scale, C = 4, grid = new Map();
   let off = (8 + size + 3) & ~3;
   info.forEach((m, mi) => {
-    const c = m.n * 3, pos = new Float32Array(ab, off, c); off = (off + c * 4 + c + 3) & ~3;
+    const c = m.n * 3, pos = new Float32Array(ab, off, c), nrm = new Int8Array(ab, off + c * 4, c); off = (off + c * 4 + c + 3) & ~3;
+    if ([35, 39].includes(mi) && m.view !== 'office') for (let n = 1; n < c; n += 3) if (nrm[n] < 0) assert.fail(`路面法向量朝下（mesh ${mi}）`);
     const idx = new Uint32Array(ab, off, m.i); off += m.i * 4;
     if (m.view === 'office') return;
     for (let t = 0; t < idx.length; t += 3) {
@@ -451,4 +452,15 @@ test('097 測速照相、角色大看板與景觀建築素材、真捷徑 3D、�
   assert.ok(html.indexOf('id="invite"') < html.indexOf('id="lobbyPick"'), '#invite 應移到 #lobbyPick 之前（第一屏可見）');
   assert.doesNotMatch(html, /src="js\/pop-ai\.js/, 'pop-ai.js 不應再同步載入首頁');
   assert.match(mainSrc, /loadPopAI/, 'main.js 應按需載入 pop-ai.js');
+});
+
+test('098 臨檢警車：撞得到但無敵不受影響；在警車那一線不可先誇守法', () => {
+  const cop = (L) => { const p = Q.trackPt(130, 3); L.s.cx.ev.push({ id: 11, k: 'police', s: 130, lat: 3, x: p.x, y: p.y, z: p.z, h: p.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] }); };
+  const at = (s, lat, v) => { const L = lab('kart', { at: s, v }); const p = Q.trackPt(s, lat); Object.assign(L.f, { x: p.x, z: p.z, ti: p.i }); cop(L); return L; };
+  const same = at(129, 3, 14), other = at(129, -3, 14), inv = at(130, 3, 20);
+  inv.f.kinv = 5;
+  assert.ok(!same.run(1, 0).some((e) => e.k === 'kcop_ok'), '同一線即將撞上，不可誇守法');
+  assert.ok(other.run(1, 0).some((e) => e.k === 'kcop_ok'), '換線慢速通過應得守法加速');
+  inv.run(2, 0);
+  assert.ok(inv.f.v > 15, `無敵不可被警車擋下（v=${inv.f.v.toFixed(1)}）`);
 });
