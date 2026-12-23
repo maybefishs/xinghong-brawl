@@ -1,0 +1,53 @@
+/* 星鴻天下：沿用 richman.css 的版面與棋盤，這裡只放差異。 */
+.tx-setup{max-width:640px;margin:auto;grid-column:auto}
+.tx-setup .cast button{font-size:16px}
+.tx-setup .cast small{color:#456461}
+.tx-trait{background:#d8eddf;border-radius:12px;padding:8px 16px}
+.tx-hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.tx-hud>div{background:#fffae8;border-radius:12px;border-bottom:4px solid var(--player);display:grid;grid-template-columns:32px 1fr;align-items:center;padding:4px;column-gap:4px}
+.tx-hud>div.on{box-shadow:0 0 0 4px var(--gold)}
+.tx-hud .head{width:32px;height:32px}
+.tx-hud b{font-size:20px;line-height:24px;text-align:center}
+.tx-hud small{grid-column:1/-1;white-space:nowrap;line-height:16px;text-align:center}
+.tx .board{grid-template-rows:repeat(6,minmax(56px,1fr))}
+.tx .tile{justify-content:center;padding:4px;gap:0;overflow:visible;min-height:0;box-shadow:0 4px #376960,inset 0 0 0 2px #fff8d6}
+.tx .tile .place{font-size:12px;line-height:16px;z-index:1}
+.tx-mark{font-size:12px;line-height:16px;white-space:nowrap;z-index:1;text-shadow:0 0 4px white}
+.tx-art{position:absolute;inset:8px 8px auto;width:calc(100% - 16px);height:32px;object-fit:contain;opacity:.32}
+.tx .tile.tx-owned{background:var(--player);color:white}
+.tx .tile.tx-owned .tx-mark{text-shadow:none}
+.tx .tile.tx-owned .place{text-shadow:none}
+.tx .tile.tx-temple{background:#ffe0a8}
+.tx .tile.tx-office{background:#d9e4ff}
+.tx .tile.tx-ref{outline:4px dashed #e07800}
+.tx .tile.here{outline:4px solid white}
+.tx .tile.tx-bad{animation:tx-alarm 1s ease-in-out infinite alternate}
+@keyframes tx-alarm{to{box-shadow:0 0 0 4px #ff4433}}
+.tx-crowd{position:absolute;right:-4px;bottom:-4px;display:flex;pointer-events:none;z-index:3}
+.tx-crowd img{width:24px;height:24px;object-fit:contain;border-radius:50%;background:white;box-shadow:0 0 0 2px var(--player);margin-left:-8px}
+.tx-die{animation:tx-roll .4s ease-out}
+@keyframes tx-roll{from{transform:rotate(-180deg) scale(.64)}to{transform:none}}
+.tx .console{overflow:visible}
+.tx-time{display:flex;gap:8px;align-items:center}
+.tx-time i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#dfe5da;color:#8a968f}
+.tx-time i.on{background:var(--gold);color:#342710}
+.tx-time b{margin-left:auto}
+.tx p.good,dialog p.good{color:#0a6b47}
+.tx p.bad,dialog p.bad{color:#a3261d}
+.tx-log{scroll-margin:16px}
+.tx-log p:last-child{font-size:20px}
+.tx-card{display:flex;gap:8px;align-items:flex-start;background:#fff;border-radius:16px;padding:16px;margin-top:8px;box-shadow:inset 0 0 0 2px var(--line)}
+.tx-card q{display:block;margin-top:8px;font-size:20px}
+.tx-face{flex-shrink:0;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:24px;color:white;background:var(--player,#596e68)}
+.tx-hearts{color:#d8323c;letter-spacing:4px;white-space:nowrap}
+.tx-hearts i{font-style:normal;color:#d5dbd5}
+.tx button.big small{font-size:12px;color:inherit;opacity:.8}
+.tx button.tx-urgent{box-shadow:inset 0 0 0 4px #d8423a}
+.tx h3{margin-top:16px}
+.ranks .rank img{width:32px;height:40px;object-fit:contain}
+@media(max-width:736px){
+  .tx .board{height:auto;grid-template-rows:repeat(6,56px)}
+  .tx .center strong{font-size:12px}
+  .tx-die{width:40px;height:40px;gap:2px}
+  .tx-setup{grid-column:auto}
+}

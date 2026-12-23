@@ -12,6 +12,7 @@ jobs:
       - run: node test/sim.test.js
       - run: node --test test/pop.test.js
       - run: node --test test/richman.test.js
+      - run: node --test test/tianxia.test.js
       - run: node --test test/kart-chaos.test.js
       - run: node --test test/kart-powers.test.js
       - run: node --test test/kart-alive.test.js
