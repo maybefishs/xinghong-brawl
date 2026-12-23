@@ -1360,7 +1360,7 @@
     if (cxs) for (const e of cxs.ev) {   // 前方 90 公尺內最近的事件
       const d = e.s - F.prog, E = Q.KEVENTS[e.k];
       if (e.k === 'gang' && F.car !== 'jiao') continue;   // 8+9 只攔神轎
-      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} ${Math.max(0, Math.round(d))} 公尺 ${E.n}！${e.k === 'police' ? `限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'camera' ? `限速 ${Math.round(E.limit * 3.6)}` : e.k === 'gang' ? '鑽空隙！' : ''}`; break; }
+      if (d > -2 && d < 90 && !e.down) { warn = `${E.ic} ${Math.max(0, Math.round(d))} 公尺 ${E.hint || E.n + '！'}${e.k === 'police' ? `限速 ${Math.round(E.limit * KC.vmax * 3.6)}` : e.k === 'camera' ? `限速 ${Math.round(E.limit * 3.6)}` : e.k === 'gang' ? '鑽空隙！' : ''}`; break; }
     }
     if (!warn && cxs?.mb?.length) {   // 沒有事件時：前方 70 公尺內有還沒被吃掉的坐騎盲盒就提示
       const L = Q.trackPath.L, here = F.prog - (Q.trackLap(F.prog) - 1) * L;

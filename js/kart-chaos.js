@@ -23,24 +23,24 @@ window.Q = window.Q || {};
   };
   // 事件：warn 預警秒數、ttl 生效後秒數、cd 冷卻、pri 優先、grp 互斥群組、cost 預算
   Q.KEVENTS = {
-    sanbao: { n: '三寶騎士', ic: '🛵', warn: 2, ttl: 7, cd: 16, pri: 2, grp: 'road', cost: 1,
+    sanbao: { n: '三寶騎士', hint: '三寶橫切！快閃', ic: '🛵', warn: 2, ttl: 7, cd: 16, pri: 2, grp: 'road', cost: 1,
       avoid: '看到路邊閃燈就換線或減速', exploit: '近身閃過送一點氮氣／體力；暴衝山豬撞倒他會留下路障', recover: '被撞打轉 1 秒多；摔車的路障 3 秒後消失' },
-    food: { n: '肉販掉豬肉', ic: '🚚', warn: 2, ttl: 0.6, cd: 20, pri: 1, grp: 'drop', cost: 1,
+    food: { n: '肉販掉豬肉', hint: '掉豬肉！撿來引開山豬', ic: '🚚', warn: 2, ttl: 0.6, cd: 20, pri: 1, grp: 'drop', cost: 1,
       avoid: '從豬肉旁邊開過', exploit: '撿起豬肉當道具，丟在後面引開山豬；山豬吃了會加速', recover: '豬肉 14 秒後消失' },
-    police: { n: '警察臨檢', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 60 / 3.6 / Q.KART.vmax, len: 16, stop: 1,   // 限速時速 60
+    police: { n: '警察臨檢', hint: '警察臨檢！', ic: '🚓', warn: 3, ttl: 10, cd: 28, pri: 3, grp: 'road', cost: 1, limit: 60 / 3.6 / Q.KART.vmax, len: 16, stop: 1,   // 限速時速 60
       avoid: '看到限速牌就減速，照限速通過沒事', exploit: '攔人時吹哨，附近山豬受驚暴衝（山豬玩家可以拿來衝刺）', recover: '攔停 1 秒；護身公文可擋' },
     // pri 0：導演不抽，神轎開近民生地下道才出現（step）；六個人排兩排交錯，只攔神轎
     gang: { n: '8+9 攔轎', ic: '💪', warn: 1.5, ttl: 8, cd: 0, pri: 0, grp: 'gang', cost: 0, at: 26, rows: [[-4.5, 0, 4.5], [-6.2, -2.25, 2.25]], gap: 6, r: 1.3, stop: 2,
       avoid: '從人牆的空隙鑽過去', exploit: '其他載具不受影響', recover: '被攔停 2 秒' },
-    campaign: { n: '選舉宣傳車', ic: '📣', warn: 2, ttl: 9, cd: 20, pri: 2, grp: 'lane', cost: 1, spd: 5.5, len: 48,
-      avoid: '走另一側車道', exploit: '貼尾流 0.8 秒獲得凍蒜加持加速；大聲公會嚇到 25 公尺內山豬暴衝', recover: '擦到只會微彈開不打轉' },
-    delivery: { n: '彰化外送員', ic: '🛵', warn: 2, ttl: 7, cd: 18, pri: 2, grp: 'road', cost: 1,
+    campaign: { n: '選舉宣傳車', hint: '宣傳車！跟車尾吸尾流加速', ic: '📣', warn: 2, ttl: 9, cd: 20, pri: 2, grp: 'lane', cost: 1, spd: 5.5, len: 48,
+      avoid: '走另一側車道', exploit: '貼尾流 0.55 秒獲得凍蒜加持加速；大聲公會嚇到 25 公尺內山豬暴衝', recover: '擦到只會微彈開不打轉' },
+    delivery: { n: '彰化外送員', hint: '外送員切入！閃開', ic: '🛵', warn: 2, ttl: 7, cd: 18, pri: 2, grp: 'road', cost: 1,
       avoid: '看預警換線閃過待轉車陣', exploit: '近身鑽縫拿氮氣；步輪車經過獲得熱肉圓回滿體力；無敵牛牛／暴衝山豬撞翻會掉 2 份餐點', recover: '擦撞微減速不卡死' },
-    firecracker: { n: '進香鞭炮陣', ic: '🧨', warn: 2.5, ttl: 5, cd: 22, pri: 2, grp: 'road', cost: 1, r: 4.4,
+    firecracker: { n: '進香鞭炮陣', hint: '鞭炮陣！繞開紅圈', ic: '🧨', warn: 2.5, ttl: 5, cd: 22, pri: 2, grp: 'road', cost: 1, r: 4.4,
       avoid: '預警引信期間繞開紅煙範圍', exploit: '神轎衝進鞭炮陣觸發犁炮無敵加速（可直接衝散 8+9 人牆）；巨響嚇爆 25 公尺內山豬', recover: '一般車踏入微抖減速 0.7 秒後離開' },
-    garbage: { n: '垃圾車出沒', ic: '🚛', warn: 2.5, ttl: 10, cd: 24, pri: 2, grp: 'lane', cost: 1, spd: 4.8, len: 48,
-      avoid: '避開垃圾車與後方追車阿嬤', exploit: '並排順風得微加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，3 秒後消失' },
-    camera: { n: '測速照相', ic: '📸', warn: 2.2, ttl: 12, cd: 22, pri: 2, grp: 'photo', cost: 1, limit: 80 / 3.6, stop: 0.9, len: 10,
+    garbage: { n: '垃圾車出沒', hint: '垃圾車邊開邊丟！換線閃', ic: '🚛', warn: 2.5, ttl: 10, cd: 24, pri: 2, grp: 'lane', cost: 1, spd: 4.8, len: 48,
+      avoid: '換線避開垃圾車和它沿路丟的垃圾袋', exploit: '從旁邊超過去得順風加速；飛天／AI 代跑輕鬆越過；遇琪琪辣妹狂飆或擦撞會掉紅白塑膠袋軟障礙', recover: '撞到塑膠袋只噴紙屑減速 0.4 秒，3 秒後消失' },
+    camera: { n: '測速照相', hint: '測速照相！', ic: '📸', warn: 2.2, ttl: 12, cd: 22, pri: 2, grp: 'photo', cost: 1, limit: 80 / 3.6, stop: 0.9, len: 10,
       avoid: '看到測速照相牌把車速壓到 80 以下即可安全通過', exploit: '普通巡航 72 沒事，開氮氣或加速技超過 80 就會被定格拍照', recover: '超速拍照定格 0.9 秒；護身公文可擋' },
   };
   // 混亂版專用道具（不進 Q.KITEMS，經典道具箱抽不到）
@@ -52,7 +52,7 @@ window.Q = window.Q || {};
   Q.KPRAY = { at: [0.1, 0.36, 0.5, 0.86], lat: 5.6, r: 2.2, respawn: 12 };
   // 導演硬限制（依 1,540m 賽道調優節奏）
   Q.KDIR = { tick: 0.5, quiet: 4.5, gcd: 4.2, live: 3, perLap: 5, perRace: 15, chainDepth: 2, chainPerMin: 4,
-    ahead: 26, foodMax: 8, foodTTL: 14, bagMax: 6, bagTTL: 3, stuck: 4, whistle: 25, near: [1.6, 3.8] };
+    ahead: 26, foodMax: 8, foodTTL: 14, bagMax: 6, bagTTL: 5, stuck: 4, whistle: 25, near: [1.6, 3.8] };
 
   const cx = (st) => st.cx;
   // mulberry32：狀態存在 st.cx.rs（整數），同種子同順序就同結果
@@ -73,7 +73,8 @@ window.Q = window.Q || {};
     // 8：賽道加長至 ~1,540m 與八大夥伴潮店專屬賽道互動機關（shopZones）
     // 9：台灣四段分區微氣候（雪地黑冰／雷雨積水與落雷／騎樓遮雨／海線順風）、警察守法獎勵、高速蛇行三寶與尾流超車
     // 10：婚紗改固定式測速照相（限速 80 km/h 定格拍照＋獨立 camFlash）、移除潮店門樓與舊側邊騎樓、新增跨草地真捷徑（s=1320→1485）
-    V: 10,
+    // 11：狀況事件移進車道、垃圾車沿路丟垃圾袋、追撞減速／超車加速、宣傳車尾流 0.55 秒
+    V: 11,
     // 八卦山大佛開光週期（每 10 秒一輪：3.5~5.5s 眉心暖光預告，5.5~10s 金光束降臨跳台頂）
     buddhaPhase: (t) => { const m = ((t % 10) + 10) % 10; return m >= 5.5 ? 2 : m >= 3.5 ? 1 : 0; },
     ok: (players) => players.every((p) => !p.slot || p.cpu || p.chaos === Q.chaos.V),
@@ -266,7 +267,7 @@ window.Q = window.Q || {};
         for (const f of fs) {
           if (f.gone || f.fin || f.fly || f.khov > 0 || f.kinv > 0) continue;
           if ((b.x - f.x) ** 2 + (b.z - f.z) ** 2 < 1.6 ** 2 && Math.abs(f.y - b.y) < 1.6) {
-            f.v *= 0.82; f.hold = Math.max(f.hold || 0, 0.4); fx(st, 'ktrash', f, f.slot);
+            f.v *= 0.82; f.hold = Math.max(f.hold || 0, 0.4); fx(st, 'kbag', f, f.slot);
             return false;
           }
         }
@@ -377,14 +378,12 @@ window.Q = window.Q || {};
         const local = s - (Q.trackLap(s) - 1) * Q.trackPath.L;
         if (!this.safe(s, (E.len || 10) + 6) || c.cross.some(p => local < p.s + 16 && local + (E.len || 0) > p.s - 16)) continue;
         // 依事件類型決定相對路肩橫向位置：全部避開 ±8.0m 護欄線
-        const latOff = k === 'police' ? HW() - 1.35
-          : k === 'food' ? HW() - 0.15
-          : k === 'campaign' ? HW() - 0.55
-          : k === 'garbage' ? HW() - 0.65
-          : k === 'delivery' ? HW() + 0.55
+        // 狀況要直接出現在車道上（只有測速照相桿立在路肩，感應線橫跨全車道）
+        const latOff = k === 'police' ? 3
+          : k === 'food' || k === 'campaign' || k === 'garbage' ? 2.4
           : k === 'camera' ? HW() + 0.55
-          : k === 'firecracker' ? 2.2
-          : HW() + 0.7;
+          : k === 'firecracker' ? 1.6
+          : 4.8;   // 三寶、外送員：從車道內起步橫切
         const p = Q.trackPt(s, side * latOff);
         const e = { id: ++c.n, k, s, lat: side * latOff, x: p.x, y: p.y, z: p.z, h: p.h, born: t, t0: t + E.warn, t1: t + E.warn + E.ttl, dep: 0, from: -1, who: f.slot, side, pass: [] };
         if (k === 'sanbao') { e.speed = 8.4; e.weave = 1; }
@@ -556,7 +555,7 @@ window.Q = window.Q || {};
         if (d < 2.1 && Math.abs(f.y - e.y) < 1.8) { f.v *= 0.9; f.kx += (f.x - e.x) * 1.5; f.kz += (f.z - e.z) * 1.5; }
         if (d < 10 && f.prog <= e.s + 2 && f.prog >= e.s - 12 && !e.pass.includes(f.slot)) {
           e.draft[f.slot] = (e.draft[f.slot] || 0) + DT;
-          if (e.draft[f.slot] >= 0.8) {
+          if (e.draft[f.slot] >= 0.55) {
             e.pass.push(f.slot);
             f.boost = Math.max(f.boost, 1.4);
             fx(st, 'kvote', f, f.slot); log(st, { k: 'vote', id: ++cx(st).n, from: e.id, dep: e.dep, who: f.slot });
@@ -633,18 +632,27 @@ window.Q = window.Q || {};
         while (cx(st).bags.length > Q.KDIR.bagMax) cx(st).bags.shift();
         this.chain(st, 'bag', e.id, e.dep + 1, -1); fx(st, 'ktrash', { x: bp.x, y: bp.y, z: bp.z }, -1);
       }
+      if (st.t >= (e.nextBag ?? e.t0 + 0.6)) {   // 邊開邊掉垃圾袋（左右交錯，確定性）
+        e.nextBag = st.t + 1.8;
+        e.nb = (e.nb || 0) + 1;
+        const bp = Q.trackPt(e.s - 4.5, e.lat + (e.nb % 2 ? -1.2 : 0.6));
+        cx(st).bags.push({ x: bp.x, y: bp.y, z: bp.z, t1: st.t + Q.KDIR.bagTTL });
+        while (cx(st).bags.length > Q.KDIR.bagMax) cx(st).bags.shift();
+      }
       for (const f of st.fighters) {
         if (f.gone || f.fin || f.fly || f.khov > 0) continue;
         const d = Math.hypot(f.x - e.x, f.z - e.z);
-        if (d < 8 && Math.abs(f.prog - e.s) < 6 && !e.pass.includes(f.slot)) {
-          e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.8); fx(st, 'ktrash', f, f.slot);
+        if (d < 2.6 && !(f.kinv > 0) && !e.pass.includes('hit' + f.slot)) {   // 追撞車尾：減速彈開
+          e.pass.push('hit' + f.slot); f.v *= 0.68; f.hold = Math.max(f.hold || 0, 0.3); fx(st, 'kbag', f, f.slot);
+        } else if (d >= 2.6 && d < 8.5 && Math.abs(f.prog - e.s) < 6 && !e.pass.includes(f.slot) && !e.pass.includes('hit' + f.slot)) {
+          e.pass.push(f.slot); f.boost = Math.max(f.boost, 0.9); fx(st, 'ktrash', f, f.slot);
         }
         if (d < 2.3 && !e.dropped && this.chainOK(st, e.dep + 1)) {
           e.dropped = true;
           const bp = Q.trackPt(e.s - 5, e.lat * 0.35);
           cx(st).bags.push({ x: bp.x, y: bp.y, z: bp.z, t1: st.t + Q.KDIR.bagTTL });
           while (cx(st).bags.length > Q.KDIR.bagMax) cx(st).bags.shift();
-          this.chain(st, 'bag', e.id, e.dep + 1, f.slot); fx(st, 'ktrash', { x: bp.x, y: bp.y, z: bp.z }, f.slot);
+          this.chain(st, 'bag', e.id, e.dep + 1, f.slot);
         }
       }
     },
@@ -682,6 +690,10 @@ window.Q = window.Q || {};
         if ((e.k === 'sanbao' || e.k === 'delivery') && ahead > 0 && ahead < 22 && st.t > e.t0 - 1) {
           const me = Q.trackNear(f.x, f.z, f.ti).lat, away = e.lat > me ? K.R : K.L;   // 往騎士的另一邊閃
           if (Math.abs(e.lat - me) < 4) bits = (bits & ~(K.L | K.R)) | away;
+        }
+        if ((e.k === 'garbage' || e.k === 'campaign') && ahead > 0 && ahead < 18 && st.t > e.t0 - 1) {
+          const me = Q.trackNear(f.x, f.z, f.ti).lat;
+          if (Math.abs(e.lat - me) < 3) bits = (bits & ~(K.L | K.R)) | (e.lat > me ? K.R : K.L);
         }
         if (e.k === 'firecracker' && f.car !== 'jiao' && ahead > 0 && ahead < 20 && st.t > e.t0 - 1) {
           const me = Q.trackNear(f.x, f.z, f.ti).lat;

@@ -781,7 +781,7 @@ window.Q = window.Q || {};
     g.name = 'TrueShortcut3D';
     const sc = Q.kartShortcut;
     if (!sc) return { group: g, arrows: [], bannerTexes: [] };
-    const roadMat = new T.MeshLambertMaterial({ color: '#272c33', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
+    const roadMat = new T.MeshLambertMaterial({ color: '#272c33', side: T.DoubleSide });
     const redMat = new T.MeshLambertMaterial({ color: '#d32f2f' });
     const whiteMat = new T.MeshLambertMaterial({ color: '#eceff1' });
     const goldMat = new T.MeshBasicMaterial({ color: '#ffd54f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -791,29 +791,47 @@ window.Q = window.Q || {};
     const roadG = new T.Group();
     roadG.position.set(midX, midY, midZ);
     roadG.rotation.y = sc.h;
-    // 主捷徑柏油（前後各延伸 4.5m、微抬 y=0.155 蓋過路緣線，視覺無縫銜接主賽道）
-    const deckLen = sc.len + 9.0;
-    const deck = new T.Mesh(new T.PlaneGeometry(sc.w, deckLen).rotateX(-PI / 2), roadMat);
-    deck.position.y = 0.155;
+    // 主捷徑柏油（前後各延伸 4.5m、貼著路面，開口處的路緣由 world3d 切開）
+    const deckLen = sc.len + 9.0, ROAD = 8;   // 畫面上的柏油半寬約 7.9（比可行駛的 Q.TRACK.w/2 寬）
+    const deck = new T.Mesh(new T.PlaneGeometry(sc.w, deckLen, 16, 96).rotateX(-PI / 2), roadMat);
+    deck.position.y = 0.05;
+    // 主車道範圍內沉到路面下，只露出車道外的部分（否則像一塊補丁蓋在主賽道上）
+    const dp = deck.geometry.attributes.position;
+    for (let i = 0; i < dp.count; i++) {
+      const q = sc.at(dp.getZ(i) + sc.len / 2, dp.getX(i));
+      if (Math.abs(Q.trackNear(q.x, q.z).lat) < ROAD) dp.setY(i, -0.12);
+    }
     roadG.add(deck);
+    // 立體物只准放在主車道外：u 沿捷徑、lx 橫向；離主車道中線 9 以上（路緣外緣約 8.4）
+    const offMain = (u, lx) => { const p = sc.at(u, lx); return Math.abs(Q.trackNear(p.x, p.z).lat) > 9; };
     // 雙側紅白路緣與金色中線虛線
     for (let z = -sc.len / 2; z < sc.len / 2; z += 4.2) {
       const kMat = (Math.floor((z + sc.len / 2) / 4.2) % 2 === 0) ? redMat : whiteMat;
       for (const sx of [-1, 1]) {
+        const u = z + sc.len / 2, lx = sx * (sc.w / 2);
+        if (!offMain(u + 0.05, lx) || !offMain(u + 3.95, lx)) continue;
         const kerb = new T.Mesh(new T.BoxGeometry(0.65, 0.28, 3.9), kMat);
         kerb.position.set(sx * (sc.w / 2 + 0.35), 0.14, z + 2.0);
         roadG.add(kerb);
       }
+      const q = sc.at(z + sc.len / 2 + 1.8, 0);
+      if (Math.abs(Q.trackNear(q.x, q.z).lat) < ROAD) continue;
       const dash = new T.Mesh(new T.PlaneGeometry(0.28, 2.2).rotateX(-PI / 2), goldMat);
-      dash.position.set(0, 0.175, z + 1.8);
+      dash.position.set(0, 0.07, z + 1.8);
       roadG.add(dash);
     }
     // 入口＆出口雙面指示拱門
     const bannerTexes = [];
     const arrows = [];
+    // 拱門往捷徑內側退到兩根柱子都離開主車道為止
+    const clearU = (from, step) => {
+      let u = from;
+      while (u >= 0 && u <= sc.len && !(offMain(u, -sc.w / 2 - 0.35) && offMain(u, sc.w / 2 + 0.35))) u += step;
+      return u + step;
+    };
     for (const [lz, title, sub, acc] of [
-      [-sc.len / 2 + 1.5, '⚡ 秘道捷徑 ▸', '右切直通起跑道 · 省 116m', '#ffd54f'],
-      [sc.len / 2 - 1.5, '🏁 匯回主賽道', '加速衝刺！', '#00e5ff'],
+      [clearU(0, 0.5) - sc.len / 2, '⚡ 秘道捷徑 ▸', '右切直通起跑道 · 省 116m', '#ffd54f'],
+      [clearU(sc.len, -0.5) - sc.len / 2, '🏁 匯回主賽道', '加速衝刺！', '#00e5ff'],
     ]) {
       for (const sx of [-1, 1]) {
         const post = new T.Mesh(new T.BoxGeometry(0.55, 6.2, 0.55), steelMat);
@@ -840,7 +858,7 @@ window.Q = window.Q || {};
       const am = new T.MeshBasicMaterial({ map: roadFxTex, color: '#ffd54f', transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
       const p = new T.Mesh(new T.PlaneGeometry(4.4, 5.2).rotateX(-PI / 2), am);
       const u = sc.len * (0.14 + k * 0.24) - sc.len / 2;
-      p.position.set(0, 0.185, u);
+      p.position.set(0, 0.08, u);
       const uvs = p.geometry.attributes.uv;
       const [u0, v0, du, dv] = RFX.amber;
       for (let i = 0; i < uvs.count; i++) uvs.setXY(i, u0 + uvs.getX(i) * du, v0 + uvs.getY(i) * dv);
@@ -1088,7 +1106,22 @@ window.Q = window.Q || {};
       g.add(cg);
       return { cg, pole, strobe, lineTex };
     });
-    return { group: g, points, pGeo, pMat, pTex, boltPool, copPool, sbPool, camPool, skyCv, skyTex, warnTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
+    // 9. 事件地面標示：宣傳車尾的金色尾流帶（開進去就加速）、鞭炮陣紅色危險圈（同時各只會有一個）
+    const draftCv = document.createElement('canvas'); draftCv.width = 64; draftCv.height = 256;
+    const dg = draftCv.getContext('2d');
+    dg.fillStyle = 'rgba(255,200,40,0.45)'; dg.fillRect(0, 0, 64, 256);
+    dg.strokeStyle = '#fff3b0'; dg.lineWidth = 9; dg.lineCap = 'round';
+    for (let y = 24; y < 256; y += 48) { dg.beginPath(); dg.moveTo(12, y + 20); dg.lineTo(32, y); dg.lineTo(52, y + 20); dg.stroke(); }
+    const draftTex = new T.CanvasTexture(draftCv); draftTex.encoding = T.sRGBEncoding;
+    const flat = { transparent: true, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 };
+    const draft = new T.Mesh(new T.PlaneGeometry(3.4, 11).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: draftTex, opacity: 0.85, ...flat }));
+    draft.rotation.order = 'YXZ';
+    const danger = new T.Group(), dr = Q.KEVENTS.firecracker.r;
+    danger.add(new T.Mesh(new T.CircleGeometry(dr, 40).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#ff1744', opacity: 0.22, ...flat })),
+      new T.Mesh(new T.RingGeometry(dr - 0.45, dr, 40).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#ff1744', opacity: 0.95, ...flat })));
+    draft.visible = danger.visible = false;
+    g.add(draft, danger);
+    return { group: g, draft, danger, points, pGeo, pMat, pTex, boltPool, copPool, sbPool, camPool, skyCv, skyTex, warnTex, lastKey: '', fogRgb: [0xcf, 0xdf, 0xdb], fogNear: 96, fogFar: 430, flashT: 0 };
   }
   function paintSky(wv, key) {
     const pal = WEATHER_PAL[key] || WEATHER_PAL.sunny;
@@ -1692,17 +1725,30 @@ window.Q = window.Q || {};
       for (const f of S_.propsFixed) pushProp(f.key, f.x, f.y, f.z, f.size, f.size);
       for (const e of st.cx.ev || []) {
         if (e.k === 'campaign') {
-          pushProp(PR.campaign, e.x, e.y, e.z, 3.8, 3.6, e.side < 0);
+          pushProp(PR.campaign, e.x, e.y, e.z, 5.0, 4.4, e.side < 0);
           if (st.t >= e.t0 && S(t * 14) > 0) pushProp(PR.fxConfetti, e.x, e.y + 2.9, e.z, 2.2, 2.2);
         } else if (e.k === 'delivery') {
           pushProp(PR.scooter, e.x, e.y + (e.down ? 0.1 : Math.abs(S(t * 14)) * 0.1), e.z, 2.7, 2.7, e.side > 0, e.down ? 1.2 : 0);
         } else if (e.k === 'firecracker') {
           pushProp(st.t >= e.t0 ? PR.boom : PR.cracker, e.x, e.y, e.z, st.t >= e.t0 ? 4.4 : 2.6, st.t >= e.t0 ? 4.4 : 2.6, false, st.t >= e.t0 ? S(t * 20) * 0.2 : 0);
         } else if (e.k === 'garbage') {
-          pushProp(PR.garbage, e.x, e.y, e.z, 4.2, 3.8, e.side < 0);
+          pushProp(PR.garbage, e.x, e.y, e.z, 5.4, 4.6, e.side < 0);
         }
       }
       for (const b of st.cx.bags || []) pushProp(PR.bag, b.x, b.y, b.z, 1.65, 1.65);
+      const marks = S_.world.weatherVis;
+      if (marks?.draft) {
+        const cam = (st.cx.ev || []).find((e) => e.k === 'campaign');
+        marks.draft.visible = !!cam;
+        if (cam) {
+          const a = Q.trackPt(cam.s - 12.5, cam.lat), b = Q.trackPt(cam.s - 1.5, cam.lat);
+          marks.draft.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.12, (a.z + b.z) / 2);
+          marks.draft.rotation.set(Math.atan2(b.y - a.y, 11), Math.atan2(b.x - a.x, b.z - a.z) + PI, 0);
+        }
+        const fc = (st.cx.ev || []).find((e) => e.k === 'firecracker');
+        marks.danger.visible = !!fc;
+        if (fc) { marks.danger.position.set(fc.x, fc.y + 0.13, fc.z); marks.danger.scale.setScalar(st.t < fc.t0 ? 1 + 0.06 * S(t * 12) : 1); }
+      }
       // 固定式測速照相 3D 物件池（限速 80 km/h，黃黑桿＋閃光燈＋路面測速線）
       const wvCam = S_.world.weatherVis;
       if (wvCam?.camPool) {
@@ -1794,10 +1840,11 @@ window.Q = window.Q || {};
     if (!mine) return;
     if (e.k === 'kcam') showHeadline('📸 測速照相咔嚓！超速 80 定格拍照！');
     else if (e.k === 'kshortcut') showHeadline('⚡ 切進秘道捷徑！直殺終點大直道！');
-    else if (e.k === 'kvote') showHeadline('📣 凍蒜加持！加速前進！');
+    else if (e.k === 'kvote') showHeadline('📣 吸到宣傳車尾流！凍蒜加速！');
     else if (e.k === 'kbao') showHeadline('🥟 外送員塞熱肉圓！體力全滿！');
     else if (e.k === 'kcrack') showHeadline('🧨 犁炮無敵加速！衝散路障！');
-    else if (e.k === 'ktrash') showHeadline('🚛 垃圾車順風節奏！');
+    else if (e.k === 'ktrash') showHeadline('🚛 超過垃圾車！順風加速！');
+    else if (e.k === 'kbag') showHeadline('🗑️ 撞到垃圾！減速！');
     else if (e.k === 'kbuddha') showHeadline('✨ 八卦山大佛開光金光加持！');
     else if (e.k === 'kcop_ok') showHeadline('👮 守法通過臨檢！良民模範加速！');
     else if (e.k === 'kice') showHeadline('❄ 壓到黑冰微側滑！甩尾可順過！');

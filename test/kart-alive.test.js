@@ -167,10 +167,49 @@ test('舊潮店門樓與側邊騎樓已移除、八卦山大佛開光金光加�
   assert.ok(!ev3.some((e) => e.k === 'kbuddha'), '同一圈不重複觸發 kbuddha');
 });
 
-test('chaos 版本升為 V10，舊版客戶端被阻擋', () => {
-  assert.equal(Q.chaos.V, 10);
-  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 9 }]));
-  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 10 }]));
+test('chaos 版本升為 V11，舊版客戶端被阻擋', () => {
+  assert.equal(Q.chaos.V, 11);
+  assert.ok(!Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 10 }]));
+  assert.ok(Q.chaos.ok([{ slot: 0 }, { slot: 1, chaos: 11 }]));
+});
+
+test('098 狀況出現在車道上；垃圾車邊開邊丟袋子、超車加速、追撞減速', () => {
+  // 生成位置：除了測速桿，事件起點都在路面內側（|lat| <= 4.8）
+  const seen = new Set();
+  for (let seed = 1; seed <= 40 && seen.size < 7; seed++) {
+    const s = Q.chaos.init(Q.newChapter([{ slot: 0, c: 0, cpu: true }, { slot: 1, c: 1, cpu: true }], 0, {}), { seed, car: 'kart' });
+    s.intro = 0;
+    const m = {}, ids = new Set();
+    for (let i = 0; i < 60 * 60 && !s.over; i++) {
+      const inp = {};
+      for (const f of s.fighters) inp[f.slot] = Q.ai(s, f.slot, (m[f.slot] = m[f.slot] || Q.aiNew('ref')));
+      Q.step(s, inp);
+      for (const e of s.cx.ev) {
+        if (ids.has(e.id) || e.k === 'camera' || e.k === 'gang') continue;
+        ids.add(e.id); seen.add(e.k);
+        assert.ok(Math.abs(e.lat) <= 4.85, `${e.k} 生成在路邊 lat=${e.lat.toFixed(2)}`);
+      }
+      s.events = [];
+    }
+  }
+  const truck = (L, s, lat) => { const p = Q.trackPt(s, lat); const e = { id: 9, k: 'garbage', s, lat, x: p.x, y: p.y, z: p.z, h: p.h, born: 0, t0: 0, t1: 1e9, dep: 0, from: -1, who: 0, side: 1, pass: [] }; L.s.cx.ev.push(e); return e; };
+  const A = lab('kart', { at: 60, v: 0 });
+  truck(A, 130, 2.4);
+  A.run(60 * 4, 0);
+  assert.ok(A.s.cx.bags.length >= 2, `沿路應持續丟垃圾袋（${A.s.cx.bags.length}）`);
+
+  const B = lab('kart', { at: 130, v: 8 });
+  const p = Q.trackPt(130, -2.4); Object.assign(B.f, { x: p.x, z: p.z, ti: p.i });
+  truck(B, 130, 2.4);
+  const eb = B.run(2, 0);
+  assert.ok(eb.some((e) => e.k === 'ktrash') && B.f.boost >= 0.8, '從旁邊超過應得加速');
+
+  const C = lab('kart', { at: 130, v: 10 });
+  const q = Q.trackPt(130, 2.4); Object.assign(C.f, { x: q.x, z: q.z, ti: q.i });
+  truck(C, 130, 2.4);
+  const ec = C.run(2, 0);
+  assert.ok(ec.some((e) => e.k === 'kbag') && !ec.some((e) => e.k === 'ktrash'), '追撞是減速，不可同時給順風加速');
+  assert.ok(C.f.v < 8, `追撞應減速（v=${C.f.v.toFixed(2)}）`);
 });
 
 test('097 跨草地真捷徑（s=1320→1485）：順暢切入、全速通行、單調進度省 >100m 且經典模式不受影響', () => {
@@ -230,7 +269,7 @@ test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="1222h"/, '更新 097 後 data-av 應與版號同步為 1222h');
+  assert.match(html, /data-av="1223a"/, '更新 098 後 data-av 應與版號同步為 1223a');
 });
 
 test('097 三圈真實電音賽車 MP3 配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {
@@ -289,10 +328,11 @@ test('094 賽道模型：第一圈路面上方沒有舊護欄／草坡，柏油�
   const blocked = [], holes = [];
   for (let s = 0; s < Q.trackPath.L; s += 0.5) {
     if (Q.kartZone(s) !== 'street' || Q.kartUnder.under(s, 6)) continue;
-    for (const lat of [-6, -4, -2, 0, 2, 4, 6]) {
+    for (let lat = -7.7; lat <= 7.7; lat += 0.35) {
       const p = Q.trackPt(s, lat), col = column(p.x, p.z);
-      if (col.some((h) => h.y - p.y > 0.3 && h.y - p.y < 3)) blocked.push(s + '@' + lat);
-      if (!col.some((h) => h.mi === 35 && Math.abs(h.y - p.y) < 0.3)) holes.push(s + '@' + lat);
+      // 098：路面全寬上方 6 公分以上不可有任何東西（護欄、草坡、路緣）；地下道分隔島是刻意的
+      if (col.some((h) => h.y - p.y > (![35, 37, 39].includes(h.mi) && Math.abs(lat) <= 6.5 ? 0.1 : 0.3) && h.y - p.y < 3)) blocked.push(s + '@' + lat.toFixed(2));
+      if (Math.abs(lat) <= 6 && !col.some((h) => h.mi === 35 && Math.abs(h.y - p.y) < 0.3)) holes.push(s + '@' + lat.toFixed(2));
     }
   }
   assert.deepEqual(blocked.slice(0, 8), [], '路面上有東西擋著（共 ' + blocked.length + ' 點）');

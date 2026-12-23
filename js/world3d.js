@@ -1447,6 +1447,7 @@ window.Q = window.Q || {};
     const r = Math.round(m.color[0] * 255), g = Math.round(m.color[1] * 255), b = Math.round(m.color[2] * 255);
     const near = (a, c, d) => Math.abs(r - a) < 6 && Math.abs(g - c) < 6 && Math.abs(b - d) < 6;
     const isPost = m.view === 'outdoor' && near(66, 69, 63);
+    const isCurb = m.view === '' && near(163, 130, 104);   // 高起路緣：側壁很矮，開口處要連側壁一起切
     const isRail = isPost
       || (m.view === 'outdoor' && (near(152, 166, 159) || near(255, 177, 92) || near(233, 224, 194) || near(186, 179, 163)))
       || (m.view === '' && (near(163, 130, 104) || near(233, 224, 194)));
@@ -1476,7 +1477,7 @@ window.Q = window.Q || {};
       if (hitZone) {
         const n = Q.trackNear(cx, cz);
         const al = Math.abs(n.lat);
-        if (Q.kartZone(n.s) === 'street' && n.s < L && al >= 7.45 && al <= 8.75) {
+        if (Q.kartZone(n.s) === 'street' && n.s < L && al >= (isCurb ? 7.15 : 7.45) && al <= (isCurb ? 8.95 : 8.75)) {
           const ls = ((n.s % L) + L) % L;
           let open = false;
           for (let z = 0; z < zones.length; z++) {
@@ -1486,7 +1487,7 @@ window.Q = window.Q || {};
           if (open) {
             const cy = (pos[a + 1] + pos[c + 1] + pos[d + 1]) / 3 * KS;
             const dy = cy - Q.trackPt(n.s, 0).y;
-            if (dy >= (isPost ? -0.25 : 0.26) && dy <= 1.85) continue;
+            if (dy >= (isPost ? -0.25 : isCurb ? -0.05 : 0.26) && dy <= 1.85) continue;
           }
         }
       }
@@ -2277,8 +2278,8 @@ window.Q = window.Q || {};
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   }
-  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kcop_ok', 'kcam', 'kcam_ok', 'kshortcut', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kbuddha', 'kice', 'ksplash', 'kthunder', 'kzap', 'kvolt', 'kslipstream']);   // kp_<角色> 另外用前綴判斷
-  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kbump', kcam: 'kcop', kcam_ok: 'kbless', kshortcut: 'kboost', kbuddha: 'kbless', kcop_ok: 'kbless', kice: 'kdrift', ksplash: 'kfall', kvolt: 'kboost', kzap: 'khit', kslipstream: 'kboost' };   // 個人技、測速照相、真捷徑、街邊活動與天氣音效
+  const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kcop_ok', 'kcam', 'kcam_ok', 'kshortcut', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kbag', 'kbuddha', 'kice', 'ksplash', 'kthunder', 'kzap', 'kvolt', 'kslipstream']);   // kp_<角色> 另外用前綴判斷
+  const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kboost', kbag: 'kbump', kcam: 'kcop', kcam_ok: 'kbless', kshortcut: 'kboost', kbuddha: 'kbless', kcop_ok: 'kbless', kice: 'kdrift', ksplash: 'kfall', kvolt: 'kboost', kzap: 'khit', kslipstream: 'kboost' };   // 個人技、測速照相、真捷徑、街邊活動與天氣音效
   let kartMe = [0];
   // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
