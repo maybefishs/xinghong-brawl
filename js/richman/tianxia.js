@@ -16,6 +16,8 @@
     warm:{name:'熱心型',tip:'愛幫忙介紹',sign:-1,poach:0,says:['我隔壁也有房子喔。','先坐啦，喝杯茶再說。','年輕人肯跑很好。']},
     shrewd:{name:'精明型',tip:'好簽但事情多',sign:-1,poach:1,says:['稅的部分我比你熟。','條件好，我今天就簽。','你們跟別人差在哪？']}
   };
+  // 台詞不分個性：外表跟講的話不代表怎麼做，個性要遇過才知道。
+  const quotes=['先坐啦，喝杯茶再說。','不急不急，我再想想。','我考慮看看啦。','我要問我兒子。','之前那家做得很差，我怕了。','你們跟別人差在哪？','隔壁那家說的比你好喔。','上次那個房客喔，氣死我。','現在什麼都貴。','我隔壁也有房子喔。','年輕人肯跑很好。','稅的部分我比你熟。','條件好，我今天就簽。','你吃飽沒？'];
   const problems=['漏水要修','房客欠租','房客想解約','房東想反悔'];
   const fee={social:3,general_mgmt:2,general_lease:6,whole:5};
   const monthly={social:2,general_mgmt:1,general_lease:0,whole:5};
@@ -45,7 +47,7 @@
       if(!bag.length)bag=keys.slice();
       const persona=bag.splice(rand(s,bag.length),1)[0];
       return {type:'land',name:pool.splice(rand(s,pool.length),1)[0],persona,
-        quote:personas[persona].says[rand(s,3)],kind:rand(s,5)<2?'direct':'seek',
+        quote:quotes[rand(s,quotes.length)],kind:rand(s,5)<2?'direct':'seek',
         owner:null,status:null,mode:null,trust:chars.map(()=>0),known:chars.map(()=>false),problem:null,chase:0};
     });
     const start=rand(s,SIZE);
@@ -220,9 +222,9 @@
       s.dice=[a,b];
       if(atk<=def){
         l.trust[p.i]=Math.min(3,l.trust[p.i]+1);
-        say(s,'搶件 '+atk+' 對 '+def+'：'+who(owner)+'守住了','bad');return false;
+        say(s,'搶件 '+atk+' 對 '+def+'：'+who(owner)+'守住了'+place(t)+l.name,'bad');return false;
       }
-      say(s,'搶件 '+atk+' 對 '+def+'：'+l.name+'跳槽到你這邊！','good');
+      say(s,'搶件 '+atk+' 對 '+def+'：'+place(t)+l.name+'從'+who(owner)+'跳槽到'+who(p)+'！','good');
       l.owner=p.i;l.problem=null;l.trust[p.i]=1;l.trust[owner.i]=0;return true;
     },
     pray(s,p){
@@ -240,7 +242,7 @@
       if(p.holy>=3){
         p.holy=0;
         const got=[refer(s,p,2),refer(s,p,2)].filter(t=>t!=null);
-        say(s,'連三聖筊，貴人出現：'+got.map(t=>place(t)+s.lots[t].name).join('、')+'想找你','good');
+        say(s,'連三聖筊，貴人出現：'+got.map(t=>place(t)+s.lots[t].name).join('、')+'上門委託','good');
       }
       return true;
     },

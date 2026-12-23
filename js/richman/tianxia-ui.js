@@ -11,7 +11,7 @@
     puxin:'luocuo_church',xihu:'sugar-factory',puyan:'shunze_temple',xiushui:'yiyuan_mansion',fuxing:'fuxing_granary',
     lukang:'lukang-street',xianxi:'clam_barracks'};
   const KEY='qsj.tianxia.1';
-  let s=null, pick='ami', news=null, shownAt=0;
+  let s=null, pick='ami', shownAt=0;
 
   const who=c=>Q.CHARS.find(x=>x.id===c).def;
   const head=c=>'<img class="head" alt="" src="art/select/'+c+'-head.webp">';
@@ -39,7 +39,7 @@
       <p>每位房東個性不同：拉你泡茶、直接關門、介紹鄰居，有些還能搶過來。個性遇過才知道，每局不一樣。</p>
       <h3>福氣與幫手</h3>
       <p>結果不好可以花福氣重擲。土地公擲筊能加福氣。問學長姐不一定教你。</p>
-    </article>`);
+    </article>`+(s&&s.phase!=='over'?button('again','放棄這局，重新開始','big'):''));
   }
 
   function setup(){
@@ -47,7 +47,7 @@
       <small>彰化 26 鄉鎮　／　包租代管爭霸</small><h2>星鴻天下</h2>
       <p>收房東、找房客、顧好他們。10 輪後業績最高的人贏。</p>
       <h3>選一位角色</h3>
-      <div class="cast">${Object.keys(X.traits).map(c=>{
+      <div class="cast">${Object.keys(X.traits).filter(c=>c!=='kai'||Q.kaiOpen()).map(c=>{
         const t=X.traits[c], best=X.traitNames[t.indexOf(Math.max(...t))];
         const spec=Math.max(...t)===2?'均衡':best+'派';
         return button('char:'+c,head(c)+'<span>'+who(c)+'<small>'+spec+'</small></span>',pick===c?'on':'');
@@ -108,7 +108,7 @@
       case 'poach':return '上門搶件<small>花 '+(l.trust[0]>=2?'1':'1～2')+' 格</small>';
       case 'pray':return '拜土地公擲筊<small>花 1 格</small>';
       case 'office':return '找里長聊<small>花 1 格</small>';
-      case 'general':return '改走一般代管<small>比較難談　花 1 格</small>';
+      case 'general':return '改走一般代管'+(t===p.pos?'':' · '+where)+'<small>比較難談　花 1 格</small>';
       case 'fix':return '處理「'+X.problems[l.problem.type]+'」 · '+where+(l.problem.age?'（最後一回合！）':'');
       case 'lease':return '帶看找房客 · '+where;
       case 'chase':return '追房客補件 · '+where;
@@ -159,7 +159,8 @@
       if(s.turn===0)return;
       for(const m of s.log){
         const text=who(s.players[s.turn].c)+'：'+m.text;
-        if(/跳槽|搶件|，解約了|突發|連三聖筊|多一格|整租到手/.test(m.text)&&!lines.some(x=>x.text===text))lines.push({text,tone:m.tone});
+        const tone=/跳槽/.test(m.text)?(m.text.includes('從'+who(s.players[0].c))?'bad':''):m.tone;
+        if(/跳槽|搶件|，解約了|突發|連三聖筊|整租到手/.test(m.text)&&!lines.some(x=>x.text===text))lines.push({text,tone});
       }
     };
     note();
@@ -178,11 +179,10 @@
   }
   function run(id){
     s=X.act(s,id);
-    if(id==='end'&&s.phase!=='over'){news=others();}
+    const news=id==='end'&&s.phase!=='over'?others():[];
     save();draw();
-    if(news&&s.phase!=='over'){
+    if(news.length&&s.phase!=='over'){
       popup('同事動態',news.map(m=>'<p class="'+m.tone+'">'+m.text+'</p>').join('')+button('close','換我了','primary big'));
-      news=null;
     }else if(id!=='end'){
       const box=root.querySelector('.tx-log p:last-child')||root.querySelector('.console');
       box?.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -198,9 +198,9 @@
     if(!el)return;
     const [key,...rest]=el.dataset.key.split(':'), arg=rest.join(':');
     if(key==='help')return help();
-    if(key==='close')return modal.close();
     // 畫面剛換掉的瞬間不收點擊，避免連點誤按到下一個按鈕。
     if(Date.now()-shownAt<400)return;
+    if(key==='close'){shownAt=Date.now();return modal.close();}
     if(key==='char'){pick=arg;return draw();}
     if(key==='start'){
       const pool=Object.keys(X.traits).filter(c=>c!==pick&&c!=='kai');
@@ -208,7 +208,7 @@
       while(foes.length<3)foes.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
       s=X.create([pick,...foes],Math.random()*4294967296>>>0);save();draw();scrollTo(0,0);return;
     }
-    if(key==='again'){s=null;sessionStorage.removeItem(KEY);return draw();}
+    if(key==='again'){s=null;sessionStorage.removeItem(KEY);if(modal.open)modal.close();return draw();}
     if(key==='town')return town(+arg);
     if(key==='do'&&s&&s.turn===0&&X.actions(s).some(a=>a.id===arg))return run(arg);
   });
