@@ -1616,3 +1616,7 @@ button.entry:active:not(:disabled) { transform: translateY(4px) scale(.98); box-
 @media (pointer: coarse) {
   #modeLocal, .keyset { display: none !important; }
 }
+/* Two independent entries, keep the original home row count and media budget. */
+.featurePair #btnRichman { --cover: url(art/meta/world.webp); }
+.featurePair .entry { min-width: 0; padding-inline: var(--s1); }
+.featurePair .entry .nm { font-size: clamp(1rem, 2.5vw, 1.5rem); white-space: nowrap; }

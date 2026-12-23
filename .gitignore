@@ -28,3 +28,4 @@ tools/artkit/*
 !test/asset-cache.test.js
 !test/kart-alive.test.js
 !docs/world-art/**/*.md
+!test/richman.test.js
