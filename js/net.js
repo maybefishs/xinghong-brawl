@@ -6,7 +6,7 @@ window.Q = window.Q || {};
   const PREFIX = 'qsj7brawl-';
   const TIMEOUT = 5000;   // 超過 5 秒沒收到任何訊息就當斷線
   const WAIT = 5000;      // 中繼 5 秒內沒回應就改用直連
-  let peer = null, ws = null, conns = {}, hostConn = null, hb = null, gen = 0;   // gen：每次 close() 加一，舊連線的事件一律不理
+  let peer = null, ws = null, conns = {}, hostConn = null, hb = null, gen = 0, relayed = '';   // relayed：這次開頁在中繼上連過的房號。gen：每次 close() 加一，舊連線的事件一律不理
 
   const str = (m) => (typeof m === 'string' ? m : JSON.stringify(m));
   const send = (c, m) => { try { if (c && c.open) c.send(str(m)); } catch (e) { /* 斷線中 */ } };
@@ -131,12 +131,13 @@ window.Q = window.Q || {};
       if (w !== ws) return;
       last = performance.now();
       const s = String(e.data);
-      if (s === 'ok') { opened = c.open = true; if (h.hello) send(c, h.hello()); return; }
+      if (s === 'ok') { opened = c.open = true; relayed = code; if (h.hello) send(c, h.hello()); return; }
       let m; try { m = JSON.parse(s); } catch (x) { return; }
       if (m && typeof m === 'object' && m.t !== 'p') h.data(m);
     };
-    w.onclose = () => {
+    w.onclose = (e) => {
       if (w !== ws || my !== gen) return;
+      if (!opened && e.code === 4004 && relayed === code) { Q.net.close(); return h.error(errText({ type: 'peer-unavailable' })); }   // 剛剛還在中繼上的房間不見了＝房主正在重開：不去試直連（要空等 25 秒），讓上層過 3 秒再問一次
       if (!opened) return toPeer();   // 這個房號不在中繼上（房主用直連開房）或中繼連不上：改用直連找
       Q.net.close(); h.close();
     };

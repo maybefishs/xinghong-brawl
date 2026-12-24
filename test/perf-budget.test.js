@@ -8,7 +8,7 @@ const vm = require('vm');
 const { execFileSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const size = (f) => fs.statSync(path.join(root, f)).size;
+const size = (f) => (/\.(js|css|json)$/.test(f) ? Buffer.byteLength(read(f).replace(/\r\n/g, '\n')) : fs.statSync(path.join(root, f)).size);   // 程式用 LF 算：玩家下載的是 repo 裡的 LF 版，Windows 工作目錄的 CRLF 不算
 const KB = 1024, MB = 1024 * KB;
 
 const BUDGET = {
@@ -27,8 +27,8 @@ const BUDGET = {
 // index.html 裡同步載入的 <script src>、<link rel=stylesheet>
 const html = read('index.html');
 const homeFiles = [...html.matchAll(/<(?:script[^>]*\ssrc|link[^>]*rel="stylesheet"[^>]*\shref)="([^"?#]+)/g)].map((m) => m[1]).filter((f) => !/^https?:/.test(f));
-// meta.js 的 TOWN_STAGES：進小鎮下載的唯一清單
-const meta = read('js/meta.js');
+// town-load.js 的 TOWN_STAGES：進小鎮下載的唯一清單
+const meta = read('js/town-load.js');
 const stages = meta.slice(meta.indexOf('const TOWN_STAGES'), meta.indexOf('async function loadTown'));
 const townFiles = [...stages.matchAll(/\['([^']+\.(?:js|css|json))'/g)].map((m) => m[1]);
 const kb = (n) => Math.round(n / KB) + ' KB';
@@ -36,11 +36,11 @@ const kb = (n) => Math.round(n / KB) + ' KB';
 test('首頁：同步載入總量不超過預算', () => {
   assert.ok(homeFiles.length > 10, '讀不到 index.html 的 script 清單');
   const total = homeFiles.reduce((s, f) => s + size(f), 0);
-  assert.ok(total <= BUDGET.home, `首頁同步載入 ${kb(total)}，超過 ${kb(BUDGET.home)}：只在某個畫面才用到的東西改成用到才下載（參考 Q.vendor、meta.js loadOnce）`);
+  assert.ok(total <= BUDGET.home, `首頁同步載入 ${kb(total)}，超過 ${kb(BUDGET.home)}：只在某個畫面才用到的東西改成用到才下載（參考 Q.vendor、main.js lazyJs）`);
 });
 
-test('首頁：不載入星鴻物語、多人連線套件', () => {
-  const bad = homeFiles.filter((f) => /^js\/(world\/|town)|^css\/town|^art\/world\/|vendor\/(peerjs|qrcode)/.test(f));
+test('首頁：不載入星鴻物語、大富翁、多人連線套件', () => {
+  const bad = homeFiles.filter((f) => /^js\/(world\/|town|richman\/|rain)|^css\/town|^art\/world\/|vendor\/(peerjs|qrcode)/.test(f));
   assert.deepEqual(bad, [], `這些只能按需載入：${bad}`);
 });
 
@@ -59,7 +59,7 @@ test('首頁角色圖：只載待機、揮手、笑臉，其餘等選到角色�
 });
 
 test('進小鎮：下載總量不超過預算，清單裡每個檔案都存在', () => {
-  assert.ok(townFiles.length > 20, '讀不到 meta.js 的 TOWN_STAGES');
+  assert.ok(townFiles.length > 20, '讀不到 town-load.js 的 TOWN_STAGES');
   for (const f of townFiles) assert.ok(fs.existsSync(path.join(root, f)), `TOWN_STAGES 列了不存在的檔案 ${f}`);
   const total = townFiles.reduce((s, f) => s + size(f), 0);
   assert.ok(total <= BUDGET.town, `進小鎮要下載 ${kb(total)}，超過 ${kb(BUDGET.town)}：新地區、新玩法的資料改成走到附近才載，不要全塞進 TOWN_STAGES`);

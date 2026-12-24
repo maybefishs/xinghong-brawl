@@ -56,7 +56,7 @@ async function player(browser, mobile) {
   return page;
 }
 async function enter(page) {
-  await page.locator('#btnWorld').click();
+  await page.evaluate(()=>void Q.openTown());   // 物語先隱藏，沒有首頁按鈕
   await page.waitForFunction(()=>window.Q?.town?.world.online());
   await page.locator('.tbBag').click();
   await page.locator('#townBag [data-tab=research]').click();

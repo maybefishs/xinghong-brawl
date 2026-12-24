@@ -28,7 +28,7 @@ const configs = JSON.parse(execFileSync('python',['-X','utf8','-c',
      await page.goto(site+'/?relay=local',{waitUntil:'domcontentloaded'});
      await page.waitForFunction(()=>window.Q?.prof?.token());
      assert.equal(await page.evaluate(()=>Q.NET.relay),base.replace('http','ws'));
-     await page.locator('#btnWorld').click();
+     await page.evaluate(()=>void Q.openTown());   // 物語先隱藏，沒有首頁按鈕
      await page.waitForFunction(()=>window.Q?.town?.world.online());
      return page;
    }

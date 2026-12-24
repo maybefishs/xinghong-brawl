@@ -35,7 +35,7 @@ const [front,back]=JSON.parse(execFileSync('python',['-X','utf8','-c',
         const wallet=Q.prof.wallet;
         Q.prof.wallet=w=>{Q.prof.wallet=wallet;wallet({...w,bag});};
       },restoredBag);
-      await tap('#btnWorld');
+      await p.evaluate(()=>void Q.openTown());
       await p.waitForFunction(()=>window.Q?.town?.world.online());
       await tap('#townAvatar');
       await p.locator('.tjSheet').waitFor({timeout:4000});

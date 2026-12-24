@@ -31,74 +31,14 @@ window.Q = window.Q || {};
   $('#btnAchv').onclick = () => { renderAchv(); Q.show('achvScr'); };
   $('#btnLb').onclick = () => { renderLb(); Q.show('lbScr'); };
   $('#btnCodex').onclick = () => { renderCodex(); Q.show('codex'); };
-  // 星鴻物語：一開始就能進（12/20 起不用劇情通關）；第一次點才下載小鎮程式（版本號跟 meta.js 一樣，換版就換快取）
+  // 星鴻物語：12/25 起首頁換成星鴻大富翁，物語先收起來，沒有入口、什麼都不下載。測試和之後開回來都叫 Q.openTown()
+  // 下載清單和載入順序在 js/town-load.js，叫了才載
   let townLoading = null;
-  const VER = (/[?&]v=(\w+)/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [])[1] || '';
-  const ASSET_VER = window.Q_ASSET_V || VER;
-  const verFor = (path) => (/^(art|bgm|maps|assets)\//.test(path) ? ASSET_VER : VER);
-  // 每個資源只裝入一次。某一支失敗時保留其他已經執行的模組，避免重複綁定 UI。
-  const resources = new Map();
-  function loadOnce(path, ready) {
-    if (resources.has(path)) return resources.get(path);
-    const url = path + '?v=' + verFor(path);
-    const task = path.endsWith('.json') ? fetch(url).then(r => {
-      if (!r.ok) throw new Error(path);
-      return r.json();
-    }).then(data => { Q.WORLD_ASSETS = data; }) : new Promise((ok, no) => {
-      const css = path.endsWith('.css'), el = document.createElement(css ? 'link' : 'script');
-      el.crossOrigin = 'anonymous';
-      if (css) { el.rel = 'stylesheet'; el.href = url; }
-      else { el.async = false; el.src = url; }
-      el.onerror = () => { el.remove(); no(new Error(path)); };
-      el.onload = () => !ready || Q[ready] ? ok() : el.onerror();
-      (css ? document.head : document.body).append(el);
-    });
-    resources.set(path, task.catch(err => { resources.delete(path); throw err; }));
-    return resources.get(path);
-  }
-  // 進小鎮要下載的檔案：唯一清單（loadTown、閒置預載、test/perf-budget.test.js 的大小預算都讀這裡）。
-  // 一層一層載：同一層平行，上一層全部就緒才執行下一層相依程式，斷線不會留下半個 Q.town。
-  const TOWN_STAGES = [
-    [['css/town.css'], ['art/world/assets.json'],
-      ['js/town-map.js', 'TOWN_MAP'], ['js/world/items.js', 'ITEMS'],
-      ['js/world/regions.js', 'regions'], ['js/world/highways.js', 'highways'],
-      ['js/world/transit.js', 'TRANSIT'], ['js/world/contract.js', 'WORLD_V1'],
-      ['js/world/life/forage.js', 'FORAGE'], ['js/world/life/field.js', 'FieldTrips'],
-      ['js/world/life/schedule.js', 'LIFE'], ['js/world/life/studio.css'],
-      // 小鎮居民作息、好感、自願委託、建築玩法（Life 063）
-      ['js/world/life/residents.js'], ['js/world/life/town-life.js'],
-      ['js/world/life/town-life-view.js', 'TownLifeView'], ['js/world/life/town-life.css']],
-    [['js/world/rules.js', 'WR']], [['js/world/landmarks.js', 'LANDMARKS']], [['js/world/geography.js', 'geography']],
-    [['js/world/interior.js', 'interior']], [['js/town.js', 'town']], [['js/world/art.js', 'WorldArt']],
-    [['js/world/life/studio.js']], [['js/world/research.js', 'research']],
-    [['js/world/build.js', 'build'], ['js/world/play.js', 'play'], ['js/world/map.js', 'map']],
-  ];
-  async function loadTown() {
-    for (const stage of TOWN_STAGES) await Promise.all(stage.map(([path, ready]) => loadOnce(path, ready)));
-  }
-  // 玩家停在標題畫面、瀏覽器閒下來時，用原生 prefetch 先把小鎮檔案抓進快取：只下載不執行，
-  // 點「星鴻物語」就不用等網路。省流量模式、不在標題畫面（對戰中）都不做；每次開頁最多一次。（BRAWL-20261217-069）
-  let prefetched = false;
-  function prefetchTown() {
-    if (prefetched || $('#title').hidden || navigator.connection?.saveData) return;
-    prefetched = true;
-    // 用 fetch 不用 <link rel=prefetch>：預載失敗不能觸發 index.html 的「CDN 壞了就整頁重載」error 監聽，失敗就算了。
-    // 同網址、同 CORS 模式（跟 loadOnce 的 crossorigin=anonymous 一樣），HTTP 快取與 Service Worker 都會留給之後真的載入用。
-    for (const [path] of TOWN_STAGES.flat()) fetch(path + '?v=' + verFor(path), { mode: 'cors', credentials: 'same-origin', priority: 'low' }).catch(() => {});
-  }
-  const idle = (f) => setTimeout(() => (window.requestIdleCallback || setTimeout)(f, { timeout: 4000 }), 5000);
-  const worldLock = () => { $('#btnWorld small').textContent = '小鎮開放中'; };   // 12/20 起不用劇情通關
-  worldLock(); idle(prefetchTown);
-  new MutationObserver(() => { if (!$('#title').hidden) { worldLock(); idle(prefetchTown); } }).observe($('#title'), { attributes: true, attributeFilter: ['hidden'] });
-  $('#btnWorld').onclick = () => {
-    if (townLoading) return;
-    $('#btnWorld small').textContent = '載入中…';
-    townLoading = loadTown().then(() => {
-      worldLock();
-      if (!$('#title').hidden) Q.town.open();
-    }, () => { $('#btnWorld small').textContent = '載入失敗，再點一次'; })
-      .finally(() => { townLoading = null; });
-  };
+  Q.openTown = () => townLoading ||= (Q.loadTown ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement('script'), v = (/[?&]v=\w+/.exec(document.querySelector('script[src*="meta.js"]')?.src || '') || [''])[0].slice(1);
+    s.crossOrigin = 'anonymous'; s.src = 'js/town-load.js?' + v; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('town-load')); };
+    document.body.append(s);
+  })).then(() => Q.loadTown()).then(() => Q.town.open()).finally(() => { townLoading = null; });
 
   // ===== 玩家資料 =====
   let showCode = false;

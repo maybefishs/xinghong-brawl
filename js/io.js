@@ -409,26 +409,6 @@ window.Q = window.Q || {};
     popPickup: () => chime([74, 81], .035, 'triangle', .11, .12),
     popWarp: () => tone(300, 1200, .18, 'triangle', .12),
     broke: () => { boom(0.6, 0.9); hiss(0.5, 0.2, 2000, 8000, 'highpass'); },
-    // 星鴻物語 16-bit 復古互動與交通音效（連動 vol.sfx 與背景靜音）
-    townChop: () => { tone(190, 92, 0.08, 'triangle', 0.24); hiss(0.055, 0.16, 1200, 520, 'bandpass', 0, 1.3); },
-    townMine: () => { tone(1480, 1320, 0.14, 'triangle', 0.15); tone(2240, 2060, 0.1, 'sine', 0.09); hiss(0.06, 0.13, 3400, 1400, 'highpass'); },
-    townCut: () => { hiss(0.11, 0.18, 2000, 4800, 'bandpass', 0, 1.4); tone(520, 740, 0.06, 'triangle', 0.07); },
-    townPick: () => { tone(420, 700, 0.07, 'sine', 0.13); },
-    townGot: () => chime([72, 79], 0.055, 'triangle', 0.11, 0.16),
-    townSlash: (e) => {
-      const tier = e?.tier || 0;
-      hiss(0.11, tier >= 3 ? 0.24 : 0.18, 900, tier >= 3 ? 4600 : 3000, 'bandpass', 0, 1.4);
-      if (tier >= 3) { tone(880, 1480, 0.12, 'triangle', 0.12); tone(1320, 1760, 0.1, 'sine', 0.07, 0.03); }
-      else if (tier === 2) tone(620, 960, 0.09, 'triangle', 0.09);
-      else tone(260, 150, 0.08, 'triangle', 0.1);
-    },
-    townHurt: () => { tone(175, 72, 0.16, 'sawtooth', 0.16); hiss(0.1, 0.22, 1100, 320, 'lowpass'); },
-    townShield: () => { tone(1240, 1080, 0.14, 'triangle', 0.16); tone(1860, 1720, 0.11, 'sine', 0.1); hiss(0.05, 0.14, 4800, 2600, 'highpass'); },
-    townKill: () => chime([72, 76, 84], 0.05, 'triangle', 0.11, 0.2),
-    townBus: () => { hiss(0.14, 0.12, 1600, 620, 'bandpass', 0, 1.2); chime([69, 76], 0.07, 'triangle', 0.09, 0.14); },
-    townTrain: () => { tone(330, 325, 0.44, 'triangle', 0.13); tone(415, 410, 0.44, 'triangle', 0.1); tone(523, 518, 0.36, 'sine', 0.06, 0.04); },
-    townDoor: () => { tone(240, 360, 0.07, 'triangle', 0.11); hiss(0.06, 0.08, 900, 1600, 'bandpass'); },
-    townBless: () => chime([72, 76, 79, 84], 0.065, 'sine', 0.1, 0.28),
   };
   const lastSfx = {};   // 同一種音效 45ms 內只響一次：4 人混戰、多段命中不會疊成一團爆音
   Q.sfx = (k, e) => {
@@ -437,34 +417,6 @@ window.Q = window.Q || {};
     if (k !== 'num' && t - (lastSfx[k] ?? -1) < 0.045) return;
     lastSfx[k] = t; SFX[k](e);
   };
-  // 星鴻物語雨天細雨環境音（接進 sfxBus，自動遵守音量與背景靜音；冪等啟停不洩漏節點）
-  let rainNode = null, rainGain = null;
-  Q.ambientRain = (on) => {
-    if (!on || !ac || !sfxBus || !noise || !vol.sfx) {
-      if (rainNode && rainGain && ac) {
-        const n = rainNode, g = rainGain;
-        rainNode = rainGain = null;
-        try {
-          g.gain.cancelScheduledValues(ac.currentTime);
-          g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08);
-          n.stop(ac.currentTime + 0.28);
-        } catch { /* 已停止 */ }
-      }
-      return;
-    }
-    if (rainNode) return;
-    try {
-      const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-      n.buffer = noise; n.loop = true;
-      f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 0.55;
-      g.gain.setValueAtTime(0.0001, ac.currentTime);
-      g.gain.linearRampToValueAtTime(0.045, ac.currentTime + 0.45);
-      n.connect(f).connect(g).connect(sfxBus);
-      n.start();
-      rainNode = n; rainGain = g;
-    } catch { /* 瀏覽器尚未解鎖音訊 */ }
-  };
-
   // ===== 背景音樂：bgm/ 的 mp3 =====
   // 同一個 <audio> 換歌：手機只要第一次點擊時播過，之後線上對戰由網路訊息開局也能直接換歌播放
   // 接進 Web Audio 的音樂音量線（iPhone 不理 audio.volume，滑桿要靠這條線才調得動）
@@ -474,14 +426,13 @@ window.Q = window.Q || {};
   // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1、preboss -12.3、end -15.3、tbc -20.9
   const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.21, pop: 0.16, preboss: 0.17, end: 0.24, tbc: 0.46 };
   let el = null, bus = null, want = null, track = null;
+  const warmed = new Set();
   function startMusic() {
     if (!ac || !vol.music || !want || track === want) return;
     ensure();
     if (!el) {
       el = new Audio(); el.loop = true; el.crossOrigin = 'anonymous'; bus = ac.createGain();   // 音樂走 CDN：沒 CORS 接進 Web Audio 會變無聲
       ac.createMediaElementSource(el).connect(bus).connect(musBus);
-      // 在首頁就先依序下載三種模式的音樂（離線快取會存起來，下次開不用再下載），開打時不用等
-      ['battle', 'pop', 'kart'].reduce((p, k) => p.then(() => fetch(BGM[k])).then((r) => r.blob()).catch(() => {}), Promise.resolve());
     }
     const k = track = want;
     el.src = BGM[k]; el.playbackRate = 1;
@@ -492,10 +443,13 @@ window.Q = window.Q || {};
   Q.music = {
     play(k) { want = k; startMusic(); },   // 瀏覽器要求第一次點擊後才會出聲
     stop() { want = null; stopMusic(); },   // 劇情過場：音樂突然斷掉
+    // 進了哪種玩法的選單，才先下載那一首（離線快取會存起來），開打時不用等。12/25 前是首頁一次抓三首 4 MB，只玩大富翁的人一首都用不到
+    warm(g) { const k = g === 'rich' ? 0 : BGM[g] ? g : 'battle'; if (!k || !vol.music || warmed.has(k)) return; warmed.add(k); fetch(BGM[k]).then((r) => r.blob()).catch(() => warmed.delete(k)); },
     rate(r) { if (el && el.playbackRate !== r) el.playbackRate = r; },   // 凱哥認真了：音樂加速
     get on() { return vol.music > 0; },
     get track() { return track; },          // 測試用
   };
+  Q._sfxKit = { SFX, tone, hiss, chime, get ac() { return ac; }, get sfxBus() { return sfxBus; }, get noise() { return noise; }, get vol() { return vol; } };   // 給用到才載的音效檔加新音效（js/world/sfx.js）
   // 供按需載入的狂飆空間音樂模組（js/kart-alive.js）共用同一個已解鎖 AudioContext 與音量滑桿
   Q._audioBus = () => (ac ? { ac, sfxBus, musBus, bus, vol, kartLoud: LOUD.kart } : null);
   // 音量：k = 'music' | 'sfx'，v = 0～100。音樂調到 0 就停掉排程（不白算），調回來接著播

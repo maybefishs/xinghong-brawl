@@ -1,5 +1,7 @@
 # 星鴻大富翁｜彰化爭霸篇
 
+舊版說明，2026-12-25 起沒有頁面使用，現行版本見 [STAR_RICHMAN.md](STAR_RICHMAN.md)。以下保留原文。
+
 此版為獨立試玩。大廳點「星鴻大富翁」或直接開 `js/richman/index.html`。本機整合區使用 `python -X utf8 dev/team/lab.py`，等 READY 後開 [試玩頁](http://localhost:8660/js/richman/index.html?relay=local)。本機中繼僅供同一台電腦的獨立視窗或分頁連線，無法把 localhost 邀請連結傳給另一支手機。
 
 ## 經典版（預設）

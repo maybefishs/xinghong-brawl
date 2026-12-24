@@ -12,7 +12,7 @@ jobs:
       - run: node test/sim.test.js
       - run: node --test test/pop.test.js
       - run: node --test test/richman.test.js
-      - run: node --test test/tianxia.test.js
+      - run: node --test test/party.test.js
       - run: node --test test/kart-chaos.test.js
       - run: node --test test/kart-powers.test.js
       - run: node --test test/kart-alive.test.js
@@ -60,9 +60,9 @@ jobs:
           if git diff --name-only HEAD~1 HEAD | grep -qE '^(js/|css/|style\.css|art/|bgm/|maps/|assets/|vendor/|cine/)'; then
             git diff HEAD~1 HEAD -- index.html | grep -q '^+.*?v=[0-9a-z]' || { echo "上 CDN 的檔案有改但 index.html 的 ?v= 沒換"; exit 1; }
           fi
-      - name: 改了美術或音訊就要換 data-av
-        run: |
-          if git diff --name-only HEAD~1 HEAD | grep -qE '^(art/|bgm/|maps/|assets/)'; then
+      - name: 換掉或刪除美術、音訊就要換 data-av
+        run: |   # 只新增檔案不用換：玩家快取裡沒有這個檔名，sw.js 會直接抓這一版的網址；換了反而逼所有人重載全部美術
+          if git diff --diff-filter=a --name-only HEAD~1 HEAD | grep -qE '^(art/|bgm/|maps/|assets/)'; then
             old=$(git show HEAD~1:index.html | grep -o 'data-av="[0-9a-z]*"' | head -1)
             new=$(grep -o 'data-av="[0-9a-z]*"' index.html | head -1)
             test "$old" != "$new" || { echo "art/bgm/maps/assets 有改但 index.html 的 data-av 沒換（仍是 $new）"; exit 1; }   # 比值：data-av 跟程式版號同一行，只看 + 行會永遠通過

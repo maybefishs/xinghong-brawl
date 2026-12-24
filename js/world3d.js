@@ -1500,11 +1500,13 @@ window.Q = window.Q || {};
   function loadAlive() {
     if (aliveLoading || Q.kartAlive) return;
     aliveLoading = true;
-    const el = document.createElement('script');
-    el.crossOrigin = 'anonymous';
-    el.src = 'js/kart-alive.js' + (CODE_VERSION ? '?v=' + CODE_VERSION : '');
-    el.onerror = () => { aliveLoading = false; };
-    document.body.append(el);
+    for (const file of ['js/rain.js', 'js/kart-alive.js']) {   // 雨聲沒載到只是沒雨聲，不影響比賽
+      const el = document.createElement('script');
+      el.crossOrigin = 'anonymous';
+      el.src = file + (CODE_VERSION ? '?v=' + CODE_VERSION : '');
+      if (file !== 'js/rain.js') el.onerror = () => { aliveLoading = false; };
+      document.body.append(el);
+    }
   }
   // Colab 匯出的場景按材質合併，每個材質只提交一次繪製。
   let trackArt;

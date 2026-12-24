@@ -18,7 +18,7 @@ const shot = async (name) => { await sleep(400); const r = await send('Page.capt
 const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
 await send('Page.enable'); await send('Runtime.enable'); await size(800, 600);
 await send('Page.navigate', { url: 'http://localhost:8662/?relay=local' }); await sleep(5000);
-await ev(`Q.store.set('qsj.kai','1'); Q.store.set('qsj.townIntro','1'); document.querySelector('#btnWorld').click(); new Promise(r=>{const f=()=>Q.town&&Q.town.world&&Q.play?r(1):setTimeout(f,100);f();})`);
+await ev(`Q.store.set('qsj.kai','1'); Q.store.set('qsj.townIntro','1'); Q.openTown(); new Promise(r=>{const f=()=>Q.town&&Q.town.world&&Q.play?r(1):setTimeout(f,100);f();})`);
 await sleep(2500);
 await ev(readFileSync(join(repo, 'test/life/town-life.harness.js'), 'utf8'));
 const H = `const Wd=Q.town.world; const closeTalk=()=>{ for(let i=0;i<20&&!document.querySelector('#townTalk').hidden;i++){ const c=[...document.querySelectorAll('#townTalkChoices button')]; const x=c.find(b=>/再見|關閉|^好$|謝/.test(b.textContent)); if(x) x.click(); else if(c.length) c[c.length-1].click(); else document.querySelector('#townTalkMore').click(); } }; const toChoices=()=>{ for(let i=0;i<8&&!document.querySelector('#townTalkChoices button');i++) document.querySelector('#townTalkMore').click(); }; const pick=(re)=>[...document.querySelectorAll('#townTalkChoices button')].find(b=>re.test(b.textContent)).click();`;

@@ -22,7 +22,7 @@
 
 星鴻物語可以一直變大，但不能拖慢大亂鬥首頁與對戰，也不能拖慢進小鎮。數字以 [test/perf-budget.test.js](../../test/perf-budget.test.js) 為準，CI 超過就擋。
 
-- 首頁只同步載入大亂鬥本身要的東西。星鴻物語、多人連線、只在某畫面用到的套件一律用到才下載（`meta.js` 的 `TOWN_STAGES`、`Q.vendor`）。
+- 首頁只同步載入大亂鬥本身要的東西。星鴻物語、多人連線、只在某畫面用到的套件一律用到才下載（`js/town-load.js` 的 `TOWN_STAGES`、`Q.vendor`）。
 - 進小鎮的檔案只列在 `TOWN_STAGES`，總量有上限。新地區、新玩法的資料改成走到附近才載，不要全塞進去。
 - 離開小鎮（去打大亂鬥）時，畫面迴圈、連線、計時器全部停止。新增計時器要在 `close()` 一起清；使用 Three.js 資源（體素／3D 小鎮建築等）時必須採 `InstancedMesh`＋Greedy Meshing（目標 Draw Calls ≤ 150），並在離開場景時呼叫 `.dispose()` 釋放記憶體，嚴防 iOS／LINE WebView 300–500 MB 閃退天花板。
 - 美術交件附上檔案大小、2D 圖尺寸或 3D 三角面數，以及手機實測每幀時間。重型 3D／Blender／Flow／Colab 一律留在離線管線，嚴禁將原始高面數 3D 網格直接放進前端。
