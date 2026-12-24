@@ -478,7 +478,7 @@
       put(id) { g.log.push(id); if (online && room) Q.net.broadcast({ t: 'ra', n: g.log.length - 1, id }); keepTicket(); },
       send(id) { Q.net.send({ t: 'ra', n: g.log.length, id }); },
       music: (fast) => Q.music.rate(fast ? 1.15 : 1),
-      tap: () => Q.unlockAudio(),   // iPhone 接完電話聲音會停，要在手指碰到的當下叫醒；碰的是 iframe，所以由那頁通知
+      tap: () => Q.unlockAudio(),   // iPhone 接完電話聲音會停，要在手指碰到的當下叫醒
       ready() { frame.focus(); },
       done: (what) => setTimeout(() => {   // 等那頁的點擊處理完再拆掉它
         if (Q.rich !== H) return;
@@ -616,9 +616,10 @@
         if (re && Number.isInteger(re.slot) && re.slot > 0 && typeof re.key === 'string' && room.keys[re.slot] === re.key) {   // 原位子接回
           const p = room.players.find((x) => x.slot === re.slot);
           if (p && !p.cpu) { p.away = 0; p.inp = 0; renderLobby(); return re.slot; }
-          if ((room.phase === 'lobby' || Q.rich && !p) && (p || room.players.length < room.max)) {   // 大富翁打到一半也接得回來：房主重開房間後先開局、他晚一步才連上
+          if ((room.phase === 'lobby' || Q.rich && !p) && (p || room.players.length < room.max)) {   // 大富翁：房主重開房間先開局了，他晚一步也接得回來
             room.players = room.players.filter((x) => x !== p);
-            room.players.push({ slot: re.slot, c: Number.isInteger(re.c) ? re.c : Q.CAST[re.slot % Q.CAST.length], inp: 0 });
+            const c = Number.isInteger(re.c) && re.c >= 0 && re.c <= Q.RND ? re.c : Q.CAST[re.slot % Q.CAST.length];
+            room.players.push({ slot: re.slot, c: room.game === 'rich' && usedBy(room.players, null, c) ? freeChar(room.players) : c, inp: 0 });
             setTimeout(pushLobby, 50); renderLobby(); return re.slot;
           }
         }
@@ -707,7 +708,7 @@
     if (room.game === 'rich') {
       const back = room.resume?.rich, g = richOk(back) ? back : richGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu }))), seats = richSeats();
       room.resume = null; room.phase = 'battle'; mode = 'host';
-      Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map: cfg.map, rich: g, seats });   // rich 是同一個物件：有人接回來時送出去的就是最新的清單
+      Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map: cfg.map, rich: g, seats, v: VER });   // rich 是同一個物件：有人接回來時送出去的就是最新的清單
       return richOpen(g, seats);
     }
     if (pop && !Q.popAI) return loadPopAI().then(hostStart, () => { $('#lobbyWait').textContent = '爆爆樂電腦模組載入失敗，請再試一次。'; });
@@ -763,9 +764,10 @@
         }
         if (m.t === 'start' && m.rich) {
           if (!richOk(m.rich)) return;
+          if (m.v !== VER) { dropTicket(); leaveRoom(); show('online'); return msg('遊戲剛更新，跟房主的版本不一樣，這一局接不回去。電腦會幫你打完'); }   // 規則不同會算得不一樣
           room.phase = 'battle'; mode = 'client';
           const old = Q.rich?.game;
-          if (old && old.seed === m.rich.seed && m.rich.log.length >= old.log.length) { old.log.push(...m.rich.log.slice(old.log.length)); return Q.rich.poke?.(); }   // 漏了幾步：補上就好，不用整頁重開
+          if (old && old.seed === m.rich.seed && m.rich.log.length >= old.log.length) { old.log.push(...m.rich.log.slice(old.log.length)); return Q.rich.poke?.(); }   // 漏了幾步：補上就好
           return richOpen(m.rich, m.seats || {}, room.you);
         }
         if (m.t === 'ra' && Q.rich && typeof m.id === 'string') {
@@ -1770,7 +1772,7 @@
   const fpsEl = /[?&]fps\b/.test(location.search) && document.body.appendChild(document.createElement('div'));   // 網址加 ?fps 顯示每秒張數，手機回報卡頓用
   if (fpsEl) fpsEl.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:999;padding:4px 8px;border-radius:8px;background:#000a;color:#fff;font:700 .8rem/1 monospace;pointer-events:none';
   function frame(now) {
-    if (ownScreen(screen)) { looping = false; return; }   // 整個迴圈停掉，show() 換到別的畫面才接回來。空轉也會逼瀏覽器每格重算那頁的動畫（大富翁舊手機少三成工作）
+    if (ownScreen(screen)) { looping = false; return; }   // 空轉也會逼瀏覽器每格重算那頁的動畫；show() 換畫面時接回來
     requestAnimationFrame(frame);
     if (now - last < 10) return;
     const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, elapsed);

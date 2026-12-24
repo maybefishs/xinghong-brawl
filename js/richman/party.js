@@ -307,7 +307,7 @@
     const spots = vacant(s).filter(t => side(t) === w && ahead(from, t) >= 6);
     putGift(s, w, spots[rand(s, spots.length)]);
   }
-  const nearGift = (s, p) => s.gifts.toSorted((a, b) => ahead(p.pos, a) - ahead(p.pos, b))[0];
+  const nearGift = (s, p) => [...s.gifts].sort((a, b) => ahead(p.pos, a) - ahead(p.pos, b))[0];
   function takeGift(s, p) {
     const t = p.pos;
     ev(s, 'open', { i: p.i, t });

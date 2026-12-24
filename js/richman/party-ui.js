@@ -832,7 +832,7 @@
   const step = () => { s = X.act(s, log[at++]); s.events.forEach(tally); };
   // 照清單一個一個演。清單演完了，輪到電腦或斷線的人就由我代打；輪到真人就停下來等
   async function pump() {
-    if (busy || H.over) return;   // 正在演，演完自己會接著看清單
+    if (!view || busy || H.over) return;   // 圖還在載（載好會把清單補完再開演），或正在演（演完自己會接著看清單）
     if (at === log.length && !H.drives(s.ask.i)) return rest();
     busy = true; sent = false; aim = null; clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     while (s.ask.k !== 'over') {

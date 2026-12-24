@@ -421,3 +421,9 @@ test('大富翁：連線只傳動作清單，照著重播一定得到同一局',
   const again=JSON.parse(JSON.stringify(log)).reduce((v,id)=>X.act(v,id),X.create(c,20261225));
   assert.deepEqual(again,s);
 });
+
+// iPhone 的 LINE 內建瀏覽器跟著系統走，iOS 15 沒有這些寫法；抽到那張牌才會炸，平常測不出來。
+test('大富翁：不用舊 iPhone 沒有的寫法',()=>{
+  const fs=require('node:fs'), path=require('node:path');
+  for(const f of ['party.js','party-map.js','party-ui.js'])assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../js/richman',f),'utf8'),/\.(toSorted|toReversed|toSpliced|findLast|findLastIndex|groupBy)\(/,f);
+});
