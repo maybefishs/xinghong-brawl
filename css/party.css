@@ -572,7 +572,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-gods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .pt-gods div{display:grid;justify-items:center;align-content:start;padding:8px 4px;border-radius:16px;background:#ffe9ae;text-align:center}
 .pt-gods .bad{background:#e6daff}
-.pt-gods img{width:72px;height:72px;object-fit:contain}
+.pt-gods img{width:72px;max-width:100%;height:72px;object-fit:contain}
 .pt-gods img.card{border-radius:12px}
 .pt-who1{display:grid;justify-items:center}
 .pt-who1>*{width:144px;height:144px;object-fit:contain}

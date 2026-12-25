@@ -64,7 +64,7 @@
   const cell = p => '<span class="pt-doll pt-body pt-stay" data-c="' + p.c + '" role="img" aria-label="' + who(p.c) + (p.stay.k === 'jail' ? '坐牢中' : '住院中') + '" style="background:' + pic('stay-' + p.c) + ' ' + (p.stay.k === 'jail' ? 0 : 100) + '% 0/200% 100%"></span>';
   // 睡著的樣子：每個人的睡相都不一樣，被麻醉、催眠的時候才會出現
   const sleeper = p => '<span class="pt-doll pt-body pt-nap" data-c="' + p.c + '" role="img" aria-label="' + who(p.c) + '睡著了" style="background:url(art/rich/sleep-' + p.c + '.webp) 0 0/100% 100%"></span>';
-  const HANDART = ['rock', 'paper', 'scissors'], NICE = ['stylist', 'seer', 'dealer'];   // 碰到不會吃虧的路人
+  const HANDART = ['rock', 'paper', 'scissors'], NICE = ['stylist', 'seer', 'dealer', 'crew'];   // 碰到不會吃虧的路人
   // 這回合開工程車的人（人和車畫在同一張）
   const digger = p => '<span class="pt-doll pt-body sit" data-c="' + p.c + '" role="img" aria-label="' + who(p.c) + '開工程車" style="background:url(art/rich/dozer-' + p.c + '.webp) 0 0/100% 100%"></span>';
   // 變裝後的樣子：一套一列，站、得意、丟臉三格；頭像是同一張圖放大上半身
@@ -405,7 +405,6 @@
     async npc(e) {
       const f = X.FOLKS[e.what], p = onTile(e.t), good = ['hit', 'kick', 'meet'].includes(e.how), me = name(e.i);
       set(e); tokens(); mood[e.i] = good ? POSE.joy : POSE.cry; say('');
-      if (e.how === 'block') { sfx('hit'); speak('npc-crew'); shake(); return cheer(e.i, folkArt('crew'), '前面施工，停！', 1400); }
       if (e.how === 'hit' || e.how === 'kick') { boom(p, .6); say(e.how === 'kick' ? '三太子把' + f.n + '踢飛了' : me + '的' + (X.RIDES[view.players[e.i].ride]?.n || '工程車') + '把野狗撞飛了', e.i); await toss(folkArt(e.what, true), 104 * Z, [[p, 1], [[p[0] + 240 * Z, p[1] - 400 * Z], 1.2, 900, 0]], 1000, 'ease-out'); return wait(500); }
       const [title, text] = { bite: ['野狗咬了' + me, '送醫院'], ticket: ['警察攔下' + me, '罰款，車子拖吊'], beg: ['乞丐纏上' + me, '不給不讓走'], steal: ['扒手摸了' + me, ''], meet: [me + '遇到' + f.n, { seer: '找一個人來算命', stylist: '找一個人來改造', dealer: '看看他大衣裡有什麼' }[e.what]] }[e.how];
       await visit({ a: folkArt(e.what), b: folkArt(e.what, true), from: p, title, text, quote: f.q, tone: good ? 'good' : 'bad', sound: { dog: 'dog', cop: 'police', dealer: 'door' }[e.what] || (good ? 'up' : 'evil'), clip: { dog: '', dealer: 'spot-shop' }[e.what] ?? 'npc-' + e.what, hit: e.how === 'bite' ? shake : undefined, ms: e.i === ME ? undefined : 1600 });
@@ -511,7 +510,10 @@
     async shun(e) { if (e.i !== ME) await tell(name(e.i) + '沒有出手', e.i); },
     async poor(e) { await tell(name(e.i) + '錢不夠，買不起' + T[e.t].name, e.i); },
     async home(e) { say(name(e.i) + '回到自己的房子', e.i); await wait(800); },
-    async pass(e) { await tell(name(e.i) + '這次不用付過路費', e.i); },
+    async pass(e) {
+      if (!view.folk.some(f => f.k === 'crew' && f.t === e.t)) return tell(name(e.i) + '這次不用付過路費', e.i);
+      speak('npc-crew'); await cheer(e.i, folkArt('crew'), '施工中，免付過路費', 1400);
+    },
     async deed(e) {
       await gaze(e.t); const q = up(seat(M.plot[e.t]), 40), a = [q[0] + 72 * Z, q[1] - 88 * Z]; sfx('whoosh'); toss(sprite('fx-deed'), 112 * Z, [[onMan(e.i), .4], [q, 1.1], [q, 1], [q, 1], [q, 1, 0, 0]], 1300);
       await wait(400); await toss(sprite('fx-gavel'), 144 * Z, [[a, 1, 16], [a, 1, 40], [q, 1, -24]], 520, 'ease-in'); boom(q, .6); sfx('gavel'); set(e); paint(); pop(e.t); await tell(T[e.t].name + '被' + name(e.i) + '強制收購', e.i);
@@ -838,6 +840,10 @@
   }
   // 停在這格會怎樣：選路、選格子之前先講清楚
   function brief(t, i = ME) {
+    const on = list => list.filter(x => x.t === t), met = [view.roam.some(r => r.t === t) && '搭檔球', ...on(view.gods).map(g => X.god(g).n), ...on(view.folk).map(f => X.FOLKS[f.k].n), ...on(view.mounts).map(m => X.RIDES[m.k].n)].filter(Boolean).join('、');
+    return (met ? '碰上' + met + '。' : '') + ground(t, i);
+  }
+  function ground(t, i) {
     const k = T[t].kind, l = view.lots[t], due = X.toll(view, view.players[i], t);
     if (k === 'spot') return X.SPOTS[T[t].id].d;
     if (view.lots[t].shut >= view.round) return closed(view.lots[t]) + '，不用付過路費';
@@ -1028,17 +1034,18 @@
     popup('怎麼玩', '<ul class="pt-help">' +
       '<li><b>長按看介紹</b>地圖上的人、神明、坐騎、房子，按住就會跳出說明。</li>' +
       '<li><b>擲骰子、買地、收過路費</b>停在圍起來的空地可以買，停在自己的房子可以加蓋。走到路口選北圈或南圈。</li>' +
-      '<li><b>店家</b>停在特別的建築就會進去，老闆有好幾招讓你挑。路過不算，要停在那格。</li>' +
+      '<li><b>停下來才算</b>神明、路人、搭檔球、坐騎、店家，都要停在那一格才碰得到，路過沒事。大紅包和地上的陷阱，路過就會碰到。</li>' +
+      '<li><b>店家</b>停在特別的建築就會進去，老闆有好幾招讓你挑。</li>' +
       '<li><b>同顏色連線</b>同一條線有兩棟，過路費就雙倍。</li>' +
-      '<li><b>搭檔球</b>路上滾來滾去的彩色球，經過就打開，抽中誰就帶誰走。身邊只能帶一位，來了新的，原本那位就回球裡。</li>' +
-      '<li><b>搶別人的</b>停在別人站的那一格，他的搭檔歸你，你沒有好神明就把他的搶過來，你身上的歪神丟給他。路過不算。</li>' +
+      '<li><b>搭檔球</b>路上滾來滾去的彩色球，停在那格就打開，抽中誰就帶誰走。身邊只能帶一位，來了新的，原本那位就回球裡。</li>' +
+      '<li><b>搶別人的</b>停在別人站的那一格，他的搭檔歸你，你沒有好神明就把他的搶過來，你身上的歪神丟給他。</li>' +
       '<li><b>大紅包</b>兩圈各有一個，先到先拿。</li>' +
       '<li><b>猜拳</b>踩到別人的房子可以不付錢改猜拳，連贏兩次整棟搶走。被人送過去的只能付錢。</li>' +
       '<li><b>大招</b>被整、付過路費、猜拳輸，火圈就多一格，三格燒滿就能放。</li>' +
       '<li><b>輸贏</b>這局玩「' + X.MODES[s.mode].n + '」：' + X.MODES[s.mode].d + '。總資產是現金加房子，最多玩 ' + X.MODES[s.mode].last + ' 輪。冠軍可以幫最後一名挑造型上台。</li></ul>' +
-      '<h3>神明</h3><p>經過就跟著你 ' + X.STAY + ' 回合，一次只跟一位，碰到新的就換掉舊的。財神、福神、窮神、衰神有大有小，大的厲害很多。媽祖誰都搶不走，有她在，歪神也進不來。</p><div class="pt-gods">' + Object.entries(X.GODS).flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(g => { const x = X.god(g); return tile(x.bad ? 'bad' : 'good', idol(g), x.n, x.d); }).join('') + '</div>' +
+      '<h3>神明</h3><p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位，新的會換掉舊的。財神、福神、窮神、衰神有大有小，大的厲害很多。媽祖誰都搶不走，有她在，歪神也進不來。</p><div class="pt-gods">' + Object.entries(X.GODS).flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(g => { const x = X.god(g); return tile(x.bad ? 'bad' : 'good', idol(g), x.n, x.d); }).join('') + '</div>' +
       '<h3>坐騎</h3><p>走路只擲 1 顆骰子，騎得越快擲越多，擲之前可以選要用幾顆。停在載具店、坐騎店可以買，路上的坐騎停在同一格就直接騎走。住院坐牢就沒了。</p><div class="pt-gods">' + Object.entries(X.RIDES).map(([k, r]) => tile('good', sprite('fx-' + k), r.n, r.d)).join('') + '</div>' +
-      '<h3>路人</h3><p>路上隨時有三個，走到就碰上。</p><div class="pt-gods">' + Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d)).join('') + '</div>' +
+      '<h3>路人</h3><p>停在他們那格才會碰上。</p><div class="pt-gods">' + Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d)).join('') + '</div>' +
       '<h3>醫院和看守所</h3><p>住院停 ' + X.SICK + ' 回合。坐牢停 ' + X.JAIL + ' 回合，關著的時候收不到過路費，可以花 ' + money(X.BAIL) + ' 保釋。自己走進去的人，護理長和所長會借人給你去整對手。</p>' +
       [['cards', '卡片', '卡片店賣的'], ['tools', '道具', '道具店賣的'], ['shop', '黑市', '黑市商人帶著走的狠貨，每輪換地方']].map(([id, n, d]) => '<h3>' + n + '</h3><p>' + d + '。手上最多 ' + X.HAND + ' 張，一回合出一張。</p><div class="pt-gods">' + X.stock(id).map(c => tile('good', sprite('card-' + c, 'card'), X.CARDS[c].n, X.CARDS[c].d + '<br>' + money(X.price(c)))).join('') + '</div>').join('') +
       (H.vol ? '<h3>聲音</h3>' + [['music', '音樂'], ['sfx', '音效']].map(([k, n]) => '<label class="pt-vol">' + n + '<input type="range" min="0" max="100" step="5" data-vol="' + k + '" value="' + H.vol(k) + '"></label>').join('') : ''));
@@ -1060,10 +1067,10 @@
     const k = id.slice(1), show = (n, art, d, quote, clip) => { popup(n, '<div class="pt-photo pt-who1">' + art + '</div>' + (quote ? '<q>' + quote + '</q>' : '') + '<p>' + d + '。</p>'); if (clip) SOUND.voice(clip); };
     switch (id[0]) {
       case 'p': return folk(+k);
-      case 'r': return show('搭檔球', pod(k), '經過就打開，抽中誰就帶誰走。身邊只能帶一位，新的會換掉舊的。每輪會自己往前滾幾格');
+      case 'r': return show('搭檔球', pod(k), '停在這格就打開，抽中誰就帶誰走。身邊只能帶一位，新的會換掉舊的。每輪會自己往前滾幾格');
       case 'm': return show(X.RIDES[k].n, sprite('fx-' + k), '停在這格就能騎走：' + X.RIDES[k].d);
       case 'f': return show(X.FOLKS[k].n, folkArt(k), X.FOLKS[k].d, X.FOLKS[k].q, { dog: '', dealer: 'spot-shop' }[k] ?? 'npc-' + k);
-      case 'g': { const g = view.gods.find(x => x.k === k), x = g && X.god(g); return g && show(x.n, idol(g), '經過就跟著你 ' + X.STAY + ' 回合：' + x.d, x.q, icon(g)); }
+      case 'g': { const g = view.gods.find(x => x.k === k), x = g && X.god(g); return g && show(x.n, idol(g), '停在這格就跟著你 ' + X.STAY + ' 回合：' + x.d, x.q, icon(g)); }
     }
   }
   function town(t) {
@@ -1078,9 +1085,9 @@
     if (view.gifts.includes(t)) rows.push('大紅包在這裡，先到先拿 ' + money(X.GIFT) + '。');
     if (d) rows.push(name(d.by) + '在這裡' + { pit: '挖了坑。', bowl: '放了豆花。', cone: '放了路障，經過就要停下來。', mine: '埋了地雷，踩到就住院。' }[d.k]);
     view.players.filter(p => p.pos === t).forEach(p => rows.push(name(p.i) + '在這裡' + (p.allies.length ? '，帶著' + p.allies.map(who).join('、') : '') + '。'));
-    view.roam.filter(r => r.t === t).forEach(() => rows.push('這裡有一顆搭檔球，經過就打開。'));
+    view.roam.filter(r => r.t === t).forEach(() => rows.push('這裡有一顆搭檔球，停在這格就打開。'));
     view.mounts.filter(m => m.t === t).forEach(m => rows.push(X.RIDES[m.k].n + '在這裡，停在這格就能騎走：' + X.RIDES[m.k].d + '。'));
-    view.gods.filter(g => g.t === t).forEach(g => rows.push(X.god(g).n + '在這裡，經過就跟著你 ' + X.STAY + ' 回合：' + X.god(g).d + '。'));
+    view.gods.filter(g => g.t === t).forEach(g => rows.push(X.god(g).n + '在這裡，停在這格就跟著你 ' + X.STAY + ' 回合：' + X.god(g).d + '。'));
     view.folk.filter(f => f.t === t).forEach(f => rows.push(X.FOLKS[f.k].n + '在這裡：' + X.FOLKS[f.k].d + '。'));
     popup(x.name, (x.art ? '<div class="pt-photo">' + thumb(t) + '</div>' : '') + rows.map(x => '<p>' + x + '</p>').join(''));
   }
