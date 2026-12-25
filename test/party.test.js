@@ -394,6 +394,7 @@ test('大富翁：歪神的效果，以及三回合後離開',()=>{
   assert.equal(stop(9,s=>{s.players[0].bomb=5;s.players[1].pos=15;}).players[0].bomb!=null,true,'不會幫忙把炸彈丟給別人');
   for(const [name,set] of [['地上有土地公',s=>{s.gods=[{k:'earth',big:false,t:14}];}],['站著帶土地公的人',s=>{s.players[2].pos=14;s.players[2].god={k:'earth',big:false,left:3};}],['地上有大財神',s=>{s.gods=[{k:'wealth',big:true,t:14}];}]])
     assert.equal(stop(9,s=>{s.lots[10]=rent(10,1);s.lots[14]=rent(14,3);set(s);}).players[0].pos,10,name+'：去了反而免付，改帶去真的要付錢的那間');
+  s=stop(9,s=>{s.lots[10]=rent(10,1);s.lots[11]=rent(11,1);s.players[1].pos=10;s.players.slice(2).forEach(q=>{q.pos=30;});});assert.deepEqual([s.players[0].pos,s.players[0].god?.k],[11,'imp'],'兩間一樣貴，不會挑到能把牠丟給別人的那間');
   s=stop(F,s=>{s.drops[far(4,1)]={k:'pit',by:1};});assert(s.events.some(e=>e.k==='trap'&&e.what==='pit'),'坑也是倒楣事');
   s=base();s.players[1].god={k:'aunt',left:3};s.players[1].allies=['wen'];s.roam=s.roam.filter(r=>r.c!=='wen');s.players[0].pos=9;
   s=step(s,11);assert.deepEqual(s.players[1].allies,[]);assert(s.roam.some(r=>r.c==='wen'),'被叼走的搭檔回到地圖上');

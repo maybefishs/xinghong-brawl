@@ -1091,8 +1091,8 @@
     }
     return all.reduce((a, b) => b.v < a.v ? b : a);
   }
-  // 一個人現在的處境折成錢。魔神仔換人跟不算好運，不然牠會避開有人的地方
-  const plight = (s, p) => total(s, p.i) + p.cards.length * 200 + p.allies.length * 200 + diceOf(p) * 400 - (p.bomb != null ? 800 : 0) - (p.stay ? 800 : 0) + (!p.god || is(p, 'imp') ? 0 : cursed(p) ? -300 : 500);
+  // 一個人現在的處境折成錢。甩掉魔神仔只多算 1 元：一樣慘的時候牠寧可繼續跟著你，又不會為了跟著你放過更慘的地方
+  const plight = (s, p) => total(s, p.i) + p.cards.length * 200 + p.allies.length * 200 + diceOf(p) * 400 - (p.bomb != null ? 800 : 0) - (p.stay ? 800 : 0) + (!p.god ? 1 : is(p, 'imp') ? 0 : cursed(p) ? -300 : 500);
   // 總點數拆成一顆一顆骰子
   const split = (s, sum, n) => Array.from({ length: n }, (_, k) => {
     const rest = n - k - 1, lo = Math.max(1, sum - rest * 6), d = lo + rand(s, Math.min(6, sum - rest) - lo + 1);
