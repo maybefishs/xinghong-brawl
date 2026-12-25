@@ -228,7 +228,7 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .invList button { min-height: 40px; font-size: .85rem; padding: 0 var(--s2); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); }
 .invList button:not(:disabled) { background: #e3f2fd; }
 .invList .sub { margin: 0; }
-/* 收到邀請：固定最上層（高於選單、大廳、小鎮與對戰），20 秒沒回應自己收起來 */
+/* 收到邀請：固定最上層，20 秒沒回應自己收起來 */
 .invBox { position: fixed; z-index: 60; left: 50%; top: var(--s2); translate: -50% 0; width: min(400px, calc(100vw - var(--s4))); padding: var(--s2) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.96); color: #fff; border: 3px solid var(--yellow); box-shadow: 0 10px 36px rgba(0,0,0,.55); text-align: center; }
 .invBox .invHi { display: block; margin-bottom: var(--s1); font-size: 1.25rem; color: var(--yellow); }
@@ -405,6 +405,8 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 #rich { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow: hidden; background: #0d3a36; }
 #rich iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 body.richOn :is(#game, #chat, #graphicsWait) { visibility: hidden; }
+.screen:not(#profile, #lobby) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+input { -webkit-user-select: text; user-select: text; }
 @media (pointer: coarse) and (orientation: portrait) {
   body:not(.richOn) #rotate { display: flex; flex-direction: column; gap: var(--s2); position: fixed; inset: 0; z-index: 96; align-items: center; justify-content: center;
     background: rgba(35,34,46,.94); color: #fff; font-size: 1.563rem; text-align: center; padding: var(--s3); pointer-events: auto; }

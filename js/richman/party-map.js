@@ -7,8 +7,7 @@
   'use strict';
   // 同一商圈有兩棟以上，過路費雙倍
   const ZONES = {
-    bagua: ['八卦山線', '#a8481f'], coast: ['海線', '#1f6f9f'], lukang: ['鹿港線', '#a32a35'], xihu: ['溪湖線', '#6a4aa5'],
-    yuanlin: ['員林線', '#8f6a00'], river: ['濁水溪線', '#3f6b23'], erlin: ['二林線', '#0c6f66'], flower: ['花田線', '#a93a78'],
+    bagua: '八卦山線', coast: '海線', lukang: '鹿港線', xihu: '溪湖線', yuanlin: '員林線', river: '濁水溪線', erlin: '二林線', flower: '花田線',
   };
   // yard 是房子或地標蓋在路的哪一邊：N 路北、W 路西（都在路的後面，不會擋到路上的人）、E 路東（往旁邊挪開）、D 轉角的正後方
   const YARD = { N: [0, -.75], W: [-.75, 0], E: [1.05, -.3], D: [-.7, -.7] };
@@ -58,8 +57,19 @@
   const main = [HOME, ...walk(HOME, 'EEEEEEE')];
   const at = [...main, ...walk(main[FORK], 'NNNNNNWWWNNWWWSWSWSSSESS'), ...walk(main[FORK], 'SSSSSSWWWNNNWWWSWWWNNNEE')];
   const plot = tiles.map((x, t) => at[t].map((n, i) => n + (YARD[x.yard] || [0, 0])[i]));
-  // 路面：每一格接到下一格，再加三條通往外縣市的（台中、南投、雲林）
-  const roads = [...at.flatMap((p, t) => [...new Set([0, 1].map(k => next(t, k)))].map(n => [p, at[n]])), [[10, 2], [10, -9]], [[10, 5], [26, 5]], [[7, 14], [7, 26]]];
+  // 路面：照當地真的有的路鋪。street 市區柏油路、highway 台1線、county 縣道、brick 鹿港老街紅磚、board 海邊木棧道、farm 田間小路、garden 花園石板、cobble 溪邊卵石路
+  // 圖是 art/rich/road-<路面>-<形狀>.webp：i 直路、l 轉彎（上接右）、t 路口（上下加右），turn 是順時針轉幾個 90 度
+  const lay = (...runs) => runs.flatMap(([kind, n]) => Array(n).fill(kind));
+  const PAVE = [...lay(['street', C]), ...lay(['highway', 6], ['street', 5], ['county', 2], ['board', 4], ['brick', 3], ['farm', 4]), ...lay(['county', 6], ['cobble', 2], ['highway', 2], ['garden', 2], ['farm', 4], ['cobble', 2], ['board', 3], ['county', 3])];
+  // 通往外縣市的三條（台中、南投、雲林）：從哪裡接出去、往哪個方向、幾格、什麼路
+  const EXITS = [[[10, 2], 'N', 11, 'highway'], [[10, 5], 'E', 16, 'county'], [[7, 14], 'S', 12, 'highway']];
+  const SHAPES = { i: 'NS', l: 'NE', t: 'NSE' }, spin = (d, n) => 'NESW'['NESW'.indexOf(d) + n & 3];
+  const toward = (a, b) => Object.keys(STEP).find(k => STEP[k][0] === b[0] - a[0] && STEP[k][1] === b[1] - a[1]);
+  const roads = at.map((p, t) => {
+    const links = [...at.flatMap((q, k) => [0, 1].some(w => next(t, w) === k || next(k, w) === t) ? [toward(p, q)] : []), ...EXITS.filter(x => String(x[0]) === String(p)).map(x => x[1])].sort().join('');
+    for (const [shape, dirs] of Object.entries(SHAPES)) for (let turn = 0; turn < 4; turn++) if ([...dirs].map(d => spin(d, turn)).sort().join('') === links) return { at: p, art: 'road-' + PAVE[t] + '-' + shape, turn };
+  });
+  for (const [from, d, n, kind] of EXITS) for (let k = 1; k <= n; k++) roads.push({ at: from.map((v, i) => v + STEP[d][i] * k), art: 'road-' + kind + '-i', turn: 'NS'.includes(d) ? 0 : 1 });
   // 地景：照當地真的有的東西擺。名字對應 art/rich/land-*.webp，後面是一個個 [欄, 列]。寬度大於 0 是貼在地上的田，小於 0 是立著的東西
   const LAND = {
     rice: [320, [4, 3], [5, 3], [9, 4], [2, 10], [2, 11], [2, 13], [3, 13], [3, 14], [8, 0], [1, 5.4], [12, 6], [9, 15], [10.2, 15.2], [6, -2.1]], gold: [320, [11.4, 15.1], [3, 3], [4, 2], [9, 0], [3, 10], [4, 13], [2, 14], [8, 15], [8.6, -1.2]],

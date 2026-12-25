@@ -17,7 +17,7 @@
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady && (room.game !== 'rich' || p.rich === VER)) && (!chaosRoom() || Q.chaos.ok(room.players));
   const popUpdateText = () => (room?.game === 'rich' ? '大家的遊戲版本不一樣。請都重新整理，再從大廳開局。' : chaosRoom() ? '有隊友的版本太舊，星鴻狂飆要大家同一版。請他重新整理遊戲，再從大廳開局。'
     : '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。');
-  // 首頁五種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂；rich = 大富翁（js/richman/，見下面 richOpen）。side：不是大亂鬥（線上要同一版、房間寫最多幾人）；玩法全開，劇情通關只解鎖凱哥
+  // 首頁五種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂；rich = 大富翁。side：不是大亂鬥（線上要同一版、房間寫最多幾人）；玩法全開，劇情通關只解鎖凱哥
   const MODES = {
     story: { name: '劇情模式', cover: 'art/story/ch1.webp' },
     brawl: { name: '星鴻快打', cover: 'art/brawl/cover.webp' },
@@ -445,7 +445,7 @@
   // ===== 星鴻大富翁 =====
   // 規則和畫面在 js/richman/（party-map.js 地圖、party.js 規則、party-ui.js 畫面），整頁放在 iframe：樣式不會打架，離開時記憶體整塊還回去。
   // 這邊管選角、房間和動作清單，用 Q.rich 跟那頁溝通（欄位說明在 party-ui.js 開頭）。
-  // 規則是純函式：同一個開局照順序套同樣的動作，每台算出來都一樣。所以連線只傳動作：房主決定順序（ra），接回來的人拿整份清單補到最新。
+  // 同一個開局照順序套同樣的動作，每台算出來都一樣，所以連線只傳動作（ra）；接回來的人拿整份清單補到最新。
   const richMap = lazyJs('js/richman/party-map.js', 'PartyMap'), richRules = lazyJs('js/richman/party.js', 'Party');
   const richLib = () => richMap().then(richRules);
   let richPage = null, richQueue = null, richLanes = 0;
@@ -665,10 +665,11 @@
           }
           p.inp = bits; p.inpT = performance.now();
         }
-        if (m.t === 'ra') Q.rich?.ask?.(slot, m);   // 大富翁：核對輪到他、選項有效才寫進清單（party-ui.js）
+        if (m.t === 'ra') Q.rich?.ask?.(slot, m);   // 大富翁：party-ui.js 核對
         if (m.t === 'rs' && Q.rich) resync(slot);
+        if (m.t === 'tk') Q.rich?.hear?.(slot, m);   // 聊天、語音（party-talk.js）
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
-        if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續   // 解謎選項：驗證在 puzChoose   // 驗證在 takeItem（輪到他、東西還在）
+        if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續。驗證在 puzChoose
         if (m.t === 'me') { const s = (v, k) => typeof v === 'string' ? v.trim().slice(0, k) : ''; p.nick = s(m.n, 12); p.tt = s(m.tt, 8); pushLobby(); renderLobby(); }
         if (m.t === 'pick' && room.phase === 'lobby' && Number.isInteger(m.c) && m.c >= 0 && m.c <= Q.RND && m.c !== p.c) {
           if (room.game === 'rich') claim(room.players, p, m.c); else p.c = m.c;   // 沒選到也要回一次大廳，讓他的畫面改回來
@@ -791,6 +792,7 @@
           if (m.n === log.length) { log.push(m.id); Q.rich.poke?.(); } else if (m.n > log.length) Q.net.send({ t: 'rs' });
           return;
         }
+        if (m.t === 'tk') return Q.rich?.hear?.(0, m);
         if (m.t === 'start') {
           if (Q.okMap(m.map)) Q.setMap(m.map);
           room.phase = 'battle'; mode = 'client'; snaps = []; lastBits = -1; Q.nicks = m.seats || {};

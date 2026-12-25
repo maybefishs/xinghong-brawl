@@ -1,5 +1,5 @@
-// chat.js — 全站聊天室＋首頁人數（線上連線數、累計玩過人數），走 relay-worker 的 /chat。
-// 右上角一顆按鈕（跟左上角離開鍵對稱），預設收合；展開的面板在觸控按鈕底下（觸控按鈕 z-index 較高，照樣能按）。
+// chat.js — 全站聊天室＋首頁人數，走 relay-worker 的 /chat。大富翁裡面也用這一份（party-talk.js）
+// 右上角一顆按鈕，預設收合；展開的面板在觸控按鈕底下，照樣能按。
 // 輸入框在最上面、新訊息排在它下面，所以面板下半被觸控按鈕蓋到也不影響打字。文字一律 textContent。
 window.Q = window.Q || {};
 (function (Q) {
@@ -56,14 +56,12 @@ window.Q = window.Q || {};
 
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
   $('#chatNick').onclick = () => { Q.store.del('qsj.nick'); sayMe(); status(); $('#chatInput').focus(); };
-  $('#chatForm').onsubmit = (e) => {
-    e.preventDefault();
-    const inp = $('#chatInput'), v = inp.value.trim();
-    if (!v) return;
-    if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); inp.value = ''; sayMe(); return status(); }
-    if (Date.now() - sent < 1000) return;   // 伺服器每人每秒限一則：太快就先留著字，不要被吃掉
-    if (send({ t: 'say', n: nick(), s: v })) { inp.value = ''; sent = Date.now(); }
-  };
+  function say(v) {   // 收下了回 true。第一次說的是暱稱；伺服器每秒限一則，太快就先留著字
+    if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); sayMe(); status(); return true; }
+    if (Date.now() - sent < 1000 || !send({ t: 'say', n: nick(), s: v })) return false;
+    sent = Date.now(); return true;
+  }
+  $('#chatForm').onsubmit = (e) => { e.preventDefault(); const inp = $('#chatInput'), v = inp.value.trim(); if (v && say(v)) inp.value = ''; };
   // 手機打字：鍵盤疊在畫面上（viewport 的 interactive-widget=overlays-content），遊戲不再被擠壓重排而晃動；
   // 打字時聊天室改成鍵盤上方整條寬的面板，高度跟著鍵盤上緣（visualViewport）
   const fitKeyboard = () => document.documentElement.style.setProperty('--kbTop', (visualViewport?.height || innerHeight) + 'px');
@@ -76,6 +74,7 @@ window.Q = window.Q || {};
   $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });   // Esc 只收聊天，不會離開對戰
 
   Q.chat = {
+    say,
     onStat(cb) { statCbs.push(cb); cb(last); },                             // 首頁人數、在線名單；null = 連不上
     played: sendPlayed,                                                     // 開打或進小鎮就叫；已算過的裝置不會重複算
     where(p) { where = p; sayMe(); },                                       // 自己在哪：''（選單）、'lobby'（線上房間）、'play'（對戰中）
