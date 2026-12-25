@@ -757,6 +757,7 @@ test('大富翁：開局先挑玩法，挑完才開始；電腦代挑十輪快�
     const v=structuredClone(s);for(const e of n.events)X.replay(v,e);assert.equal(v.mode,mode);assert.deepEqual(v.players.map(p=>p.cash),n.players.map(p=>p.cash),'畫面上的錢');
   }
   assert.equal(X.create(['niu','geng'],3).mode,'quick');
+  assert(!/10 回合|十回合/.test(require('fs').readFileSync(require('path').join(__dirname,'../js/main.js'),'utf8')),'選角畫面不能寫死回合數');
 });
 test('大富翁：四種玩法照自己的條件結束，贏家都對',()=>{
   const why={};

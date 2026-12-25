@@ -339,7 +339,7 @@
   const pickMap = (i) => { cfg.map = i; Q.store.set('qsj.map', i); Q.setMap(i); };   // 背景馬上換，選單後面就看得到
 
   function renderSelectMap() {
-    const fixed = { kart: [Q.CHAPTERS[0].preview, Q.CHAPTERS[0].place], rich: ['art/rich/map.webp', '彰化一圈・10 回合比誰有錢'] }[selectedGame];   // 卡丁車、大富翁的場地固定
+    const fixed = { kart: [Q.CHAPTERS[0].preview, Q.CHAPTERS[0].place], rich: ['art/rich/map.webp', '彰化 26 鄉鎮'] }[selectedGame];   // 卡丁車、大富翁的場地固定
     const map = fixed ? { url: fixed[0], thumb: fixed[0], name: fixed[1] } : Q.MAPS[cfg.map], preview = $('#mapPreview'), current = preview.querySelector('img');
     const pop = selectedGame === 'pop';
     preview.classList.toggle('kart-preview', !!fixed);
