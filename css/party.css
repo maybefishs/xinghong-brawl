@@ -29,6 +29,15 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-doll[data-pose="7"]{background-position:50% 100%}
 .pt-doll[data-pose="8"]{background-position:100% 100%}
 .pt-doll.flip{scale:-1 1}
+/* 臉上的塗鴉，位置由程式給。走路的時候換一格的臉，背對鏡頭就看不到 */
+.inked{position:relative}
+.pt-ink{position:absolute;display:block;aspect-ratio:1;overflow:visible;pointer-events:none}
+.pt-ink path{fill:none;stroke:#17110d;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.pt-ink.go,.walk>.pt-ink{display:none}
+.walk.worn>.pt-ink,.walk:not(.back)>.pt-ink.go{display:block}
+.pt-pad{position:relative;display:block;aspect-ratio:1;overflow:hidden;border-radius:16px;background:#ffd97a;box-shadow:inset 0 0 0 2px var(--gold)}
+.pt-pad>.pt-doll{position:absolute;height:auto;max-width:none}
+.pt-pad>.pt-ink{left:0;top:0;width:100%}
 /* 每個人走路和站著的樣子：beat 一輪腳步多久、lean 左右晃幾度、lift 跳多高、sway 扭多遠、idle 站著晃一下多久 */
 .pt-doll{--beat:.44s;--lean:2deg;--lift:4px;--sway:0px;--idle:.48s}
 .pt-doll[data-c=geng]{--beat:.4s;--lean:4deg;--lift:12px;--idle:.8s}
@@ -211,6 +220,18 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-waddle{from{transform:rotate(-8deg)}to{transform:rotate(8deg) translateY(-4px)}}
 .pt-token.away{opacity:0}
 .pt-token.burnt .pt-body{filter:brightness(.24) saturate(.2)}
+/* 惡搞髮型：頭髮佔掉一截，整張放大，身體才跟平常一樣大 */
+.pt-token .pt-body.hairy{inset:auto;left:-12px;bottom:0;width:128px;height:128px}
+.pt-token.ride .pt-body.hairy{bottom:16px}
+/* 頭上的大便；頭髮高的往上放一點 */
+.pt-turd{position:absolute;z-index:1;left:28px;top:calc(-24px + var(--dy,0px));width:48px;height:48px;object-fit:contain}
+.tall~.pt-turd{top:calc(-56px + var(--dy,0px))}
+.pt-turd~.pt-omen{top:calc(-80px + var(--dy,0px))}
+/* 窮神跟著的人：背後一團黑紫色的霉氣 */
+.pt-token.haunt:after{right:-72px;top:-60px;width:128px;height:128px;background:radial-gradient(#1b0633cc 24%,#4c1d9599 48%,#4c1d9500 70%);animation:pt-beat .8s ease-in-out infinite alternate}
+/* 窮光蛋星：人站在星球上飄著 */
+.pt-token.star>.pt-body{translate:0 -56px}
+.pt-orbit{position:absolute;z-index:-1;left:-12px;bottom:-24px;width:128px;height:128px;object-fit:contain}
 /* 搭檔球打開的樣子：人站在碗裡 */
 .pt-hatch{position:relative;display:block;aspect-ratio:1}
 .pt-hatch>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -291,6 +312,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-on .pt-talk-keys button{position:relative;width:44px;height:44px;min-height:0;padding:8px;border-radius:12px;pointer-events:auto;background:#0b3a40d9;box-shadow:0 0 0 1px var(--gold),0 4px 4px #0004}
 .pt-talk-keys img{display:block;width:100%;height:28px;object-fit:contain}
 .pt-talk-keys i{position:absolute;right:-4px;top:-4px;min-width:20px;padding:0 4px;border-radius:12px;background:#d3222a;color:#fff;font-size:12px;line-height:20px;font-style:normal}
+.pt-on .pt-talk-keys [data-talk=mic]:not(.on){background:#ffe9ae}   /* 沒開的麥克風是灰的，底要亮才看得到 */
 .pt-on .pt-talk-keys .on{background:#0d7a43;box-shadow:0 0 0 2px #7dffb4,0 4px 4px #0004}
 .pt-on .pt-talk-keys .live{animation:pt-live .5s ease-in-out infinite alternate}
 .pt-on .pt-talk-keys .wait{opacity:.56}
@@ -504,9 +526,55 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-line q{margin-top:8px;padding:4px 16px;border-radius:16px;background:#fff;color:var(--brown);font-size:16px;line-height:24px}
 .pt-actor.cheer b{position:absolute;left:50%;top:100%;transform:translateX(-50%);padding:0 12px;border-radius:16px;background:#fff;color:#b5151f;box-shadow:0 0 0 2px var(--gold),0 4px 8px #0006;font-size:20px;line-height:32px;white-space:nowrap}
 .pt-actor.cheer b:only-child{top:-40px}
+.pt-die{display:block;width:100%;height:100%;background:url('../art/rich/dice.webp') 0 0/600% 300%;filter:drop-shadow(0 8px 4px #0008)}
 .pt-with{position:absolute;left:-24%;top:24%;z-index:-1}
 .pt-with.over{left:-24%;top:-88%;width:148%;max-width:none;z-index:1}
 .pt-prey{position:absolute;right:-24%;bottom:0;width:56%}
+.pt-prey.left{right:auto;left:-32%;bottom:-8%}
+.pt-prey>img{display:block;width:100%}
+/* 被畫臉：特寫上一筆一筆浮出來，旁邊一支筆在動 */
+.pt-actor>.pt-pad{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 8px #fff,0 8px 16px #0008}
+.fresh path{stroke-dasharray:1;animation:pt-draw 1.8s ease-in-out both}
+@keyframes pt-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.pt-actor>.pt-nib{position:absolute;left:48%;top:-24%;width:64%;height:64%;animation:pt-nib .32s ease-in-out 6 alternate!important}
+@keyframes pt-nib{from{transform:translate(-32px,24px) rotate(-8deg)}to{transform:translate(16px,0) rotate(8deg)}}
+/* 窮神變身：粉紅星空、發光轉圈、緞帶、月亮 */
+.pt-fx.magic:before{background:radial-gradient(circle at var(--x) var(--y),#fff6fd,#ff9be0e6 24%,#8b5cf6eb 60%,#25105cf5)}
+.pt-fx.grand.magic:after{--ray:#ffffff80;animation-duration:4s}
+.pt-fx.magic{--o:#5b1470}
+.pt-fx.magic~.pt-deck{z-index:20}   /* 變身比較長，跳過鍵要看得到 */
+.pt-actor.magic>*{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.pt-actor.magic .mg-old{object-fit:contain}
+[data-step="1"]>.mg-old{opacity:1;animation:mg-lift .95s ease-in-out}
+@keyframes mg-lift{0%{transform:scale(.8)}40%{transform:translateY(-16px) scale(1.08)}80%{transform:none;filter:none}to{filter:brightness(3) saturate(0)}}
+[data-step="2"]>.mg-spin{opacity:1;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 12px #ff2fa0);animation:mg-rise 2.06s ease-in-out}
+@keyframes mg-rise{0%,100%{transform:none}50%{transform:translateY(-24px)}}
+.mg-spin i{position:absolute;inset:0;background:url('../art/rich/poor-dance.webp') 50% 0/300% 200%;animation:mg-turn .44s step-end infinite}
+.mg-spin i+i{background:linear-gradient(160deg,#ff8ad8,#ffd0f4 28%,#5cc8ff 52%,#ffe45c 76%,#ff8ad8);opacity:.64;-webkit-mask:url('../art/rich/poor-dance.webp') 50% 0/300% 200%;mask:url('../art/rich/poor-dance.webp') 50% 0/300% 200%}
+@keyframes mg-turn{0%{background-position:50% 0;-webkit-mask-position:50% 0;mask-position:50% 0}25%{background-position:100% 0;-webkit-mask-position:100% 0;mask-position:100% 0}50%{background-position:0 100%;-webkit-mask-position:0 100%;mask-position:0 100%}75%{background-position:100% 0;-webkit-mask-position:100% 0;mask-position:100% 0;transform:scaleX(-1)}}
+[data-step="3"]>.mg-hug{opacity:1;filter:brightness(1.4) drop-shadow(0 0 16px #fff);animation:mg-hug .3s ease-in both}
+@keyframes mg-hug{from{transform:scale(1)}to{transform:scale(.88,.84) translateY(8%)}}
+[data-step="4"]>.mg-open{opacity:1;filter:brightness(1.4) drop-shadow(0 0 24px #fff);animation:mg-open .32s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes mg-open{from{transform:scale(.84)}to{transform:scale(1.12)}}
+[data-step="5"]>.mg-pose{opacity:1;animation:mg-pose .4s cubic-bezier(.2,1.6,.4,1),mg-sway 1.2s .4s ease-in-out infinite alternate;transform-origin:50% 96%}
+@keyframes mg-pose{from{transform:scale(1.6) rotate(-12deg)}}
+@keyframes mg-sway{to{transform:rotate(3deg)}}
+.pt-actor.magic>.mg-moon{inset:-24%;width:148%;height:148%;fill:#ffd84a;filter:drop-shadow(0 0 16px #fff3a6)}
+.mg-moon circle{fill:#eeb52b}
+[data-step="5"]>.mg-moon{opacity:1;animation:mg-moon .4s ease-out}
+@keyframes mg-moon{from{transform:rotate(-72deg) scale(.4);opacity:0}}
+.pt-actor.magic>.mg-ribbon{overflow:visible}
+[data-step="2"]>.mg-ribbon,[data-step="3"]>.mg-ribbon{opacity:1}
+[data-step="4"]>.mg-ribbon{animation:mg-off .32s ease-out}
+@keyframes mg-off{from{opacity:1}to{opacity:0;transform:scale(1.8)}}
+.mg-ribbon path{fill:none;stroke:#ff4fae;stroke-width:6;stroke-dasharray:1;stroke-dashoffset:1}
+.mg-ribbon .hi{stroke:#ffd9f0;stroke-width:2}
+:is([data-step="2"],[data-step="3"],[data-step="4"])>.mg-ribbon path{animation:mg-wind .18s calc(var(--k)*.18s) linear both}
+@keyframes mg-wind{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.pt-actor.magic>.mg-star{inset:auto;width:24px;height:24px;background:#fff;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:mg-star .96s calc(var(--k)*.12s) ease-in-out infinite}
+.mg-star:nth-of-type(3n){background:#fff34d}
+.mg-star:nth-of-type(3n+1){width:16px;height:16px;background:#ffd1f3}
+@keyframes mg-star{0%,100%{opacity:0;transform:scale(0)}50%{opacity:1;transform:scale(1) rotate(45deg)}}
 .pt-loot{position:absolute;left:-8%;top:8%;width:40%;transform:rotate(-16deg)}
 .pt-news{--o:#fff;width:min(336px,88%);margin:auto;padding:0 16px 16px;border-radius:8px;background:#f7efd9;color:#2b2a26;box-shadow:0 0 0 4px #fff,0 16px 24px #0008;transform:rotate(-3deg)}
 .pt-cut.on .pt-news{animation:pt-spin .4s ease-out}
@@ -605,6 +673,21 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-flash{position:absolute;inset:0;background:#fff;animation:pt-flash .4s ease-out forwards}
 @keyframes pt-flash{from{opacity:.92}to{opacity:0}}
 .pt-looks button{padding:4px 0 8px}
+/* 畫臉的畫板 */
+.pt-panel.pt-draw{display:grid;gap:12px;justify-items:center;text-align:center}
+.pt-draw .pt-pad{width:min(100%,256px)}
+.pt-draw>div{width:100%}
+.pt-on .pt-draw .pt-row button{min-width:0;padding:8px 4px;white-space:nowrap}
+@media (min-aspect-ratio:1/1){
+.pt-panel.pt-draw{width:min(560px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;text-align:left}
+}
+.pt-pad.live{cursor:crosshair;touch-action:none}
+.pt-on .pt-stamps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.pt-on .pt-stamps button{min-width:0;min-height:44px;padding:4px}
+.pt-stamps .pt-ink{position:static;width:100%;max-width:40px;margin:auto}
+.pt-stamps .pt-ink path{stroke-width:2.4}
+.pt-album .pt-pad{width:88px}
+.pt-folk .pt-pad{width:64px;flex:none;border-radius:50%}
 .pt-looks .pt-doll{width:104px;max-width:100%;margin:0 auto}
 .pt-looks span:last-child{display:block;white-space:nowrap;letter-spacing:0}
 .pt-over h2{margin:16px 0 0;font-size:24px;line-height:32px;color:#fff34d;text-shadow:var(--ol)}
@@ -790,7 +873,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 }
 @media(min-aspect-ratio:1/1){.pt-plate b{text-overflow:ellipsis}}
 @media(min-aspect-ratio:1/1) and (max-width:1080px){.pt-bar{grid-template-columns:auto minmax(0,1fr) auto;gap:12px}.pt-hud{gap:8px}.pt-plate small{display:none}}
-@media(prefers-reduced-motion:reduce){.pt-actor.laugh>*,.pt-fx.grand:after,.pt-token .pt-ride,.pt-body.sit,.pt-roam,.pt-roam *,.pt-token>.pt-idol,.pt-tail .pt-pod,.pt-hatch>.pt-doll,.pt-bomb{animation:none!important}.pt-doll{--lean:0deg!important;--lift:0px!important;--sway:0px!important}}
+@media(prefers-reduced-motion:reduce){.pt-actor.laugh>*,.pt-actor.magic>*,.pt-actor>.pt-nib,.fresh path,.pt-fx.grand:after,.pt-token .pt-ride,.pt-body.sit,.pt-roam,.pt-roam *,.pt-token>.pt-idol,.pt-tail .pt-pod,.pt-hatch>.pt-doll,.pt-bomb{animation:none!important}.pt-doll{--lean:0deg!important;--lift:0px!important;--sway:0px!important}}
 
 /* 線上：暱稱、等人決定的時限條、聲音 */
 .pt-clock{display:none;position:absolute;left:0;right:0;bottom:-8px;height:8px;border-radius:4px;background:#ffc93c;box-shadow:0 0 0 2px #5c0a12;transform-origin:0 50%}

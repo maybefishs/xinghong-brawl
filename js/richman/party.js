@@ -22,6 +22,8 @@
   const GOODS = 3, CARD = 300, FENCE = 300, WATER = 100, SHOT = 2, MOST = 4;   // 店裡一次擺幾張卡、沒標價的一張多少、黑市收一張多少、水費一棟多少、元氣針多幾顆骰子、一次最多擲幾顆
   const FIRST = 3, ODD = 45, LOOT = 1200;   // 突發新聞從第幾輪開始、每輪幾成機會（百分比）、外星人從首富口袋倒出多少
   const NUKE = 4, SHUT = 1, MART = 300, PACT = 3, DREAM = 2;   // 核彈往前後各炸幾格、查封到下幾輪結束、每多一間連鎖店加多少、結盟幾輪、夢遊幾回合
+  const BROKE = 500, INTEREST = 300, KING = 10, STAR = 2, TICKET = 300;   // 現金少於多少會引來大窮神、利息一點多少、窮神大王擲幾顆骰子（一點 $50）、窮光蛋星關幾回合、每回合門票
+  const RENAME = 200, HAIR = 5;   // 回公司改回本名多少錢、惡搞髮型頂幾回合
   const SEER = 800;   // 塞給算命師多少，他就照你說的算
   // 算命結果 [籤, 接下來三回合每回合的錢, 可能發生的事]；DIE 是骰到幾點抽到哪一支，凶多吉少
   const OMENS = [
@@ -63,17 +65,29 @@
     tiger:  { n: '虎爺', one: ['沿路咬屋主', '經過別人的房子，就從屋主身上咬 $' + BITE + ' 回來', '吼～屋主出來，錢留下'] },
     monk:   { n: '濟公', one: ['劫富濟貧', '每回合從現金最多的對手口袋摸 $' + ALMS + ' 給你', '有錢人的口袋，借我摸一下'] },
     prince: { n: '三太子', one: ['多一顆骰子', '踩上風火輪，多擲一顆骰子，找麻煩的路人一律踢飛', '閃開，本太子趕時間'] },
-    poor:   { n: '窮神', bad: true, small: ['付錢多五成', '當場掉 $300，付出去的錢都多五成', '兄弟，借點錢花花'], big: ['付錢加倍', '當場分給每位對手 $300，付出去的錢都加倍', '你的就是大家的，來，分一分'] },
+    poor:   { n: '窮神', bad: true, one: ['每回合搞破壞', '回合結束就搞破壞：亂買廢物、賤賣房子、丟掉卡片，或拖著你倒退 3 格。鬧完會變身', '兄弟，我是窮神，借點錢花花嘛'] },
     jinx:   { n: '衰神', bad: true, small: ['蓋房常失敗', '當場丟 1 張卡，買地、加蓋有一半機會失敗', '嘿嘿，抽你一張'], big: ['蓋房必失敗', '當場丟一半的卡，買地、加蓋一定失敗', '從今天起，你做什麼都不會成'] },
     devil:  { n: '惡魔', bad: true, one: ['沿路拆房', '走過的房子全部拆一層，自己的也會', '這棟，看了就礙眼'] },
     death:  { n: '死神', bad: true, one: ['倒數住院', '三回合後直接送醫院，除非停在別人那格丟給他', '時間到了，我會來收'] },
     imp:    { n: '魔神仔', bad: true, one: ['鬼牽路', '人講講不聽，鬼牽扣扣行。每次擲骰都被牽去最倒楣的那一格，路口也由不得你', '來～跟我走'] },
     aunt:   { n: '虎姑婆', bad: true, one: ['叼走搭檔', '每回合來叼你的搭檔，沒搭檔就叼卡片', '乖，開門，讓姑婆咬一口'] },
   };
-  // 一位神明完整的名字和說明；g 是 { k, big }
-  const god = g => { const x = GODS[g.k], [tag, d, q] = x.one || (g.big ? x.big : x.small); return { n: (x.one ? '' : g.big ? '大' : '小') + x.n, tag, d, q, bad: !!x.bad }; };
-  const idol = g => 'god-' + (GODS[g.k].art || g.k) + (GODS[g.k].one || g.big ? '' : '-s');   // 圖檔名；大神小神各有各的圖
-  const GOOD = Object.keys(GODS).filter(k => !GODS[k].bad), BAD = Object.keys(GODS).filter(k => GODS[k].bad);
+  // 窮神鬧完一回合就變身，下一回合用新招；turns 用幾次就變回原本的窮神，odds 變成這種的機會
+  const POOR = {
+    baby:  { n: '窮神寶寶', turns: 1, odds: 3, one: ['討零用錢', '回合結束只討 $100，最溫和的一種', '給我一塊錢就好，拜託嘛！'] },
+    loan:  { n: '大窮神', turns: 1, odds: 0, one: ['利滾利', '現金不到 $' + BROKE + ' 才會引來他。擲一顆骰子，一點收 $' + INTEREST + ' 利息，付不出來就賣房子', '大窮神駕到！你的就是大家的，來，分一分！'] },
+    court: { n: '法拍窮神', turns: 2, odds: 3, one: ['沒收房子', '回合結束隨機法拍你一棟房子，小昕也保不住。沒有房子就沒收坐騎', '三、二、一，成交！這棟我收走。'] },
+    king:  { n: '窮神大王', turns: 2, odds: 2, one: ['最兇的一種', '回合結束來一招狠的：擲 ' + KING + ' 顆骰子噴掉現金、清空手牌再綁上定時炸彈，或抓去窮光蛋星關 ' + STAR + ' 回合，每回合收門票 $' + TICKET, '跪下！本大王讓你窮到底！'] },
+    truck: { n: '窮神毀滅號', turns: 1, odds: 2, one: ['一路撞爛', '回合結束擲 3 顆骰子載著你暴衝，沿路的房子全部夷平，不管是誰的', '閃開閃開！煞車壞掉啦！'] },
+  };
+  const JUNK = ['充氣紅鶴', '鍍金馬桶座', '沒插頭的電風扇', '花園小矮人', '橡皮大魚', '左腳專用拖鞋'];
+  // 猜拳贏家整輸家：系統抽的怪名字（五個字以內，不拿長相、性別開玩笑）、惡搞髮型（圖在 doll-*-h、ride-*-h，一列一種）
+  const NAMES = ['放屁大王', '欠錢不還', '手下敗將', '尿床冠軍', '月底吃土', '半夜偷吃', '腳臭警報', '鼻屎獵人', '慣性遲到', '廁所沒紙', '內褲外穿', '隔夜便當', '過期牛奶', '臭襪子精', '打呼冠軍', '輸到脫褲', '便祕三天', '香菜信徒', '免洗餐具', '發票沒中', '哭著回家', '求求放過', '三天沒洗', '踩到狗屎'];
+  const HAIRS = ['爆炸頭', '地中海', '鳳梨頭'];
+  // 一位神明完整的名字和說明；g 是 { k, big }，窮神多一個 f（變成哪一種）
+  const god = g => { const x = POOR[g.f] || GODS[g.k], [tag, d, q] = x.one || (g.big ? x.big : x.small); return { n: (x.one ? '' : g.big ? '大' : '小') + x.n, tag, d, q, bad: !!GODS[g.k].bad }; };
+  const idol = g => 'god-' + (GODS[g.k].art || g.k) + (g.f ? '-' + g.f : GODS[g.k].one || g.big ? '' : '-s');   // 圖檔名；大神小神各有各的圖
+  const GOOD = Object.keys(GODS).filter(k => !GODS[k].bad), BAD = Object.keys(GODS).filter(k => GODS[k].bad && k !== 'poor');   // 窮神不在路邊等，大紅包被搶走才現身，看 cling
   // 坐騎：大家都從走路（1 顆骰子）開始，去店裡買、路上撿、出牌才有。at 哪間店賣、fee 多少錢；ram 撞飛野狗，hop 跳過地上的陷阱，plate 有車牌、會被警察攔
   const RIDES = {
     scooter: { n: '機車', on: '騎上', at: 'garage', fee: 500, dice: 2, plate: true, d: '擲 2 顆骰子，遇到警察會被拖吊' },
@@ -136,6 +150,7 @@
     poach:   { n: '挖角', d: '把對手的搭檔挖來跟你', pick: 'player' },
     thread:  { n: '月老紅線', d: '把對手拉到你這格，搭檔和好神明順便搶走', pick: 'player' },
     dress:   { n: '變裝卡', d: '幫對手挑一套造型，穿三回合，碰到誰都要付 $' + PHOTO + ' 封口費', pick: 'player' },
+    ink:     { n: '奇異筆', d: '挑一個對手，親手在他臉上亂畫。去八堡圳或醫院才洗得掉', pick: 'player' },
     bwei:    { n: '擲筊', d: '聖筊拿 $1,000，笑筊抽一張卡，陰筊沒事' },
   };
   const price = c => CARDS[c].fee || CARD;
@@ -201,13 +216,10 @@
     ev(s, 'gain', { i, amt, why });
   }
   const ten = n => Math.round(n / 10) * 10;
-  const greed = p => is(p, 'poor') ? p.god.big ? 2 : 1.5 : 1;
   const safe = p => (is(p, 'wealth') || is(p, 'luck')) && p.god.big;
-  const FLAT = ['toll', 'lose', 'shop', 'bail', 'bribe', 'deed', 'god', 'share'];   // 過路費算的時候已經加過，其他是自己願意花的
   function charge(s, i, amt, to, why) {
     const p = s.players[i];
     if (why === 'event' && safe(p)) { perk(s, i, { g: p.god.k }, '不用付！'); return 0; }
-    if (!FLAT.includes(why)) amt = ten(amt * greed(p));
     if (p.cash < amt) {
       for (const t of mine(s, i).sort((a, b) => s.lots[a].lv - s.lots[b].lv || a - b)) {
         if (p.cash >= amt) break;
@@ -233,11 +245,12 @@
   const cursed = p => !!p.god && !!GODS[p.god.k].bad;
   // 神明跟上某人。from 是從誰身上來的（大小和剩幾回合照舊），t 是從哪一格來的，都沒有就是從天而降
   function bless(s, i, k, { from = null, t = null, old = from != null ? s.players[from].god : s.gods.find(g => g.k === k) } = {}) {
-    const p = s.players[i];
+    if (k === 'poor') return cling(s, i, from);
+    const p = s.players[i], poor = is(p, 'poor') && p.god;
     if (is(p, k)) { p.god.left = STAY; return; }
-    if (GODS[k].bad && is(p, 'mazu')) {
+    if (GODS[k].bad && (poor || is(p, 'mazu'))) {   // 媽祖擋歪神；窮神的地盤，別的歪神也不敢來
       if (s.gods.some(x => x.k === k)) { s.gods = s.gods.filter(x => x.k !== k); ev(s, 'gods', { at: s.gods.map(x => ({ ...x })) }); }
-      return perk(s, i, { g: 'mazu' }, '歪神快跑！');
+      return perk(s, i, { g: p.god.k }, poor ? '這個人是我的！' : '歪神快跑！');
     }
     const g = p.god = { k, big: !GODS[k].one && (old?.k === k ? old.big : rand(s, 3) === 0), left: old?.k === k && from != null ? Math.max(1, old.left) : STAY };
     s.gods = s.gods.filter(x => x.k !== k);
@@ -247,8 +260,68 @@
     if (k === 'mazu' && p.bomb != null) { p.bomb = null; ev(s, 'defuse', { i }); }
     if (k === 'wealth') gain(s, i, g.big ? 1000 : 500, 'god');
     if (k === 'luck') for (let n = g.big ? 2 : 1; n--;) draw(s, i);
-    if (k === 'poor') { if (g.big) foes(s, i).forEach(q => charge(s, i, 300, q.i, 'god')); else charge(s, i, 300, null, 'god'); }
     if (k === 'jinx') lose(s, p, g.big ? Math.ceil(p.cards.length / 2) : 1, 'jinx');
+    if (poor) oust(s, p, poor);   // 好神明把窮神擠走
+  }
+  // ===== 窮神：全場只有一位，趕得走、死不了 =====
+  // 大紅包被搶走就現身，跟著離那一格最遠的人，之後每開一包重新找一次；跟人擦身而過就換人跟（看 meet）。
+  // f 變成哪一種、n 這種還剩幾次，換人也跟著走。g 是從別人身上過來的那一位，沒有就是剛出現
+  function cling(s, i, from = null, g = from != null ? s.players[from].god : { k: 'poor', f: null, n: 1, big: false, left: 0 }, far = false) {   // far：因為離大紅包最遠才找上他
+    const q = s.players[i];
+    if (is(q, 'mazu')) return perk(s, i, { g: 'mazu' }, '窮神？不收！');
+    s.players.forEach(p => { if (is(p, 'poor')) p.god = null; });
+    q.god = { ...g };
+    ev(s, 'god', { i, g: 'poor', f: g.f, n: g.n, big: false, left: 0, from, t: null, far });
+    rage(s, i);
+  }
+  // 趕走的窮神去找最有錢的對手；沒人能跟就先消失，等下一包
+  function oust(s, p, g = p.god) {
+    const r = rank(s).find(r => r.i !== p.i && !is(s.players[r.i], 'mazu'));
+    if (r) cling(s, r.i, p.i, g); else if (p.god === g) leave(s, p);
+  }
+  function summon(s, p, t) {
+    const far = foes(s, p.i).filter(q => !is(q, 'mazu')).sort((a, b) => ahead(b.pos, t) - ahead(a.pos, t))[0], now = s.players.find(q => is(q, 'poor'));
+    if (!far) return;
+    if (far === now) perk(s, far.i, { g: 'poor' }, '還是你最遠！'); else cling(s, far.i, now?.i, undefined, true);
+  }
+  // 回合結束，窮神動手。w 是哪一招；先講，錢和房子的事接在後面一件一件發生
+  function haunt(s, p) {
+    const g = p.god, i = p.i, own = mine(s, i), dice = n => Array.from({ length: n }, () => 1 + rand(s, 6)), sum = d => d.reduce((a, b) => a + b, 0);
+    const say = (w, o) => ev(s, 'woe', { i, f: g.f, w, n: --g.n, ...o }), fine = (w, amt, o) => { amt = Math.min(p.cash, amt); say(w, { amt, ...o }); charge(s, i, amt, null, 'poor'); };   // 噴到剩零為止，不逼人賣房子
+    const w = { baby: 'baby', loan: 'loan', truck: 'truck', court: own.length ? 'court' : p.ride ? 'tow' : 'fine',
+      king: g.f === 'king' && pickOf(s, [p.cash >= 100 && 'dice', (p.cards.length || p.bomb == null) && 'wipe', 'star'].filter(Boolean)) }[g.f] || pickOf(s, [p.cash >= 100 && 'spree', own.length && 'dump', p.cards.length && 'toss', 'back'].filter(Boolean));
+    switch (w) {
+      case 'spree': fine(w, Math.max(200, ten(p.cash * .15)), { x: rand(s, JUNK.length) }); break;
+      case 'dump': { const t = pickOf(s, own), amt = ten(worth(t, s.lots[t].lv) * .3); say(w, { t, amt }); s.lots[t] = { owner: null, lv: 0, wrap: null }; p.cash += amt; ev(s, 'dump', { i, t, amt }); } break;
+      case 'toss': say(w); lose(s, p, 1, 'poor'); break;
+      case 'back': say(w); fly(s, p, back(p.pos, 3), 'poor'); break;
+      case 'baby': fine(w, 100); break;
+      case 'loan': { const d = dice(1), amt = d[0] * INTEREST; say(w, { d, amt }); charge(s, i, amt, null, 'loan'); } break;
+      case 'court': { const t = pickOf(s, own); say(w, { t }); flat(s, t, 'court'); } break;
+      case 'tow': say(w); drive(s, p, null); break;
+      case 'fine': fine(w, 300); break;
+      case 'dice': { const d = dice(KING); fine(w, sum(d) * 50, { d }); } break;
+      case 'wipe': say(w); lose(s, p, HAND, 'poor'); p.bomb = FUSE; ev(s, 'bomb', { i, n: FUSE, from: null }); break;
+      case 'star': say(w); detain(s, p, 'star'); break;
+      case 'truck': {
+        const d = dice(3); say(w, { d });
+        for (let k = sum(d); k--;) {   // 只管往前衝：不領薪水、不撿東西、不碰人
+          p.pos = next(p.pos, rand(s, 2)); ev(s, 'step', { i, t: p.pos, how: 'truck' });
+          const o = s.lots[p.pos].owner;
+          if (o == null) continue;
+          if (solid(s, p.pos)) saved(s, [p.pos]); else { flat(s, p.pos, 'truck'); if (o !== i) rage(s, o); }
+        }
+      }
+    }
+    rage(s, i);
+    const h = s.players.find(x => is(x, 'poor'));   // 倒退的時候可能撞到人，已經換人跟了
+    if (h && h.god.n <= 0) morph(s, h);
+  }
+  function morph(s, p) {
+    const g = p.god;
+    g.f = g.f ? null : p.cash < BROKE ? 'loan' : pickOf(s, Object.keys(POOR).flatMap(k => Array(POOR[k].odds).fill(k)));
+    g.n = g.f ? POOR[g.f].turns : 1;
+    ev(s, 'morph', { i: p.i, f: g.f, n: g.n });
   }
   function lose(s, p, n, by) {
     const cards = [];
@@ -259,12 +332,12 @@
   // 送醫院、關起來：車子沒了，停在那裡幾回合
   const HOSPITALS = T.flatMap((x, t) => ['hospital', 'clinic'].includes(x.id) ? [t] : []), JAILS = T.flatMap((x, t) => x.id === 'jail' ? [t] : []);
   function detain(s, p, k) {
-    const spots = k === 'jail' ? JAILS : HOSPITALS, t = spots.find(x => side(x) === side(p.pos)) ?? spots[0];
-    Object.assign(p, { stay: { k, left: k === 'jail' ? JAIL : SICK }, ride: null, slow: 0, seal: null, bomb: null });
+    const spots = k === 'jail' ? JAILS : HOSPITALS, t = k === 'star' ? p.pos : spots.find(x => side(x) === side(p.pos)) ?? spots[0];   // 窮光蛋星在天上，回來還在原本那格
+    Object.assign(p, { stay: { k, left: { jail: JAIL, star: STAR }[k] || SICK }, ride: null, slow: 0, seal: null, bomb: null });
     ev(s, 'detain', { i: p.i, where: k, from: p.pos, t, left: p.stay.left });
     p.pos = t;
   }
-  function dress(s, p, k, by = null) { k %= LOOKS[p.c].length; p.dress = { k, left: STAY }; ev(s, 'dress', { i: p.i, look: k, by }); rage(s, p.i); }
+  function dress(s, p, k, by = null) { k %= LOOKS[p.c].length; p.dress = { k, left: STAY }; p.hair = null; ev(s, 'dress', { i: p.i, look: k, by }); rage(s, p.i); }
   // 算命：平就是沒事，其他的從他下一回合開始應驗
   function tell(s, p, k, by, die = null) {
     p.omen = OMENS[k][1] ? { k, left: STAY } : null;
@@ -381,6 +454,8 @@
   function meet(s, p, q) {
     if (p.bomb != null && is(q, 'mazu')) perk(s, q.i, { g: 'mazu' }, '炸彈？不收！');
     else if (p.bomb != null && q.bomb == null) { q.bomb = p.bomb; p.bomb = null; ev(s, 'bomb', { i: q.i, n: q.bomb, from: p.i }); }
+    const [a, b] = is(p, 'poor') ? [p, q] : [q, p];   // 窮神：碰到誰就換誰
+    if (is(a, 'poor')) cling(s, b.i, a.i);
     if (q.dress) charge(s, q.i, PHOTO, p.i, 'photo');
     if (p.dress) charge(s, p.i, PHOTO, q.i, 'photo');
     if (s.parade) charge(s, q.i, INCENSE, p.i, 'incense');
@@ -390,7 +465,7 @@
   // 停在同一格才搶得到：搭檔跟你走；自己沒有好神明，就把他的好神明搶過來；自己的歪神丟給他。媽祖誰都搶不走，歪神也不敢靠近她
   function rob(s, p, q) {
     if (q.allies.length) steal(s, p, q);
-    const bad = cursed(p) && p.god, his = q.god;
+    const bad = cursed(p) && !is(p, 'poor') && p.god, his = q.god;   // 窮神擦身就換人了，不在這裡丟
     if (is(q, 'mazu')) { if (!p.god || bad) perk(s, q.i, { g: 'mazu' }, bad ? '歪神快跑！' : '搶不走！'); return; }
     if (his && !cursed(q) && (!p.god || bad)) bless(s, p.i, his.k, { from: q.i, old: his });
     if (bad) bless(s, q.i, bad.k, { from: p.i, old: bad });
@@ -408,6 +483,7 @@
     ev(s, 'open', { i: p.i, t });
     gain(s, p.i, GIFT, 'gift');
     if (has(p, 'kai')) { perk(s, p.i, { c: 'kai' }, '再來一包！'); gain(s, p.i, GIFT, 'gift'); }
+    summon(s, p, t);
     newGift(s, side(t), t);
   }
   // p 剛到這一格，誰跟誰碰上。輪到誰，誰才會丟炸彈、搶人；被別人搬過來的人只有被搶的份
@@ -507,7 +583,8 @@
       if (is(p, 'devil') && l.owner != null) { if (solid(s, p.pos)) saved(s, [p.pos]); else lower(s, p.pos, 'devil'); }
       if (s.crush && theirs(s, p.i, p.pos)) { const o = l.owner; if (solid(s, p.pos)) saved(s, [p.pos]); else { lower(s, p.pos, 'dozer'); rage(s, o); } }
       if (s.spill && bare(s, from) && empty(s, from)) { s.drops[from] = { k: 'bowl', by: p.i }; ev(s, 'drop', { i: p.i, t: from, what: 'bowl' }); }
-      if (p.pos === START) { gain(s, p.i, SALARY, 'salary'); draw(s, p.i); const t = growable(s, p.i); if (t != null) raise(s, t); }
+      if (p.pos === START) { gain(s, p.i, SALARY, 'salary'); draw(s, p.i); const t = growable(s, p.i); if (t != null) raise(s, t); if (p.alias != null) { charge(s, p.i, RENAME, null, 'alias'); p.alias = null; ev(s, 'alias', { i: p.i, n: null }); } }
+      if (T[p.pos].id === 'canal') wash(s, p);
       arrive(s, p);
       if (trip(s, p)) break;
     }
@@ -521,7 +598,7 @@
     if (l.owner == null) return null;
     const to = l.wrap ? l.wrap.by : l.owner;
     if (to === p.i || (s.stamp != null && to !== s.stamp) || s.players[to].stay?.k === 'jail' || s.players[to].dream || l.shut >= s.round || pals(s, p.i, to) || s.folk.some(x => x.k === 'crew' && x.t === t)) return null;
-    return { to, fee: ten(rent(s, t) / (has(p, 'jing') ? 2 : 1) / (is(p, 'wealth') ? 2 : 1) * greed(p)) };
+    return { to, fee: ten(rent(s, t) / (has(p, 'jing') ? 2 : 1) / (is(p, 'wealth') ? 2 : 1)) };
   }
   const hike = s => { const { hike: from } = MODES[s.mode]; return from && s.round >= from ? 1 + (s.round - from + 1) / 2 : 1; };   // 過路費漲到幾倍
   // 牌面上的過路費：連鎖店看總共幾間往上加；屋主在同商圈有兩棟以上就雙倍，收錢的人碰上花季再雙倍，連假人潮那一輪全場再雙倍，破產模式每輪再漲
@@ -579,7 +656,6 @@
     }
     if (dodge(s, p, t)) return finish(s);
     if (has(p, 'jing')) perk(s, p.i, { c: 'jing' }, '打對折！');
-    if (is(p, 'poor')) perk(s, p.i, { g: 'poor' }, p.god.big ? '付兩倍！' : '多付五成！');
     if (is(p, 'wealth')) perk(s, p.i, { g: 'wealth' }, '付一半！');
     if (s.asleep) { charge(s, p.i, due.fee, due.to, 'toll'); rage(s, p.i); return finish(s); }
     s.ask = { i: p.i, k: 'toll', t, ...due };
@@ -611,13 +687,13 @@
       { k: 'ice', n: '請大家吃冰', art: 'svc-ice', d: '對手的怒氣全部歸零', go: (s, p) => foes(s, p.i).forEach(q => { q.rage = 0; ev(s, 'calm', { i: q.i }); }) },
       { k: 'chili', n: '辣椒冰棒', art: 'svc-chili', fee: 300, d: '你的怒氣直接加滿，下回合就能放大招', ok: (s, p) => p.rage < RAGE, go: (s, p) => { p.rage = RAGE; ev(s, 'rage', { i: p.i, n: RAGE }); } }] },
     buddha: { host: '老和尚', q: '施主，心誠則靈。', d: '拜一拜趕走歪神，或點燈請好神明', picks: [
-      { k: 'pray', n: '拜一拜', art: 'god-jinx', d: '趕走你身上的歪神，衰神去找最有錢的對手', go: (s, p) => { if (cursed(p)) leave(s, p); bless(s, rank(s).find(r => r.i !== p.i).i, 'jinx'); } },
+      { k: 'pray', n: '拜一拜', art: 'god-jinx', d: '趕走你身上的歪神，叫他去找最有錢的對手。身上沒有就派衰神去', go: (s, p) => { if (is(p, 'poor')) { oust(s, p); return; } if (cursed(p)) leave(s, p); bless(s, rank(s).find(r => r.i !== p.i).i, 'jinx'); } },
       { k: 'lamp', n: '點光明燈', art: 'svc-lamp', fee: 400, d: '請一位好神明跟著你', go: (s, p) => { const free = GOOD.filter(k => !is(p, k)); bless(s, p.i, free[rand(s, free.length)]); } }] },
     depot:  { host: '老站長', q: '轉車台很久沒轉人了，想轉誰？', d: '用轉車台把一位對手轉到另一圈', picks: [
       { k: 'turn', n: '開動轉車台', art: 'svc-turn', d: '把他轉到另一圈', who: (s, p, q) => !q.stay, go: (s, p, q) => { rage(s, q.i); fly(s, q, M.twin(q.pos), 'rail'); } }] },
     hospital: { host: '護理長', q: '掛號了沒？下一位！', d: '叫救護車抓人來住院，或把自己治好', picks: [
       { ...hire('nurse'), n: '叫救護車抓人', d: '「我感覺他有病，應該來檢查看看。」抓去住院，他下回合動不了，坐騎也沒了' },
-      { k: 'check', n: '全身檢查', art: 'svc-check', fee: 200, d: '歪神、霉運、烏龜、定時炸彈一次治好', ok: (s, p) => sick(p), go: (s, p) => { cure(p); ev(s, 'cure', { i: p.i }); } }] },
+      { k: 'check', n: '全身檢查', art: 'svc-check', fee: 200, d: '歪神、霉運、烏龜、定時炸彈、頭上的大便、臉上的塗鴉一次處理好', ok: (s, p) => sick(p), go: (s, p) => { if (is(p, 'poor')) oust(s, p); cure(p); ev(s, 'cure', { i: p.i }); } }] },
     clinic: { host: '值班醫師', q: '先別動，讓我看看。', d: '幫自己打元氣針，或幫對手打麻醉針', picks: [
       { k: 'shot', n: '元氣針', art: 'svc-shot', fee: 300, d: '你下回合多擲 ' + SHOT + ' 顆骰子，一次最多 ' + MOST + ' 顆', ok: (s, p) => !p.boost && diceOf(p) + is(p, 'prince') < MOST, go: (s, p) => { p.boost = SHOT; ev(s, 'boost', { i: p.i, n: SHOT }); } },
       hire('doctor')] },
@@ -633,7 +709,7 @@
     jail:   { host: '所長', q: '想保誰出去？出事我不負責。', d: '保一位惡人出來，去整你的對手', picks: Object.keys(HIRES).filter(k => !HIRES[k].at).map(hire) },
     hsr:    { host: '站務員', q: '列車即將進站，請問要去哪裡？', d: '付 $' + FARE + '，搭到任何一格', picks: [
       { k: 'ticket', n: '買車票', art: 'svc-ticket', fee: FARE, d: '搭到任何一格', tile: true, go: (s, p, t) => { fly(s, p, t, 'train'); land(s); return true; } }] },
-    canal:  { host: '管水阿伯', q: '這個閥門一轉，下面就慘了喔。', d: '放水沖走對手，或收水費', picks: [
+    canal:  { host: '管水阿伯', q: '這個閥門一轉，下面就慘了喔。', d: '放水沖走對手，或收水費。路過就會洗掉大便和塗鴉', picks: [
       { k: 'flood', n: '開閘門', art: 'svc-gate', d: '南圈的對手全部沖退 ' + FLOOD + ' 格', ok: (s, p) => foes(s, p.i).some(q => side(q.pos) === 1 && !q.stay), go: (s, p) => foes(s, p.i).filter(q => side(q.pos) === 1 && !q.stay).forEach(q => { rage(s, q.i); fly(s, q, back(q.pos, FLOOD), 'water'); }) },
       { k: 'bill', n: '收水費', art: 'svc-bill', d: '對手在南圈的房子，每棟付你 $' + WATER, ok: (s, p) => foes(s, p.i).some(q => south(s, q.i).length), go: (s, p) => foes(s, p.i).forEach(q => { const n = south(s, q.i).length; if (n) charge(s, q.i, n * WATER, p.i, 'water'); }) }] },
     lighthouse: { host: '老船長', q: '這盞燈，照得到別人看不到的東西。', d: '照出大紅包，或照出一位搭檔', picks: [
@@ -644,8 +720,8 @@
       { k: 'bouquet', n: '買一束花', art: 'svc-bouquet', fee: 200, d: '送給屋主，下次過路費免付', go: (s, p) => { p.free++; ev(s, 'ticket', { i: p.i }); } }] },
   };
   // 身上有沒有醫院治得好的毛病
-  const sick = p => cursed(p) || p.slow > 0 || p.bomb != null || !!p.omen && OMENS[p.omen.k][1] < 0;
-  function cure(p) { if (cursed(p)) p.god = null; if (p.omen && OMENS[p.omen.k][1] < 0) p.omen = null; p.slow = 0; p.bomb = null; }
+  const sick = p => cursed(p) || p.poop || p.ink || p.slow > 0 || p.bomb != null || !!p.omen && OMENS[p.omen.k][1] < 0;
+  function cure(p) { if (cursed(p)) p.god = null; if (p.omen && OMENS[p.omen.k][1] < 0) p.omen = null; p.slow = 0; p.bomb = null; p.poop = false; p.ink = null; }
   // 這間店擺出來的東西；賣卡片道具的每次進門都不一樣，記在 ask.goods
   const picks = a => [...(a.goods || []).map(c => ({ k: c, card: c, n: CARDS[c].n, art: 'card-' + c, fee: price(c), d: CARDS[c].d, ok: (s, p) => p.cards.length < HAND, go: (s, p) => { p.cards.push(c); ev(s, 'draw', { i: p.i, c }); } })), ...(SPOTS[a.id].picks || [])];
   // 現在真的選得了的動作
@@ -679,7 +755,7 @@
       s.duel = null;
       charge(s, d.a, d.fee * 2, d.b, 'lose');
       rage(s, d.a);
-      return finish(s);
+      return prank(s, d.b, d.a);
     }
     if (d.stage === 1) { s.ask = { i: d.a, k: 'greed', t: d.t, fee: d.fee, to: d.b }; return; }
     const was = s.lots[d.t].owner;
@@ -687,8 +763,18 @@
     ev(s, 'grab', { i: d.a, j: was, t: d.t });
     own(s, d.t, d.a, s.lots[d.t].lv);
     rage(s, was);
-    finish(s);
+    prank(s, d.a, d.b);
   }
+  // 整輸家：改怪名（系統抽三個）、換怪髮型、頭上放大便，選一樣
+  function prank(s, i, to) {
+    const pool = NAMES.map((_, n) => n).filter(n => !s.players.some(p => p.alias === n));
+    s.ask = { i, k: 'prank', to, names: [0, 1, 2].map(() => pool.splice(rand(s, pool.length), 1)[0]) };
+  }
+  function wash(s, p) { if (p.poop) { p.poop = false; ev(s, 'poop', { i: p.i, on: false }); } if (p.ink) { p.ink = null; ev(s, 'ink', { i: p.i, d: null }); } }
+  // 臉上塗鴉。筆跡是 36×36 的方格，兩個字一點（橫、直，36 進位），句點換一筆；選現成的圖樣給編號，自己畫的前面加 ~
+  const DOODLES = [['貓臉', 'fjkjimfj.hmhp.bl2j.bn2n.bp2r.olxj.onxn.opxr.6781d4.m4r1t7'], ['眼鏡小鬍子', 'feegciaj8i6g5e6c7aa9caebfe.uetgsipjmilgkelcmap9satbue.fdhckd.hndmap6o6l.inmmpptotl'], ['一字眉鬍渣', '49a6h9p6v9.5ab8hbo8ua.6p7r.9sau.cvdx.gwhy.kwly.ovpx.rssu.upvr'], ['烏龜', '3o3m5l7k9kbkdlfmfo3o.fniliofo.5o5r.cocr.9k7o.9kco.3o1p.d3m3.e7l7.cbnb.h3hb'], ['豬鼻子', 'oknmkniofncmckciehigkhniok.gkflekfjgk.lkkljkkjlk.5o5o5o5o4o4n5n6n7o7p5q4q2p3m4l7l8n8q6s.uouououovovnuntnsospuqvqxpwmvlslrnrqts.bshvos']];
+  const PEN = /^(ink|card:ink:\d):~(?=[^.])((?:[0-9a-z]{2}|\.){1,700})$/;
+  function ink(s, p, k, by) { p.ink = k[0] === '~' ? k.slice(1) : DOODLES[k][1]; ev(s, 'ink', { i: p.i, d: p.ink, by }); }
 
   // ===== 機會（只影響自己）與命運（影響全場） =====
   const EVENTS = {
@@ -763,7 +849,7 @@
     quake: { n: '大地震', when: tallest, d: () => '蓋越高搖越大，全場最高的房子通通少一層。', go: s => batter(s, tallest(s), 'quake') },
     flood: { n: '豪雨淹水', zone: true, d: z => z + '泡在水裡，這一輪收不到過路費。', go(s, ts) {
       ts = ts.filter(t => !(s.lots[t].shut >= s.round)); ts.forEach(t => { s.lots[t].shut = s.lots[t].wet = s.round; });
-      ev(s, 'shut', { i: null, ts, until: s.round, wet: true });
+      ev(s, 'shut', { i: null, ts, until: s.round, wet: true }); s.players.forEach(p => wash(s, p));
     } },
     meteor: { n: '隕石雨', d: () => '掉三顆下來，砸到房子少一層，砸到人送醫院。', go(s) {
       for (let n = 3; n--;) {
@@ -801,7 +887,8 @@
   const arrest = (s, p, k) => { if (cover(s, p)) return; if (k !== 'jail' || !spend(p, 'pardon', s)) detain(s, p, k); };
   // 一人發一位神明，不夠發的人就沒有
   function deal(s, pool) {
-    const left = [...pool];
+    const left = [...pool], poor = pool === GOOD && s.players.find(p => is(p, 'poor'));
+    if (poor) leave(s, poor);   // 神明生日，窮神先躲起來，下一包紅包再來
     for (const p of s.players) if (left.length && !(pool === BAD && cover(s, p))) bless(s, p.i, left.splice(rand(s, left.length), 1)[0]);
   }
   function event(s, type) {
@@ -846,6 +933,7 @@
       case 'send': return bless(s, to, p.god.k, { from: by });
       case 'frame': if (!spend(q, 'pardon', s)) detain(s, q, 'jail'); break;
       case 'dress': return dress(s, q, k, by);
+      case 'ink': ink(s, q, k, by); break;
       case 'monster': flat(s, best(s, to), 'monster'); break;
       case 'missile': case 'nuke': blast(s, by, q.pos, c); break;
       case 'buyout': { const x = p.pos, lv = s.lots[x].lv; charge(s, by, worth(x, lv), to, 'deed'); ev(s, 'deed', { i: by, j: to, t: x }); own(s, x, by, lv); } break;
@@ -890,9 +978,9 @@
     if (q.stay && ['drag', 'thread', 'rocket', 'seal', 'turtle', 'frame', 'bomb', 'jinx', 'send', 'missile', 'nuke', 'flip', 'dream', 'warp'].includes(c)) return false;
     switch (c) {
       case 'wreck': case 'monster': return best(s, q.i) != null && !has(q, 'xin');
-      case 'send': return cursed(p);
+      case 'send': return cursed(p) && (is(p, 'poor') || !is(q, 'poor'));   // 有窮神的人，別的歪神上不了身
       case 'drag': return best(s, p.i) != null;
-      case 'jinx': return !is(q, 'jinx');
+      case 'jinx': return !is(q, 'jinx') && !is(q, 'poor');
       case 'poach': return q.allies.length > 0;
       case 'steal': return q.cards.length > 0;
       case 'turtle': return q.slow < 2;
@@ -906,6 +994,7 @@
       case 'tax': return q.cash >= 100;
       case 'thread': return q.pos !== p.pos;
       case 'dress': return !q.dress;
+      case 'ink': return !q.ink;
       case 'swap': { const a = cheap(s, p.i), b = best(s, q.i); return a != null && b != null && worth(b, s.lots[b].lv) > worth(a, s.lots[a].lv); }
     }
     return true;
@@ -996,6 +1085,7 @@
   function sit(s, p) {
     const { k } = p.stay, left = --p.stay.left;
     if (!left) p.stay = null;
+    s.woe = true;   // 躺著過的這回合，窮神不動手
     ev(s, 'stay', { i: p.i, where: k, left });
     finish(s);
   }
@@ -1003,10 +1093,11 @@
   const peel = (s, i) => { for (const l of s.lots) if (l.wrap?.by === i && --l.wrap.left <= 0) l.wrap = null; };
   function begin(s) {
     const p = cur(s);
-    Object.assign(s, { played: false, rolled: false, ram: false, crush: false, asleep: false, spill: false, again: false, parade: false, back: false, bite: {}, extra: 0, dice: [] });
+    Object.assign(s, { played: false, rolled: false, ram: false, crush: false, asleep: false, spill: false, again: false, parade: false, back: false, woe: false, bite: {}, extra: 0, dice: [] });
     p.bloom = false;
     if (p.dress && p.dress.left-- <= 0) p.dress = null;
-    ev(s, 'turn', { i: p.i, round: s.round, plain: !p.dress });
+    if (p.hair && p.hair.left-- <= 0) p.hair = null;
+    ev(s, 'turn', { i: p.i, round: s.round, plain: !p.dress, neat: !p.hair });
     if (s.stamp === p.i) s.stamp = null;
     peel(s, p.i);
     if (p.omen) {
@@ -1017,9 +1108,10 @@
     }
     if (p.stay) {
       if (p.stay.k === 'jail') { s.ask = { i: p.i, k: 'jail', fee: BAIL, left: p.stay.left }; return; }
+      if (p.stay.k === 'star') charge(s, p.i, TICKET, null, 'star');
       return sit(s, p);
     }
-    if (p.god && p.god.left-- <= 0) {
+    if (p.god && !is(p, 'poor') && p.god.left-- <= 0) {   // 窮神不會自己走
       const { k } = p.god;
       leave(s, p);
       if (k === 'death') { detain(s, p, 'hospital'); return finish(s); }
@@ -1049,6 +1141,7 @@
   function finish(s) {
     if (done(s)) return;
     if (s.again && !cur(s).stay) { s.again = false; return ask(s); }
+    if (!s.woe && is(cur(s), 'poor') && !cur(s).stay) { s.woe = true; haunt(s, cur(s)); if (done(s)) return; }
     if (++s.turn === s.players.length) {
       s.turn = 0;
       if (s.round === MODES[s.mode].last) return close(s, 'last');
@@ -1092,7 +1185,7 @@
     return all.reduce((a, b) => b.v < a.v ? b : a);
   }
   // 一個人現在的處境折成錢。甩掉魔神仔只多算 1 元：一樣慘的時候牠寧可繼續跟著你，又不會為了跟著你放過更慘的地方
-  const plight = (s, p) => total(s, p.i) + p.cards.length * 200 + p.allies.length * 200 + diceOf(p) * 400 - (p.bomb != null ? 800 : 0) - (p.stay ? 800 : 0) + (!p.god ? 1 : is(p, 'imp') ? 0 : cursed(p) ? -300 : 500);
+  const plight = (s, p) => total(s, p.i) + p.cards.length * 200 + p.allies.length * 200 + diceOf(p) * 400 - (p.bomb != null ? 800 : 0) - (p.stay ? 800 : 0) + (!p.god ? 1 : is(p, 'imp') ? 0 : is(p, 'poor') ? -800 : cursed(p) ? -300 : 500);
   // 總點數拆成一顆一顆骰子
   const split = (s, sum, n) => Array.from({ length: n }, (_, k) => {
     const rest = n - k - 1, lo = Math.max(1, sum - rest * 6), d = lo + rand(s, Math.min(6, sum - rest) - lo + 1);
@@ -1105,9 +1198,9 @@
 
   // 開新的一局，先讓房主（第一位）挑玩法
   function open(chars, seed) {
-    const s = { v: 9, mode: 'quick', bust: null, gifts: [], gods: [], folk: [], mounts: [], rng: seed >>> 0, round: 1, turn: 0, drops: Array(N).fill(null), stamp: null, hot: null, told: [], duel: null, play: null, events: [],
+    const s = { v: 10, mode: 'quick', bust: null, gifts: [], gods: [], folk: [], mounts: [], rng: seed >>> 0, round: 1, turn: 0, drops: Array(N).fill(null), stamp: null, hot: null, told: [], duel: null, play: null, events: [],
       lots: T.map(() => ({ owner: null, lv: 0, wrap: null })), roam: [],
-      players: chars.map((c, i) => ({ i, c, cash: CASH, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, god: null, bomb: null, seal: null, stay: null, ride: null, boost: 0, flip: false, dream: 0, pal: null, dress: null, omen: null })) };
+      players: chars.map((c, i) => ({ i, c, cash: CASH, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, god: null, bomb: null, seal: null, stay: null, ride: null, boost: 0, flip: false, dream: 0, pal: null, dress: null, omen: null, alias: null, hair: null, poop: false, ink: null })) };
     s.pod = {}; s.bag = [];   // 搭檔裝在球裡，踩到才知道是誰。每局重新排順序，看顏色猜不到
     for (const left = [...COLLEAGUES]; left.length;) s.bag.push(left.splice(rand(s, left.length), 1)[0]);
     fillPods(s);
@@ -1145,6 +1238,7 @@
       case 'lot': return ['skip', 'build'];
       case 'toll': return ['pay', 'duel', ...(p.cards.includes('free') ? ['free'] : []), ...(p.cards.includes('treat') ? foes(s, a.i).filter(q => q.i !== a.to).map(q => 'treat:' + q.i) : [])];
       case 'greed': return ['stop', 'more'];
+      case 'prank': return [...a.names.map((_, n) => 'name:' + n), ...HAIRS.map((_, n) => 'hair:' + n), ...(s.players[a.to].poop ? [] : ['poop']), ...(s.players[a.to].ink ? [] : DOODLES.map((_, n) => 'ink:' + n))];
       case 'jail': return ['sit', ...(p.cash >= a.fee ? ['bail'] : [])];
       case 'nope': return ['nope', 'take'];
       case 'pick': return ['pick:0', 'pick:1'];
@@ -1169,13 +1263,16 @@
       else if (SITES[c]) LOTS.filter(t => SITES[c](s, p.i, t)).forEach(t => list.push('card:' + c + ':' + t));
       else if (c === 'warp') for (const q of s.players) { if (!q.stay) T.forEach((_, t) => { if (t !== q.pos) list.push('card:warp:' + q.i + ':' + t); }); }
       else if (c === 'dice') reach(p.pos, 6).forEach(t => list.push('card:dice:' + t));
-      else if (CARDS[c].pick) for (const q of CARDS[c].self ? s.players : foes(s, p.i)) if (target(s, p, c, q)) list.push(...(c === 'dress' ? LOOKS[q.c].map((_, n) => 'card:dress:' + q.i + ':' + n) : ['card:' + c + ':' + q.i]));
+      else if (CARDS[c].pick) for (const q of CARDS[c].self ? s.players : foes(s, p.i)) if (target(s, p, c, q)) list.push(...(c === 'dress' ? LOOKS[q.c].map((_, n) => 'card:dress:' + q.i + ':' + n) : c === 'ink' ? DOODLES.map((_, n) => 'card:ink:' + q.i + ':' + n) : ['card:' + c + ':' + q.i]));
     }
     return list;
   }
 
+  // 自己畫的塗鴉不可能列在清單上：格式對，就當成畫現成的第一種來查
+  const can = (s, id) => options(s).includes(id.replace(PEN, '$1:0'));
+
   function act(state, id) {
-    if (!options(state).includes(id)) throw new Error('現在不能這樣做：' + id);
+    if (!can(state, id)) throw new Error('現在不能這樣做：' + id);
     const s = structuredClone(state), a = s.ask, [k, x, y, z] = id.split(':');
     s.events = [];
     rand(s, 2);   // 每個決定都推進亂數，電腦連續出拳才不會一直同一拳
@@ -1201,7 +1298,7 @@
       case 'cast': cast(s, s.players[+x], a.i); land(s); break;
       case 'bribe': charge(s, a.i, SEER, null, 'bribe'); tell(s, s.players[+x], +y, a.i); land(s); break;
       case 'crown': dress(s, s.players[a.to], +x, a.i); s.ask = { i: null, k: 'over' }; ev(s, 'over', {}); break;
-      case 'card': playCard(s, x, y == null ? null : +y, +z); break;
+      case 'card': playCard(s, x, y == null ? null : +y, x === 'ink' ? z : +z); break;
       case 'ult': ult(s, x == null ? null : +x); break;
       case 'pay': charge(s, a.i, a.fee, a.to, 'toll'); rage(s, a.i); finish(s); break;
       case 'treat': { const p = cur(s); p.cards.splice(p.cards.indexOf('treat'), 1); ev(s, 'card', { i: p.i, c: 'treat', to: +x }); aim(s, { c: 'treat', by: p.i, to: +x, toll: a }); } break;
@@ -1209,7 +1306,11 @@
         boast(s); ev(s, 'duel', { a: a.i, b: a.to, t: a.t }); duel(s); break;
       case 'bet': s.duel.bets[a.i] = +x; ev(s, 'bet', { i: a.i, on: +x }); duel(s); break;
       case 'rps': s.duel.pick[a.i] = +x; duel(s); break;
-      case 'stop': s.duel = null; ev(s, 'stop', { i: a.i }); finish(s); break;
+      case 'stop': s.duel = null; ev(s, 'stop', { i: a.i }); prank(s, a.i, a.to); break;
+      case 'name': s.players[a.to].alias = a.names[+x]; ev(s, 'alias', { i: a.to, n: a.names[+x], by: a.i }); finish(s); break;
+      case 'hair': Object.assign(s.players[a.to], { hair: { k: +x, left: HAIR }, dress: null }); ev(s, 'hair', { i: a.to, n: +x, by: a.i }); finish(s); break;
+      case 'poop': s.players[a.to].poop = true; ev(s, 'poop', { i: a.to, on: true, by: a.i }); finish(s); break;
+      case 'ink': ink(s, s.players[a.to], x, a.i); finish(s); break;
       case 'more': s.duel.stage = 2; boast(s); ev(s, 'more', { i: a.i }); duel(s); break;
       case 'nope': s.players[a.i].cards.splice(s.players[a.i].cards.indexOf('nope'), 1); ev(s, 'nope', { i: a.i, by: a.by, c: a.c }); if (s.play.toll) s.ask = s.play.toll; else if (a.c.startsWith('hire')) finish(s); else ask(s); s.play = null; break;
       case 'take': strike(s); break;
@@ -1224,6 +1325,8 @@
   function bonus(s, p, t) {
     let v = s.gifts.includes(t) ? GIFT : 0;
     if (p.bomb != null && s.players.some(q => q.i !== p.i && q.pos === t && !q.stay && q.bomb == null && !is(q, 'mazu'))) v += 400;
+    const met = s.players.filter(q => q.i !== p.i && q.pos === t && !q.stay);   // 帶著窮神就去撞人，沒帶就閃開他
+    if (is(p, 'poor') ? met.some(q => !is(q, 'mazu')) : !is(p, 'mazu') && met.some(q => is(q, 'poor'))) v += is(p, 'poor') ? 800 : -800;
     return v;
   }
   // 停在那格會碰上的：搭檔球、神明、路人
@@ -1233,7 +1336,7 @@
       + ({ dog: ride?.ram ? 0 : -600, cop: ride?.plate ? -600 : 0, beggar: -200, thief: -200, stylist: 300, seer: 300, dealer: 300 }[x] || 0);
   }
   const LIKE = { spot: 300 };
-  const loot = (p, q) => q.allies.length * 200 + (is(q, 'mazu') ? 0 : (cursed(p) ? 400 : 0) + (q.god && !cursed(q) && (!p.god || cursed(p)) ? 400 : 0));   // 停在 q 那格能搶到、丟掉多少
+  const loot = (p, q) => q.allies.length * 200 + (is(q, 'mazu') ? 0 : (cursed(p) && !is(p, 'poor') ? 400 : 0) + (q.god && !cursed(q) && (!p.god || cursed(p) && !is(p, 'poor')) ? 400 : 0));   // 停在 q 那格能搶到、丟掉多少
   function value(s, p, t) {
     const m = s.mounts.find(n => n.t === t), v = bonus(s, p, t) + here(s, p, t) + s.players.filter(q => q.i !== p.i && q.pos === t && !q.stay).reduce((n, q) => n + loot(p, q), 0) + (!p.ride && ['garage', 'stable'].includes(T[t].id) || m && RIDES[m.k].dice > diceOf(p) ? 400 : 0);
     if (kind(t) !== 'lot') return v + (LIKE[kind(t)] || 100);
@@ -1283,6 +1386,7 @@
       case 'jail': return list.includes('bail') && p.cash > a.fee * 2 && chance(.6) ? 'bail' : 'sit';
       case 'greed': return chance(s.lots[a.t].lv > 1 ? .7 : .5) ? 'more' : 'stop';
       case 'nope': return chance(.7) ? 'nope' : 'take';
+      case 'prank': { const k = any([...new Set(list.map(id => id.split(':')[0]))]); return any(list.filter(id => id.startsWith(k))); }
       case 'rps': { const say = s.duel.talk[a.i]; return chance(.4) ? 'rps:' + say : any(list); }   // 放話大約六成是真的
       case 'turn': break;
       default: return any(list);
@@ -1335,7 +1439,7 @@
     const out = (list, c) => { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); };
     switch (e.k) {
       case 'mode': setMode(v, e.id); break;
-      case 'turn': v.turn = e.i; v.round = e.round; v.crush = false; p.bloom = false; if (e.plain) p.dress = null; peel(v, e.i); break;
+      case 'turn': v.turn = e.i; v.round = e.round; v.crush = false; p.bloom = false; if (e.plain) p.dress = null; if (e.neat) p.hair = null; peel(v, e.i); break;
       case 'dice': v.dice = e.d; p.flip = false; if (e.slow) p.slow--; break;
       case 'step': case 'fly': p.pos = e.t; break;
       case 'swap': e.at.forEach((t, i) => { v.players[i].pos = t; }); break;
@@ -1369,7 +1473,14 @@
       case 'ticket': p.free++; break;
       case 'tell': p.omen = OMENS[e.omen][1] ? { k: e.omen, left: STAY } : null; break;
       case 'omen': p.omen = e.left ? { k: e.omen, left: e.left } : null; break;
-      case 'god': v.gods = v.gods.filter(g => g.k !== e.g); v.players.forEach(x => { if (is(x, e.g)) x.god = null; }); p.god = { k: e.g, big: e.big, left: e.left }; break;
+      case 'god': v.gods = v.gods.filter(g => g.k !== e.g); v.players.forEach(x => { if (is(x, e.g)) x.god = null; }); p.god = { k: e.g, big: e.big, left: e.left, ...(e.g === 'poor' && { f: e.f, n: e.n }) }; break;
+      case 'woe': p.god.n = e.n; break;
+      case 'morph': p.god.f = e.f; p.god.n = e.n; break;
+      case 'dump': p.cash += e.amt; v.lots[e.t] = none(); break;
+      case 'alias': p.alias = e.n; break;
+      case 'hair': p.hair = { k: e.n, left: HAIR }; p.dress = null; break;
+      case 'poop': p.poop = e.on; break;
+      case 'ink': p.ink = e.d; break;
       case 'bye': p.god = null; break;
       case 'gods': v.gods = e.at; break;
       case 'folk': v.folk = e.at; break;
@@ -1399,7 +1510,7 @@
       case 'boom': case 'defuse': p.bomb = null; break;
       case 'bounce': if (e.t != null) v.drops[e.t] = null; break;
       case 'ride': p.ride = e.to; if (e.t != null) v.mounts = v.mounts.filter(m => m.t !== e.t); break;
-      case 'dress': p.dress = { k: e.look, left: STAY }; break;
+      case 'dress': p.dress = { k: e.look, left: STAY }; p.hair = null; break;
       case 'detain': Object.assign(p, { stay: { k: e.where, left: e.left }, pos: e.t, ride: null, slow: 0, seal: null, bomb: null }); break;
       case 'stay': p.stay = e.left ? { k: e.where, left: e.left } : null; break;
       case 'free': p.stay = null; break;
@@ -1411,17 +1522,17 @@
   const pic = n => REDO.includes(n) ? n + 2 : n;
   // 遊戲會用到的圖（art/rich/），照用到的先後排。first：第一個畫面就要的；選角畫面先抓這份清單，進場就不會一塊一塊跳出來
   function art(chars = []) {
-    const gods = Object.keys(GODS).flatMap(k => GODS[k].one ? [idol({ k })] : [idol({ k, big: true }), idol({ k })]), folk = Object.keys(FOLKS).map(k => 'npc-' + k), hired = Object.keys(HIRES).filter(k => !HIRES[k].at).map(k => 'npc-' + k), shop = Object.values(SPOTS).flatMap(x => (x.picks || []).map(y => y.art));
-    const fx = ['puff', 'booth', 'booth2', 'camera', 'laugh', 'ambulance', 'van', 'cell', 'bed', 'boom', 'storm', 'sun', 'turtle', 'cone', 'seal', 'bomb', 'rocket', 'hand', 'bill', 'dozer', 'taxi', 'shield', 'magnet', 'bwei0', 'bwei1', 'thread', 'gold', 'envelope', 'poop', 'pot', 'monster', 'robo', 'deed', 'gas', 'gavel', 'tag', 'sticks', 'missile', 'nuke', 'mine', 'clock', 'warp', 'tape', 'mart', 'pact', 'uturn', 'moon', 'key', 'fist', 'meteor', 'alien', 'virus', 'bus'];
+    const gods = Object.keys(GODS).flatMap(k => GODS[k].one ? [idol({ k })] : [idol({ k, big: true }), idol({ k })]).concat(Object.keys(POOR).map(f => idol({ k: 'poor', f }))), folk = Object.keys(FOLKS).map(k => 'npc-' + k), hired = Object.keys(HIRES).filter(k => !HIRES[k].at).map(k => 'npc-' + k), shop = Object.values(SPOTS).flatMap(x => (x.picks || []).map(y => y.art));
+    const fx = ['puff', 'booth', 'booth2', 'camera', 'laugh', 'ambulance', 'van', 'cell', 'bed', 'boom', 'storm', 'sun', 'turtle', 'cone', 'seal', 'bomb', 'rocket', 'hand', 'bill', 'dozer', 'taxi', 'shield', 'magnet', 'bwei0', 'bwei1', 'thread', 'gold', 'envelope', 'poop', 'pot', 'monster', 'robo', 'deed', 'gas', 'gavel', 'tag', 'sticks', 'missile', 'nuke', 'mine', 'clock', 'warp', 'tape', 'mart', 'pact', 'uturn', 'moon', 'key', 'fist', 'meteor', 'alien', 'virus', 'bus', 'star', 'junk', 'pen'];
     const all = new Set([
       'map', ...new Set(M.roads.map(r => r.art)), 'frame', 'plot', 'home1', 'gift', 'dice', 'dice-bowl', ...['cal', 'crown', 'coin1', 'book', 'exit', 'chat', 'mic', 'mic-off', 'sound'].map(n => 'ui-' + n), ...chars.flatMap(c => ['bust-' + c, 'doll-' + c]), ...Object.keys(MODES).map(k => 'mode-' + k), '|', ...new Set(M.land.map(x => 'land-' + x[0])), ...chars.flatMap(c => ['ride-' + c, 'stay-' + c, 'sleep-' + c, 'dozer-' + c]),
       ...T.map(x => x.art || x.kind), ...Array.from({ length: PODS }, (_, k) => 'pod' + k), ...COLLEAGUES.map(c => 'doll-' + c), ...gods, ...folk, ...Object.keys(RIDES).map(k => 'fx-' + k), ...Object.keys(CARDS).map(c => 'card-' + c),
       'home2', 'home3', 'pit', 'bowl', 'versus', ...['vs', 'flame', 'up', 'rock', 'paper', 'scissors'].map(n => 'ui-' + n), ...gods.map(n => n + '2'), ...folk.map(n => n + '2'), ...fx.map(n => 'fx-' + n), ...Array.from({ length: PODS }, (_, k) => 'pod' + k + 'x'),
-      ...['chance', 'fate'].flatMap(k => EVENTS[k].map((_, i) => 'ev-' + k + i)), ...Object.keys(NEWS).map(k => 'ev-' + k), ...hired.flatMap(n => [n, n + '2']), ...chars.flatMap(c => ['doll-' + c + '-x', 'ride-' + c + '-x']), ...shop, ...Object.keys(SPOTS).map(k => 'room-' + k), 'stage', 'ui-confetti']);
+      ...['chance', 'fate'].flatMap(k => EVENTS[k].map((_, i) => 'ev-' + k + i)), ...Object.keys(NEWS).map(k => 'ev-' + k), ...hired.flatMap(n => [n, n + '2']), ...chars.flatMap(c => ['doll-' + c + '-x', 'ride-' + c + '-x', 'doll-' + c + '-h', 'ride-' + c + '-h']), ...shop, ...Object.keys(SPOTS).map(k => 'room-' + k), 'stage', 'ui-confetti', 'poor-dance', 'poor-pose']);
     const list = [...all].map(pic), cut = list.indexOf('|');
     return { first: list.slice(0, cut), rest: list.slice(cut + 1) };
   }
 
-  Q.Party = { MODES, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, HANDS, HOUSE, CARDS, ROLES, GODS, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
-    art, kind, god, idol, replay, create, act, options, cpu, toll, rent, cost, chain, total, rank, mine, best, worth };
+  Q.Party = { MODES, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, HANDS, HOUSE, CARDS, ROLES, GODS, POOR, JUNK, NAMES, HAIRS, DOODLES, HAIR, RENAME, STAR, TICKET, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
+    art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, chain, total, rank, mine, best, worth };
 })(window.Q);

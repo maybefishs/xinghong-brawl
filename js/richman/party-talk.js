@@ -153,7 +153,7 @@
 
     // ===== 畫面 =====
     const box = document.createElement('aside'); box.className = 'pt-talk' + (seats.length > 4 ? ' many' : '');
-    box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i></button>' + (H.online ? '<button type="button" data-talk="mic"></button>' : '') + '</div>' +
+    box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i></button>' + '<button type="button" data-talk="mic"></button></div>' +
       '<p class="pt-talk-note" aria-live="polite"></p>' +
       '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
       '<form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol></section>';
@@ -176,7 +176,7 @@
       for (const b of box.querySelectorAll('[data-talk=chat]')) b.setAttribute('aria-expanded', !panel.hidden);
       for (const k of ['table', 'hall']) $('[data-talk=' + k + ']')?.classList.toggle('on', tab === k);
       const m = $('[data-talk=mic]'), d = $('[data-talk=deaf]');
-      if (m) { m.innerHTML = ui.img(mic ? 'mic' : 'mic-off'); m.className = mic ? live.has(ME) ? 'on live' : 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
+      if (m) { m.innerHTML = ui.img(mic ? 'mic' : 'mic-off'); m.className = mic ? live.has(ME) ? 'on live' : 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
       if (d) { d.innerHTML = ui.img('sound'); d.className = deaf ? 'off' : ''; d.setAttribute('aria-label', deaf ? '打開大家的聲音' : '關掉大家的聲音'); d.setAttribute('aria-pressed', deaf); }
       const named = table || W.Q?.store?.get('qsj.nick');
       input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';
@@ -187,7 +187,7 @@
       const k = e.target.closest('[data-talk]')?.dataset.talk;
       if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) input.blur(); else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
       if (k === 'table' || k === 'hall') { tab = k; copy(); }
-      if (k === 'mic') { if (mic) { stop(); note('麥克風關了'); } else start(); }
+      if (k === 'mic') { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); }
       if (k === 'deaf') { deaf = !deaf; for (const i in ears) ears[i].el.muted = deaf; note(deaf ? '聽不到大家說話了' : '聽得到大家說話了'); }
       if (k) show();
     });
