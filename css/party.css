@@ -82,54 +82,65 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* ===== 地圖 ===== */
 .pt-view{position:absolute;inset:0;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;background:#0d3a36}
 .pt-view::-webkit-scrollbar{display:none}
-.pt-view.full{display:grid;place-items:center;overflow:hidden;background:repeating-linear-gradient(135deg,#0f4543 0 16px,#0d3a3a 16px 32px)}
-.pt-world{position:relative;isolation:isolate;width:1760px;height:1640px;overflow:hidden;background:url('../art/rich/iso.webp') 0 0/1760px 1320px no-repeat #2f7d43}
-.pt-world:after{content:"";position:absolute;left:0;right:0;top:1320px;height:320px;background:linear-gradient(#0d3a3600,#0d3a36),url('../art/rich/iso.webp') 0 100%/1760px 1320px;transform:scaleY(-1)}
-.pt-world:after{background:linear-gradient(#0d3a36,#0d3a3600),url('../art/rich/iso.webp') 0 100%/1760px 1320px}
-.pt-view.full .pt-world{height:1320px;box-shadow:0 0 0 16px var(--gold),0 0 0 32px var(--red),0 0 0 40px var(--gold)}
+.pt-view.full{display:grid;place-items:center;justify-items:safe center;overflow:auto hidden;background:repeating-linear-gradient(135deg,#0f4543 0 16px,#0d3a3a 16px 32px)}
+.pt-world{position:relative;isolation:isolate;width:5760px;height:4720px;overflow:hidden;background:url('../art/rich/map.webp') 0 0/5760px 4320px no-repeat #2f7d43}
+.pt-world:after{content:"";position:absolute;left:0;right:0;top:4320px;height:400px;background:linear-gradient(#0d3a36,#0d3a3600),url('../art/rich/map.webp') 0 100%/5760px 4320px;transform:scaleY(-1)}
+.pt-view.full .pt-world{width:4800px;height:3120px;background-position:-592px -544px;box-shadow:0 0 0 32px var(--gold),0 0 0 64px var(--red),0 0 0 80px var(--gold)}
 .pt-view.full .pt-world:after{display:none}
 /* 棋盤：斜 45 度。地磚躺在 .pt-floor 裡，一個矩陣一次壓平；房子、人物直接立在畫面座標上，用 z-index 排前後。數字要跟 party-ui.js 一致。 */
-.pt-floor{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:matrix(1,.625,-1,.625,1104,280)}
-.pt-stands,.pt-tokens{position:absolute;inset:0;pointer-events:none}
-.pt .tile{--side:#b98f4e;position:absolute;width:60px;height:60px;min-height:0;padding:0;border-radius:8px;transform:none;background:#fffbe6;box-shadow:1px 1px var(--side),2px 2px var(--side),3px 3px var(--side),4px 4px var(--side),5px 5px var(--side),6px 6px var(--side),inset 0 0 0 2px #fff}
-.pt .tile.pt-lot{background:linear-gradient(135deg,#fffdf0,#f3e6bd);border:8px solid var(--zone);--side:color-mix(in srgb,var(--zone),black 32%)}
-.pt .tile.owned{background:var(--player);border-color:color-mix(in srgb,var(--player),white 32%);--side:color-mix(in srgb,var(--player),black 40%)}
-.pt .tile.pt-spot{background:linear-gradient(135deg,#ffe788,#ffbe2e);--side:#a9690e}
-.pt .tile.pt-start{background:linear-gradient(135deg,#ff6a5c,#c3202c);--side:#7a0f18}
-.pt .tile.pt-chance{background:linear-gradient(135deg,#ffc56a,#ef8a17);--side:#9a4f00}
-.pt .tile.pt-fate{background:linear-gradient(135deg,#b98cf0,#7b48c4);--side:#472579}
-.pt .tile.pt-card{background:linear-gradient(135deg,#7cc0ff,#2478d4);--side:#0f4684}
+.pt-floor{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:matrix(1,.625,-1,.625,3168,528)}
+.pt-roads{position:absolute;left:0;top:0;width:5760px;height:4320px;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pt-stands,.pt-tokens,.pt-land{position:absolute;inset:0;pointer-events:none}
+/* 地景：田貼在地上（在地磚下面），樹、風車、橋立著跟房子一起排前後 */
+.pt-land img{position:absolute;height:auto;transform:translate(-50%,-86%)}
+.pt-land .field{transform:translate(-50%,-50%)}
+/* 每一格都是同一種石板。顏色只代表一件事：這是誰的。金框是店家，停下來就進去 */
+.pt .tile{--side:#b8955c;position:absolute;width:104px;height:104px;min-height:0;padding:0;border-radius:8px;transform:none;background:#fff1cc;box-shadow:1px 1px var(--side),2px 2px var(--side),3px 3px var(--side),4px 4px var(--side),5px 5px var(--side),6px 6px var(--side),7px 7px var(--side),8px 8px var(--side),inset 0 0 0 4px #fffcf0,inset 0 0 0 8px #ecd29a}
+.pt .tile.pt-spot{box-shadow:1px 1px #8f5d0c,2px 2px #8f5d0c,3px 3px #8f5d0c,4px 4px #8f5d0c,5px 5px #8f5d0c,6px 6px #8f5d0c,7px 7px #8f5d0c,8px 8px #8f5d0c,inset 0 0 0 12px #f7b526}
+.pt .tile.owned{--side:color-mix(in srgb,var(--player),black 40%);background:var(--player)}
 .pt .tile.wrapped{background:repeating-linear-gradient(135deg,var(--player) 0 8px,var(--film) 8px 16px)}
+/* 可以蓋房子的地：路邊圍起來的一塊，邊框是同一條線的顏色；有主人就換成主人的顏色 */
+.pt .tile>i{position:absolute;width:128px;height:128px;border-radius:8px;background:#e6d3a0;border:12px solid var(--zone);box-shadow:0 0 0 4px #fff,4px 4px 0 4px #0003}
+.pt .tile.owned>i{border-color:var(--player);background:color-mix(in srgb,var(--player),white 56%)}
 .pt .tile.here{outline:4px solid white}
-.pt .tile.aim{outline:4px solid #fff34d;animation:pt-aim .8s ease-in-out infinite alternate}
-.pt .tile.picked{outline:8px solid #ff5a1f}
+.pt .tile.aim,.pt .tile.aim>i{outline:8px solid #fff34d;animation:pt-aim .8s ease-in-out infinite alternate}
+.pt .tile.picked,.pt .tile.picked>i{outline:8px solid #ff5a1f}
 @keyframes pt-aim{to{filter:brightness(1.28)}}
 .pt-stand,.pt-chip,.pt-prop{position:absolute;transform:translate(-50%,-100%)}
 .pt-stand.pt-lot,.pt-stand.pt-spot,.pt-stand.pt-start{pointer-events:auto;cursor:pointer}
-.pt-build{display:block;width:112px;height:auto}
-.pt-spot .pt-build{width:144px}
-.pt-start .pt-build,.pt-build.b-buddha{width:168px}
-.pt-build.b-lighthouse{width:120px}
-.pt-chance .pt-build,.pt-fate .pt-build,.pt-card .pt-build{width:48px;animation:pt-bob 1.2s ease-in-out infinite alternate}
-.pt-fate .pt-build{width:32px}
+.pt-build{display:block;width:200px;height:auto}
+.pt-build.b-plot{width:184px}
+.pt-mark{position:absolute;left:50%;bottom:32px;width:136px;height:auto;transform:translateX(-50%)}
+.pt-names{display:none;position:absolute;left:0;top:0;z-index:2000}
+.pt-names>b{position:absolute;transform:translate(-50%,-50%);padding:0 calc(4px*var(--k));border-radius:calc(4px*var(--k));background:var(--zone);color:#fff;font-size:calc(12px*var(--k));line-height:calc(16px*var(--k));white-space:nowrap}
+.pt-view.full .pt-names{display:block}
+.pt-view.full .pt-world>*{translate:-592px -544px}
+.pt-spot .pt-build{width:272px}
+.pt-start .pt-build,.pt-build.b-buddha{width:304px}
+.pt-build.b-lighthouse{width:216px}
+.pt-chance .pt-build,.pt-fate .pt-build,.pt-card .pt-build{width:64px;animation:pt-bob 1.2s ease-in-out infinite alternate}
+.pt-fate .pt-build{width:44px}
+.pt-sign{position:absolute;right:-8px;top:-8px;width:64px;height:64px;object-fit:contain}
+.pt-tape{position:absolute;left:8px;right:8px;bottom:24px;width:calc(100% - 16px);height:auto}
 .pt-stand.pop{animation:pt-pop .48s ease-out}
 .pt-stand.pop{transform-origin:50% 100%}
 @keyframes pt-pop{0%{transform:translate(-50%,-100%) scale(.4,.2)}50%{transform:translate(-50%,-100%) scale(1.12,1.28)}}
-.pt-chip{z-index:400;transform:translate(-50%,-50%);display:grid;justify-items:center;padding:0 4px;border-radius:8px;font-size:12px;line-height:16px;white-space:nowrap;color:white;background:var(--zone,#7a3b0c);box-shadow:0 0 0 2px white,0 4px 4px #0004;pointer-events:auto;cursor:pointer}
-.pt-chip b{font-size:12px;line-height:16px}
-.pt-chip i{font-style:normal;line-height:16px;margin:0 -4px;padding:0 4px;justify-self:stretch;text-align:center;color:#3a2a08;background:#fff6d6;border-radius:0 0 8px 8px}
-.pt-chip.pt-start{background:#a5101a}
-.pt-chip.owned{background:var(--player)}
-.pt-chip.hot2 i{background:#ffce46;color:#7a1408}
+.pt-chip{z-index:400;transform:translate(-50%,-50%);padding:0 8px;border-radius:12px;font-size:20px;line-height:24px;white-space:nowrap;color:white;background:var(--player);box-shadow:0 0 0 2px white,0 4px 4px #0004;pointer-events:auto;cursor:pointer}
+.pt-chip.hot2{background:#ffce46;color:#7a1408;box-shadow:0 0 0 4px var(--player),0 4px 4px #0004}
 .pt-chip.wrapped{box-shadow:0 0 0 4px var(--film)}
 .pt-chip.aim{box-shadow:0 0 0 4px #ffb717}
 .pt-prop .pt-gift{display:block;width:64px;height:72px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
 @keyframes pt-bob{to{transform:translateY(-8px)}}
-.pt-drop{display:block;width:56px;height:40px;object-fit:contain}
+.pt-drop{display:block;width:72px;height:56px;object-fit:contain}
 /* 棋子 */
 .pt-token,.pt-roam,.pt-float{position:absolute;transform:translate(-50%,-100%)}
-.pt-token,.pt-roam{transition:left .28s linear,top .28s linear}
-.pt-token{width:104px;height:104px}
+.pt-token,.pt-roam{transition:left .36s linear,top .36s linear}
+.pt-token{width:104px;height:104px;pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pt-token img,.pt-roam img{-webkit-user-drag:none;pointer-events:none}
+.pt-token.pack{scale:.88}
+.pt-token.tight{scale:.76}
+/* 腳下只掛名字，其他長按看 */
+.pt-tag{position:absolute;z-index:3;left:50%;top:calc(100% - 4px);transform:translateX(-50%);padding:0 8px;border-radius:12px;background:var(--player);color:#fff;font-size:20px;line-height:24px;white-space:nowrap;box-shadow:0 0 0 2px #fff,0 4px 4px #0004}
 .pt-token:before{content:"";position:absolute;z-index:-2;left:24px;right:24px;bottom:-8px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--player),transparent 24%);box-shadow:0 0 0 2px white}
 .pt-token.on:before{animation:pt-aim .6s ease-in-out infinite alternate}
 .pt-token.on .pt-body:not(.walk){animation:pt-idle var(--idle) ease-in-out infinite alternate;transform-origin:50% 96%}
@@ -151,11 +162,18 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-turtle{position:absolute;z-index:-1;left:4px;bottom:-24px;width:96px;height:64px;object-fit:contain}
 .pt-token.ride .pt-body{top:-16px}
 .pt-seal{position:absolute;left:36px;top:4px;width:32px;height:48px;object-fit:contain}
-.pt-bomb{position:absolute;left:-12px;top:-28px;width:48px;height:48px;animation:pt-beat .32s ease-in-out infinite alternate}
+.pt-moon{position:absolute;left:24px;top:-24px;width:56px;height:56px;object-fit:contain}
+.pt-flip{position:absolute;left:-28px;top:32px;width:40px;height:40px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
+.pt-bomb{position:absolute;left:-12px;top:-28px;width:56px;height:56px;animation:pt-beat .32s ease-in-out infinite alternate}
 .pt-bomb img{width:100%;height:100%;object-fit:contain}
 .pt-bomb b{position:absolute;right:-4px;bottom:-4px;width:24px;border-radius:12px;background:#c2160c;color:#fff;font-size:16px;line-height:24px;text-align:center}
 /* 大神大一號；車子停在腳下，往左走就翻過來；吉凶是頭上一朵雲；住院坐牢擋在人前面 */
 .pt-token>.pt-idol.big{width:88px;height:88px;right:-52px;top:-40px}
+/* 坐牢、住院：人和籠子、病床是同一張圖，比站著大一圈 */
+.pt-body.pt-stay{inset:auto;left:-24px;bottom:-16px;width:152px;height:152px}
+.pt-body.pt-nap{inset:auto;left:-20px;bottom:-24px;width:144px;height:144px}
+.pt-token.in>.pt-tag{top:calc(100% + 8px)}
+.pt-token.drive>.pt-tag{top:calc(100% + 12px)}
 /* 騎乘：人和坐騎是同一張圖，比站著大一圈；只有貢丸在腳下自己滾 */
 .pt-body.sit{inset:auto;left:-20px;bottom:-24px;width:144px;height:144px}
 .pt-token.drive>.pt-tail{right:96px}
@@ -167,36 +185,32 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-token.on-ufo>.pt-body{animation:pt-hover .8s ease-in-out infinite alternate}
 @keyframes pt-hover{to{transform:translateY(-8px)}}
 .pt-token.go>.pt-ride{animation:pt-wheel .4s linear infinite}
-.pt-token.go:is(.on-ball,.on-scooter,.on-car)>.pt-body{animation:pt-hop .16s ease-in-out infinite alternate}
+.pt-token.go:is(.on-ball,.on-scooter,.on-car,.on-dozer)>.pt-body{animation:pt-hop .16s ease-in-out infinite alternate}
 .pt-token.go.on-boar>.pt-body{animation:pt-gallop .16s ease-in-out infinite alternate;transform-origin:50% 100%}
 @keyframes pt-wheel{to{rotate:360deg}}
 @keyframes pt-gallop{from{transform:rotate(-4deg)}to{transform:rotate(4deg) translateY(-8px)}}
 .pt-omen{position:absolute;left:calc(28px + var(--dx,0px));top:calc(-40px + var(--dy,0px));width:48px;height:48px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
-.pt-cuffs{position:absolute;left:28px;top:52px;width:48px;height:48px;object-fit:contain}
 .pt-zzz{position:absolute;left:64px;top:-24px;font-size:24px;line-height:32px;font-style:normal;color:#fff;text-shadow:0 0 4px #1b3f8f,0 0 4px #1b3f8f,0 0 8px #1b3f8f;animation:pt-bob .8s ease-in-out infinite alternate}
-.pt-jail{position:absolute;left:-12px;top:-16px;width:128px;height:136px;object-fit:contain}
-.pt-hospital{position:absolute;z-index:-1;left:-16px;bottom:-24px;width:136px;height:120px;object-fit:contain}
 .pt-body.worn.walk{animation:pt-waddle .32s ease-in-out infinite alternate}
 @keyframes pt-waddle{from{transform:rotate(-8deg)}to{transform:rotate(8deg) translateY(-4px)}}
 .pt-token.away{opacity:0}
 .pt-token.burnt .pt-body{filter:brightness(.24) saturate(.2)}
 /* 地圖上等人撿的同事和神明 */
-.pt-roam{display:grid;justify-items:center;animation:pt-land .4s var(--ease)}
-.pt-roam>.pt-doll,.pt-roam>img{width:72px;height:72px;object-fit:contain;animation:pt-bob .8s ease-in-out infinite alternate}
-.pt-roam>.pt-idol.big{width:96px;height:96px}
+.pt-roam{display:grid;justify-items:center;pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:pt-land .4s var(--ease)}
+.pt-roam>.pt-doll,.pt-roam>img{width:80px;height:80px;object-fit:contain;animation:pt-bob .8s ease-in-out infinite alternate}
+.pt-roam>.pt-idol.big{width:104px;height:104px}
 .pt-roam:before{content:"";position:absolute;left:8px;right:8px;bottom:20px;height:32px;border-radius:50%;background:#ffffffb3;box-shadow:0 0 0 4px #2fb4d8}
 .pt-roam.good:before{background:#fff3a6cc;box-shadow:0 0 0 4px #ffb717}
 .pt-roam.foe:before{background:#ffc9bab3;box-shadow:0 0 0 4px #c2321c}
 .pt-roam.fun:before{background:#ffd0ecb3;box-shadow:0 0 0 4px #d6338f}
 .pt-roam.bad:before{background:#c4a6ffb3;box-shadow:0 0 0 4px #7b48c4}
 .pt-roam>*{position:relative}
-.pt-roam b{margin-top:-4px;padding:0 8px;border-radius:12px;background:#0b6e86;color:#fff;font-size:12px;line-height:16px;text-align:center;white-space:nowrap;box-shadow:0 0 0 1px #fff}
-.pt-roam small{display:block;font-size:12px;line-height:16px;color:#ffe9a0}
-.pt-roam.good b{background:#b9560a}
-.pt-roam.foe b{background:#9c2412}
-.pt-roam.fun b{background:#a8196b}
-.pt-roam.bad b{background:#5b2a9d}
-.pt-view.full .pt-roam b{display:none}
+.pt-roam .pt-tag{position:relative;left:auto;top:auto;transform:none;margin-top:-4px;background:#0b6e86}
+.pt-roam.good .pt-tag{background:#b9560a}
+.pt-roam.foe .pt-tag{background:#9c2412}
+.pt-roam.fun .pt-tag{background:#a8196b}
+.pt-roam.bad .pt-tag{background:#5b2a9d}
+.pt-view.full .pt-tag{display:none}
 @keyframes pt-land{from{transform:translate(-50%,-240%);opacity:0}}
 .pt-float{z-index:900!important;font-size:20px;white-space:nowrap;z-index:9;animation:pt-rise 1s ease-out forwards;text-shadow:0 0 4px white,0 0 4px white,0 0 4px white}
 .pt-float.good{color:#0a7a3d}
@@ -241,22 +255,16 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-on .pt-keys .pt-mini{width:72px;padding:0 4px}
 .pt-mini svg{display:block;width:100%}
 
-/* 骰子：從右下丟進來，在人物上方停一下就收走，不擋地圖 */
-.pt-dice{position:absolute;z-index:9;left:0;right:0;top:28%;display:flex;justify-content:center;gap:72px;pointer-events:none;perspective:480px}
-.pt-dice:has(:nth-child(4)){scale:.8}
-.pt-cube{position:relative;width:40px;height:40px;transform-style:preserve-3d;animation:pt-throw 1.8s cubic-bezier(.3,.8,.4,1) forwards}
-.pt-cube+.pt-cube{animation-duration:1.88s}
-.pt-cube>b{position:absolute;inset:0;backface-visibility:hidden;border-radius:8px;padding:4px;display:grid;grid-template-columns:repeat(3,1fr);place-items:center;background:linear-gradient(135deg,#fff,#e6dcc4);box-shadow:inset 0 0 0 1px #c9b98f}
-.pt-cube>b:nth-child(1){transform:translateZ(20px)}
-.pt-cube>b:nth-child(2){transform:rotateY(180deg) translateZ(20px)}
-.pt-cube>b:nth-child(3){transform:rotateX(90deg) translateZ(20px)}
-.pt-cube>b:nth-child(4){transform:rotateX(-90deg) translateZ(20px)}
-.pt-cube>b:nth-child(5){transform:rotateY(90deg) translateZ(20px);filter:brightness(.88)}
-.pt-cube>b:nth-child(6){transform:rotateY(-90deg) translateZ(20px)}
-.pt-cube i{width:8px;height:8px;border-radius:50%}
-.pt-cube i.dot{background:#1d2433}
-.pt-cube i.dot.red{background:#d3202c}
-@keyframes pt-throw{0%{transform:translate(160px,400px) scale(2) rotateX(720deg) rotateY(540deg)}32%{transform:translateY(-24px) scale(2) rotateX(180deg) rotateY(120deg)}44%,90%{transform:scale(2) rotateX(-24deg) rotateY(-24deg)}to{transform:scale(0) rotateX(-24deg) rotateY(-24deg)}}   /* 不能用 opacity 淡出：方塊會被壓平，看到的變成背面的點數 */
+/* 骰子：從右下丟進公雞碗，繞兩圈停下來，總點數跳出來。放在畫面上方三分之一，不蓋住正在走的人 */
+.pt-dice{position:absolute;z-index:9;left:50%;top:16%;width:264px;height:200px;margin-left:-132px;pointer-events:none;opacity:0;transform:translateY(-24px) scale(.8);transition:opacity .16s,transform .24s var(--ease)}
+.pt-dice.on{opacity:1;transform:none}
+.pt-bowl{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 16px 12px #0007)}
+.pt-dice>div{position:absolute;left:50%;top:40%}
+.pt-dice i{position:absolute;width:80px;height:80px;margin:-40px;background:url('../art/rich/dice.webp') 0 0/600% 300%;filter:drop-shadow(0 4px 4px #0006)}
+.pt-dice b{--o:var(--deep);position:absolute;left:0;right:0;bottom:-8px;text-align:center;font-size:40px;line-height:48px;color:#fff34d;text-shadow:0 2px var(--o),0 -2px var(--o),2px 0 var(--o),-2px 0 var(--o),2px 2px var(--o),-2px 2px var(--o),2px -2px var(--o),-2px -2px var(--o),0 4px var(--o);transform:scale(0)}
+.pt-dice.done b{transform:none;transition:transform .24s var(--ease)}
+.pt-dice.done:before{content:"";position:absolute;left:50%;top:40%;width:264px;height:264px;margin:-132px;border-radius:50%;background:repeating-conic-gradient(#fff3a6 0 10deg,#0000 10deg 30deg);mask:radial-gradient(#0000 32%,#000 36%,#0000 70%);-webkit-mask:radial-gradient(#0000 32%,#000 36%,#0000 70%);animation:pt-spark .56s ease-out forwards}
+@keyframes pt-spark{from{transform:scale(.4);opacity:1}to{transform:scale(1.24) rotate(24deg);opacity:0}}
 
 /* ===== 下方操作區：大招、手牌、擲骰子 ===== */
 .pt-deck{position:absolute;z-index:12;left:var(--l);right:var(--r);bottom:var(--b);pointer-events:none}
@@ -277,22 +285,31 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-flame{position:absolute;left:-24px;top:-32px;width:104px;height:104px;max-width:none;object-fit:contain;z-index:-2;animation:pt-flame .4s ease-in-out infinite alternate}
 @keyframes pt-flame{to{transform:scale(1.08) rotate(6deg)}}
 .pt-buffs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.pt-on .pt-buffs button{display:flex;align-items:center;gap:4px;min-height:40px;padding:0 12px 0 4px;border-radius:20px;background:#0b6e86;box-shadow:0 0 0 2px #fff,0 4px 4px #0004;color:#fff;font-size:16px;line-height:20px;text-align:left}
+.pt-on .pt-buffs button{position:relative;display:block;width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:#0b6e86;box-shadow:0 0 0 2px #fff,0 4px 4px #0004}
+.pt-buffs button:after{content:"";position:absolute;inset:-4px}
 .pt-on .pt-buffs .good{background:#b9560a;box-shadow:0 0 0 2px var(--gold),0 4px 4px #0004}
 .pt-on .pt-buffs .bad{background:#5b2a9d}
-.pt-buffs img,.pt-buffs .pt-doll{width:36px;height:36px;object-fit:contain}
-.pt-buffs small{font-size:12px;line-height:16px}
+.pt-buffs img,.pt-buffs .pt-doll,.pt-buffs .pt-bust{width:32px;height:32px;object-fit:contain;border-radius:50%}
+.pt-buffs i{position:absolute;right:-4px;bottom:-4px;min-width:16px;padding:0 4px;border-radius:8px;background:#fff;color:var(--brown);font-size:12px;line-height:16px;font-style:normal;text-align:center}
 .pt-hand{position:relative;z-index:1;flex:1;display:flex;gap:8px;align-items:end}
-.pt-on .pt-hand button{width:52px;min-height:0;padding:0;border-radius:8px;background:none;box-shadow:none;transition:transform .12s;filter:brightness(.72) saturate(.72)}
+.pt-on .pt-hand button{flex:0 1 52px;width:52px;min-width:0;min-height:0;padding:0;border-radius:8px;background:none;box-shadow:none;transition:transform .12s;filter:brightness(.72) saturate(.72)}
 .pt-on .pt-hand button.can{filter:none}
 .pt-on .pt-hand button:active{transform:translateY(-16px) scale(1.12)}
 .pt-card-face{display:block;border-radius:8px;overflow:hidden;background:linear-gradient(#fffdf4,#ffe2a0);box-shadow:0 0 0 1px #fff,0 0 0 2px #19a4b8,0 4px 8px #0005;text-align:center}
+.pt-hand .pt-card-face{width:52px}
 .pt-card-face img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .pt-card-face b{display:block;font-size:12px;line-height:20px;white-space:nowrap;color:var(--brown)}
 .pt-card-face.mid{float:left;width:88px;margin:4px 16px 8px 4px;transform:rotate(-4deg)}
-.pt-on .pt-gobtn{position:relative;flex:none;width:96px;height:96px;min-height:0;padding:0;background:none;box-shadow:none;border-radius:50%}
-.pt-gobtn img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0008);animation:pt-beat .8s ease-in-out infinite alternate}
-.pt-gobtn span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:0;font-size:20px;line-height:24px;color:#fff34d;text-shadow:var(--ol)}
+/* 右下角：公雞碗，有坐騎時上面多一排選幾顆 */
+.pt-throw{flex:none;display:grid;justify-items:center;gap:4px;margin-left:auto}
+.pt-count{display:flex;gap:4px;pointer-events:auto}
+.pt-on .pt-count button{min-width:48px;min-height:44px;padding:4px 8px;border-radius:12px;opacity:.88}
+.pt-on .pt-count .on{--c1:#ffe680;--c2:#ffab1f;--c3:#a5500b;opacity:1}
+.pt-on .pt-gobtn{position:relative;width:104px;height:88px;min-height:0;padding:0;background:none;box-shadow:none;border-radius:50%}
+.pt-gobtn img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0008)}
+.pt-gobtn i{position:absolute;left:20%;top:-4%;width:40%;aspect-ratio:1;background:url('../art/rich/dice.webp') 80% 0/600% 300%;animation:pt-bob .4s ease-in-out infinite alternate}
+.pt-gobtn i+i{left:46%;top:4%;background-position:0 0;animation-delay:.2s}
+.pt-gobtn span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:-4px;font-size:20px;line-height:24px;color:#fff34d;text-shadow:var(--ol)}
 .pt-on .pt-gobtn:active:not(:disabled){transform:translateY(4px) scale(.96);box-shadow:none}
 .pt-on .pt-skip{display:block;min-height:44px;margin-left:auto;padding:8px 20px;border-radius:24px;background:#06211fb3;box-shadow:0 0 0 1px #fff6;color:#fff;font-size:16px;line-height:24px}
 
@@ -317,6 +334,29 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-row:has(.pt-who){margin-top:28px}
 .pt-fists button{padding:8px 4px}
 .pt-fists img{display:block;height:72px;width:100%;object-fit:contain;margin-top:-16px}
+
+/* ===== 進店：整個畫面是店裡，老闆在左邊三分之一，右邊（直式在下面）是他的東西 ===== */
+.pt-room{position:absolute;inset:0;z-index:11;overflow:hidden;visibility:hidden;opacity:0;transition:opacity .16s;background:#17110d 14% 0/auto 62% no-repeat}
+.pt-room.on{visibility:visible;opacity:1}
+.pt-room:before{content:"";position:absolute;inset:0;background:linear-gradient(#17110d00 40%,#17110d 62%)}
+.pt-host{position:absolute;left:48%;right:16px;top:calc(var(--t) + 16px);display:grid;justify-items:start;gap:8px}
+.pt-host q{position:relative;quotes:none;padding:12px 16px;border-radius:16px;background:#fff;color:var(--brown);box-shadow:0 0 0 4px var(--brown);font-size:20px;line-height:28px;text-wrap:balance;animation:pt-pop2 .24s .16s var(--ease) backwards}
+.pt-host q:after{content:"";position:absolute;left:-16px;top:24px;border:8px solid #0000;border-right-color:var(--brown)}
+.pt-host b{padding:0 16px;border-radius:16px;background:var(--red);color:#fff;box-shadow:0 0 0 2px var(--gold);font-size:16px;line-height:32px}
+.pt-room .pt-panel{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);max-height:calc(100% - var(--t) - var(--b) - 160px)}
+.pt-room h2{display:flex;align-items:center;justify-content:space-between;font-size:24px;line-height:32px;letter-spacing:0;color:var(--red)}
+.pt-room h2 small{display:flex;align-items:center;gap:4px;font-size:16px;line-height:24px;color:var(--brown)}
+.pt-room h2 img{width:24px;height:24px}
+.pt-room p{margin:4px 0;font-size:16px;line-height:24px}
+.pt-goods{display:grid;gap:8px;margin-top:8px}
+.pt-goods button{display:flex;align-items:center;gap:12px;padding:4px 12px 4px 8px;text-align:left}
+.pt-goods img{flex:none;width:56px;height:56px;object-fit:contain}
+.pt-goods img.card{border-radius:8px}
+.pt-goods span{flex:1;min-width:0}
+.pt-goods b{display:block;font-size:20px;line-height:24px;color:var(--red)}
+.pt-goods em{flex:none;padding:0 12px;border-radius:12px;background:var(--red);color:#fff;font-style:normal;font-size:16px;line-height:32px}
+.pt-goods button:disabled{filter:grayscale(.8);opacity:.64}
+.pt-on .pt-pass{flex:0 0 88px;padding:4px}
 
 /* ===== 對決 ===== */
 .pt-arena{position:absolute;inset:0;z-index:11;overflow:hidden;visibility:hidden;opacity:0;transition:opacity .16s;background:url('../art/rich/versus.webp') center/cover}
@@ -460,12 +500,6 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-row .pt-slip b{font-size:20px;line-height:28px;letter-spacing:0;color:var(--c)}
 .pt-flash{position:absolute;inset:0;background:#fff;animation:pt-flash .4s ease-out forwards}
 @keyframes pt-flash{from{opacity:.92}to{opacity:0}}
-.pt-hires{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
-.pt-hires button{display:flex;align-items:center;gap:4px;padding:4px 8px 4px 0;text-align:left}
-.pt-hires button:disabled{filter:grayscale(1);opacity:.56}
-.pt-hires img{width:64px;height:72px;object-fit:contain;flex:none}
-.pt-hires b{display:block;font-size:16px;line-height:24px;color:var(--red)}
-.pt-hires small{display:block}
 .pt-looks button{padding:4px 4px 8px}
 .pt-looks .pt-doll{width:104px;max-width:100%;margin:0 auto}
 .pt-looks span:last-child{display:block}
@@ -481,6 +515,9 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-gods div{display:grid;justify-items:center;align-content:start;padding:8px 4px;border-radius:16px;background:#ffe9ae;text-align:center}
 .pt-gods .bad{background:#e6daff}
 .pt-gods img{width:72px;height:72px;object-fit:contain}
+.pt-gods img.card{border-radius:12px}
+.pt-who1{display:grid;justify-items:center}
+.pt-who1>*{width:144px;height:144px;object-fit:contain}
 .pt-gods b{font-size:16px;line-height:24px;color:var(--red)}
 .pt-gods .bad b{color:#5b2a9d}
 .pt-gods small{font-size:12px;line-height:16px;text-wrap:balance}
@@ -492,6 +529,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 說明、點格子 */
 .pt-on dialog{width:min(480px,100% - 16px);max-height:88dvh;padding:0;border-radius:0;box-shadow:none;overflow:auto;color:var(--brown)}
 .pt-on dialog::backdrop{background:#061e22b3}
+.pt-on dialog>q{display:block;padding:4px 16px;border-radius:16px;background:#fff;color:#0f6a66;font-size:20px;line-height:28px;text-align:center}
 .pt-on dialog h2{font-size:24px;line-height:32px;color:var(--red)}
 .pt-on dialog header button{min-height:48px;padding:8px 16px}
 .pt-photo{margin:8px 0;padding:8px;border-radius:16px;background:repeating-conic-gradient(#ffdf8a 0 15deg,#ffcf5a 0 30deg)}
@@ -526,10 +564,16 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-main{gap:16px}
 .pt-on .pt-ult{width:72px;height:72px}
 .pt-flame{left:-32px;top:-40px;width:136px;height:136px}
-.pt-on .pt-hand button{width:72px}
+.pt-on .pt-hand button,.pt-hand .pt-card-face{width:72px;flex-basis:72px}
+.pt-dice{left:66%;top:16%}
+.pt-room{background-size:cover;background-position:0 40%}
+.pt-room:before{background:linear-gradient(90deg,#17110d00 48%,#17110dcc)}
+.pt-host{left:36%;right:calc(max(38.2%,416px) + 40px);top:16%}
+.pt-room:is([data-room=shop],[data-room=clinic]) .pt-host{left:44%}
+.pt-room .pt-panel{left:auto;right:var(--r);top:0;bottom:0;height:fit-content;max-height:none;margin:auto 0;width:max(38.2%,416px)}
 .pt-on .pt-hand button:hover{transform:translateY(-8px)}
 .pt-hand .pt-card-face b{font-size:16px;line-height:24px}
-.pt-on .pt-gobtn{width:120px;height:120px}
+.pt-on .pt-gobtn{width:144px;height:120px}
 .pt-gobtn span{font-size:24px;line-height:32px}
 .pt-panel{width:min(480px,100%)}
 .pt-arena>div[class^=pt-side]{width:min(30%,48vh)}
@@ -570,9 +614,18 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-say .pt-bust{width:48px}
 .pt-on .pt-ult{width:56px;height:56px}
 .pt-flame{left:-24px;top:-32px;width:104px;height:104px}
-.pt-on .pt-hand button{width:52px}
+.pt-on .pt-hand button,.pt-hand .pt-card-face{width:52px;flex-basis:52px}
+.pt-dice{top:16%;width:216px;height:164px;margin-left:-108px}
+.pt-dice i{width:68px;height:68px;margin:-34px}
+.pt-host q{font-size:16px;line-height:24px}
+.pt-goods{gap:4px;margin-top:4px}
+.pt-on .pt-goods button{min-height:56px;padding:0 12px 0 8px}
+.pt-goods img{width:48px;height:48px}
+.pt-goods b{font-size:16px;line-height:20px}
+.pt-room h2{font-size:20px;line-height:24px}
+.pt-on .pt-room .pt-row button:last-child:first-child{min-height:44px}
 .pt-hand .pt-card-face b{font-size:12px;line-height:20px}
-.pt-on .pt-gobtn{width:96px;height:96px}
+.pt-on .pt-gobtn{width:112px;height:88px}
 .pt-gobtn span{font-size:20px;line-height:24px}
 .pt-panel{width:min(432px,100%)}
 .pt-panel.has-npc .pt-info{min-height:48px}
@@ -595,8 +648,6 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-line strong{font-size:32px;line-height:40px}
 .pt-line p{font-size:16px;line-height:24px}
 .pt-buffs{margin-bottom:8px}
-.pt-on .pt-buffs button{min-height:36px;font-size:12px;line-height:16px}
-.pt-buffs img,.pt-buffs .pt-doll{width:32px;height:32px}
 .pt-news{width:432px;padding-bottom:8px;display:grid;grid-template-columns:176px 1fr;column-gap:16px}
 .pt-news header{grid-column:1/-1;margin-bottom:12px}
 .pt-news>img{aspect-ratio:1}

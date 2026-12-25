@@ -1,5 +1,8 @@
-// 星鴻大富翁的地圖：48 格。中央大街走到路口選北圈或南圈，繞回公司算一圈。
+// 星鴻大富翁的地圖：彰化縣，56 格。中央大街走到員林路口選北圈或南圈，繞回公司算一圈。
 // 格子、商圈、地價級、座標、走法只寫在這裡，規則和畫面都讀這一份。
+// 座標就是攤平的彰化地圖：[欄, 列] 往東加欄、往南加列，一格大約 2.7 公里；欄 0 是芳苑、大城，列 0 是伸港。
+// 畫面斜著看，所以右上是北、左上是海、右下是八卦山。之後加縣市就接著同一套座標往外排：
+// 台中在列 -3 以上（底圖在 [10,-1] 留了大肚溪橋）、南投在欄 14 以後（[12,5] 留了山路）、雲林在列 17 以下（[7,16] 留了西螺大橋）。
 (function (Q) {
   'use strict';
   // 同一商圈有兩棟以上，過路費雙倍
@@ -7,28 +10,32 @@
     bagua: ['八卦山線', '#a8481f'], coast: ['海線', '#1f6f9f'], lukang: ['鹿港線', '#a32a35'], xihu: ['溪湖線', '#6a4aa5'],
     yuanlin: ['員林線', '#8f6a00'], river: ['濁水溪線', '#3f6b23'], erlin: ['二林線', '#0c6f66'], flower: ['花田線', '#a93a78'],
   };
-  const lot = (id, name, zone, tier, art) => ({ id, name, kind: 'lot', zone, tier, art });   // tier：0 鄉、1 鎮、2 市區
-  const spot = (id, name, art) => ({ id, name, kind: 'spot', art });
-  const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '卡片', kind: 'card' };
+  // yard 是房子或地標蓋在路的哪一邊：N 路北、W 路西（都在路的後面，不會擋到路上的人）、E 路東（往旁邊挪開）、D 轉角的正後方
+  const YARD = { N: [0, -.75], W: [-.75, 0], E: [1.05, -.3], D: [-.7, -.7] };
+  const lot = (id, name, zone, tier, art, yard) => ({ id, name, kind: 'lot', zone, tier, art, yard });   // tier：0 鄉、1 鎮、2 市區
+  const spot = (id, name, art, yard) => ({ id, name, kind: 'spot', art, yard });
+  const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '抽卡', kind: 'card' };
   const MAIN = [
-    { id: 'hq', name: '公司', kind: 'start', art: 'hq' }, lot('puyan', '埔鹽', 'xihu', 0, 'shunze_temple'), chance, lot('xihu', '溪湖', 'xihu', 1, 'xihu_market'),
-    spot('sugar', '溪湖糖廠', 'sugar-factory'), lot('puxin', '埔心', 'xihu', 0, 'luocuo_church'), fate, lot('dacun', '大村', 'xihu', 0, 'tra_dacun'),
+    { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, fate, spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'xihu', 1, 'xihu_market', 'N'),
+    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'xihu', 0, 'luocuo_church', 'N'), card, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
   ];
+  // 北圈：台1線上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
   const NORTH = [
-    lot('huatan', '花壇', 'bagua', 0, 'jasmine_hall'), chance, lot('fenyuan', '芬園', 'bagua', 0, 'baozang_temple'), spot('buddha', '八卦山大佛', 'buddha'),
-    lot('changhua', '彰化市', 'bagua', 2, 'confucius_temple'), spot('depot', '扇形車庫', 'roundhouse'), spot('hospital', '彰基', 'cch_hospital'),
-    spot('market', '精誠夜市', 'jingcheng_nightmarket'), lot('hemei', '和美', 'coast', 1, 'daodong'), card, lot('shengang', '伸港', 'coast', 0, 'fiddler_crab_shore'),
-    fate, lot('xianxi', '線西', 'coast', 0, 'clam_barracks'), card,
-    spot('mazu', '鹿港天后宮', 'lukang-mazu'), lot('lukang', '鹿港', 'lukang', 2, 'lukang-street'), spot('glass', '玻璃館', 'glass_museum'),
-    lot('fuxing', '福興', 'lukang', 0, 'fuxing_granary'), chance, lot('xiushui', '秀水', 'lukang', 0, 'yiyuan_mansion'),
+    spot('jail', '看守所', 'jail', 'E'), lot('dacun', '大村', 'bagua', 0, 'tra_dacun', 'W'), lot('huatan', '花壇', 'bagua', 0, 'jasmine_hall', 'W'), lot('fenyuan', '芬園', 'bagua', 0, 'baozang_temple', 'E'),
+    spot('buddha', '八卦山大佛', 'buddha', 'E'), spot('hospital', '彰基', 'cch_hospital', 'E'), lot('changhua', '彰化市', 'bagua', 2, 'confucius_temple', 'N'), chance,
+    spot('depot', '扇形車庫', 'roundhouse', 'W'), card, spot('market', '精誠夜市', 'jingcheng_nightmarket', 'N'), lot('hemei', '和美', 'coast', 1, 'daodong', 'N'), lot('shengang', '伸港', 'coast', 0, 'fiddler_crab_shore', 'N'),
+    lot('xianxi', '線西', 'coast', 0, 'clam_barracks', 'W'), fate, spot('glass', '玻璃館', 'glass_museum', 'W'), card, spot('mazu', '鹿港天后宮', 'lukang-mazu', 'W'),
+    lot('lukang', '鹿港', 'lukang', 2, 'lukang-street', 'W'), lot('fuxing', '福興', 'lukang', 0, 'fuxing_granary', 'W'), chance, lot('xiushui', '秀水', 'lukang', 0, 'yiyuan_mansion', 'E'),
+    lot('puyan', '埔鹽', 'xihu', 0, 'shunze_temple', 'E'), spot('cards', '卡片店', 'cards', 'W'),
   ];
+  // 南圈：縣道141 沿著八卦山腳到二水，順濁水溪到溪州，台1線上北斗、田尾，再往海邊走竹塘、大城，從芳苑、二林回來
   const SOUTH = [
-    lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin'), spot('jail', '看守所', 'jail'), spot('clinic', '員基', 'clinic'),
-    lot('shetou', '社頭', 'yuanlin', 0, 'taiwan_socks_museum'), lot('tianzhong', '田中', 'yuanlin', 1, 'tra_tianzhong'), spot('hsr', '高鐵站', 'hsr'), lot('ershui', '二水', 'yuanlin', 0, 'steam_loco'),
-    spot('canal', '八堡圳', 'babao_canal_park'), lot('xizhou', '溪州', 'river', 0, 'xizhou_park'), fate, lot('zhutang', '竹塘', 'river', 0, 'zhutang_banyan'),
-    lot('dacheng', '大城', 'river', 0, 'xigang_harbor'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk'), spot('lighthouse', '王功燈塔', 'lighthouse'),
-    lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall'), lot('pitou', '埤頭', 'erlin', 0, 'rice_castle'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt'),
-    lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse'), spot('flower', '公路花園', 'flower-garden'), lot('yongjing', '永靖', 'flower', 0, 'chengmei_garden'),
+    spot('clinic', '員基', 'clinic', 'E'), lot('yongjing', '永靖', 'flower', 0, 'chengmei_garden', 'W'), lot('shetou', '社頭', 'yuanlin', 0, 'taiwan_socks_museum', 'E'), spot('hsr', '高鐵站', 'hsr', 'E'),
+    lot('tianzhong', '田中', 'yuanlin', 1, 'tra_tianzhong', 'E'), lot('ershui', '二水', 'yuanlin', 0, 'steam_loco', 'E'), spot('canal', '八堡圳', 'babao_canal_park', 'N'), chance,
+    lot('xizhou', '溪州', 'river', 0, 'xizhou_park', 'W'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt', 'W'), spot('flower', '公路花園', 'flower-garden', 'E'), lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse', 'N'),
+    lot('pitou', '埤頭', 'erlin', 0, 'rice_castle', 'N'), spot('tools', '道具店', 'tools', 'N'), spot('stable', '坐騎店', 'stable', 'N'), card, lot('zhutang', '竹塘', 'river', 0, 'zhutang_banyan', 'N'), fate,
+    lot('dacheng', '大城', 'river', 0, 'xigang_harbor', 'W'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk', 'W'), spot('lighthouse', '王功燈塔', 'lighthouse', 'W'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
+    chance, fate,
   ];
   const tiles = [...MAIN, ...NORTH, ...SOUTH], N = tiles.length, C = MAIN.length, L = NORTH.length;
   const START = 0, FORK = C - 1, WAYS = ['北圈', '南圈'];
@@ -45,14 +52,25 @@
     if (side(from) == null ? to >= from : side(from) === side(to) && to >= from) return d(to) - d(from);
     return C + L - d(from) + d(to);
   };
-  // 八欄十五列的「日」字格位 [欄, 列]
-  const at = tiles.map((_, t) => {
-    if (t < C) return [t, 7];
-    const k = (t - C) % L, [x, y] = k < 7 ? [7, 6 - k] : k < 14 ? [13 - k, 0] : [0, k - 13];
-    return [x, side(t) ? 14 - y : y];
-  });
-  // 房子、地標蓋在路的後面一格，才不會擋到路上的人；三個轉角沒有後面，改蓋在路的右下
-  const ASIDE = { dacun: [8.5, 6.5], hsr: [8.5, 12.5], ershui: [8.5, 13.5] };
-  const plot = tiles.map((x, t) => { const [c, r] = at[t]; return ASIDE[x.id] || (c === 0 ? [-1, r] : r % 7 === 0 ? [c, r - 1] : [6, r]); });
-  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, side, next, prev, twin, ahead, at, plot };
+  // 每走一格往哪個方向；中央大街從公司出發，兩圈從員林路口出發
+  const STEP = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, HOME = [3, 8];
+  const walk = (from, path) => [...path].map(k => from = from.map((n, i) => n + STEP[k][i]));
+  const main = [HOME, ...walk(HOME, 'EEEEEEE')];
+  const at = [...main, ...walk(main[FORK], 'NNNNNNWWWNNWWWSWSWSSSESS'), ...walk(main[FORK], 'SSSSSSWWWNNNWWWSWWWNNNEE')];
+  const plot = tiles.map((x, t) => at[t].map((n, i) => n + (YARD[x.yard] || [0, 0])[i]));
+  // 路面：每一格接到下一格，再加三條通往外縣市的（台中、南投、雲林）
+  const roads = [...at.flatMap((p, t) => [...new Set([0, 1].map(k => next(t, k)))].map(n => [p, at[n]])), [[10, 2], [10, -9]], [[10, 5], [26, 5]], [[7, 14], [7, 26]]];
+  // 地景：照當地真的有的東西擺。名字對應 art/rich/land-*.webp，後面是一個個 [欄, 列]。寬度大於 0 是貼在地上的田，小於 0 是立著的東西
+  const LAND = {
+    rice: [320, [4, 3], [5, 3], [9, 4], [2, 10], [2, 11], [2, 13], [3, 13], [3, 14], [8, 0], [1, 5.4], [12, 6], [9, 15], [10.2, 15.2], [6, -2.1]], gold: [320, [11.4, 15.1], [3, 3], [4, 2], [9, 0], [3, 10], [4, 13], [2, 14], [8, 15], [8.6, -1.2]],
+    grape: [320, [6, 6], [7, 6], [8, 6], [5, 9]], mums: [320, [6, 9], [8, 10], [9, 11]], purple: [320, [7, 9], [8, 9], [9, 9]], cabbage: [320, [4, 9], [5, 1], [6, 1], [5, 13], [4, 14]],
+    pond: [320, [.8, 6.4], [0, 7.4], [-.2, 6.2], [8, 13], [5, -2.1]], guava: [320, [5, 12], [12.2, 9.6], [12.2, 10.8], [12.2, 12]], bales: [320, [3, 4], [11.4, .2], [5, 14.6]],
+    park: [720, [7, 4.3]],
+    banyan: [-288, [5.3, 4.6], [1.6, 14.6]], bamboo: [-176, [5, 5.6], [6, 15.2]], palm: [-224, [12.4, 3.4], [12.6, 4.2], [12.4, 7.6], [11.3, 9.9], [8.4, 3], [12.4, 14.6]], wood: [-352, [12.6, 1.6], [12.9, 13.6], [13.2, 6]],
+    wind: [-224, [2.4, -1.4], [1.2, -.2], [-.3, 4.4], [-.9, 9.2], [-.8, 13]], farm: [-272, [8.3, 5.1], [3.4, 14.9], [8.4, 1], [12.3, 8.4]], shrine: [-168, [4.7, 13.9], [9.1, 12], [5.6, 5.4]],
+    oyster: [-288, [-2.3, 6.6], [-3, 7.8], [-2.8, 11.6]], boat: [-176, [-3.2, 5], [-1.6, 1.6], [.4, -2.6], [-3.6, 10.4]],
+    hill: [-880, [14.6, 11.2]], bridge: [-640, [7, 17.2]], arches: [-560, [10, -1.6]],
+  };
+  const land = Object.entries(LAND).flatMap(([n, [size, ...spots]]) => spots.map(p => [n, p, size]));
+  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, side, next, prev, twin, ahead, at, plot, roads, land };
 })(window.Q);

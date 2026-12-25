@@ -435,15 +435,15 @@ window.Q = window.Q || {};
       ac.createMediaElementSource(el).connect(bus).connect(musBus);
     }
     const k = track = want;
-    el.src = BGM[k]; el.playbackRate = 1;
+    el.src = BGM[k] || k; el.playbackRate = 1;
     el.play().catch(() => { if (track === k) track = null; });   // 被瀏覽器擋：下次點擊再試
-    bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(LOUD[k], ac.currentTime + 0.4);
+    bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setValueAtTime(0, ac.currentTime); bus.gain.linearRampToValueAtTime(LOUD[k] || .4, ac.currentTime + 0.4);
   }
   function stopMusic() { track = null; if (el) el.pause(); }
   Q.music = {
-    play(k) { want = k; startMusic(); },   // 瀏覽器要求第一次點擊後才會出聲
+    play(k) { want = k; startMusic(); },   // 第一次點擊後才會出聲。k 也可以直接給檔名
     stop() { want = null; stopMusic(); },   // 劇情過場：音樂突然斷掉
-    // 進了哪種玩法的選單，才先下載那一首（離線快取會存起來），開打時不用等。12/25 前是首頁一次抓三首 4 MB，只玩大富翁的人一首都用不到
+    // 進了哪種玩法的選單，才先下載那一首（離線快取會存起來），開打時不用等
     warm(g) { const k = g === 'rich' ? 0 : BGM[g] ? g : 'battle'; if (!k || !vol.music || warmed.has(k)) return; warmed.add(k); fetch(BGM[k]).then((r) => r.blob()).catch(() => warmed.delete(k)); },
     rate(r) { if (el && el.playbackRate !== r) el.playbackRate = r; },   // 凱哥認真了：音樂加速
     get on() { return vol.music > 0; },
