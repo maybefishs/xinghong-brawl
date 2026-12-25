@@ -48,7 +48,7 @@ const base=(chars=['jing','niu','qi','geng'])=>{
   return s;
 };
 // 用遙控骰子走固定步數，避開亂數。
-// 路過店家不買，停在空地就買；要測「先問」的那幾題用 ask、go。
+// 路上遇到黑市商人不買，停在空地就買；要測「先問」的那幾題用 ask、go。
 const ask=(s,t)=>{s.players[s.turn].cards=['dice'];s.played=false;return X.act(s,'card:dice:'+t);};
 const go=(s,t)=>{s=ask(s,t);return s.ask.k==='spot'&&s.ask.left?X.act(s,'leave'):s;};
 const step=(s,t)=>{s=go(s,t);return s.ask.k==='lot'?X.act(s,'build'):s;};
@@ -230,6 +230,7 @@ test('大富翁：特殊建築有老闆接待，每個選項各自的效果',()=
   s=X.act(visit('jail',s=>{const two=s.roam.splice(0,2).map(r=>r.c);s.players[3].allies=two;}),'buy:spy:3');assert.deepEqual([s.players[0].allies.length,s.players[3].allies.length,s.players[3].seal],[1,1,null],'間諜策反一位夥伴，不會讓人停一回合');
   assert.deepEqual([null,'car'].map(r=>can(visit('clinic',s=>{s.players[0].ride=r;s.players[0].god=r&&{k:'prince',left:3};})).includes('buy:shot')),[true,false],'已經能擲最多顆就不賣元氣針');
   s=X.act(visit('jail',s=>{s.lots[3]={owner:2,lv:2,wrap:null};}),'buy:thug:2');assert.deepEqual([s.lots[3].lv,s.players[2].stay.k],[1,'hospital']);
+  s=X.act(visit('jail',s=>{s.lots[3]={owner:2,lv:2,wrap:null};s.players[2].allies=['xin'];s.roam=s.roam.filter(r=>r.c!=='xin');}),'buy:thug:2');assert.deepEqual([s.lots[3].lv,s.players[2].stay.k,s.events.some(e=>e.k==='perk'&&e.c==='xin')],[2,'hospital',true],'小昕擋住流氓');
   assert.equal(visit('jail',s=>{s.players[0].cash=100;}).turn,1,'請不起就直接走');
   s=visit('hospital',s=>{s.players[1].cards=['nope'];});s=X.act(s,'buy:nurse:1');assert.deepEqual([s.ask.k,s.ask.i],['nope',1]);assert.equal(X.act(s,'nope').players[1].stay,null,'想得美擋得掉救護車');
   s=X.act(visit('clinic',s=>{s.players[1].god={k:'mazu',left:3};}),'buy:doctor:1');assert.equal(s.players[1].seal,null);assert.equal(s.players[0].seal,'sleep','媽祖把針丟回去');
@@ -254,16 +255,17 @@ test('大富翁：特殊建築有老闆接待，每個選項各自的效果',()=
   assert.equal(s.players[0].bloom,false);
   for(const id of ['cards','tools']){s=visit(id);assert.equal(new Set(s.ask.goods).size,3);assert(s.ask.goods.every(c=>X.stock(id).includes(c)));const c=s.ask.goods[1];s=X.act(s,'buy:'+c);assert.deepEqual([s.players[0].cards,cash(s)[0]],[[c],2000-X.price(c)]);}
 });
-test('大富翁：坐騎用買的，路過店家就攔人，買完把剩下的步數走完',()=>{
-  const G=at('garage'), past=set=>{const s=base();Object.assign(s.players[0],{pos:M.prev(G),ride:null});set?.(s);return ask(s,G+3);};
-  let s=past();assert.deepEqual([s.ask.k,s.ask.id,s.ask.left,s.players[0].pos],['spot','garage',3,G]);
-  assert.deepEqual(X.options(s),['leave','buy:scooter','buy:car']);
-  let n=X.act(s,'buy:car');assert.deepEqual([n.players[0].ride,n.players[0].cash,n.players[0].pos],['car',2000-X.RIDES.car.fee,G+3]);
-  n=X.act(s,'leave');assert.deepEqual([n.players[0].ride,n.players[0].pos],[null,G+3]);
-  assert.equal(past(s=>{s.players[0].ride='ufo';}).players[0].pos,G+3,'已經最快就不攔');assert.equal(past(s=>{s.players[0].cash=100;}).players[0].pos,G+3,'買不起也不攔');
-  assert.deepEqual(X.options(past(s=>{s.players[0].ride='boar';})),['leave','buy:car'],'只賣比現在快的');
-  s=visit('garage',s=>{s.players[0].ride=null;});assert.equal(s.ask.left,0);s=X.act(s,'buy:scooter');assert.deepEqual([s.players[0].ride,s.turn],['scooter',1],'停在店裡買完就換人');
-  s=visit('stable',s=>{s.players[0].ride=null;});assert.deepEqual(X.options(s),['leave','buy:boar','buy:ball','buy:ufo']);
+test('大富翁：店家要停在那格才進得去，路過不攔人也不會多一台車',()=>{
+  for(const id of Object.keys(X.SPOTS).filter(k=>M.tiles.some(x=>x.id===k))){
+    const t=at(id), s=base();Object.assign(s.players[0],{pos:M.prev(t),ride:null,cash:9000});
+    const way=M.side(t), past=M.next(M.next(t,way),way), n=ask(s,past);
+    assert(!n.events.some(e=>e.k==='spot'&&e.id===id||e.k==='ride'),id+' 路過就進去了');assert.equal(n.players[0].ride,null);assert.equal(n.players[0].pos,past);
+  }
+  let s=visit('garage',s=>{s.players[0].ride=null;});assert.deepEqual([s.ask.id,s.ask.left],['garage',0]);assert.deepEqual(X.options(s),['leave','buy:scooter','buy:car']);
+  const n=X.act(s,'buy:car');assert.deepEqual([n.players[0].ride,n.players[0].cash,n.turn],['car',2000-X.RIDES.car.fee,1],'停在店裡買完就換人');
+  assert.deepEqual([X.act(s,'leave').players[0].ride,X.act(s,'leave').turn],[null,1]);
+  assert.deepEqual(X.options(visit('garage',s=>{s.players[0].ride='boar';})),['leave','buy:car'],'只賣比現在快的');
+  assert.deepEqual(X.options(visit('stable',s=>{s.players[0].ride=null;})),['leave','buy:boar','buy:ball','buy:ufo']);
 });
 test('大富翁：被送到別人的房子要付過路費，自己的不用',()=>{
   const t=M.twin(at('hemei')),run=owner=>X.act(visit('depot',s=>{s.players[1].pos=at('hemei');s.lots[t]={owner,lv:2,wrap:null};}),'buy:turn:1').players.map(p=>p.cash);
@@ -429,8 +431,9 @@ test('大富翁：坐騎決定骰子數，也決定怕不怕野狗、警察、�
   for(const [ride,bite] of [[null,true],['scooter',true],['ball',true],['boar',false],['car',false],['ufo',false]]){const s=step(as(ride,s=>{s.folk=[{k:'dog',t:10}];}),12);assert.equal(!!s.players[0].stay,bite,ride+' 遇野狗');assert.equal(s.players[0].ride,bite?null:ride);}
   // 警察只攔有車牌的
   for(const [ride,tow] of [['scooter',true],['car',true],['boar',false],['ball',false],['ufo',false]]) assert.equal(step(as(ride,s=>{s.folk=[{k:'cop',t:10}];}),12).players[0].ride,tow?null:ride,ride+' 遇警察');
-  // 路上的坐騎：比現在快才牽走
-  for(const [ride,got] of [[null,'boar'],['scooter','scooter']]){const s=step(as(ride,s=>{s.mounts=[{k:'boar',t:10}];}),12);assert.equal(s.players[0].ride,got);assert.equal(s.mounts.length,got==='boar'?0:1);}
+  // 路上的坐騎：停在那格、而且比現在快才牽走，路過不算
+  for(const [ride,to,got] of [[null,10,'boar'],[null,12,null],['scooter',10,'scooter']]){const s=go(as(ride,s=>{s.mounts=[{k:'boar',t:10}];}),to);assert.equal(s.players[0].ride,got,ride+' 停在 '+to);assert.equal(s.mounts.length,got==='boar'?0:1);}
+  {const s=base();s.mounts=[{k:'boar',t:20}];s.players[1].ride=null;s.players[0].cards=['warp'];const n=X.act(s,'card:warp:1:20');assert.equal(n.players[1].ride,'boar','被送到那格也算停下來');}
   // 公司不送坐騎
   const home=as(null,s=>{s.players[0].pos=M.tiles.length-1;});assert.equal(step(home,3).players[0].ride,null);
 });
@@ -449,7 +452,7 @@ test('大富翁：媽祖接住整人卡丟回去，歪神和山芋近不了身',
   s=base();s.players[0].bomb=2;s.players[0].pos=9;s.gods=[{k:'mazu',big:false,t:11}];s=step(s,11);assert.equal(s.players[0].bomb,null,'媽祖來了順手丟掉山芋');
 });
 test('大富翁：媽祖連陷阱也接，挖坑的人自己賠',()=>{
-  for(const [k,amt] of [['pit',300],['bowl',200],['cone',0]]){const s0=base();s0.players[0].god={k:'mazu',left:3};s0.players[0].ride=null;s0.players[0].pos=9;s0.drops[10]={k,by:1};
+  for(const [k,amt] of [['pit',300],['bowl',100],['cone',0]]){const s0=base();s0.players[0].god={k:'mazu',left:3};s0.players[0].ride=null;s0.players[0].pos=9;s0.drops[10]={k,by:1};
     const s=step(s0,12);assert.deepEqual([s.players[0].pos,s.players[0].cash,s.players[1].cash,s.drops[10]],[12,2000+amt,2000-amt,null],k);}
 });
 test('大富翁：濟公劫富濟貧，三太子踢飛擋路的',()=>{
@@ -471,7 +474,7 @@ test('大富翁：清單裡的每張圖都在，資料夾也沒有用不到的�
   assert.deepEqual(want.filter(n=>!fs.existsSync(path.join(dir,n+'.webp'))),[]);
   assert.equal(new Set(want).size,want.length);
   // 換下來的舊圖先留著：刪檔要換素材版號，所有人就得重抓整包圖。下次要換版號時一起刪
-  const retired=['iso','ui-go','fx-cuffs','god-earth','god-earth2','card-potato','card-robot','fx-potato','fx-robot'];
+  const retired=['iso','ui-go','fx-cuffs','god-earth','god-earth2','card-potato','card-robot','fx-potato','fx-robot','card-red','card-black','fx-up','fx-down'];
   assert.deepEqual(fs.readdirSync(dir).filter(f=>!want.includes(f.replace('.webp',''))&&!retired.includes(f.replace('.webp',''))&&!['cover.webp','cover-s.webp'].includes(f)),[]);
 });
 test('大富翁：連線只傳動作清單，照著重播一定得到同一局',()=>{
@@ -481,11 +484,11 @@ test('大富翁：連線只傳動作清單，照著重播一定得到同一局',
   assert.deepEqual(again,s);
 });
 
-// 大富翁4 的 30 張卡片、13 種道具，一樣都不能少；值是我們的代號（機車、汽車在載具店賣）
-const RM4={購地卡:'buyout',換地卡:'swap',換屋卡:'switch',均富卡:'share',均貧卡:'split',查稅卡:'tax',搶奪卡:'steal',陷害卡:'frame',冬眠卡:'sleep',夢遊卡:'dream',烏龜卡:'turtle',停留卡:'seal',轉向卡:'flip',怪獸卡:'monster',天使卡:'grow',惡魔卡:'raze',拆除卡:'wreck',改建卡:'mart',漲價卡:'hike',查封卡:'seize',同盟卡:'pact',請神符:'god',送神符:'send',復仇卡:'avenge',嫁禍卡:'treat',免費卡:'free',免罪卡:'pardon',拍賣卡:'auction',紅卡:'red',黑卡:'black',
+// 大富翁4 的 28 張卡片、13 種道具，一樣都不能少（紅卡、黑卡是股票用的，這裡沒有股票所以不收）；值是我們的代號（機車、汽車在載具店賣）
+const RM4={購地卡:'buyout',換地卡:'swap',換屋卡:'switch',均富卡:'share',均貧卡:'split',查稅卡:'tax',搶奪卡:'steal',陷害卡:'frame',冬眠卡:'sleep',夢遊卡:'dream',烏龜卡:'turtle',停留卡:'seal',轉向卡:'flip',怪獸卡:'monster',天使卡:'grow',惡魔卡:'raze',拆除卡:'wreck',改建卡:'mart',漲價卡:'hike',查封卡:'seize',同盟卡:'pact',請神符:'god',送神符:'send',復仇卡:'avenge',嫁禍卡:'treat',免費卡:'free',免罪卡:'pardon',拍賣卡:'auction',
   機車:'scooter',跑車:'car',遙控骰子:'dice',路障:'cone',地雷:'mine',定時炸彈:'bomb',機器娃娃:'robo',機器工人:'worker',飛彈:'missile',核子飛彈:'nuke',傳送機:'warp',時光機:'rewind',工程車:'dozer'};
-test('大富翁：大富翁4 的三十張卡片、十三種道具都有，而且都買得到',()=>{
-  assert.equal(Object.keys(RM4).length,43);
+test('大富翁：大富翁4 的卡片（不含股票的兩張）和十三種道具都有，而且都買得到',()=>{
+  assert.equal(Object.keys(RM4).length,41);
   const sold=new Set([...X.stock('cards'),...X.stock('tools'),...X.stock('shop'),...Object.keys(X.RIDES)]);
   for(const [n,k] of Object.entries(RM4)){assert.equal(X.CARDS[k]?.n,n);assert(sold.has(k),n+' 沒地方買');}
   for(const c of Object.keys(X.CARDS))assert(sold.has(c),c);
@@ -500,7 +503,7 @@ test('大富翁：有坐騎可以選擲幾顆，走路只有一顆',()=>{
   assert.deepEqual([null,'scooter','ufo'].map(r=>rolls(as(r))),[['roll'],['roll','roll:1'],['roll','roll:1','roll:2']]);
   assert.deepEqual([n(as('ufo'),'roll'),n(as('ufo'),'roll:1'),n(as('ufo'),'roll:2')],[3,1,2]);assert.throws(()=>X.act(as(null),'roll:1'));assert.throws(()=>X.act(as('scooter'),'roll:3'));
   assert.deepEqual(rolls(as('ufo',s=>{s.players[0].slow=1;})),['roll'],'騎烏龜沒得選');
-  let s=as('ufo',s=>{s.players[0].allies=['ami'];s.roam=s.roam.filter(r=>r.c!=='ami');});s=X.act(X.act(s,'roll:2'),'again');assert.equal(s.dice.length,2,'重擲還是一樣幾顆');
+  let s=as('ufo',s=>{s.players[0].allies=['ami'];s.roam=s.roam.filter(r=>r.c!=='ami');});s=X.act(X.act(s,'roll:2'),'again');assert.equal(s.events.find(e=>e.k==='dice').d.length,2,'重擲還是一樣幾顆');
 });
 test('大富翁：身上一次只跟一位神明，踩到新的就換掉；媽祖在的時候歪神進不來',()=>{
   const on=(old,k)=>{const s=base();s.players[0].pos=9;s.players[0].god={k:old,left:3};s.gods=[{k,t:11}];return step(s,11).players[0].god.k;};
@@ -520,7 +523,7 @@ test('大富翁：動房子的卡',()=>{
   s=play('card:mart:'+a,own([a,0,2],[b,2,1]));assert.equal(s.lots[a].mart,true);const one=X.rent(s,a);s.lots[other]={owner:0,lv:1,wrap:null,mart:true};assert.equal(X.rent(s,a),one+300,'連鎖店越多越貴');
   s=play('card:worker:'+a,own([a,0,2]));assert.equal(s.lots[a].lv,3);assert.equal(s.players[0].cash,2000);
   s=play('card:grow:'+a,own([a,0,1],[b,1,3],[c,2,2],[other,0,1]));assert.deepEqual(owners(s),[[a,0,2],[b,1,3],[other,0,1],[c,2,3]]);
-  s=play('card:raze:'+b,s=>{own([a,0,1],[b,1,3],[c,2,2],[other,1,1])(s);s.players[2].allies=['xin'];s.roam=s.roam.filter(r=>r.c!=='xin');});assert.deepEqual(owners(s),[[other,1,1],[c,2,2]],'小昕罩著的還在');
+  s=play('card:raze:'+b,s=>{own([a,0,1],[b,1,3],[c,2,2],[other,1,1])(s);s.players[2].allies=['xin'];s.roam=s.roam.filter(r=>r.c!=='xin');});assert.deepEqual(owners(s),[[other,1,1],[c,2,2]],'小昕罩著的還在');assert(s.events.some(e=>e.k==='perk'&&e.c==='xin'),'小昕要跳出來講');
   s=play('card:seize:'+b,own([a,0,1],[b,1,3],[c,2,2],[other,1,1]));assert.deepEqual([X.toll(s,s.players[0],b),X.toll(s,s.players[0],c),X.toll(s,s.players[1],a)?.to,X.toll(s,s.players[0],other)?.to],[null,null,0,1]);
   assert(X.toll({...s,round:3},s.players[0],b),'兩輪後解封');
   s=play('card:dozer',s=>{own([9,1,2],[10,0,2],[11,1,2])(s);s.players[0].pos=8;});assert.equal(X.options(s).filter(o=>o.startsWith('roll')).length,2,'工程車有兩顆骰子');
@@ -550,9 +553,9 @@ test('大富翁：動人的卡，傳送、轉向、夢遊、結盟、復仇、�
   s=play('card:frame:1',s=>{s.players[1].cards=['avenge'];});assert.deepEqual([s.players[0].stay?.k,s.players[1].stay?.k,s.turn],['jail','jail',1]);
   s=play('card:frame:1',s=>{s.players[1].cards=['pardon'];});assert.deepEqual([s.players[1].stay,s.players[1].cards],[null,[]]);
 });
-test('大富翁：動錢的卡，均貧、紅卡、黑卡、免費卡',()=>{
+test('大富翁：動錢的卡，均貧、免費卡；沒有股票卡',()=>{
   let s=play('card:split:1',s=>{s.players[1].cash=4000;});assert.deepEqual(s.players.map(p=>p.cash),[3000,3000,2000,2000]);
-  s=play('card:red');assert.equal(s.players[0].cash,2200);s=play('card:black:1');assert.equal(s.players[1].cash,1800);
+  assert(!X.CARDS.red&&!X.CARDS.black&&!Object.values(X.CARDS).some(c=>/股票/.test(c.d)));
   s=base();own([3,1,2])(s);s=go(s,3);s.players[0].cards=['free'];assert(X.options(s).includes('free'));s=X.act(s,'free');assert.deepEqual([s.players[0].cash,s.players[0].cards,s.turn],[2000,[],1]);
 });
 test('大富翁：時光機，全場回到上一輪開始，手上的卡不變',()=>{
@@ -613,4 +616,39 @@ test('大富翁：同一格站再多人，圖和名字都不會互相蓋住',()=
   assert.equal(spots.length,5);
   // 最寬的圖 152（籠子、病床），名字再往下 12；人看得見的部分約占圖寬七成
   spots.forEach((list,n)=>{assert.equal(list.length,n);list.forEach(([x,y],i)=>list.slice(i+1).forEach(([a,b])=>{const k=scale(n>2?'tight':'pack');assert(Math.abs(a-x)>=152*k*.7||Math.abs(b-y)>=164*k,n+' 個人：'+[x,y,a,b]);}));});
+});
+test('大富翁：夥伴裝在球裡，顏色每局重抽，看顏色猜不到是誰',()=>{
+  const seen={};
+  for(let seed=1;seed<300;seed++){
+    const s=X.create(['niu','geng','wen','xian'],Math.imul(seed,2654435761)>>>0);
+    assert.deepEqual(Object.values(s.pod).sort(),[0,1,2,3],'四顆球四種顏色');assert.deepEqual(Object.keys(s.pod).sort(),s.roam.map(r=>r.c).sort());
+    for(const [c,k] of Object.entries(s.pod))(seen[c]||=new Set()).add(k);
+  }
+  for(const c in seen)assert.equal(seen[c].size,4,c+' 每種顏色都可能');
+  assert.equal(new Set(Object.values(X.create(['kai','geng','wen','xian'],3).pod)).size,4,'凱哥上場多一顆球，顏色輪著用');
+});
+test('大富翁：路上的球在打開之前，畫面不能講出裡面是誰',()=>{
+  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../js/richman/party-ui.js'),'utf8');
+  const uses=[...ui.matchAll(/view\.roam\.(?:map|filter\(r => r\.t === t\)\.forEach)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g)].map(m=>m[0]);
+  assert.equal(uses.length,2,'地圖上的球、格子說明');for(const x of uses)assert.ok(!/who\(|doll\(|bust\(|ROLES/.test(x),x);
+});
+test('大富翁：路上的坐騎每輪只換掉最舊的一隻，隨時有三隻',()=>{
+  let kept=0,same=0;
+  for(let seed=1;seed<=12;seed++){
+    let s=X.create(['jing','niu','qi','geng'],seed*7919);
+    while(s.ask.k!=='over'){const was=s.mounts.map(m=>m.k+m.t),r=s.round;s=X.act(s,X.cpu(s));const now=s.mounts.map(m=>m.k+m.t);
+      if(s.round!==r&&s.ask.k!=='over'&&was.length===3&&!s.events.some(e=>e.k==='ride'||e.k==='rewind')){assert.equal(now.length,3);assert.deepEqual(now.slice(0,2),was.slice(1),'剩下的兩隻留在原地');kept++;same+=now.includes(was[0]);}}
+  }
+  assert(kept>30&&same<kept/4,'最舊的那隻要換掉');
+});
+test('大富翁：夥伴每次幫上忙，畫面都演得出來',()=>{
+  const did=(c,run)=>assert(run().events.some(e=>e.k==='perk'&&e.c===c),c+' 沒有演');
+  const w=(c,set)=>{const s=base();s.players[0].pos=9;s.players[0].allies=[c];s.roam=s.roam.filter(r=>r.c!==c);set?.(s);return s;};
+  did('wen',()=>X.act(w('wen'),'roll'));did('xian',()=>go(w('xian'),11));
+  did('ami',()=>{let s=X.act(w('ami'),'roll');assert.equal(s.ask.k,'dice');return X.act(s,'again');});
+  // 小昕：飛彈、惡魔、工程車拆不掉，每次都要跳出來講（流氓、惡魔卡在各自的測試裡）
+  const guard=(set,id)=>{const s=base();s.players[1].allies=['xin'];s.roam=s.roam.filter(r=>r.c!=='xin');s.players[1].pos=20;s.lots[10]={owner:1,lv:2,wrap:null};s.players[0].pos=9;s.players[0].ride=null;set(s);const n=id(s);assert.equal(n.lots[10].lv,2);return n;};
+  for(const [set,id] of [[s=>{s.players[0].cards=['missile'];s.players[1].pos=10;},s=>X.act(s,'card:missile:1')],[s=>{s.players[0].god={k:'devil',left:3};},s=>go(s,12)],[s=>{s.crush=true;},s=>go(s,12)]])did('xin',()=>guard(set,id));
+  const ch=M.tiles.findIndex(x=>x.kind==='chance');did('geng',()=>ask(w('geng',s=>{s.players[0].pos=M.prev(ch);}),ch));
+  const s=X.act(w('ami',s=>{s.players[0].allies.push('wen');s.roam=[];}),'roll');assert(!s.events.some(e=>e.c==='wen'),'還沒決定要不要重擲，雯雯先不出來');
 });
