@@ -385,6 +385,11 @@ for (const lv of [1, 2, 3]) {
 }
 assert.strictEqual(Q.label({ slot: 1, cpu: true }), '電腦2');
 assert.strictEqual(Q.label({ slot: 2, cpu: false }), 'P3');
+// 多人房：開打後真人都顯示自己取的名字，電腦、魔王、分身不受影響
+Q.nicks = { 0: '阿魚', 1: '小美' };
+assert.deepStrictEqual([Q.label({ slot: 0, c: 1 }), Q.tag({ slot: 0, c: 1 }), Q.who({ slot: 0, c: 1 })], ['阿魚', '阿魚', '阿魚']);
+assert.deepStrictEqual([Q.tag({ slot: 1, c: 2, cpu: true }), Q.who({ slot: 1, c: 2, cpu: true }), Q.label({ slot: 1, boss: 1 }), Q.label({ slot: 0, of: 0 })], ['電腦2 沛董', '沛董', '魔王', '分身']);
+Q.nicks = {}; assert.deepStrictEqual([Q.tag({ slot: 2, c: 2 }), Q.who({ slot: 2, c: 2 })], ['P3 沛董', '沛董']);
 console.log('all ok');
 // 9. 瀏覽器封鎖本機儲存（無痕、內嵌框架）時，改名不會丟錯，名字仍在這次遊玩有效
 {

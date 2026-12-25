@@ -2275,7 +2275,7 @@ window.Q = window.Q || {};
       const key = 'k' + f.slot + ':' + f.c; seen.add(key);
       let el = tagEls.get(key);
       if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', f.team === 0 ? Q.PCOLORS[f.slot] : '#546e7a'); el.style.setProperty('--pt', f.team === 0 ? Q.PTEXT[f.slot] : '#fff'); tagEls.set(key, el); layer.append(el); }
-      const txt = `${f.rank} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
+      const txt = `${f.rank} ${Q.who(f)}`; if (el.textContent !== txt) el.textContent = txt;
       el.style.transform = `translate(${(v.x + 1) / 2 * W}px,${(1 - v.y) / 2 * H}px) translate(-50%,-100%)`;
     }
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
@@ -2409,7 +2409,7 @@ window.Q = window.Q || {};
       const key = f.slot + ':' + f.c; seen.add(key);
       let el = tagEls.get(key);
       if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--pc', Q.PCOLORS[f.slot]); el.style.setProperty('--pt', Q.PTEXT[f.slot]); tagEls.set(key, el); layer.append(el); }
-      const txt = `${Q.label(f)} ${Q.nameOf(f.c)}`; if (el.textContent !== txt) el.textContent = txt;
+      const txt = Q.tag(f); if (el.textContent !== txt) el.textContent = txt;
       const v = tmpV.set(X(f.x), Y(f.y) + CH + 0.3, Z(f.z)).project(camera);
       el.style.transform = `translate(${(v.x + 1) / 2 * viewWidth}px,${(1 - v.y) / 2 * viewHeight}px) translate(-50%,-100%)`;
     }

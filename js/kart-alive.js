@@ -585,8 +585,8 @@ window.Q = window.Q || {};
     return { group: g, ledCv, ledTex, beacon };
   }
 
-  function updateBlimpBanner(S_, leaderCharIdx, weatherKey = 'sunny') {
-    const tag = `${leaderCharIdx}:${weatherKey}`;
+  function updateBlimpBanner(S_, leader = '星鴻車神', weatherKey = 'sunny') {
+    const tag = `${leader}:${weatherKey}`;
     if (S_.lastLeader === tag || !S_.world?.airship?.ledCv) return;
     S_.lastLeader = tag;
     const g = S_.world.airship.ledCv.getContext('2d');
@@ -607,7 +607,7 @@ window.Q = window.Q || {};
     g.fillText('1ST', 87, 96);
     g.fillStyle = '#ffffff';
     g.font = '900 68px "Microsoft JhengHei", system-ui, sans-serif';
-    g.fillText((leaderCharIdx != null ? Q.nameOf(leaderCharIdx) : '星鴻車神') + ' 領先', 455, 76, 540);
+    g.fillText(leader + ' 領先', 455, 76, 540);
     g.fillStyle = wInfo[1];
     g.font = '800 38px "Microsoft JhengHei", system-ui, sans-serif';
     g.fillText('星鴻 GP 實況  ·  ' + wInfo[0], 455, 144, 540);
@@ -1597,7 +1597,7 @@ window.Q = window.Q || {};
       // 2.2x 巨型星鴻旗艦飛船：低空 30~35m 黃金視野 8 字航線巡航＋探照燈擺動＋實況天氣看板
       const leader = st.fighters.find((f) => !f.gone && f.rank === 1) || st.fighters[0];
       const wKey = Q.kartWeather ? Q.kartWeather(me?.prog || 0) : 'sunny';
-      updateBlimpBanner(S_, leader ? leader.c : 0, wKey);
+      updateBlimpBanner(S_, leader && Q.who(leader), wKey);
       const airObj = S_.world.airship;
       const air = airObj.group;
       const ba = t * 0.14;

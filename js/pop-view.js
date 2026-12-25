@@ -655,7 +655,7 @@
       row.className = 'pop-member';
       row.dataset.state = a.out ? 'out' : a.trapped ? 'trapped' : 'live';
       tag.textContent = Q.label(a);
-      name.textContent = Q.nameOf(a.c) + (a.out ? ' · 淘汰' : a.trapped ? ' · 受困' : '');
+      name.textContent = [Q.nick(a) ? '' : Q.nameOf(a.c), a.out ? '淘汰' : a.trapped ? '受困' : ''].filter(Boolean).join(' · ');
       row.append(tag, name);
       if (p.story) {   // 劇情：血條（被小怪咬掉的會帶進魔王戰）
         const left = Math.max(0, Math.round((1 - (a.dmg || 0) / Q.hpMax(a)) * 100)), bar = document.createElement('i');

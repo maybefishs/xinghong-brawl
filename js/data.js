@@ -363,6 +363,10 @@ window.Q = window.Q || {};
     rage:  { n: '凱哥認真了', pose: 'sp3', say: Q.STORY.rage, mean: '對手認真了，代表你們真的變強了。' },
   };
   Q.nameOf = (i) => (i === Q.RND ? '隨機' : Q.CHARS[i].def);   // 角色名稱固定，不能自訂
-  Q.label = (f) => (f.boss ? '魔王' : f.of !== undefined ? '分身' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
+  Q.nicks = {};   // 多人房：{ 位子: 玩家自己取的名字 }，開打時房主發給大家
+  Q.nick = (f) => !f.cpu && !f.boss && f.of === undefined && String(Q.nicks[f.slot] || '').slice(0, 12);
+  Q.label = (f) => Q.nick(f) || (f.boss ? '魔王' : f.of !== undefined ? '分身' : (f.cpu ? '電腦' : 'P') + (f.slot + 1));   // 名牌、血量、結算共用的玩家標示
+  Q.who = (f) => Q.nick(f) || Q.nameOf(f.c);
+  Q.tag = (f) => Q.nick(f) || `${Q.label(f)} ${Q.nameOf(f.c)}`;
 
 })(window.Q);

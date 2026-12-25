@@ -20,7 +20,7 @@ for(let g=from;g<from+games;g++){
   }
   const order=X.rank(s);
   if(order[0].i===half)lead++;
-  first+=paid||X.ROUNDS;owned+=s.lots.filter(l=>l.owner!=null).length;
+  first+=paid||s.round;owned+=s.lots.filter(l=>l.owner!=null).length;
   order.forEach((p,k)=>{seen[p.c]=(seen[p.c]||0)+1;if(!k)win[p.c]=(win[p.c]||0)+1;totals.push([k,p.total]);});
 }
 const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length), pct=n=>(n*100).toFixed(0)+'%', per=k=>(count[k]||0)/count.turn;
