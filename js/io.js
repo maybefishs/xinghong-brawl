@@ -237,7 +237,7 @@ window.Q = window.Q || {};
   // ===== 音效：Web Audio 即時合成（不用音檔；背景音樂才用 mp3）=====
   // 音效與配樂各走一條音量線，最後經過壓縮器：四人同時出招也不會爆音
   let ac = null, comp = null, sfxBus = null, musBus = null, noise = null;
-  // 音量 0～100（存在本機）：音樂、音效各一條，voice 是大富翁裡別人說話（50 是原音）；舊版把音樂關掉的人，音樂音量從 0 開始
+  // 音量 0～100（存在本機）：音樂、音效各一條，voice 是大富翁裡別人說話（50 是原音的兩倍，見 party-talk.js）；舊版把音樂關掉的人，音樂音量從 0 開始
   const pct = (k, d) => { const v = +Q.store.get(k); return Q.store.get(k) !== null && v >= 0 && v <= 100 ? v : d; };
   const vol = { music: pct('vol.music', Q.store.get('musicOn') === '0' ? 0 : 100), sfx: pct('vol.sfx', 100), voice: pct('vol.voice', 50) };
   Q.unlockAudio = () => { try { ac = ac || new AudioContext(); ac.resume(); ensure(); startMusic(); } catch (e) { /* 無音效也能玩 */ } };
@@ -424,7 +424,7 @@ window.Q = window.Q || {};
     door: 'bgm/knock.mp3?v=1', boss: 'bgm/boss.mp3?v=1', kart: 'bgm/kart.mp3?v=4', pop: 'bgm/il-vento-doro.mp3?v=1',
     preboss: 'bgm/beforeboss.mp3?v=1', end: 'bgm/end.mp3?v=1', tbc: 'bgm/tbc.mp3?v=1' };   // 劇情過場：魔王宣戰、結局三幕、To Be Continued
   // mp3 比音效大聲：壓低才不會蓋過打擊聲。依各首平均音量（ffmpeg volumedetect）換算成一樣大聲：menu -19.6dB、battle -21.5、twist -16.5、door -16.9、boss -14.1、preboss -12.3、end -15.3、tbc -20.9
-  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.21, pop: 0.16, preboss: 0.17, end: 0.24, tbc: 0.46 };
+  const LOUD = { menu: 0.4, battle: 0.5, twist: 0.28, door: 0.3, boss: 0.21, kart: 0.21, pop: 0.16, preboss: 0.17, end: 0.24, tbc: 0.46, 'bgm/rich1.mp3': 0.2, 'bgm/rich2.mp3': 0.18 };   // 大富翁邊玩邊聊天，音樂再小一半
   let el = null, bus = null, want = null, track = null;
   const warmed = new Set();
   function startMusic() {
@@ -452,12 +452,16 @@ window.Q = window.Q || {};
   Q._sfxKit = { SFX, tone, hiss, chime, get ac() { return ac; }, get sfxBus() { return sfxBus; }, get noise() { return noise; }, get vol() { return vol; } };   // 給用到才載的音效檔加新音效（js/world/sfx.js）
   // 供按需載入的狂飆空間音樂模組（js/kart-alive.js）共用同一個已解鎖 AudioContext 與音量滑桿
   Q._audioBus = () => (ac ? { ac, sfxBus, musBus, bus, vol, kartLoud: LOUD.kart } : null);
+  // 有人開麥克風講話時，音樂、音效先讓開，講完慢慢回來
+  let hush = false;
+  const mix = (slow) => { if (!comp) return; for (const [b, v, low] of [[sfxBus, 0.9 * vol.sfx, 0.5], [musBus, vol.music, 0.3]]) b.gain.setTargetAtTime(v / 100 * (hush ? low : 1), ac.currentTime, slow); };
+  Q.duck = (on) => { if (hush === !!on) return; hush = !!on; mix(hush ? 0.05 : 0.4); };
   // 音量：k = 'music' | 'sfx'，v = 0～100。音樂調到 0 就停掉排程（不白算），調回來接著播
   Q.vol = (k, v) => {
     if (v === undefined) return vol[k];
     vol[k] = Math.max(0, Math.min(100, Math.round(+v) || 0)); Q.store.set('vol.' + k, String(vol[k]));
-    if (k === 'sfx' && sfxBus) sfxBus.gain.setTargetAtTime(0.9 * vol.sfx / 100, ac.currentTime, 0.02);
-    if (k === 'music') { if (musBus) musBus.gain.setTargetAtTime(vol.music / 100, ac.currentTime, 0.02); if (vol.music) startMusic(); else if (track) stopMusic(); }
+    mix(0.02);
+    if (k === 'music') { if (vol.music) startMusic(); else if (track) stopMusic(); }
     return vol[k];
   };
   // 切到背景就暫停，回來再接著播（背景分頁的計時器會被降速，硬播會斷斷續續）

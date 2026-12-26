@@ -5,18 +5,16 @@
 // 台中在列 -3 以上（底圖在 [10,-1] 留了大肚溪橋）、南投在欄 14 以後（[12,5] 留了山路）、雲林在列 17 以下（[7,16] 留了西螺大橋）。
 (function (Q) {
   'use strict';
-  // 同一商圈有兩棟以上，過路費雙倍
-  const ZONES = {
-    bagua: '八卦山線', coast: '海線', lukang: '鹿港線', xihu: '溪湖線', yuanlin: '員林線', river: '濁水溪線', erlin: '二林線', flower: '花田線',
-  };
+  // 商圈：沿路挨著的三、四個鄉鎮算一區，卡片和新聞一次打一整區。過路費雙倍不看商圈，看下面的 links
+  const ZONES = { yuanlin: '員林線', bagua: '八卦山線', coast: '海線', lukang: '鹿港線', foot: '山腳線', flower: '花田線', erlin: '二林線' };
   // yard 是房子或地標蓋在路的哪一邊：N 路北、W 路西（都在路的後面，不會擋到路上的人）、E 路東（往旁邊挪開）、D 轉角的正後方
   const YARD = { N: [0, -.75], W: [-.75, 0], E: [1.05, -.3], D: [-.7, -.7] };
   const lot = (id, name, zone, tier, art, yard) => ({ id, name, kind: 'lot', zone, tier, art, yard });   // tier：0 鄉、1 鎮、2 市區
   const spot = (id, name, art, yard) => ({ id, name, kind: 'spot', art, yard });
   const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '抽卡', kind: 'card' };
   const MAIN = [
-    { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, spot('arena', '分手擂臺', 'arena', 'N'), spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'xihu', 1, 'xihu_market', 'N'),
-    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'xihu', 0, 'luocuo_church', 'N'), card, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
+    { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, spot('arena', '分手擂臺', 'arena', 'N'), spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'yuanlin', 1, 'xihu_market', 'N'),
+    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'yuanlin', 0, 'luocuo_church', 'N'), card, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
   ];
   // 北圈：台1線上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
   const NORTH = [
@@ -25,15 +23,15 @@
     spot('depot', '扇形車庫', 'roundhouse', 'W'), card, spot('market', '精誠夜市', 'jingcheng_nightmarket', 'N'), lot('hemei', '和美', 'coast', 1, 'daodong', 'N'), lot('shengang', '伸港', 'coast', 0, 'fiddler_crab_shore', 'N'),
     lot('xianxi', '線西', 'coast', 0, 'clam_barracks', 'W'), fate, spot('glass', '玻璃館', 'glass_museum', 'W'), card, spot('mazu', '鹿港天后宮', 'lukang-mazu', 'W'),
     lot('lukang', '鹿港', 'lukang', 2, 'lukang-street', 'W'), lot('fuxing', '福興', 'lukang', 0, 'fuxing_granary', 'W'), chance, lot('xiushui', '秀水', 'lukang', 0, 'yiyuan_mansion', 'E'),
-    lot('puyan', '埔鹽', 'xihu', 0, 'shunze_temple', 'E'), spot('cards', '卡片店', 'cards', 'W'),
+    lot('puyan', '埔鹽', 'lukang', 0, 'shunze_temple', 'E'), spot('cards', '卡片店', 'cards', 'W'),
   ];
   // 南圈：縣道141 沿著八卦山腳到二水，順濁水溪到溪州，台1線上北斗、田尾，再往海邊走竹塘、大城，從芳苑、二林回來
   const SOUTH = [
-    spot('clinic', '員基', 'clinic', 'E'), lot('yongjing', '永靖', 'flower', 0, 'chengmei_garden', 'W'), lot('shetou', '社頭', 'yuanlin', 0, 'taiwan_socks_museum', 'E'), spot('hsr', '高鐵站', 'hsr', 'E'),
-    lot('tianzhong', '田中', 'yuanlin', 1, 'tra_tianzhong', 'E'), lot('ershui', '二水', 'yuanlin', 0, 'steam_loco', 'E'), spot('canal', '八堡圳', 'babao_canal_park', 'N'), chance,
-    lot('xizhou', '溪州', 'river', 0, 'xizhou_park', 'W'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt', 'W'), spot('flower', '公路花園', 'flower-garden', 'E'), lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse', 'N'),
-    lot('pitou', '埤頭', 'erlin', 0, 'rice_castle', 'N'), spot('tools', '道具店', 'tools', 'N'), spot('stable', '坐騎店', 'stable', 'N'), card, lot('zhutang', '竹塘', 'river', 0, 'zhutang_banyan', 'N'), spot('jail', '二林監獄', 'jail', 'N'),
-    lot('dacheng', '大城', 'river', 0, 'xigang_harbor', 'W'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk', 'W'), spot('lighthouse', '王功燈塔', 'lighthouse', 'W'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
+    spot('clinic', '員基', 'clinic', 'E'), lot('yongjing', '永靖', 'foot', 0, 'chengmei_garden', 'W'), lot('shetou', '社頭', 'foot', 0, 'taiwan_socks_museum', 'E'), spot('hsr', '高鐵站', 'hsr', 'E'),
+    lot('tianzhong', '田中', 'foot', 1, 'tra_tianzhong', 'E'), lot('ershui', '二水', 'foot', 0, 'steam_loco', 'E'), spot('canal', '八堡圳', 'babao_canal_park', 'N'), chance,
+    lot('xizhou', '溪州', 'flower', 0, 'xizhou_park', 'W'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt', 'W'), spot('flower', '公路花園', 'flower-garden', 'E'), lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse', 'N'),
+    lot('pitou', '埤頭', 'flower', 0, 'rice_castle', 'N'), spot('tools', '道具店', 'tools', 'N'), spot('stable', '坐騎店', 'stable', 'N'), card, lot('zhutang', '竹塘', 'erlin', 0, 'zhutang_banyan', 'N'), spot('jail', '二林監獄', 'jail', 'N'),
+    lot('dacheng', '大城', 'erlin', 0, 'xigang_harbor', 'W'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk', 'W'), spot('lighthouse', '王功燈塔', 'lighthouse', 'W'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
     chance, fate,
   ];
   const tiles = [...MAIN, ...NORTH, ...SOUTH], N = tiles.length, C = MAIN.length, L = NORTH.length;
@@ -45,6 +43,12 @@
   const prev = t => t === START ? C + L - 1 : t === C + L ? FORK : t - 1;
   // 另一圈的同一個位置；人在中央大街就送去南圈
   const twin = t => side(t) === 0 ? t + L : side(t) === 1 ? t - L : C + L + t;
+  // 連線：沿著路，下一塊可以蓋房子的地就是隔壁（中間的店不算，過公司就斷開；員林在路口，往北往南各有一個隔壁）。一條是 [這塊, …中間的格子, 隔壁]
+  const links = tiles.flatMap((x, t) => x.kind !== 'lot' ? [] : (t === FORK ? [0, 1] : [0]).flatMap(w => {
+    const path = [t]; do path.push(next(path.at(-1), w)); while (path.at(-1) !== START && tiles[path.at(-1)].kind !== 'lot');
+    return path.at(-1) === START ? [] : [path];
+  }));
+  const beside = t => links.flatMap(l => l[0] === t ? [l.at(-1)] : l.at(-1) === t ? [l[0]] : []);
   // 往前走最少幾步會到；路口兩邊都算
   const ahead = (from, to) => {
     const d = t => side(t) ? t - L : t;   // 從公司出發的步數
@@ -87,5 +91,5 @@
   const near = tiles.map((_, t) => tiles.flatMap((_, k) => k !== t && [0, 1].some(w => next(t, w) === k || next(k, w) === t) ? [k] : []));
   const steps = tiles.map((_, t) => { const d = Array(N).fill(-1), queue = [t]; d[t] = 0; for (const a of queue) for (const b of near[a]) if (d[b] < 0) { d[b] = d[a] + 1; queue.push(b); } return d; });
   const far = (a, b) => steps[b][a], route = (a, b) => { const out = []; while (a !== b) out.push(a = near[a].find(x => far(x, b) < far(a, b))); return out; };
-  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, side, next, prev, twin, ahead, far, route, GATES, at, plot, roads, land };
+  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, links, beside, side, next, prev, twin, ahead, far, route, GATES, at, plot, roads, land };
 })(window.Q);

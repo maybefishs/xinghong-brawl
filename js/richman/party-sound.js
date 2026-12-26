@@ -2,6 +2,9 @@
 (function (Q) {
   'use strict';
   const line = () => { const o = window.parent.Q?._audioBus?.(); return o && o.vol.sfx && !document.hidden ? o : null; };
+  // 大富翁要邊玩邊聊天：音效、旁白都比主程式小一半
+  let half = null;
+  const soft = o => { if (!half) { half = o.ac.createGain(); half.gain.value = .5; half.connect(o.sfxBus); } return half; };
   const raw = {}, ready = new Map();   // raw 是抓回來的檔案，ready 是解開的聲音（只留最近用的，舊手機記憶體不夠）
   const load = n => raw[n] ||= fetch('bgm/rich/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null, () => null).then(b => { if (!b) delete raw[n]; return b; });
   async function open(n) {
@@ -15,7 +18,7 @@
   async function play(n, rate = 1) {
     const at = Date.now(), a = line() && await open(n), o = line();
     if (!a || !o || Date.now() - at > 500) return null;
-    const src = o.ac.createBufferSource(); src.buffer = a; src.playbackRate.value = rate; src.connect(o.sfxBus); src.start();
+    const src = o.ac.createBufferSource(); src.buffer = a; src.playbackRate.value = rate; src.connect(soft(o)); src.start();
     return src;
   }
   // 語音一次只講一句，新的一句會打斷上一句

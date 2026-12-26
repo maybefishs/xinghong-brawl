@@ -69,7 +69,7 @@
       if (m.a) pc.setRemoteDescription({ type: 'answer', sdp: m.a }).then(() => flush(pc)).catch(() => {});
       else later(pc, () => pc.addIceCandidate(JSON.parse(m.c)).catch(() => {}));
     }
-    const mark = (set, i, on) => { if (set.has(i) !== !!on) { if (on) set.add(i); else set.delete(i); ui.changed(); if (i === ME) show(); } };
+    const mark = (set, i, on) => { if (set.has(i) !== !!on) { if (on) set.add(i); else set.delete(i); ui.changed(); if (i === ME) show(); if (set === live) W.Q.duck?.([...live].some(j => j !== ME)); } };   // 別人在講話，音樂、音效先讓開
     // 開著麥克風的人每 10 秒報一次平安；25 秒沒消息就是斷線了，把他的麥克風標誌收掉
     const beat = setInterval(() => { if (mic) tell({ m: 1 }); for (const i of [...open]) if (i !== ME && Date.now() - seen[i] > 25000) { mark(live, i, 0); mark(open, i, 0); hang(i); } }, 10000);
     // 路徑比開場白早到就先等一下
@@ -129,15 +129,15 @@
 
     // ===== 聽 =====
     const ears = {}, queue = {};   // 別人對我的直連；切成小段的聲音排到什麼時候
-    // 大家說話的音量自己一條線（跟音樂、音效分開）：50 是原音，100 是兩倍，後面的壓縮器擋住爆音。
+    // 大家說話的音量自己一條線（跟音樂、音效分開）：50 是原音的兩倍，100 是四倍（手機的麥克風收進來都偏小聲），後面的壓縮器把大聲的壓住：小聲的人聽得清楚，大聲的人不會爆音。
     // 直連的聲音平常由 <audio> 出聲；要放大，或手機不准網頁改 <audio> 的音量（iPhone），才改走這條線
     let out = null, knob = null;
     const speaker = () => {
-      if (!out) { out = new (window.AudioContext || window.webkitAudioContext)(); knob = out.createGain(); const cap = out.createDynamicsCompressor(); cap.threshold.value = -8; cap.ratio.value = 12; knob.connect(cap).connect(out.destination); out.onstatechange = tune; tune(); }
+      if (!out) { out = new (window.AudioContext || window.webkitAudioContext)(); knob = out.createGain(); const cap = out.createDynamicsCompressor(), post = out.createGain(); for (const [k, v] of Object.entries({ threshold: -12, ratio: 20, attack: 0, knee: 12 })) cap[k].value = v; post.gain.value = 1.2; knob.connect(cap).connect(post).connect(out.destination); out.onstatechange = tune; tune(); }
       return out;
     };
     function tune() {
-      const v = (H.vol?.('voice') ?? 50) / 50; if (knob) knob.gain.value = v;
+      const v = (H.vol?.('voice') ?? 50) / 25; if (knob) knob.gain.value = v;
       for (const i in ears) {
         const { el, src } = ears[i]; el.volume = Math.min(1, v);
         const bus = !!src && out.state === 'running' && v > 0 && Math.abs(el.volume - v) > .01;   // 那條線還沒開（要手指碰一下）或接不上，就由 <audio> 出聲
@@ -222,7 +222,7 @@
     addEventListener('pointerdown', wake, true);
     // 選角進遊戲、斷線接回來、再來一局會換一個新畫面：30 秒內還是同一間房，麥克風就接著開。自己按離開會先關掉（party-ui.js、main.js 的 leaveRoom），不會接
     const table = H.code, was = W.Q?.richMic;
-    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); removeEventListener('pointerdown', wake, true); removeEventListener('pagehide', close); }
+    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); removeEventListener('pointerdown', wake, true); removeEventListener('pagehide', close); }
     addEventListener('pagehide', close);
     // 選角大廳會有人進出：走掉的人，那條線和標誌一起收掉
     function sit(list) { real.forEach((old, i) => { real[i] = !!list[i].n && i !== ME; if (old && !real[i]) { lines[i]?.pc?.close(); delete lines[i]; hang(i); mark(live, i, 0); mark(open, i, 0); } }); }

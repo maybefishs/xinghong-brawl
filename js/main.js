@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = 'a2e0d65c';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
+  const RULES = '3d4f53e4';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
@@ -66,6 +66,7 @@
     if (id !== screen && screen === 'rich') { $('#rich').replaceChildren(); Q.rich = null; tab('richIn', ''); awake?.release().catch(() => {}); awake = null; }   // 整頁拿掉：圖、計時器、聲音一起收乾淨
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
     if (id !== screen && screen === 'lobby') { renderFighterStage($('#lobbyFighter'), -1); Q.LobbyTalk?.(); }
+    if (id !== screen) Q.duck(false);
     screen = id;
     if (!looping && !ownScreen(id)) { looping = true; last = performance.now(); requestAnimationFrame(frame); }
     document.body.classList.toggle('battleOn', id === 'battle');
@@ -583,7 +584,7 @@
   }
 
   // 12/11：手機一打開、第一次點畫面就全螢幕＋鎖橫向（選單、爆爆樂選單也是橫的），不用等開打。
-  // ponytail: iPhone Safari 沒有鎖方向的 API，只能靠「請把手機轉成橫向」提示；安裝成 App 的由 app.webmanifest 的 orientation 決定
+  // ponytail: iPhone Safari 沒有鎖方向的 API，只能靠「請轉成橫向」提示；安裝成 App 的由 app.webmanifest 的 orientation 決定
   function goLandscape() {
     if (!Q.isTouch) return;
     const lock = () => { try { window.screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* 不支援 */ } };
