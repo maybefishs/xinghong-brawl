@@ -1,6 +1,6 @@
 // 星鴻大富翁的聊天和語音。左上角一顆聊天鍵（單人也能用，接首頁那間大廳），麥克風收在聊天室最上面那一排；開著的時候聊天鍵會亮綠燈。
 // 訊息走房間原本的連線，房主轉發，發話的人是誰由房主蓋章：{ t: 'tk', i: 誰, to: 給誰（沒寫就是全桌） }
-//   s 文字　hi 進桌打招呼（1 我來了、2 收到）　m 麥克風開關　v 正在講話　k,o / k,a / k,c 直連的開場白、回話、路徑　d 一小段聲音
+//   s 文字　hi 進桌打招呼（1 我來了、斷線接回來也再說一次，2 收到）　m 麥克風開關　v 正在講話　k,o / k,a / k,c 直連的開場白、回話、路徑　d 一小段聲音
 // 聲音：誰開麥克風，誰就對每個人各開一條直連（只出不進，所以兩邊同時開也不會打架）。
 // 直連接通以前、或兩邊網路接不通時，聲音切成小段走房間連線，所以按下去馬上聽得到，也不用另外租伺服器。
 (function (Q) {
@@ -226,9 +226,9 @@
     addEventListener('pagehide', close);
     // 選角大廳會有人進出：走掉的人，那條線和標誌一起收掉
     function sit(list) { real.forEach((old, i) => { real[i] = !!list[i].n && i !== ME; if (old && !real[i]) { lines[i]?.pc?.close(); delete lines[i]; hang(i); mark(live, i, 0); mark(open, i, 0); } }); }
-    if (H.online) { H.hear = hear; tell({ hi: 1, m: 0 }); if (was) W.Q.richMic = null; if (was?.table === table && Date.now() - was.at < 30000) start(true); }
+    if (H.online) { H.hear = hear; H.hi = () => tell({ hi: 1, m: mic ? 1 : 0 }); tell({ hi: 1, m: 0 }); if (was) W.Q.richMic = null; if (was?.table === table && Date.now() - was.at < 30000) start(true); }
     show();
-    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', busy: () => busy, stop, close, sit, flip, tune, lines, ears };
+    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', busy: () => busy, note, stop, close, sit, flip, tune, lines, ears };
   };
 
   // ===== 選角大廳 =====
@@ -239,7 +239,7 @@
     '#players [data-mic]::after{content:"";flex:none;width:24px;height:24px;border-radius:50%;background:#fff url(art/rich/ui-mic.webp) center/16px no-repeat}#players [data-mic=live]::after{background-color:#7dffa8;box-shadow:0 0 0 4px #35c46a}';
   let now = null;
   Q.LobbyTalk = function (room) {
-    if (now && now.room !== room) { now.talk.close(); now.wrap.remove(); now = null; Q.LobbyTalk.hear = Q.LobbyTalk.stop = null; }
+    if (now && now.room !== room) { now.talk.close(); now.wrap.remove(); now = null; Q.LobbyTalk.hear = Q.LobbyTalk.hi = Q.LobbyTalk.stop = null; }
     if (!room || !(room.you >= 0)) return;
     const seats = () => Array.from({ length: 8 }, (_, i) => ({ n: room.players.some(p => p.slot === i && !p.cpu) ? '1' : '' }));
     if (now) { now.talk.sit(seats()); return now.paint(); }
@@ -254,7 +254,7 @@
     const H = { me: room.you, online: true, host: room.host, code: room.code, lobby: true, once: room.game !== 'rich', vol: Q.vol, seats: seats() };
     talk = Q.RichTalk(H, { img: () => '', name: () => '', color: () => '', bubble() {}, changed: paint, note(s) { clearTimeout(fade); hint.textContent = s.replace('全桌', '全房間'); fade = setTimeout(() => { hint.textContent = ''; }, 4200); } });
     key.onclick = () => talk.flip();
-    now = { room, talk, wrap, paint }; Q.LobbyTalk.hear = H.hear; Q.LobbyTalk.stop = () => { Q.richMic = null; talk.stop(); };   // 自己離開：連「接著開」的記號也清掉
+    now = { room, talk, wrap, paint }; Q.LobbyTalk.hear = H.hear; Q.LobbyTalk.hi = H.hi; Q.LobbyTalk.stop = () => { Q.richMic = null; talk.stop(); };   // 自己離開：連「接著開」的記號也清掉
     document.querySelector('#btnLeave').after(wrap); paint();
   };
   Object.assign(Q.RichTalk, { squash, stretch, shrink, pack, unpack, clean, RATE });

@@ -161,7 +161,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
 :root { --view-height: 100vh; }
 @supports (height: 100dvh) { :root { --view-height: 100dvh; } }
 #game { position: fixed; inset: 0 0 auto; width: 100%; height: var(--view-height); display: block; z-index: 0; }
-body.battleOn { overscroll-behavior: none; }
+body:is(.battleOn, .richOn) { overscroll-behavior: none; }
 body.battleOn #game, #battle, #touch { -webkit-touch-callout: none; }
 body.battleOn #game { touch-action: none; }
 #battle, #touch { bottom: auto; height: var(--view-height); }

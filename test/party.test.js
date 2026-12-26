@@ -20,7 +20,7 @@ function check(s){
     if(p.god?.k==='poor')assert((p.god.f===null||X.POOR[p.god.f])&&p.god.n>0&&!p.god.big&&p.god.left>0&&p.god.left<=X.WOES,'窮神狀態不對');
     if(p.hair)assert(p.hair.k<X.HAIRS.length&&p.hair.left>=0&&p.hair.left<=X.HAIR);
     assert(p.alias===null||X.NAMES.includes(p.alias));
-    if(p.stay){assert(p.stay.left>0&&(p.stay.k==='star'||M.tiles[p.pos].id===(p.stay.k==='jail'?'jail':M.side(p.pos)===1?'clinic':'hospital')),'人不在醫院或二林監獄');assert(!p.ride&&!p.slow&&!p.seal&&p.bomb==null);}
+    if(p.stay){assert(p.stay.left>0&&M.tiles[p.pos].id===(p.stay.k==='jail'?'jail':M.side(p.pos)===1?'clinic':'hospital'),'人不在醫院或二林監獄');assert(!p.ride&&!p.slow&&!p.seal&&p.bomb==null);}
     if(p.dress)assert(p.dress.k>=0&&p.dress.k<X.LOOKS[p.c].length&&p.dress.left>=0&&p.dress.left<=X.STAY);
   }
   assert.equal(new Set(s.folk.map(x=>x.k)).size,s.folk.length);assert(s.folk.length<=6);
@@ -637,7 +637,7 @@ test('大富翁：清單裡的每張圖都在，資料夾也沒有用不到的�
   assert.deepEqual(want.filter(n=>!fs.existsSync(path.join(dir,n+'.webp'))),[]);
   assert.equal(new Set(want).size,want.length);
   // 換下來的舊圖先留著：刪檔要換素材版號，所有人就得重抓整包圖。下次要換版號時一起刪
-  const retired=[...a.first,...a.rest].filter(n=>/niu.*2$/.test(n)).map(n=>n.slice(0,-1)).concat('iso','ui-go','fx-cuffs','god-earth','god-earth2','god-poor-s','god-poor-s2','card-potato','card-robot','fx-potato','fx-robot','card-red','card-black','card-boar','card-ball','card-car','card-ufo','fx-sun','fx-storm','fx-up','fx-down','mode-full','ui-purse');
+  const retired=[...a.first,...a.rest].filter(n=>/niu.*2$/.test(n)).map(n=>n.slice(0,-1)).concat('iso','ui-go','fx-cuffs','god-earth','god-earth2','god-poor-s','god-poor-s2','card-potato','card-robot','fx-potato','fx-robot','card-red','card-black','card-boar','card-ball','card-car','card-ufo','fx-sun','fx-storm','fx-up','fx-down','mode-full','ui-purse','fx-star');
   assert.deepEqual(fs.readdirSync(dir).filter(f=>!want.includes(f.replace('.webp',''))&&!retired.includes(f.replace('.webp',''))&&!['cover.webp','cover-s.webp'].includes(f)),[]);
 });
 test('大富翁：連線只傳動作清單，照著重播一定得到同一局',()=>{
@@ -768,7 +768,7 @@ test('大富翁：data-id 只給地圖上的人物，店家按鈕才按得到',(
 test('大富翁：每個音效和語音都有檔案，也沒有用不到的',()=>{
   const fs=require('node:fs'), R=__dirname+'/../', ui=fs.readFileSync(R+'js/richman/party-ui.js','utf8').replace(/\r/g,''), rules=fs.readFileSync(R+'js/richman/party.js','utf8'), i=ui.indexOf('const clips = ');
   const all=new Function('X',ui.slice(i,ui.indexOf(';\n',i))+';return clips;')(X)(ALL), files=fs.readdirSync(R+'bgm/rich').map(f=>f.replace('.mp3','')).sort();
-  assert.deepEqual(files.filter(n=>n!=='look-niu-2'),[...all].sort(),'look-niu-2 是香蕉裝的舊語音，下次換素材版號時刪');
+  assert.deepEqual(files.filter(n=>!['look-niu-2','god-poor-star'].includes(n)),[...all].sort(),'look-niu-2 是香蕉裝、god-poor-star 是窮光蛋星的舊語音，下次換素材版號時刪');
   for(const src of [ui,rules])for(const [,n] of src.matchAll(/(?:sfx|speak)\('([\w-]+)'[,)]|(?:clip|sound): '([\w-]+)'(?! \+)/g))if(n)assert.ok(all.includes(n),n+' 沒有列進音檔清單');
   assert.ok(fs.existsSync(R+'bgm/rich1.mp3')&&fs.existsSync(R+'bgm/rich2.mp3'));
 });
@@ -1013,10 +1013,7 @@ test('大富翁：窮神變身後每一種的招式',()=>{
   [n,w]=haunt('king','dice',s=>{s.players[0].cash=9000;});assert.equal(w.d.length,10);assert.equal(n.players[0].cash,9000-w.d.reduce((a,b)=>a+b)*50);
   [n]=haunt('king','dice',s=>{s.players[0].cash=200;s.lots[30]={owner:0,lv:1,wrap:null};});assert.deepEqual([n.players[0].cash,n.lots[30].owner],[0,0],'噴到剩零為止，不逼人賣房子');
   [n]=haunt('king','wipe');assert.deepEqual([n.players[0].cards,n.players[0].bomb],[[],3]);
-  // 窮光蛋星：關兩回合，每回合收門票，窮神那兩回合不動手，回來還在原地
-  [n]=haunt('king','star',s=>{s.players[0].god=poor('king',2);s.players[0].cards=['dice'];s.players.slice(1).forEach((p,i)=>{p.pos=30+i;});});assert.deepEqual([n.players[0].stay,n.players[0].pos],[{k:'star',left:2},11]);
-  let paid=0,woes=0,turns=0;while(n.players[0].stay){n=X.act(n,X.options(n).find(o=>['roll:1','skip','leave','pay','stop','keep','way:0'].includes(o))||X.cpu(n));for(const e of n.events)if(e.i===0){paid+=e.k==='pay'&&e.why==='star';turns+=e.k==='stay';woes+=e.k==='woe';}}
-  assert.deepEqual([paid,turns,woes,n.players[0].pos],[2,2,0,11]);
+  for(const f of ['js/richman/party.js','js/richman/party-ui.js','css/party.css'])assert.doesNotMatch(require('fs').readFileSync(__dirname+'/../'+f,'utf8'),/窮光蛋星|fx-star|god-poor-star|pt-orbit/,'窮光蛋星已經拿掉：'+f);
   // 毀滅號：三顆骰子往前衝，沿路的房子不管誰的都夷平，小昕罩著的還在；經過公司不領薪水，也不撿東西
   const lots=M.tiles.flatMap((x,t)=>x.kind==='lot'?[t]:[]);
   for(const pos of [11,M.prev(M.START)]){

@@ -29,3 +29,4 @@ tools/artkit/*
 !test/kart-alive.test.js
 !docs/world-art/**/*.md
 !test/richman.test.js
+!test/rich-rejoin.test.js

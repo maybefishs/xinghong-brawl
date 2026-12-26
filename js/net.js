@@ -21,6 +21,8 @@ window.Q = window.Q || {};
   const SOFT = ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'];   // 只影響配對伺服器的錯誤
   const OPT = { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
   const newCode = () => String(1000 + Math.floor(Math.random() * 9000));
+  // 自己的頁面剛睡醒（切 App、鎖螢幕、畫面卡住）：計時器晚到，不代表對方這段時間沒消息
+  const napped = () => { let at = performance.now(); return () => { const now = performance.now(), slept = now - at > 2500; at = now; return slept; }; };
   const relayUrl = (code, q) => Q.NET.relay.replace(/\/$/, '') + '/r/' + code + '?' + q;
   // 中繼上的每個玩家包成跟 PeerJS 連線一樣的介面（on / send / close / open），房主後面的流程兩種共用
   // 只有多人遊玩才用到的套件（PeerJS 91 KB、房間 QR code 55 KB）：第一次要用才下載，首頁不載（BRAWL-20261217-068）。
@@ -41,9 +43,11 @@ window.Q = window.Q || {};
   });
 
   Q.net = {
-    // h: { ready(code, k), join(conn, re)→slot|-1, key(slot), data(slot,msg), leave(slot), error(text) }；o：{ code, k } 回到遊戲時沿用原房號
+    // h: { ready(code, k), join(conn, re, 名字)→slot|-1, key(slot), data(slot,msg), leave(slot), error(text),
+    //      link(通不通) 房主自己的線斷了／接回來、stay()→真的話房主斷線再久都一直重連 }
+    // o：{ code, k, relay } 回到遊戲時沿用原房號；relay：原本開在中繼上，就只等中繼，不改直連（大家都在中繼上找他）
     host(h, o) { Q.net.close(); if (Q.NET && Q.NET.relay) relayHost(h, gen, o); else peerHost(h, o); },
-    // h: { data(msg), close(), error(text), status(text), hello()→第一句（回到遊戲：帶原位子＋密語） }
+    // h: { data(msg), close(why), error(text, why),   why：'host' 是房主不在，其他是斷線 status(text), hello()→第一句（回到遊戲：帶原位子＋密語）, relay 這間房開在中繼上 }
     join(code, h) { Q.net.close(); if (Q.NET && Q.NET.relay) relayJoin(code, h, gen); else peerJoin(code, h); },
     sendTo(slot, m) { send(conns[slot], m); },
     broadcast(m) {
@@ -52,6 +56,7 @@ window.Q = window.Q || {};
       for (const c of Object.values(conns)) send(c, s);
     },
     send(m) { send(hostConn, m); },
+    onRelay: () => !!ws,
     close() {
       gen++; clearInterval(hb); hb = null;
       const p = peer, w = ws; peer = null; ws = null; conns = {}; hostConn = null;
@@ -63,13 +68,13 @@ window.Q = window.Q || {};
   // ===== 房主：兩種連線共用的玩家處理與心跳 =====
   // 新連線先等第一句：{t:'hi', re:{slot,key}}＝回到遊戲（接回原位子）；舊版客戶端不會講，收到心跳或 1.5 秒後照新玩家處理
   function accept(h, c) {
-    const take = (re) => {
+    const take = (re, name) => {
       if (c.slot != null || c.dead) return;
       clearTimeout(c.tw);
-      const slot = h.join(c, re);
+      const slot = h.join(c, re, name);
       if (slot < 0) { c.dead = true; send(c, { t: 'full' }); setTimeout(() => c.close(), 500); return; }
       const old = conns[slot];
-      if (old && old !== c) { old.slot = null; try { old.close(); } catch (e) { /* 已關閉 */ } }   // 舊連線還沒逾時就回來了：換成新的，不算離開
+      if (old && old !== c) { old.slot = null; old.dead = true; send(old, { t: 'moved' }); setTimeout(() => { try { old.close(); } catch (e) { /* 已關閉 */ } }, 500); }   // 舊連線還沒逾時就回來了：換成新的，不算離開。那頭要是還活著（開了兩個分頁），跟它說別再搶
       c.slot = slot; c.last = performance.now(); conns[slot] = c;
       send(c, { t: 'you', slot, key: h.key && h.key(slot) });
       if (h.back) setTimeout(() => h.back(slot, !!re), 50);
@@ -78,17 +83,21 @@ window.Q = window.Q || {};
     c.on('data', (d) => {
       c.last = performance.now();
       let m; try { m = JSON.parse(d); } catch (e) { return; }
-      if (c.slot == null) { take(m && m.t === 'hi' && m.re && typeof m.re === 'object' ? m.re : null); if (c.slot == null || m?.t === 'hi') return; }
+      if (c.slot == null) { take(m && m.t === 'hi' && m.re && typeof m.re === 'object' ? m.re : null, m && typeof m.n === 'string' ? m.n : ''); if (c.slot == null || m?.t === 'hi') return; }
       if (m && typeof m === 'object') h.data(c.slot, m);
     });
     c.on('close', () => { clearTimeout(c.tw); drop(h, c); });
   }
   function drop(h, c) { if (c.slot == null || conns[c.slot] !== c) return; delete conns[c.slot]; h.leave(c.slot); }
-  function hostBeat(h) {
+  function hostBeat(h, relink) {
     clearInterval(hb);
+    const slept = napped();
     hb = setInterval(() => {
-      const now = performance.now();
-      for (const c of Object.values(conns)) { if (now - c.last > TIMEOUT) { drop(h, c); c.close(); } else send(c, '{"t":"p"}'); }
+      const now = performance.now(), off = slept() || ws && ws.readyState !== 1, all = Object.values(conns);
+      if (off) return all.forEach((c) => { c.last = now; });   // 我自己剛睡醒、我自己的線斷了：沒聽到不能怪別人，重新算
+      const mute = all.filter((c) => now - c.last > TIMEOUT);
+      if (mute.length && mute.length === all.length) relink?.();   // 每個人都沒消息：多半是我的線死了，但瀏覽器還不知道
+      for (const c of all) { if (mute.includes(c)) { drop(h, c); c.close(); } else send(c, '{"t":"p"}'); }
     }, 1000);
   }
 
@@ -99,50 +108,56 @@ window.Q = window.Q || {};
     const connect = () => {
       if (my !== gen) return;
       const w = ws = new WebSocket(relayUrl(R.code, 'as=host&k=' + R.k)); w.host = true;
-      if (!R.up) setTimeout(() => { if (w === ws && !R.up && my === gen) { try { w.close(); } catch (e) { /* 已關閉 */ } toPeer(); } }, WAIT);
+      if (!R.up) setTimeout(() => { if (w === ws && !R.up && my === gen) { try { w.close(); } catch (e) { /* 已關閉 */ } if (!o?.relay) toPeer(); } }, WAIT);
       w.onmessage = (e) => {
         if (w !== ws) return;
         const s = String(e.data);
-        if (s === 'ok') { R.lost = 0; if (!R.up) { R.up = true; h.ready(R.code, R.k); } return; }
+        if (s === 'ok') { R.lost = 0; if (!R.up) { R.up = true; h.ready(R.code, R.k); } else h.link?.(true); return; }
         const bar = s.indexOf('|'), id = +s.slice(1, bar < 0 ? s.length : bar);
         if (s[0] === 'o') {
-          const c = R.cs[id] = fake((m) => { if (ws && ws.readyState === 1) ws.send(id + '|' + m); },
-            () => { c.open = false; if (ws && ws.readyState === 1) ws.send('k' + id); });
+          const c = R.cs[id] = fake((m) => { if (R.cs[id] === c && ws && ws.readyState === 1) ws.send(id + '|' + m); },
+            () => { c.open = false; if (R.cs[id] !== c) return; delete R.cs[id]; if (ws && ws.readyState === 1) ws.send('k' + id); });   // 編號會重複用：後來的人接手這個編號了，就不能再踢
           accept(h, c); c.emit('open');
         } else if (s[0] === 'd') { const c = R.cs[id]; if (c) c.emit('data', s.slice(bar + 1)); }
         else if (s[0] === 'c') { const c = R.cs[id]; delete R.cs[id]; if (c) { c.open = false; c.emit('close'); } }
       };
       w.onclose = (e) => {
         if (w !== ws || my !== gen) return;
-        if (!R.up) { if (e.code === 4001) { R.code = newCode(); return connect(); } return toPeer(); }   // 房號撞到換一個；其他失敗改直連
-        if (++R.lost > 15) { Q.net.close(); return h.error('與中繼伺服器的連線中斷了'); }   // 房主網路斷了：每 2 秒重連，30 秒都不行才放棄
-        setTimeout(connect, 2000);
+        if (e.code === 4002) { Q.net.close(); return h.error('這個房間已經在另一個分頁接著玩了'); }   // 同一個房主在別處重開：讓給新的，不然兩邊會一直互搶
+        if (!R.up && e.code === 4001) { R.code = newCode(); return connect(); }   // 房號撞到換一個
+        if (!R.up && !o?.relay) return toPeer();   // 其他失敗改直連
+        if (R.up) h.link?.(false);
+        if (++R.lost > 15 && !(R.up && h.stay?.())) { Q.net.close(); return h.error('與中繼伺服器的連線中斷了'); }   // 房主網路斷了：每 2 秒重連，30 秒都不行才放棄
+        setTimeout(connect, R.lost > 1 ? 2000 : 300);
       };
     };
-    connect(); hostBeat(h);
+    connect(); hostBeat(h, () => { const w = ws; if (!R.up || !w) return; h.link?.(false); connect(); try { w.close(); } catch (e) { /* 已關閉 */ } });
   }
   function relayJoin(code, h, my) {
     const w = ws = new WebSocket(relayUrl(code, 'as=join'));
-    let opened = false, last = performance.now();
+    let opened = false, heard = false, last = performance.now();
+    const known = relayed === code || h.relay, slept = napped();   // known：這間房確定開在中繼上，不用去試直連
     const c = hostConn = fake((m) => { if (w.readyState === 1) w.send(m); }, () => w.close()); c.open = false;
-    const toPeer = () => { if (w !== ws || my !== gen) return; ws = null; hostConn = null; try { w.close(); } catch (e) { /* 已關閉 */ } peerJoin(code, h); };
+    const toPeer = () => { if (w !== ws || my !== gen) return; if (known) { Q.net.close(); return h.error(errText({ type: 'network' })); } ws = null; hostConn = null; try { w.close(); } catch (e) { /* 已關閉 */ } peerJoin(code, h); };
     setTimeout(() => { if (!opened) toPeer(); }, WAIT);
     w.onmessage = (e) => {
       if (w !== ws) return;
-      last = performance.now();
       const s = String(e.data);
+      if (s === 'ok' || s === '{"t":"p"}') last = performance.now();   // 只認房主每秒報的平安：房主重開房間後，舊連線還是收得到他發給大家的話，但他已經不認得我了
+      if (s[0] === '{') heard = true;
       if (s === 'ok') { opened = c.open = true; relayed = code; if (h.hello) send(c, h.hello()); return; }
       let m; try { m = JSON.parse(s); } catch (x) { return; }
       if (m && typeof m === 'object' && m.t !== 'p') h.data(m);
     };
     w.onclose = (e) => {
       if (w !== ws || my !== gen) return;
-      if (!opened && e.code === 4004 && relayed === code) { Q.net.close(); return h.error(errText({ type: 'peer-unavailable' })); }   // 剛剛還在中繼上的房間不見了＝房主正在重開：不去試直連（要空等 25 秒），讓上層過 3 秒再問一次
+      if (!opened && e.code === 4004 && known) { Q.net.close(); return h.error(errText({ type: 'peer-unavailable' }), 'host'); }   // 剛剛還在中繼上的房間不見了＝房主正在重開：不去試直連（要空等 25 秒），讓上層過 3 秒再問一次
       if (!opened) return toPeer();   // 這個房號不在中繼上（房主用直連開房）或中繼連不上：改用直連找
       Q.net.close(); h.close();
     };
     hb = setInterval(() => {
-      if (opened && performance.now() - last > TIMEOUT) { Q.net.close(); h.close(); return; }
+      const now = performance.now(); if (slept()) last = Math.max(last, now - TIMEOUT / 2);   // 剛睡醒：再聽兩秒半
+      if (opened && now - last > TIMEOUT) { Q.net.close(); h.close(heard ? '' : 'host'); return; }   // 中繼接上了，房主卻一句話都沒有：他的頁面睡著了
       send(hostConn, '{"t":"p"}');
     }, 1000);
   }
@@ -171,12 +186,13 @@ window.Q = window.Q || {};
     if (!window.Peer) { const my = gen; return Q.vendor(PEERJS, 'Peer').then(() => { if (my === gen) peerJoin(code, h); }, () => { if (my === gen) h.error(LOADFAIL); }); }
     clearInterval(hb);
     peer = new Peer(OPT);
-    const t0 = performance.now();
-    let last = t0, opened = false;
+    const t0 = performance.now(), slept = napped();
+    let last = t0, opened = false, dialed = t0;
     const answered = () => { const pc = hostConn && hostConn.peerConnection; return !!(pc && pc.remoteDescription); };   // 房主有回應＝房間存在
     const fail = (t) => { Q.net.close(); h.error(t); };
     const dial = () => {
       if (!peer || opened) return;
+      dialed = performance.now();
       const c = hostConn = peer.connect(PREFIX + code, { reliable: true });
       c.on('open', () => { if (c === hostConn) { opened = true; last = performance.now(); if (h.hello) send(c, h.hello()); } });
       c.on('data', (d) => { if (c !== hostConn) return; last = performance.now(); let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object' && m.t !== 'p') h.data(m); });
@@ -191,8 +207,9 @@ window.Q = window.Q || {};
       fail(errText(e));
     });
     hb = setInterval(() => {
-      const now = performance.now();
+      const now = performance.now(); if (slept()) last = Math.max(last, now - TIMEOUT / 2);
       if (opened && now - last > TIMEOUT) { Q.net.close(); h.close(); return; }
+      if (!opened && peer?.open && now - dialed > 5000 && !answered()) dial();   // 房主剛好在重開，撥過去的那一通會石沉大海：再撥
       if (!opened && now - t0 > 25000) { fail(answered() ? NOLINK : errText({ type: 'peer-unavailable' })); return; }
       send(hostConn, '{"t":"p"}');
     }, 1000);

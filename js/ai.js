@@ -15,7 +15,6 @@ window.Q = window.Q || {};
     ref: { think: 0.4, hit: 0.4, skill: 0.25, block: 0.15, idle: 0.2, za: 48 },     // 基準（12/5 的困難）：魔王、角色平衡都對著這組調，黑化分身也用它；調上面三級不會動到魔王戰與平衡
     boss: { think: 0.22, hit: 0.7, skill: 0.5, block: 0, idle: 0.05, za: 36 },    // 最終魔王：反應快、不防禦（霸體）；12/7 兩度調兇
   };
-  Q.AI_LEVELS = { 1: '簡單', 2: '普通', 3: '困難' };
   const spRange = (s) => s.w || (s.ahead || 0) + s.r;   // 必殺有效距離：直接讀角色設定檔
   const reach = (a) => a.p ? a.p.v * a.p.life * 0.8 : a.box ? a.box[0] + a.box[1] / 2 : 0;
   // 技能適合出手的距離；0 = 自身增益技（被逼近時才用）

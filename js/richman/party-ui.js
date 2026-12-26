@@ -13,6 +13,9 @@
   const CELL = 192, HALF = [CELL, CELL * .625], ORIGIN = [3168, 528], CROP = [592, 544, 4800, 3120];   // CROP：看全圖時只框彰化本體 [左, 上, 寬, 高]
   const flat = ([c, r]) => [ORIGIN[0] + (c - r) * HALF[0], ORIGIN[1] + (c + r) * HALF[1]];
   const SOUND = Q.RichSound;
+  // H.off = { 第幾位: 原因 } 這位現在不是本人在玩；H.down 我自己的連線（'' 正常、cut 剛斷、me 我的網路、host 房主不在）；H.end 這一局為什麼沒了；H.nap(i, 真假) 誰放著沒動。主程式一有變化就叫 H.news()
+  const OFF = { lost: '斷線中', net: '電腦代打', left: '電腦代打', idle: '電腦代打' }, GONE = { lost: '斷線了，等他一下', net: '還沒回來，電腦先代打', left: '離開了，由電腦代打', idle: '一直沒動，電腦先代打' };
+  const gone = i => OFF[H.off?.[i]] ? H.off[i] : '';
   // 前兩句被整，後兩句整到人。第幾句就是語音檔 talk-<誰>-<幾>，改字要重錄
   const TALK = {
     niu:  ['我酒都醒了！', '這杯先欠著！', '來，喝！', '聽不到聽不到！'],
@@ -56,7 +59,7 @@
   const ui = (n, cls = '', alt = '') => img('rich/ui-' + n + '.webp', cls, alt);
   const cardArt = (id, cls = '') => '<span class="pt-card-face ' + cls + '">' + img('rich/card-' + id + '.webp') + '<b>' + X.CARDS[id].n + '</b></span>';
   // 騎乘圖是人和坐騎畫在一起的（手才握得到把手）：ride-<代號> 3×3，野豬機車跑車的正面、背面，飛碟正面背面，踩貢丸（貢丸自己會滾，另外畫）；ride-<代號>-x 是變裝、-h 是惡搞髮型，一套一列
-  const MOUNTS = ['boar', 'scooter', 'car', 'ufo'], BED = { jail: 'fx-cell', hospital: 'fx-bed', star: 'fx-star' };
+  const MOUNTS = ['boar', 'scooter', 'car', 'ufo'], BED = { jail: 'fx-cell', hospital: 'fx-bed' };
   const style = p => p.dress ? { s: '-x', k: p.dress.k, n: X.LOOKS[p.c].length } : p.hair ? { s: '-h', k: p.hair.k, n: X.HAIRS.length } : null;   // 現在用哪張圖的第幾套
   // 臉上的塗鴉：筆跡畫在 62×62 的方格裡，FACES 記著每張圖每一格的臉在哪（中心橫、直、方格邊長，千分比；歪幾度），所以換姿勢、換裝、騎車都貼得準
   const FACES = Q.PartyFaces;
@@ -121,7 +124,7 @@
   // 會用到的聲音，照重要的先抓
   const clips = chars => [...new Set(['roll', 'clink', 'hop', 'coin', 'pay', 'cash', 'up', 'lose', 'whoosh', 'poof', 'win', 'boom', 'door', 'card', 'pick', 'build', 'bless', 'evil', 'curse', 'gong', 'wreck', 'fall', 'hit', 'slip', 'ambulance', 'police', 'cell', 'monitor', 'dog', 'scooter', 'car', 'boar', 'bounce', 'ufo',
     ...chars.flatMap(c => [0, 1, 2, 3].map(n => 'talk-' + c + '-' + n)), ...X.COLLEAGUES.map(c => 'talk-' + c + '-2'), 'say-turn', 'say-go', ...Object.keys(X.SPOTS).map(k => 'spot-' + k), ...Object.keys(X.GODS).flatMap(k => X.GODS[k].one ? ['god-' + k] : ['god-' + k, 'god-' + k + '-s']), ...['cop', 'crew', 'beggar', 'stylist', 'seer', 'thief', 'punk', 'punk-go', 'punk-no'].map(k => 'npc-' + k), ...['thief', 'robber', 'spy', 'thug', 'nurse'].map(k => 'hire-' + k),
-    ...chars.flatMap(c => ['ult-' + c, ...X.LOOKS[c].map((x, n) => 'look-' + c + '-' + (x[2] || n))]), ...['half', 'last', 'duel', 'more', 'grab', 'gift', 'yes', 'laugh', 'no', 'zone', 'nope', 'pact', 'betray', 'avenge', 'rewind', 'nuke', 'dream', 'prank', 'name', 'hair', 'poop', 'ink'].map(n => 'say-' + n), ...['s', 'baby', 'court', 'king', 'truck', 'star', 'morph', 'enter', 'lock'].map(n => 'god-poor-' + n), ...Object.keys(X.NEWS).map(k => 'news-' + k), 'god-mazu-back', 'god-mazu-no',
+    ...chars.flatMap(c => ['ult-' + c, ...X.LOOKS[c].map((x, n) => 'look-' + c + '-' + (x[2] || n))]), ...['half', 'last', 'duel', 'more', 'grab', 'gift', 'yes', 'laugh', 'no', 'zone', 'nope', 'pact', 'betray', 'avenge', 'rewind', 'nuke', 'dream', 'prank', 'name', 'hair', 'poop', 'ink'].map(n => 'say-' + n), ...['s', 'baby', 'court', 'king', 'truck', 'morph', 'enter', 'lock'].map(n => 'god-poor-' + n), ...Object.keys(X.NEWS).map(k => 'news-' + k), 'god-mazu-back', 'god-mazu-no',
     'nuke', 'missile', 'mine', 'fuse', 'cuffs', 'tiger', 'ghost', 'temple', 'crackers', 'camera', 'laugh', 'cheer', 'train', 'water', 'rooster', 'robot', 'dozer', 'gas', 'snore', 'bwei', 'gavel', 'shuffle', 'warp', 'rewind', 'scissors', 'down', 'heart', 'lock', 'shield', 'turtle', 'storm', 'taxi', 'injection', 'ice', 'firework', 'broke', 'shop', 'stamp', 'gasp', 'morph', 'ink', 'film'])];
 
   // ===== 等待與演出 =====
@@ -138,7 +141,8 @@
   const heard = () => hurry ? 0 : wait(Math.min(2400, SOUND.left()));   // 語音還沒講完就等它講完
   const $ = q => root.querySelector(q);
   // 旁白：左邊是誰的事，底色是他的顏色；空字串就收起來
-  const say = (text, i = view.turn) => { const el = $('.pt-say'); if (!el) return; el.style.setProperty('--player', i == null ? '#5c0a12' : colors[i]); el.innerHTML = text && (i == null ? '' : chest(i, '', mood[i])) + '<span>' + text + '</span>'; };
+  let said = null;   // 旁白最後講的那句：他斷線、回來時照原句重寫一次，標示才會跟著變
+  const say = (text, i = view.turn) => { said = [text, i]; const el = $('.pt-say'); if (!el) return; el.style.setProperty('--player', i == null ? '#5c0a12' : colors[i]); el.innerHTML = text && (i == null ? '' : chest(i, '', mood[i])) + '<span>' + text + (i != null && gone(i) ? '<small>' + OFF[gone(i)] + '</small>' : '') + '</span>'; };
   const tell = (text, i) => { say(text, i); return wait(read(text)); };
   // look：band 橫幅（預設）、news 快報、play 出牌、ranks 排名
   async function cut(o, ms = read(o.title + (o.text || '') + (o.quote || ''), 1900)) {
@@ -553,9 +557,9 @@
       const g = { k: 'poor', f: e.f }, me = name(e.i), it = X.god(g).n, [title, text, sound, more = '', side = ''] = {
         spree: () => [it + '拿' + me + '的錢亂買', '買了' + X.JUNK[e.x] + '，花掉 ' + money(e.amt), 'cash', sprite('fx-junk'), 'left'], dump: () => [it + '賤賣' + me + '的房子', T[e.t].name + '只賣三折', 'gavel'], toss: () => [it + '亂丟' + me + '的卡片', '', 'shuffle'], back: () => [it + '拖著' + me + '倒退', '倒退 3 格', 'whoosh'],
         baby: () => [it + '跟' + me + '討零用錢', '拿走 ' + money(e.amt), 'laugh'], loan: () => [it + '來討債了', '擲出幾點，就還幾個 $300', 'evil'], court: () => [me + '的' + T[e.t].name + '被法拍', '整棟沒收，一毛錢都拿不到', 'gavel'], tow: () => [it + '拖走' + me + '的車', '', 'gavel'], fine: () => [it + '開' + me + '罰單', '罰 ' + money(e.amt), 'stamp'],
-        dice: () => [it + '要灑錢了', '十顆骰子，一點 $50', 'gong'], wipe: () => [me + '的卡片全變成炸彈', '3 回合後爆炸', 'fuse'], star: () => [me + '被抓去窮光蛋星', '關 ' + X.STAR + ' 回合，每回合收門票 ' + money(X.TICKET), 'ufo'], truck: () => [it + '發動了', '擲 3 顆骰子，沿路的房子全部撞爛', 'dozer'] }[e.w]();
+        dice: () => [it + '要灑錢了', '十顆骰子，一點 $50', 'gong'], wipe: () => [me + '的卡片全變成炸彈', '3 回合後爆炸', 'fuse'], truck: () => [it + '發動了', '擲 3 顆骰子，沿路的房子全部撞爛', 'dozer'] }[e.w]();
       await gaze(spotOf(e.i)); const p = onMan(e.i); mood[e.i] = POSE.cry;
-      await visit({ a: idol(g), b: idol(g, true) + (more && '<span class="pt-prey ' + side + '">' + more + '</span>'), from: p, to: p, spin: 0, size: 1.12, grand: ['king', 'truck'].includes(e.f), title, text, tone: 'bad', sound, clip: e.w === 'star' ? 'god-poor-star' : '', hit: shake });
+      await visit({ a: idol(g), b: idol(g, true) + (more && '<span class="pt-prey ' + side + '">' + more + '</span>'), from: p, to: p, spin: 0, size: 1.12, grand: ['king', 'truck'].includes(e.f), title, text, tone: 'bad', sound, hit: shake });
       set(e); if (e.w === 'dice') await hail(e.d, '−' + money(e.amt)); else if (e.d) await throwDice(e.d, e.w === 'loan' ? '−' + money(e.amt) : e.d.reduce((a, b) => a + b) + ' 格', e.i);
     },
     // 變身：一趟只有一次，魔法少女那一整套；變回來就噗一聲。舉起破碗喊口號，全身發光踮腳轉圈，緞帶一圈一圈纏上來，抱住自己再張開，最後在月亮前面擺姿勢
@@ -646,18 +650,12 @@
       await visit({ a: folkArt(e.who), b: folkArt(e.who, true), from, title: e.who === 'nurse' ? name(e.i) + '把' + name(e.to) + h.n : name(e.i) + '請了' + h.n, text: e.who === 'nurse' ? '救護車馬上到' : '目標：' + name(e.to), quote: h.q, tone: 'bad', sound: { nurse: 'ambulance', doctor: 'injection' }[e.who] || 'evil', clip: e.who === 'doctor' ? '' : 'hire-' + e.who });
     },
     async detain(e) {
-      if (e.where === 'star') {   // 星球降下來，人被吸上去
-        await gaze(spotOf(e.i)); const { at: c, S } = front(), p = onMan(e.i), el = add(sprite('fx-star'), S); say(''); sfx('ufo'); mood[e.i] = POSE.cry;
-        await move(el, [[[c[0], -S], .6, -24], [c, 1, 0]], 720, 'ease-out'); man(e.i)?.classList.add('away');
-        await toss(body(e.i, '', POSE.cry), 104 * Z, [[p, 1], [arc(p, c, 80), 1.4, 360], [[c[0], c[1] - S * .24], .8, 720]], 900, 'ease-in'); set(e); paint(); shake(); sfx('lock');
-        move(el, [[c, 1], [onMan(e.i), .3, 24, 0]], 560, 'ease-in').then(() => el.remove()); return tell(name(e.i) + '要在窮光蛋星待 ' + e.left + ' 回合', e.i);
-      }
       const jail = e.where === 'jail'; mood[e.i] = POSE.cry; sfx(jail ? 'police' : 'ambulance'); say(name(e.i) + (jail ? '被抓進二林監獄' : '被送到' + T[e.t].name), e.i);
       await whisk({ i: e.i, t: e.t, rig: jail ? 'fx-van' : 'fx-ambulance' }); set(e); paint(); sfx(jail ? 'cell' : 'monitor'); shake();
       await tell(name(e.i) + (jail ? '要蹲 ' : '住院，要躺 ') + e.left + ' 回合', e.i);
     },
     async stay(e) {
-      const jail = e.where === 'jail'; mood[e.i] = POSE.cry; hud(); sfx(jail ? 'cuffs' : e.where === 'star' ? 'ufo' : 'monitor'); say(name(e.i) + (jail ? '蹲在二林監獄' : e.where === 'star' ? '困在窮光蛋星' : '躺在醫院') + (e.left ? '，還有 ' + e.left + ' 回合' : '，下回合就能走'), e.i);
+      const jail = e.where === 'jail'; mood[e.i] = POSE.cry; hud(); sfx(jail ? 'cuffs' : 'monitor'); say(name(e.i) + (jail ? '蹲在二林監獄' : '躺在醫院') + (e.left ? '，還有 ' + e.left + ' 回合' : '，下回合就能走'), e.i);
       await jolt(e.i, [0, -4, 4, -4, 4, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), 640); await wait(900); set(e); tokens();
     },
     async free(e) { set(e); paint(); puff(onMan(e.i)); sfx('cell'); await tell(name(e.i) + '繳保釋金出來了', e.i); },
@@ -1060,11 +1058,11 @@
     if (jet && gait?.i === jet.i) { jet.up = gait.cls.includes('back'); jet.flip = gait.flip; }
     for (const p of view.players) {
       const air = jet?.i === p.i, same = view.players.filter(q => q === p || !air && q.pos === p.pos && jet?.i !== q.i).sort((a, b) => (a.i === view.turn) - (b.i === view.turn)), place = SPOTS[same.length][same.indexOf(p)];
-      const walk = gait?.i === p.i ? gait : null, up = !!walk?.cls.includes('back'), nap = !p.stay && p.seal === 'sleep', truck = rig?.i === p.i, star = p.stay?.k === 'star', digs = !truck && view.crush && p.i === view.turn && !p.stay && !nap, sits = digs || !nap && p.ride && !p.slow && !(p.ride === 'ball' && style(p));
-      const god = p.god && X.god(p.god), gear = [god && !truck && idol(p.god), star && sprite('fx-star', 'pt-orbit'), p.poop && !truck && sprite('fx-poop', 'pt-turd'), p.slow && !air && sprite('fx-turtle', 'pt-turtle'), p.ride === 'ball' && !p.slow && !digs && !nap && !truck && !air && sprite('fx-ball', 'pt-ride'),
+      const walk = gait?.i === p.i ? gait : null, up = !!walk?.cls.includes('back'), nap = !p.stay && p.seal === 'sleep', truck = rig?.i === p.i, digs = !truck && view.crush && p.i === view.turn && !p.stay && !nap, sits = digs || !nap && p.ride && !p.slow && !(p.ride === 'ball' && style(p));
+      const god = p.god && X.god(p.god), gear = [god && !truck && idol(p.god), p.poop && !truck && sprite('fx-poop', 'pt-turd'), p.slow && !air && sprite('fx-turtle', 'pt-turtle'), p.ride === 'ball' && !p.slow && !digs && !nap && !truck && !air && sprite('fx-ball', 'pt-ride'),
         p.seal === 'sleep' && '<i class="pt-zzz">Zzz</i>', p.seal === 'seal' && sprite('fx-seal', 'pt-seal'), p.bomb != null && '<span class="pt-bomb">' + sprite('fx-bomb') + '<b>' + p.bomb + '</b></span>', p.dream && sprite('fx-moon', 'pt-moon'), p.dream && '<i class="pt-zzz">Zzz</i>', p.flip && sprite('fx-uturn', 'pt-flip')];
-      put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? star ? ' in star' : ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
-        (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : star ? body(p.i, 'pt-body', POSE.cry) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', mood[p.i] || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i)),
+      put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
+        (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', mood[p.i] || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i) + (gone(p.i) ? '<small>' + OFF[gone(p.i)] + '</small>' : '')),
         trek?.i === p.i && trek.on ? [0, 0] : place, colors[p.i]);   // 走路時走在路中間，停下來才讓位
       const el = layer.querySelector('[data-id="p' + p.i + '"]'), man = el.querySelector('.pt-body');
       for (const c of ['walk', 'back']) man.classList.toggle(c, !!walk && !digs && !truck && !air && (!p.ride || !!p.slow) && walk.cls.includes(c));   // 騎著就不踏步
@@ -1103,14 +1101,28 @@
   function hud() {
     const el = $('.pt-hud'); if (!el) return;
     const sum = view.players.map(p => X.total(view, p.i)), top = Math.max(...sum), alone = sum.filter(n => n === top).length === 1;
-    el.innerHTML = view.players.map(p => '<div data-key="folk:' + p.i + '" class="pt-plate' + (p.i === view.turn ? ' on' : '') + (shown[p.i] != null && shown[p.i] !== sum[p.i] ? sum[p.i] > shown[p.i] ? ' up' : ' down' : '') + '" style="--player:' + colors[p.i] + '">' + (p.rage >= X.RAGE ? ui('fire', 'pt-mad') : '') +
+    el.innerHTML = view.players.map(p => '<div data-key="folk:' + p.i + '" class="pt-plate' + (p.i === view.turn ? ' on' : '') + (gone(p.i) ? ' away' : '') + (shown[p.i] != null && shown[p.i] !== sum[p.i] ? sum[p.i] > shown[p.i] ? ' up' : ' down' : '') + '" style="--player:' + colors[p.i] + '">' + (p.rage >= X.RAGE ? ui('fire', 'pt-mad') : '') +
       chest(p.i, '', mood[p.i] || POSE.stand) + (alone && sum[p.i] === top ? '<em aria-label="目前第一">' + ui('crown') + '</em>' : '') + '<b>' + nick(p.i) + '</b>' +
       '<span class="pt-rage" role="img" aria-label="怒氣 ' + p.rage + '">' + Array.from({ length: X.RAGE }, (_, k) => ui('fire', k < p.rage ? 'on' : '')).join('') + '</span>' +
       '<strong>' + money(sum[p.i]) + '</strong><small>' + ui('coin1') + '<span class="pt-sr">現金</span>' + money(p.cash) + '</small>' +
-      (p.god ? idol(p.god) : p.stay ? sprite(BED[p.stay.k], 'pt-idol') : '') + (p.bloom ? '<i class="pt-bloom">雙倍</i>' : '') + (talk?.state(p.i) ? '<span class="pt-voice ' + talk.state(p.i) + '">' + ui('mic', '', '麥克風開著') + '</span>' : '') + '</div>').join('');
+      (p.god ? idol(p.god) : p.stay ? sprite(BED[p.stay.k], 'pt-idol') : '') + (p.bloom ? '<i class="pt-bloom">雙倍</i>' : '') + (gone(p.i) ? '<i class="pt-off">' + OFF[gone(p.i)] + '</i>' : '') + (talk?.state(p.i) ? '<span class="pt-voice ' + talk.state(p.i) + '">' + ui('mic', '', '麥克風開著') + '</span>' : '') + '</div>').join('');
     shown = sum;
   }
   function paint() { hud(); board(); tokens(); }
+  // 斷線、回來、電腦代打：名牌和頭上掛標示，左上角講一句；跟我自己有關的一直掛在畫面上，直到沒事
+  const bulletin = document.createElement('p'); bulletin.className = 'pt-net'; bulletin.setAttribute('role', 'status'); document.body.append(bulletin);
+  let was = {}, wasDown = '';
+  H.news = () => {
+    if (!view) return;
+    for (const p of view.players) { const k = gone(p.i); if (k !== (was[p.i] || '') && p.i !== ME) talk?.note(name(p.i) + (k ? GONE[k] : '回來了，換他自己玩')); if (was[p.i] && !k) { lazy[p.i] = false; if (!busy && at === log.length && s.ask.i === p.i) tick(); } was[p.i] = k; }   // 人回來了：決定的時間也恢復成完整的
+    if (wasDown && !H.down && !H.end) talk?.note(H.host ? '網路接回來了' : '接回來了，換你自己玩');
+    wasDown = H.down;
+    bulletin.textContent = H.end || { cut: '連線中斷，正在接回去…', me: '你的網路斷了，正在接回去…\n' + (H.host ? '大家先停在這裡等你' : '這段時間由電腦幫你玩'), host: '房主斷線了，等他回來就接著玩' }[H.down] || (gone(ME) === 'idle' ? '你一直沒動，電腦先幫你玩\n點一下畫面就換你' : '');
+    if (H.end && !H.over) popup('連線結束了', '<p class="pt-bye">' + safe(H.end) + '</p><div class="pt-row">' + button('home', '回首頁', 'gold') + '</div>');
+    if (H.over) { const p = $('.pt-wait'); if (p && H.end) p.textContent = H.end; return; }
+    hud(); tokens(); if (said) say(...said);
+    if (!busy && at === log.length && H.drives(s.ask.i)) pump();
+  };
 
   // 先抓好等一下會用到的圖，一次四張；抓過的不重抓
   const fetched = {};
@@ -1290,7 +1302,7 @@
       '<div class="pt-panel"><div class="pt-awards">' + badge('grabs', ['搶屋大盜', n => '搶走 ' + n + ' 棟']) + badge('stole', ['挖角王', n => '帶走 ' + n + ' 位搭檔']) + badge('unlucky', ['衰神代言人', n => '倒楣 ' + n + ' 次']) + badge('paid', ['冤大頭', n => '付了 ' + money(n)]) + badge('gifts', ['紅包獵人', n => '搶到 ' + n + ' 包']) + '</div></div></div><div class="pt-end">' +
       (H.host ? button('again', '再來一局', 'pt-big gold') + '<div class="pt-row">' + button('seat', H.online ? '回房間' : '換角色') + button('home', '回首頁') + '</div>'
         : '<p class="pt-wait">等房主決定下一局…</p><div class="pt-row">' + button('home', '離開房間') + '</div>') + '</div></section>';   // 按鈕固定在看得到的地方，不用捲到最底
-    hurry = false; sfx('cheer'); speak(bye.clip); sing();
+    hurry = false; sfx('cheer'); speak(bye.clip); sing(); H.news();
   }
   // ===== 流程 =====
   async function play(events) {
@@ -1314,6 +1326,7 @@
     if (at === log.length && !H.drives(s.ask.i)) return rest();
     busy = true; sent = false; aim = null; clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     while (s.ask.k !== 'over') {
+      if (log.length - at > 8) { while (at < log.length - 1) step(); view = fresh(s); rig = jet = punk = gait = trek = left = null; mood = []; arena(null); paint(); }   // 離開了一陣子才接回來：中間的直接跳過，從最新這一步看起
       if (at === log.length) { if (!H.drives(s.ask.i)) break; H.put(auto()); }
       step(); panel(); await play(s.events);
       view = fresh(s); paint(); hurry = false;
@@ -1336,14 +1349,14 @@
   function extend() { if (more === at) return; more = at; tick(); if (!H.host) H.send('~'); }   // 房主那邊的鐘也要一起放慢
   function tick() {
     clearTimeout(clock); const i = s.ask.i, mine = i === ME, bar = $('.pt-clock');
-    if (!H.online || (!mine && !H.host)) return;
+    if (!H.online || H.end || (!mine && !H.host)) return;
     const ms = (more === at ? TIME * 2 : lazy[i] ? SLOW : TIME) + (mine ? 0 : 15000), no = at;   // 房主多等 15 秒：對方的手機可能還在演
     if (mine) { bar.style.animationDuration = ms + 'ms'; bar.classList.remove('on'); void bar.offsetWidth; bar.classList.add('on'); }
-    clock = setTimeout(() => { if (busy || at !== no || at !== log.length) return; lazy[i] = true; if (mine) run(aim?.ink ? penned() : typed() || auto()); else { H.put(auto()); pump(); } }, ms);
+    clock = setTimeout(() => { if (H.down) return tick(); if (H.end || busy || at !== no || at !== log.length) return; lazy[i] = true; H.nap?.(i, true); if (mine) run(aim?.ink ? penned() : typed() || auto()); else { H.put(auto()); pump(); } }, ms);
   }
-  addEventListener('pointerdown', () => { lazy[ME] = false; H.tap?.(); }, true);
+  addEventListener('pointerdown', () => { if (lazy[ME] || gone(ME) === 'idle') { lazy[ME] = false; H.nap?.(ME, false); if (!busy && at === log.length && s.ask.i === ME) tick(); } H.tap?.(); }, true);
   function run(id) {   // 我決定了：我是房主（或單人）就直接寫進清單，不是就請房主寫，等清單回來才演
-    if (busy || sent) return;
+    if (busy || sent || H.end) return;
     if (aim) { aim = null; board(); } clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     if (H.host) { H.put(id); return pump(); }
     sent = true; panel(); H.send(id);
@@ -1387,13 +1400,13 @@
       [['cards', '卡片', '卡片店賣的'], ['tools', '道具', '道具店賣的'], ['shop', '黑市', '黑市商人帶著走的狠貨，每輪換地方']].map(([id, n, d]) => '<h3>' + n + '</h3><p>' + d + '。手上最多 ' + X.HAND + ' 張，一回合出一張。</p><div class="pt-gods">' + X.stock(id).map(c => tile('good', sprite('card-' + c, 'card'), X.CARDS[c].n, X.CARDS[c].d + '<br>' + money(X.price(c)))).join('') + '</div>').join('') +
       '<h3>聊天和語音</h3><p>左上角的泡泡是聊天室' + (H.online ? '，可以切換這一桌和大廳。裡面的麥克風點一下就開，全桌都聽得到你說話，再點一下關掉。沒開麥克風的人也聽得到' : '，接首頁的大廳。裡面的麥克風是多人房用的，一個人玩沒有人聽，開多人房再按') + '。人群圖示點下去，看得到還有誰在線上；喇叭點下去，音樂、音效' + (H.online ? '、大家說話的聲音' : '') + '可以分開調大小。</p>');
   }
-  const leave = () => popup('要離開嗎？', '<p>' + (!H.online ? '這一局不會保留。' : H.host ? '你是房主，離開後這一局就結束了。' : '離開後由電腦接手你的角色。') + '</p><div class="pt-row">' + button('close', '繼續玩', 'gold') + button('home', '離開') + '</div>');
+  const leave = () => popup('要離開嗎？', '<p>' + (!H.online ? '這一局不會保留。' : H.host ? '你是房主，離開後這一局就結束了。' : '離開後由電腦代打。想回來，到首頁按「回到遊戲」。') + '</p><div class="pt-row">' + button('close', '繼續玩', 'gold') + button('home', '離開') + '</div>');
   H.back = () => { if (modal.open) return modal.close(); if (s.ask.k !== 'over') return leave(); talk?.stop(); H.done('home'); };
   // 點名牌或小牌子：這個人身上跟著誰、各有什麼用
   function folk(i) {
     const p = view.players[i], g = p.god && X.god(p.god), item = (art, n, d) => '<div class="pt-folk">' + art + '<p><b>' + n + '</b>' + d + '</p></div>';
     const list = [view.hunt?.to === i && item(pic6('walk', 3), '窮神在追' + (i === ME ? '你' : '他'), WHY[view.hunt.why] + '，還差 ' + M.far(view.hunt.t, p.pos) + ' 步'), g && item(idol(p.god), g.n, g.d + (p.god.k === 'poor' ? '。再鬧 ' + p.god.left + ' 次才走' : '。剩 ' + (p.god.left + 1) + ' 回合') + (g.bad ? '，停在別人那格就能丟給對方' : p.god.k === 'mazu' ? '' : '，別人停在同一格會搶走')),
-      p.stay && item(sprite(BED[p.stay.k]), { jail: '坐牢中', hospital: '住院中', star: '困在窮光蛋星' }[p.stay.k], '還要停 ' + p.stay.left + ' 回合' + ({ jail: '，這段時間收不到過路費', star: '，每回合收門票 ' + money(X.TICKET) }[p.stay.k] || '')),
+      p.stay && item(sprite(BED[p.stay.k]), { jail: '坐牢中', hospital: '住院中' }[p.stay.k], '還要停 ' + p.stay.left + ' 回合' + (p.stay.k === 'jail' ? '，這段時間收不到過路費' : '')),
       p.hair && item(chest(i), X.HAIRS[p.hair.k], '被人剪的，剩 ' + (p.hair.left + 1) + ' 回合'), p.poop && item(sprite('fx-poop'), '頭上有大便', '去八堡圳或醫院才洗得掉'), p.ink && item(closeup(p, p.ink), '臉被畫花', '去八堡圳或醫院才洗得掉'), p.alias != null && item(sprite('fx-tag'), '被改名「' + safe(p.alias) + '」', '回公司花 ' + money(X.RENAME) + ' 改回來'),
       p.dress && item(chest(i), X.LOOKS[p.c][p.dress.k][0] + '造型', '碰到誰都要付 ' + money(X.PHOTO) + ' 封口費'),
       p.ride && item(sprite('fx-' + p.ride), X.RIDES[p.ride].n, X.RIDES[p.ride].d), ...p.allies.map(c => item(hatch(c), '搭檔' + who(c), X.ROLES[c].ally)),
@@ -1516,7 +1529,7 @@
     view = fresh(s); document.body.classList.add('pt-on'); sing(); H.ready?.();
     talk = Q.RichTalk(H, { img: ui, color: i => colors[i], name: called, changed: hud, bubble, knobs });
     if (s.ask.k === 'over') return over();
-    game(); pump(); preload(need.rest).then(() => SOUND.preload(clips(H.game.chars)));
+    game(); H.news(); pump(); preload(need.rest).then(() => SOUND.preload(clips(H.game.chars)));
     SOUND.preload(['roll', 'clink', 'hop', 'coin', 'pay', 'say-turn', 'say-go']);
   });
 })(window.Q);

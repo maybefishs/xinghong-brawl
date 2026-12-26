@@ -3,6 +3,7 @@
 :root{--ink:#143c3c;color-scheme:light}
 body{margin:0;min-height:100dvh;font:700 16px/1.4 system-ui,"Microsoft JhengHei",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}   /* 按住不放不會選到字，也不會跳出圖片選單 */
 button,input{font:inherit;color:inherit;touch-action:manipulation}
+html,body{overscroll-behavior:none}   /* 往下拖地圖拖過頭，手機瀏覽器會整頁重新整理 */
 input{user-select:text;-webkit-user-select:text}
 img{-webkit-user-drag:none}
 button{min-height:48px;padding:8px;border:none;border-radius:12px;font-weight:800;cursor:pointer;transition:background .12s,transform .12s}
@@ -293,9 +294,8 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-lock small{display:inline;margin-left:4px;font-size:16px;color:#fff}
 .pt-hunter.near .pt-lock{background:#b5151f;animation:pt-beat .4s ease-in-out infinite alternate}
 .pt-view.full .pt-lock{scale:2;transform-origin:50% 100%}
-/* 窮光蛋星：人站在星球上飄著 */
-.pt-token.star>.pt-body{translate:0 -56px}
-.pt-orbit{position:absolute;z-index:-1;left:-12px;bottom:-24px;width:128px;height:128px;object-fit:contain}
+
+
 /* 搭檔球打開的樣子：人站在碗裡 */
 .pt-hatch{position:relative;display:block;aspect-ratio:1}
 .pt-hatch>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -358,6 +358,12 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-mad{position:absolute;left:-8px;bottom:-4px;width:56px;height:68px;object-fit:fill;animation:pt-lick .28s ease-in-out infinite alternate;transform-origin:50% 100%;filter:drop-shadow(0 0 4px #ff5a1f)}
 .pt-plate .pt-idol{position:absolute;left:-4px;bottom:-4px;width:24px;height:24px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
 .pt-bloom{position:absolute;right:4px;bottom:-12px;background:#ff5fae;color:#fff;border-radius:8px;padding:0 4px;font-size:12px;line-height:16px;font-style:normal}
+/* 這位現在不是本人在玩：名牌的人變灰，名牌、頭上、旁白都寫「電腦代打」 */
+.pt-off,.pt-tag small,.pt-say small{background:#23222e;color:#ffe14d;font-weight:700;font-style:normal;white-space:nowrap}
+.pt-off{position:absolute;z-index:2;left:24px;bottom:-12px;padding:0 4px;border-radius:8px;font-size:12px;line-height:16px;box-shadow:0 0 0 1px #fff}
+.pt-tag small{display:block;margin:0 -8px;padding:0 8px;font-size:16px;line-height:24px}
+.pt-say small{margin-left:8px;padding:4px 8px;border-radius:12px;font-size:12px;line-height:16px;text-shadow:none}
+.pt-plate.away .pt-bust{filter:grayscale(1)}
 .pt-day{grid-area:day;position:relative;margin-left:52px;width:48px;height:48px;text-align:center;filter:drop-shadow(0 2px 2px #0006)}
 .pt-day img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .pt-day b{position:absolute;left:0;right:0;top:16px;font-size:16px;line-height:24px;letter-spacing:-.04em;color:var(--red)}
@@ -388,6 +394,9 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-live{to{box-shadow:0 0 0 8px #7dffb466,0 4px 4px #0004}}
 .pt-talk-note{position:absolute;z-index:1;left:52px;top:0;width:max-content;max-width:min(264px,100vw - 80px);margin:0;padding:8px 12px;border-radius:12px;background:#06211fe6;color:#fff;font-size:16px;line-height:24px;overflow-wrap:anywhere;opacity:0;transform:translateX(-8px);transition:opacity .16s,transform .16s}
 .pt-talk-note.on{opacity:1;transform:none}
+.pt-net{position:fixed;z-index:60;left:50%;top:33.3%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(80vw,480px);margin:0;padding:8px 24px;border-radius:24px;background:#23222ef2;box-shadow:0 0 0 2px var(--gold),0 8px 16px #0006;color:#fff;font-size:16px;line-height:24px;text-align:center;text-wrap:balance;white-space:pre-line;pointer-events:none}
+.pt-net:empty,body:has(dialog[open] .pt-bye) .pt-net{display:none}
+body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-talk-box{position:absolute;left:0;top:52px;display:flex;flex-direction:column;gap:8px;width:calc(100vw - var(--l) - var(--r));max-width:400px;height:min(320px,48dvh);padding:8px;border-radius:16px;background:var(--cream);box-shadow:0 0 0 2px var(--gold),0 0 0 4px var(--deep),0 8px 16px #0006;pointer-events:auto}
 .pt-talk-box[hidden]{display:none}
 .pt-talk-box header{display:flex;align-items:center;gap:4px}
