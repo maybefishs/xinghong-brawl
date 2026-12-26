@@ -237,9 +237,9 @@ window.Q = window.Q || {};
   // ===== 音效：Web Audio 即時合成（不用音檔；背景音樂才用 mp3）=====
   // 音效與配樂各走一條音量線，最後經過壓縮器：四人同時出招也不會爆音
   let ac = null, comp = null, sfxBus = null, musBus = null, noise = null;
-  // 音量 0～100（存在本機）：音樂、音效各一條；舊版把音樂關掉的人，音樂音量從 0 開始
+  // 音量 0～100（存在本機）：音樂、音效各一條，voice 是大富翁裡別人說話（50 是原音）；舊版把音樂關掉的人，音樂音量從 0 開始
   const pct = (k, d) => { const v = +Q.store.get(k); return Q.store.get(k) !== null && v >= 0 && v <= 100 ? v : d; };
-  const vol = { music: pct('vol.music', Q.store.get('musicOn') === '0' ? 0 : 100), sfx: pct('vol.sfx', 100) };
+  const vol = { music: pct('vol.music', Q.store.get('musicOn') === '0' ? 0 : 100), sfx: pct('vol.sfx', 100), voice: pct('vol.voice', 50) };
   Q.unlockAudio = () => { try { ac = ac || new AudioContext(); ac.resume(); ensure(); startMusic(); } catch (e) { /* 無音效也能玩 */ } };
   function ensure() {
     if (comp) return;

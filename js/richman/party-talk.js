@@ -38,10 +38,10 @@
     return null;
   }
 
-  Q.RichTalk = function (H, ui) {   // ui：{ name(i), img(名字), color(i), bubble(i, 字), changed() }
+  Q.RichTalk = function (H, ui) {   // ui：{ name(i), img(名字), color(i), bubble(i, 字), changed(), knobs() 音量拉桿 }
     const ME = H.me, real = H.seats.map((x, i) => !!x.n && i !== ME), seats = H.seats.map((_, i) => i);
     const live = new Set(), open = new Set();   // 正在講話、麥克風開著
-    let deaf = false, tab = H.online ? 'table' : 'hall', unread = 0;
+    let tab = H.online ? 'table' : 'hall', unread = 0;
 
     // ===== 傳話 =====
     const last = {}, rate = {}, seen = {};   // seen：上次聽到他的消息是什麼時候
@@ -128,18 +128,30 @@
 
     // ===== 聽 =====
     const ears = {}, queue = {};   // 別人對我的直連；切成小段的聲音排到什麼時候
-    let out = null;
-    const speaker = () => out ||= new (window.AudioContext || window.webkitAudioContext)();
-    function hang(i) { const x = ears[i]; if (!x) return; x.pc.close(); x.el.srcObject = null; delete ears[i]; }
+    // 大家說話的音量自己一條線（跟音樂、音效分開）：50 是原音，100 是兩倍，後面的壓縮器擋住爆音。
+    // 直連的聲音平常由 <audio> 出聲；要放大，或手機不准網頁改 <audio> 的音量（iPhone），才改走這條線
+    let out = null, knob = null;
+    const speaker = () => {
+      if (!out) { out = new (window.AudioContext || window.webkitAudioContext)(); knob = out.createGain(); const cap = out.createDynamicsCompressor(); cap.threshold.value = -8; cap.ratio.value = 12; knob.connect(cap).connect(out.destination); out.onstatechange = tune; tune(); }
+      return out;
+    };
+    function tune() {
+      const v = (H.vol?.('voice') ?? 50) / 50; if (knob) knob.gain.value = v;
+      for (const i in ears) {
+        const { el, src } = ears[i]; el.volume = Math.min(1, v);
+        const bus = !!src && out.state === 'running' && v > 0 && Math.abs(el.volume - v) > .01;   // 那條線還沒開（要手指碰一下）或接不上，就由 <audio> 出聲
+        if (bus) src.connect(knob); else src?.disconnect(); el.muted = !v || bus;
+      }
+    }
+    function hang(i) { const x = ears[i]; if (!x) return; x.pc.close(); x.src?.disconnect(); x.el.srcObject = null; delete ears[i]; }
     async function answer(i, { k, o }) {
       hang(i); if (!window.RTCPeerConnection) return;
-      const pc = new RTCPeerConnection(ICE), el = new Audio(); ears[i] = { k, pc, el }; el.muted = deaf; el.setAttribute('playsinline', '');
-      pc.ontrack = e => { el.srcObject = e.streams[0]; el.play().catch(() => {}); };   // 有的手機要等手指碰一下才准出聲，見 wake
+      const pc = new RTCPeerConnection(ICE), el = new Audio(), ear = ears[i] = { k, pc, el, src: null }; el.setAttribute('playsinline', '');
+      pc.ontrack = e => { el.srcObject = e.streams[0]; try { ear.src = speaker().createMediaStreamSource(e.streams[0]); } catch { /* 接不上就聽 <audio> 的 */ } tune(); el.play().catch(() => {}); };   // 有的手機要等手指碰一下才准出聲，見 wake
       pc.onicecandidate = e => { if (e.candidate?.candidate) tell({ k, b: 1, c: JSON.stringify(e.candidate) }, i); };
       try { await pc.setRemoteDescription({ type: 'offer', sdp: o }); flush(pc); await pc.setLocalDescription(await pc.createAnswer()); tell({ k, a: pc.localDescription.sdp }, i); } catch { /* 接不起來就聽小段的 */ }
     }
     function playBit(i, d) {
-      if (deaf) return;
       const ac = speaker(); if (ac.state !== 'running') { ac.resume?.(); return; }
       let u8; try { u8 = unpack(d); } catch { return; }
       if (!u8.length) return;
@@ -147,22 +159,22 @@
       for (let k = 0; k < u8.length; k++) ch[k] = stretch(u8[k]);
       if (!(queue[i] > now)) queue[i] = now + .16;   // 先存一點點，網路抖一下才不會斷
       if (queue[i] > now + 1) return;   // 塞車了：丟掉舊的，不要越拖越久
-      src.buffer = buf; src.connect(ac.destination); src.start(queue[i]); queue[i] += buf.duration;
+      src.buffer = buf; src.connect(knob); src.start(queue[i]); queue[i] += buf.duration;
     }
-    const wake = () => { if (mic?.ac.state === 'suspended') mic.ac.resume(); if (out?.state === 'suspended') out.resume(); else if (H.online) speaker(); for (const i in ears) if (ears[i].el.paused && ears[i].el.srcObject) ears[i].el.play().catch(() => {}); };
+    const wake = () => { if (mic && mic.ac.state !== 'running') mic.ac.resume(); if (out && out.state !== 'running') out.resume(); else if (H.online) speaker(); for (const i in ears) if (ears[i].el.paused && ears[i].el.srcObject) ears[i].el.play().catch(() => {}); };
 
     // ===== 畫面 =====
     const box = document.createElement('aside'); box.className = 'pt-talk' + (seats.length > 4 ? ' many' : '');
     box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i>' + ui.img('mic', 'pt-on-air') + '</button></div>' +
       '<p class="pt-talk-note" aria-live="polite"></p>' +
-      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><button type="button" data-talk="who" aria-expanded="false">' + ui.img('people') + '<i></i></button><span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
-      '<form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol><ol class="pt-online" aria-label="其他在線玩家" hidden></ol></section>';
+      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><button type="button" data-talk="who" aria-expanded="false">' + ui.img('people') + '<i></i></button><button type="button" data-talk="vol" aria-label="調整音量">' + ui.img('sound') + '</button><button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
+      '<div class="pt-knobs" hidden></div><form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol><ol class="pt-online" aria-label="其他在線玩家" hidden></ol></section>';
     document.body.append(box);
-    const $ = q => box.querySelector(q), [mine, hall, crowd] = box.querySelectorAll('ol'), panel = $('section'), input = $('input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
+    const $ = q => box.querySelector(q), [mine, hall, crowd] = box.querySelectorAll('ol'), panel = $('section'), knobs = $('.pt-knobs'), input = $('form input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
     const HALL = W !== window && W.document.querySelector('#chatList');   // 大廳的訊息以首頁那份為準，這裡只是照著顯示
     // 名單：暱稱、在做什麼。暱稱是別人打的字，append 只會當純文字
     const crew = all => (all?.length ? all : [0]).map(x => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('small'); b.append(x ? W.Q.chat.title(x) : all ? '現在只有你在線上' : '連線中…'); if (x) i.append(W.Q.chat.doing(x)); li.append(b, ...x ? [i] : []); return li; });
-    let fade = 0, peek = false;   // peek：正在看線上名單
+    let fade = 0, peek = '';   // peek：先不看聊天，正在看線上名單（who）或調音量（vol）
     function note(s, i) { clearTimeout(fade); hint.replaceChildren(); if (i != null) { const b = document.createElement('b'); b.textContent = ui.name(i) + '：'; hint.append(b); } hint.append(s); hint.classList.add('on'); fade = setTimeout(() => hint.classList.remove('on'), 4200); }
     function line(i, s) {
       const li = document.createElement('li'), b = document.createElement('b'); b.textContent = ui.name(i) + '：'; b.style.color = ui.color(i); li.append(b, s); mine.prepend(li);
@@ -172,31 +184,29 @@
     }
     function copy() { if (HALL) hall.replaceChildren(...[...HALL.children].map(x => document.importNode(x, true))); }
     function show() {
-      const table = tab === 'table', who = $('[data-talk=who]'), all = W.Q?.chat?.others?.(), n = all?.length ?? 0; mine.hidden = peek || !table; hall.hidden = peek || table; crowd.hidden = !peek;
-      if (peek) crowd.replaceChildren(...crew(all));
-      who.classList.toggle('on', peek); who.setAttribute('aria-expanded', peek); who.setAttribute('aria-label', '其他在線玩家 ' + n + ' 人'); who.lastElementChild.textContent = n > 99 ? '99+' : n; who.lastElementChild.hidden = !all;
+      const table = tab === 'table', who = $('[data-talk=who]'), all = W.Q?.chat?.others?.(), n = all?.length ?? 0; mine.hidden = !!peek || !table; hall.hidden = !!peek || table; crowd.hidden = peek !== 'who'; knobs.hidden = peek !== 'vol'; $('form').hidden = peek === 'vol';
+      if (peek === 'who') crowd.replaceChildren(...crew(all));
+      for (const k of ['who', 'vol']) { const b = $('[data-talk=' + k + ']'); b.classList.toggle('on', peek === k); b.setAttribute('aria-expanded', peek === k); } who.setAttribute('aria-label', '其他在線玩家 ' + n + ' 人'); who.lastElementChild.textContent = n > 99 ? '99+' : n; who.lastElementChild.hidden = !all;
       if (table && !panel.hidden) unread = 0;
       badge.hidden = !unread; badge.textContent = unread > 9 ? '9+' : unread;
       for (const b of box.querySelectorAll('[data-talk=chat]')) b.setAttribute('aria-expanded', !panel.hidden);
       for (const k of ['table', 'hall']) $('[data-talk=' + k + ']')?.classList.toggle('on', tab === k);
-      const m = $('[data-talk=mic]'), d = $('[data-talk=deaf]');
+      const m = $('[data-talk=mic]');
       if (m) { $('.pt-talk-keys button').className = mic ? live.has(ME) ? 'on live' : 'on' : ''; m.innerHTML = ui.img(mic ? 'mic' : 'mic-off') + '<b>' + (mic ? '說話中' : '麥克風') + '</b>'; m.className = mic ? 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
-      if (d) { d.innerHTML = ui.img('sound'); d.className = deaf ? 'off' : ''; d.setAttribute('aria-label', deaf ? '打開大家的聲音' : '關掉大家的聲音'); d.setAttribute('aria-pressed', deaf); }
       const named = table || W.Q?.store?.get('qsj.nick');
       input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';
     }
     box.addEventListener('click', e => {
       const k = e.target.closest('[data-talk]')?.dataset.talk;
       if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) input.blur(); else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
-      if (k === 'table' || k === 'hall') { tab = k; peek = false; copy(); }
-      if (k === 'who') peek = !peek;
+      if (k === 'table' || k === 'hall') { tab = k; peek = ''; copy(); }
+      if (k === 'who' || k === 'vol') { peek = peek === k ? '' : k; if (peek === 'vol') knobs.innerHTML = ui.knobs(); }
       if (k === 'mic') { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); }
-      if (k === 'deaf') { deaf = !deaf; for (const i in ears) ears[i].el.muted = deaf; note(deaf ? '聽不到大家說話了' : '聽得到大家說話了'); }
       if (k) show();
     });
     $('form').addEventListener('submit', e => {
       e.preventDefault(); const s = input.value.trim(); if (!s) return;
-      peek = false;
+      peek = '';
       if (tab === 'hall') { if (W.Q?.chat?.say?.(s)) input.value = ''; return show(); }
       if (Date.now() - (last.me || 0) < 700) return;   // 太快就先留著字
       last.me = Date.now(); input.value = ''; line(ME, s.slice(0, 80)); tell({ s });
@@ -211,7 +221,7 @@
     addEventListener('pagehide', () => { if (mic) W.Q.richMic = { table, at: Date.now() }; stop(); for (const i in ears) hang(i); out?.close(); });
     if (H.online) { H.hear = hear; tell({ hi: 1, m: 0 }); if (was) W.Q.richMic = null; if (was?.table === table && Date.now() - was.at < 30000) start(true); }
     show();
-    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', stop, lines, ears };
+    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', stop, tune, lines, ears };
   };
   Object.assign(Q.RichTalk, { squash, stretch, shrink, pack, unpack, clean, RATE });
 })(window.Q);
