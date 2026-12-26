@@ -232,11 +232,11 @@
   };
 
   // ===== 選角大廳 =====
-  // 每種遊戲的多人房都一樣：等人、選角時就能講話，按鈕在「離開房間」和「開始」中間，玩家卡上會亮小麥克風。
+  // 每種遊戲的多人房都一樣：等人、選角時就能講話，按鈕在「離開房間」旁邊，底列的名牌上會亮小麥克風。
   // main.js：renderLobby 每次重畫都叫 LobbyTalk(room)，離開大廳叫 LobbyTalk()。開打時麥克風還開著，大富翁會接著開，其他遊戲就關掉。
   const CSS = '.lobbyMic{position:relative;display:inline-flex}.lobbyMic button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;white-space:nowrap}.lobbyMic img{width:24px;height:24px;object-fit:contain}.lobbyMic [aria-pressed=true]{background:#35c46a;color:#fff}' +
     '.lobbyMic p{position:absolute;z-index:3;left:50%;bottom:calc(100% + 16px);width:max-content;max-width:min(80vw,320px);margin:0;padding:8px 16px;border-radius:16px;background:var(--ink);color:#fff;font-size:1rem;line-height:1.5;transform:translateX(-50%)}.lobbyMic p:empty{display:none}' +
-    '#players [data-mic]::after{content:"";position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:50%;background:#fff url(art/rich/ui-mic.webp) center/24px no-repeat}#players [data-mic=live]::after{background-color:#7dffa8;box-shadow:0 0 0 4px #35c46a}.pop-lobby #players [data-mic]::after{position:static;flex:none;width:24px;height:24px;background-size:16px}';
+    '#players [data-mic]::after{content:"";flex:none;width:24px;height:24px;border-radius:50%;background:#fff url(art/rich/ui-mic.webp) center/16px no-repeat}#players [data-mic=live]::after{background-color:#7dffa8;box-shadow:0 0 0 4px #35c46a}';
   let now = null;
   Q.LobbyTalk = function (room) {
     if (now && now.room !== room) { now.talk.close(); now.wrap.remove(); now = null; Q.LobbyTalk.hear = Q.LobbyTalk.stop = null; }
@@ -255,7 +255,7 @@
     talk = Q.RichTalk(H, { img: () => '', name: () => '', color: () => '', bubble() {}, changed: paint, note(s) { clearTimeout(fade); hint.textContent = s.replace('全桌', '全房間'); fade = setTimeout(() => { hint.textContent = ''; }, 4200); } });
     key.onclick = () => talk.flip();
     now = { room, talk, wrap, paint }; Q.LobbyTalk.hear = H.hear; Q.LobbyTalk.stop = () => { Q.richMic = null; talk.stop(); };   // 自己離開：連「接著開」的記號也清掉
-    document.querySelector('#btnStart').before(wrap); paint();
+    document.querySelector('#btnLeave').after(wrap); paint();
   };
   Object.assign(Q.RichTalk, { squash, stretch, shrink, pack, unpack, clean, RATE });
 })(window.Q);

@@ -24,11 +24,6 @@
 .pop-menu-content > button { margin-top: var(--s2); }
 .pop-menu-content .col { gap: var(--s1); }
 :is(.pop-lobby, .rich-lobby) .lobby-content > :is(.keys, .tkeys) { display: none; }
-#lobby.pop-lobby > .panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding: 0; }
-.pop-lobby .lobby-content { min-width: 0; min-height: 0; overflow: auto; padding: var(--s2) var(--s3);
-  overscroll-behavior: contain; scrollbar-width: thin; }
-#lobby.pop-lobby .row.actions { position: static; margin: 0; padding: var(--s1) var(--s3) var(--s2);
-  background: var(--paper); border-top: 4px solid #dce9e4; }
 body.popMenuOn { background: linear-gradient(#102128e8, #193a3eb8), var(--pop-cover, none) center / cover no-repeat #193a3e; }
 body.popMenuOn #game { visibility: hidden; }
 .pop-result-mark { color: var(--pop-ink); font-size: 3.052rem; line-height: 1; margin-bottom: var(--s2); }
@@ -42,14 +37,6 @@ body.popMenuOn #game { visibility: hidden; }
   .pop-menu-content .sub { font-size: .8rem; margin-bottom: var(--s1); }
   .pop-menu-content :is(.big, button) { min-height: 40px; font-size: 1rem; padding: var(--s1); }
   .pop-menu-content > button { margin-top: var(--s1); }
-  #lobby.pop-lobby .slots { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }
-  #lobby.pop-lobby .slot { flex: none; display: flex; align-items: center; gap: 4px; width: auto; height: var(--s5);
-    padding: 0 var(--s1) 0 4px; background: var(--ink) !important; border-radius: var(--s1); box-shadow: none; }
-  #lobby.pop-lobby .slot .nm { display: inline; font-size: .8rem; white-space: nowrap; }
-  #lobby.pop-lobby .slot em, #lobby.pop-lobby .slot .x { position: static; box-shadow: none; }
-  #lobby.pop-lobby .slot::before, #lobby.pop-lobby .slot .rnd { display: none; }
-  #lobby.pop-lobby .tile { height: var(--s8); }
-  #lobby.pop-lobby .fighter-avatar { width: min(96%, var(--s5)); margin-top: 0; }
   #result.pop-result .panel { padding: var(--s2) var(--s3) var(--s3); }
   .pop-result #winner { max-height: 96px; }
   .pop-result #winner canvas { max-height: 96px; width: auto; }
@@ -201,8 +188,6 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .panel { background: rgba(255,255,255,.94); border: 4px solid var(--ink); border-radius: 24px; padding: var(--s4);
   width: min(100%, 880px); max-height: 100%; overflow: auto; box-shadow: 0 8px 0 var(--ink); }
 .panel.narrow { width: min(100%, 544px); }
-/* 選角、大廳：角色卡 9 張（8 位＋「？」）一排 = 9×104＋8×8 = 1000；面板 1096 − 邊框 8 − 內距 64 − 捲軸最多 24 ≥ 1000 */
-#lobby .panel { width: min(100%, 1096px); scrollbar-gutter: stable; }
 .center { text-align: center; }
 @media (max-height: 480px), (max-width: 480px) { .screen { padding: var(--s1); } .panel { padding: var(--s2); } }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-top: var(--s3); }
@@ -219,15 +204,6 @@ input { font: inherit; font-size: 1.25rem; padding: var(--s1) var(--s2); min-hei
 .chip, .opts > button { min-height: 48px; padding: 0 var(--s2); font-size: 1rem; border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
 .chip.on { background: linear-gradient(var(--yellow), var(--yellow2)); }
 /* 地圖選擇：16:9 縮圖（112×64）＋名稱；選中的換黃底。線上客戶端只顯示房主選的那張 */
-/* 在線玩家邀請：房主大廳第一屏橫向卡片條，手機橫向也一眼看得到 */
-.invite { flex-direction: column; align-items: stretch; gap: var(--s1); margin: var(--s1) 0 var(--s2); padding: var(--s1) var(--s2); background: #fff4d6; border: 3px solid var(--ink); border-radius: 16px; }
-.invHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1); font-weight: 900; font-size: .95rem; }
-.invHead small { font-weight: 700; color: #5b5a6b; }
-.invHead #btnInvAll { min-height: 36px; padding: 0 var(--s2); font-size: .85rem; border-radius: 12px; background: linear-gradient(var(--yellow), var(--yellow2)); box-shadow: 0 3px 0 var(--ink); }
-.invList { flex-wrap: wrap; gap: var(--s1); }
-.invList button { min-height: 40px; font-size: .85rem; padding: 0 var(--s2); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); }
-.invList button:not(:disabled) { background: #e3f2fd; }
-.invList .sub { margin: 0; }
 /* 收到邀請：固定最上層，20 秒沒回應自己收起來 */
 .invBox { position: fixed; z-index: 60; left: 50%; top: var(--s2); translate: -50% 0; width: min(400px, calc(100vw - var(--s4))); padding: var(--s2) var(--s3); border-radius: 16px;
   background: rgba(35,34,46,.96); color: #fff; border: 3px solid var(--yellow); box-shadow: 0 10px 36px rgba(0,0,0,.55); text-align: center; }
@@ -305,14 +281,6 @@ h1 .l2 { font-size: 3.052rem; color: #fff; text-shadow: 0 8px 0 var(--ink); }
 .head { border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, #dfe6fb); border: 4px solid var(--pc, var(--ink)); flex: none; }
 
 
-.lobbyTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3); align-items: flex-start; }
-.lobbyTop > div:first-child { flex: 1; min-width: 0; }
-.codeLabel { font-size: 1.563rem; margin: 0 0 var(--s1); }
-#roomCode { font-size: 3.052rem; font-weight: 900; color: var(--yellow); letter-spacing: 8px; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
-.link { word-break: break-all; }
-#btnShare { margin-top: var(--s1); }
-#qr { width: 160px; height: 160px; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
-#qr svg { width: 100%; height: 100%; }
 
 #winner { display: flex; justify-content: center; margin-bottom: var(--s2); }
 #winner .body { display: block; }
@@ -773,9 +741,9 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 .kit dt { align-self: start; padding: 0 var(--s1); border-radius: 8px; background: var(--yellow); color: var(--ink); font-size: .8rem; font-weight: 900; line-height: 1.5rem; }
 .kit dd { margin: 0; } .kit dd i { margin-right: var(--s1); font-weight: 900; }
 .slots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
-:is(.selPage, .rich-lobby) .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--s3) var(--s2); }
-#select.rich-pick .slots, #lobby.rich-lobby .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* 一排四個 */
-:is(.selPage, .rich-lobby) .slot { width: auto; height: auto; aspect-ratio: 1.618; }   /* 2×2 黃金矩形 */
+.selPage .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--s3) var(--s2); }
+#select.rich-pick .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* 一排四個 */
+.selPage .slot { width: auto; height: auto; aspect-ratio: 1.618; }   /* 2×2 黃金矩形 */
 .slot .nm { display: none; }
 .slot { position: relative; width: 240px; height: 144px; min-height: 0; padding: 0; overflow: hidden; color: #fff; text-align: left;   /* 角色卡圖去掉底部黑條 */
   border: 4px solid var(--pc); border-radius: 16px; box-shadow: 0 0 0 4px var(--ink), 0 8px 0 4px var(--ink); background: var(--ink) center / cover no-repeat; }
@@ -823,9 +791,6 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   grid-template-areas: 'kit fighter'; gap: var(--s1); margin-top: var(--s1); }
 #kitL { grid-area: kit; min-width: 0; }
 #lobbyFighter { min-height: 144px; }
-#lobbyPick { grid-template-columns: repeat(var(--n, 9), minmax(48px, 96px)); overflow-x: auto; justify-content: safe center; }
-#lobby .roster { margin-top: var(--s2); }
-#lobby .slots { margin-top: var(--s2); justify-content: flex-start; }
 /* 手機橫向：角色格縮短，技能與場景並排，捲動限制在各自區塊。 */
 @media (orientation: landscape) and (max-height: 800px) {
   #select { padding-block: calc(var(--select-inset-top) + var(--s1)) calc(var(--select-inset-bottom) + var(--s1)); }
@@ -915,34 +880,70 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
   .selScene { grid-template-rows: minmax(160px, auto) auto; }
   #mapPreview { aspect-ratio: 16 / 9; }
 }
-@media (max-height: 480px) {
-  #lobby { padding: max(var(--s1), env(safe-area-inset-top, 0px))
-                    max(var(--s1), env(safe-area-inset-right, 0px))
-                    max(var(--s1), env(safe-area-inset-bottom, 0px))
-                    max(var(--s1), env(safe-area-inset-left, 0px)); }
-  #lobby .panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding: 0; }
-  .lobby-content { min-width: 0; min-height: 0; overflow: auto; padding: var(--s1) var(--s2);
-    overscroll-behavior: contain; scrollbar-width: thin; }
-  #lobby .row.actions { position: static; margin: 0; padding: var(--s1) var(--s2); background: var(--paper); }
-  #lobby .row.actions button { min-height: var(--s6); padding-block: 0; font-size: 1rem; }
-  #lobby .lobbyTop { gap: var(--s2); align-items: center; }
-  #lobby .codeLabel { font-size: 1rem; margin: 0; }
-  #lobby #roomCode { font-size: 2rem; letter-spacing: 4px; -webkit-text-stroke: 5px var(--ink); }
-  #lobby .link { font-size: .72rem; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #lobby #btnShare { min-height: 34px; padding: 0 var(--s2); font-size: .82rem; margin-top: 2px; }
-  #lobby #qr { width: 88px; height: 88px; padding: 4px; border-width: 3px; border-radius: 10px; }
-  #lobby .invite { margin: 6px 0 var(--s1); padding: 6px var(--s2); gap: 4px; }
-  #lobby .invHead { font-size: .85rem; }
-  #lobby .invHead #btnInvAll { min-height: 32px; font-size: .78rem; }
-  #lobby .invList button { min-height: 34px; font-size: .78rem; padding: 0 10px; }
-  #lobby .roster { padding: 4px var(--s1); border-radius: 16px; grid-template-columns: repeat(var(--n, 9), minmax(48px, 64px)); }
-  #lobby .tile { border-radius: 12px; }
+/* ===== 多人房大廳：最上面一條都是邀請，中間選角，底列放房裡的人和按鈕 ===== */
+#lobby .panel { width: min(100%, 1096px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden; padding: 0; }
+.lobby-content { min-width: 0; min-height: 0; overflow: auto; padding: var(--s3) var(--s4) var(--s2); overscroll-behavior: contain; scrollbar-width: thin; }
+.lobbyTop { display: flex; gap: var(--s1) var(--s3); }
+.lobbyTop p { margin: 0; }
+.lobbyRoom { flex: 0 1 384px; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px var(--s2); }
+.lobbyRoom .sub { flex-basis: 100%; }
+#roomCode { font-size: 3.052rem; line-height: 1.25; font-weight: 900; color: var(--yellow); letter-spacing: 8px; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
+#btnShare { font-size: 1rem; min-height: var(--s6); padding: 0 var(--s2); }
+.invite { flex: 1 1 0; min-width: 0; flex-flow: column nowrap; align-items: stretch; margin: 0; padding: var(--s1) var(--s2); background: #fff4d6; border: 4px solid var(--ink); border-radius: 16px; }
+.invHead { display: flex; align-items: center; justify-content: space-between; min-height: var(--s4); font-weight: 900; white-space: nowrap; }
+.invHead small { font-size: .8rem; color: #5b5a6b; }
+.invite button { min-height: var(--s5); padding: 0 var(--s2); font-size: .8rem; border-radius: 12px; box-shadow: 0 4px 0 var(--ink); white-space: nowrap; }
+.invHead #btnInvAll { min-height: var(--s4); background: linear-gradient(var(--yellow), var(--yellow2)); }
+.invList { flex-wrap: wrap; overflow: auto; max-height: 96px; padding-bottom: 4px; }
+.invList button:not(:disabled) { background: #e3f2fd; }
+#qr { width: 160px; height: 160px; margin-left: auto; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
+#qr svg { width: 100%; height: 100%; }
+#lobbyPick { grid-template-columns: repeat(var(--n, 9), minmax(48px, 96px)); justify-content: safe center; overflow-x: auto; margin-top: var(--s2); }
+#lobbyPick .tokens { top: 0; right: 0; } #lobbyPick .tokens i { border: 0; }
+#lobby .row.actions { position: static; flex-wrap: nowrap; margin: 0; padding: var(--s1) var(--s4) var(--s2); background: var(--paper); }
+#players { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
+#players > div:only-of-type { display: none; }   /* 只有自己：上面那排大頭就看得到，這裡只留「加入電腦」 */
+#lobby .slot { flex: none; display: flex; align-items: center; gap: 4px; width: auto; height: var(--s5); padding: 0 var(--s1); border-color: var(--ink); border-radius: 12px; box-shadow: none; animation: none; background: var(--pc) !important; }
+#lobby .slot.act { border-color: var(--yellow); }
+#lobby .slot > em { position: static; padding: 0; box-shadow: none; white-space: nowrap; }
+#lobby .slot .tt { display: inline; margin-left: 4px; }
+#lobby .slot .x { position: static; margin-right: calc(-1 * var(--s1)); color: #fff; background: none; border: 0; box-shadow: none; }
+#lobby .slot::before, #lobby .slot .rnd { display: none; }
+#lobby .slot.add { position: sticky; right: 0; height: var(--s6); padding: 0 var(--s2); color: var(--ink); border-color: var(--ink); background: #fff !important; font-size: 1rem; }
+@media (max-width: 1224px) { .lobbyTop { padding-right: var(--s6); } }   /* 讓開右上角的聊天按鈕，QR 碼被壓到會掃不出來 */
+@media (max-height: 480px), (max-width: 680px) {
+  #lobby { padding: max(var(--s1), env(safe-area-inset-top, 0px)) max(var(--s1), env(safe-area-inset-right, 0px)) max(var(--s1), env(safe-area-inset-bottom, 0px)) max(var(--s1), env(safe-area-inset-left, 0px)); }
+  .lobby-content { padding: var(--s1) var(--s2); }
+  .lobbyTop { column-gap: var(--s2); }
+  .lobbyRoom { flex-basis: 272px; row-gap: 0; }
+  .lobbyRoom .sub { font-size: .8rem; }
+  #roomCode { font-size: 1.953rem; letter-spacing: 4px; -webkit-text-stroke: 4px var(--ink); }
+  #btnShare { min-height: var(--s5); font-size: .8rem; }
+  .invite { padding: 0 var(--s1); gap: 0; } .invite button { padding: 0 var(--s1); }
+  .invList { flex-wrap: nowrap; }
+  #qr { width: 88px; height: 88px; padding: 4px; border-radius: 12px; }
+  #lobby .row.actions { gap: var(--s1); padding: var(--s1) var(--s2); }
+  #lobby .actions > button, #btnMic { min-height: var(--s6); padding: 0 var(--s2); font-size: 1rem; }
+  #lobbyPick { margin-top: var(--s1); padding: 4px var(--s1); gap: 4px; border-radius: 16px; }
   #lobbyPick .fighter-avatar { width: min(96%, var(--s6)); margin-top: 0; }
-  #lobby .tile b { font-size: .8rem; }
-  #lobby .tokens i { font-size: .64rem; line-height: 12px; }
-  #lobby .kit .kHead b { font-size: 1rem; }
-  #lobby .kit dl { gap: 0 var(--s1); margin-top: 4px; }
-  #lobby .kit dt { font-size: .64rem; line-height: 1.2rem; }
+  #lobbyPick .tile b { padding: 0; font-size: .8rem; }
+  #lobbyPick .tokens i { font-size: .64rem; line-height: 12px; }
+  #lobby .kit { font-size: .8rem; line-height: 1.25; padding: 4px var(--s1); }
+  #lobby .kit .kHead b, #lobby .kSkillInfo h4 { font-size: 1rem; }
+  #lobby .kit dl { gap: 0 var(--s1); margin-top: 4px; } #lobby .kit dt { font-size: .64rem; }
+  #lobby .kSkillInfo { grid-template-columns: 48px minmax(0, 1fr); gap: var(--s1); margin-top: 4px; } #lobby .skIc { width: 48px; height: 48px; }
+}
+@media (max-height: 480px) {
+  #lobbyPick { min-height: 88px; } #lobbyPick .tile { height: 72px; aspect-ratio: auto; }
+  .rich-lobby .lobby-content { display: grid; grid-template: auto auto minmax(88px, 1fr) / minmax(0, 1fr); }   /* 一個畫面看完，不用捲 */
+  .lobby-fighter { grid-template-columns: minmax(0, 1fr) 152px; margin-top: 4px; } #lobbyFighter { min-height: 88px; } #lobbyFighter .fighter-motion { min-height: var(--s3); min-width: 0; font-size: .64rem; }
+  .rich-lobby .kit { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+}
+@media (max-width: 680px) {
+  .lobbyTop { flex-wrap: wrap; } .lobbyRoom { flex: 1 1 0; } .invite { order: 1; flex-basis: 100%; margin-right: calc(-1 * var(--s6)); }
+  #lobbyPick { grid-template-columns: repeat(5, minmax(0, 88px)); }
+  #lobby .row.actions { flex-wrap: wrap; } #players { order: -1; flex-basis: 100%; }
+  #lobby .actions > button, .lobbyMic { flex: 1; } #lobby .actions > button, #btnMic { padding: 0; }
 }
 
 /* ===== 多人遊玩：兩種玩法並排說明 ===== */

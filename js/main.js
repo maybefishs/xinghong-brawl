@@ -107,7 +107,7 @@
 
   // ===== 選角（格鬥遊戲式）：上排角色頭像格，下排每個玩家一張卡 =====
   // players = [{ slot, c, cpu, you }]；cur = 正在選的那位；頭像格上的色塊標出誰選了誰
-  const short = (p) => (p.cpu ? '電' : 'P') + (p.slot + 1);
+  const short = (p) => p.cpu ? '電' + (p.slot + 1) : p.you ? '你' : p.n?.slice?.(0, 4) || 'P' + (p.slot + 1);   // 大頭上的小標：誰選了這個角色
   const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const selectArt = (id, kind) => `art/select/${id}-${kind}.webp`;
   const fighterTones = [210, 102, 282, 266, 200, 246, 164, 340, 232];
@@ -853,7 +853,6 @@
       const q = qrcode(0, 'M'); q.addData(url); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); qr.dataset.code = room.code;
     } else if (room.host && location.protocol.startsWith('http') && !window.qrcode) Q.vendor('qrcode-generator-1.4.4.js', 'qrcode').then(renderLobby, () => {});   // 首頁不載 QR 套件：第一次開房才下載，到了再補畫
     qr.hidden = !room.host || !location.protocol.startsWith('http');
-    $('#roomLink').textContent = room.host && location.protocol.startsWith('http') ? url : '';
     // 房主可以幫自己和電腦選角（點電腦的卡片切換）；其他人只選自己
     const list = room.players.map((p) => ({ ...p, you: p.slot === room.you, ...(!room.host ? {} : p.slot === 0 ? Q.prof.badge() : { n: p.nick, tt: p.tt }) })), me = list.find((p) => p.you);
     if (!room.host || !list.some((p) => p.slot === act && (p.you || p.cpu))) act = room.you;
@@ -880,12 +879,11 @@
     $('#cpuCtl').hidden = rich || !room.host || !room.players.some((p) => p.cpu);
     if (room.host) chips($('#optLvL'), lvOpts, cfg.lv, (v) => { cfg.lv = v; renderLobby(); });
     mapPick($('#optMapL'), room.host ? cfg.map : room.map ?? 0, room.host ? (i) => { pickMap(i); pushLobby(); renderLobby(); } : null);
-    $('#lobbyWait').textContent = needUpdate ? popUpdateText() : room.recruit
-      ? (room.host ? (room.players.length < 2 ? '把房號、QR 碼或「分享邀請連結」傳給朋友，或從下面邀請在線玩家；也可以按「＋ 加入電腦」補人。人到齊按「出發！」' : '人到齊就按「出發！」') : `等房主出發，一起闖${Q.STORY.anon}的關卡…`)
-      : rich && room.host ? (room.players.length < 2 ? '把房號、QR 碼或邀請連結傳給朋友。有人進來就能開始，不滿 4 人由電腦補位。傳完請回到這個畫面' : room.players.length < 4 ? '可以開始了，空位由電腦補上' : '')
-      : room.host
-      ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
-      : '等待房主開始…';
+    const n = room.players.length;
+    $('#lobbyWait').textContent = needUpdate ? popUpdateText()
+      : !room.host ? (room.recruit ? `等房主出發，一起闖${Q.STORY.anon}的關卡…` : '等待房主開始…')
+      : n < 2 ? '傳完請回到這裡，別人才加得進來' : room.recruit ? '人到齊就按「出發！」'
+      : rich ? (n < 4 ? '可以開始了，空位由電腦補上' : '') : n >= room.max && room.players.some((p) => p.cpu) ? '有人加入時會自動換掉一台電腦' : '';
     renderInvite();
     talkLib().then(() => Q.LobbyTalk(screen === 'lobby' && room), () => {});
   }
@@ -1371,7 +1369,7 @@
       return;
     }
     const free = ppl.filter((x) => !x.p && !(invSent[x.id] > now));
-    if (countEl) countEl.textContent = `（${ppl.length} 人在線，${free.length} 人可邀）`;
+    if (countEl) countEl.textContent = ppl.length ? `${ppl.length} 人` : '';
     if (allBtn) {
       allBtn.hidden = free.length === 0 && !invAllTimer;
       allBtn.disabled = !!invAllTimer;
@@ -1402,7 +1400,7 @@
       b.disabled = !!x.p || sent;
       b.onclick = () => { if (sendInvOne(x.id)) renderInvite(); };
       return b;
-    }) : [el('span', 'sub', '目前沒有其他人在線上，也可以先分享房號或 QR 碼')]),
+    }) : [el('span', 'sub', '現在沒有其他人在線上')]),
     ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱讓對方認得你'), { type: 'button', onclick: () => Q.chat.openNick() })]));
   }
   Q.chat.onStat(renderInvite);
@@ -2020,7 +2018,7 @@
     const url = Q.mobile.roomUrl(room.code), title = ['pop', 'rich'].includes(room.game) ? MODES[room.game].name : '星鴻彰化大亂鬥';
     const text = room.recruit ? `來幫我打${Q.STORY.anon}！${title}` : room.game === 'rich' ? `來玩${title}，看誰先翻臉！` : `來跟我對戰！${title}`;
     try { if (navigator.share) return await navigator.share({ title, text, url }); } catch (e) { if (e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { /* 不能複製就算了，連結字還在畫面上 */ }
+    try { await navigator.clipboard.writeText(`${text} ${url}`); $('#btnShare').textContent = '已複製連結！'; setTimeout(() => { $('#btnShare').textContent = '分享邀請連結'; }, 2000); } catch (e) { $('#lobbyWait').textContent = url; /* 不能複製：把連結寫出來給他自己選 */ }
   });
   on('#btnQuit', (event) => {
     const keysBox = $('#keysBox');
