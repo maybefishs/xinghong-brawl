@@ -1393,8 +1393,8 @@
     }
     $('#invList').replaceChildren(...(ppl.length ? ppl.map((x) => {
       const sent = invSent[x.id] > now;
-      const nm = x.n || ('訪客' + (x.id % 1000));
-      const b = el('button', '', x.p === 'play' ? `${nm}（對戰中）` : x.p ? `${nm}（在房間）` : sent ? `${nm}（已邀請）` : `＋ 邀請 ${nm}`);
+      const nm = Q.chat.title(x);
+      const b = el('button', '', x.p ? `${nm}（${Q.chat.doing(x)}）` : sent ? `${nm}（已邀請）` : `＋ 邀請 ${nm}`);
       b.type = 'button';
       b.disabled = !!x.p || sent;
       b.onclick = () => { if (sendInvOne(x.id)) renderInvite(); };

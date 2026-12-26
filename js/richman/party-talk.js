@@ -155,12 +155,14 @@
     const box = document.createElement('aside'); box.className = 'pt-talk' + (seats.length > 4 ? ' many' : '');
     box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i>' + ui.img('mic', 'pt-on-air') + '</button></div>' +
       '<p class="pt-talk-note" aria-live="polite"></p>' +
-      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
-      '<form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol></section>';
+      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><button type="button" data-talk="who" aria-expanded="false">' + ui.img('people') + '<i></i></button><span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
+      '<form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol><ol class="pt-online" aria-label="其他在線玩家" hidden></ol></section>';
     document.body.append(box);
-    const $ = q => box.querySelector(q), [mine, hall] = box.querySelectorAll('ol'), panel = $('section'), input = $('input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
+    const $ = q => box.querySelector(q), [mine, hall, crowd] = box.querySelectorAll('ol'), panel = $('section'), input = $('input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
     const HALL = W !== window && W.document.querySelector('#chatList');   // 大廳的訊息以首頁那份為準，這裡只是照著顯示
-    let fade = 0;
+    // 名單：暱稱、在做什麼。暱稱是別人打的字，append 只會當純文字
+    const crew = all => (all?.length ? all : [0]).map(x => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('small'); b.append(x ? W.Q.chat.title(x) : all ? '現在只有你在線上' : '連線中…'); if (x) i.append(W.Q.chat.doing(x)); li.append(b, ...x ? [i] : []); return li; });
+    let fade = 0, peek = false;   // peek：正在看線上名單
     function note(s, i) { clearTimeout(fade); hint.replaceChildren(); if (i != null) { const b = document.createElement('b'); b.textContent = ui.name(i) + '：'; hint.append(b); } hint.append(s); hint.classList.add('on'); fade = setTimeout(() => hint.classList.remove('on'), 4200); }
     function line(i, s) {
       const li = document.createElement('li'), b = document.createElement('b'); b.textContent = ui.name(i) + '：'; b.style.color = ui.color(i); li.append(b, s); mine.prepend(li);
@@ -170,7 +172,9 @@
     }
     function copy() { if (HALL) hall.replaceChildren(...[...HALL.children].map(x => document.importNode(x, true))); }
     function show() {
-      const table = tab === 'table'; mine.hidden = !table; hall.hidden = table;
+      const table = tab === 'table', who = $('[data-talk=who]'), all = W.Q?.chat?.others?.(), n = all?.length ?? 0; mine.hidden = peek || !table; hall.hidden = peek || table; crowd.hidden = !peek;
+      if (peek) crowd.replaceChildren(...crew(all));
+      who.classList.toggle('on', peek); who.setAttribute('aria-expanded', peek); who.setAttribute('aria-label', '其他在線玩家 ' + n + ' 人'); who.lastElementChild.textContent = n > 99 ? '99+' : n; who.lastElementChild.hidden = !all;
       if (table && !panel.hidden) unread = 0;
       badge.hidden = !unread; badge.textContent = unread > 9 ? '9+' : unread;
       for (const b of box.querySelectorAll('[data-talk=chat]')) b.setAttribute('aria-expanded', !panel.hidden);
@@ -180,25 +184,27 @@
       if (d) { d.innerHTML = ui.img('sound'); d.className = deaf ? 'off' : ''; d.setAttribute('aria-label', deaf ? '打開大家的聲音' : '關掉大家的聲音'); d.setAttribute('aria-pressed', deaf); }
       const named = table || W.Q?.store?.get('qsj.nick');
       input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';
-      if (!table || !H.online) $('header span').textContent = W.document.querySelector('#chatOn')?.textContent || '';
-      else $('header span').textContent = '';
     }
     box.addEventListener('click', e => {
       const k = e.target.closest('[data-talk]')?.dataset.talk;
       if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) input.blur(); else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
-      if (k === 'table' || k === 'hall') { tab = k; copy(); }
+      if (k === 'table' || k === 'hall') { tab = k; peek = false; copy(); }
+      if (k === 'who') peek = !peek;
       if (k === 'mic') { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); }
       if (k === 'deaf') { deaf = !deaf; for (const i in ears) ears[i].el.muted = deaf; note(deaf ? '聽不到大家說話了' : '聽得到大家說話了'); }
       if (k) show();
     });
     $('form').addEventListener('submit', e => {
       e.preventDefault(); const s = input.value.trim(); if (!s) return;
+      peek = false;
       if (tab === 'hall') { if (W.Q?.chat?.say?.(s)) input.value = ''; return show(); }
       if (Date.now() - (last.me || 0) < 700) return;   // 太快就先留著字
       last.me = Date.now(); input.value = ''; line(ME, s.slice(0, 80)); tell({ s });
     });
     input.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; input.blur(); show(); } });
     if (HALL) { const eye = new MutationObserver(() => { if (!panel.hidden) { copy(); show(); } }); eye.observe(HALL, { childList: true }); addEventListener('pagehide', () => eye.disconnect()); }
+    // 有人上線下線：開著聊天室就跟著更新。大廳的人數也是同一份
+    const offStat = W.Q?.chat?.onStat?.(() => { if (!panel.hidden) show(); }); addEventListener('pagehide', () => offStat?.());
     addEventListener('pointerdown', wake, true);
     // 斷線接回來、再來一局會換一個新畫面：30 秒內還是同一桌人，麥克風就接著開。自己按離開會先關掉（party-ui.js），不會接
     const table = H.seats.map(x => x.n).join('|'), was = W.Q?.richMic;

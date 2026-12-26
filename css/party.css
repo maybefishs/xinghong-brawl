@@ -52,7 +52,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-doll.pt-head{height:auto;border-radius:50%;background-color:#fff9e8;background-size:600% 600%;background-position:10% 3%}
 /* ===== 遊戲介面：地圖鋪滿整個螢幕，其他東西浮在上面。直式（手機）是基本版，橫式在最後改位置 ===== */
 .pt-on{--red:#b5151f;--deep:#5c0a12;--gold:#ffc93c;--rim:#b9770e;--cream:#fff6dc;--brown:#4a1c10;--ease:cubic-bezier(.2,1.4,.4,1);
-  --t:max(8px,env(safe-area-inset-top));--r:max(8px,env(safe-area-inset-right));--b:max(8px,env(safe-area-inset-bottom));--l:max(8px,env(safe-area-inset-left));
+  --t:max(8px,var(--st,0px));--r:max(8px,var(--sr,0px));--b:max(8px,var(--sb,0px));--l:max(8px,var(--sl,0px));
   padding:0;overflow:hidden;background:#0d3a36;color:var(--brown);line-height:1.5}
 .pt-on nav{display:none}
 .pt-on main{width:100%;max-width:none}
@@ -106,10 +106,10 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 地景：田貼在地上（在地磚下面），樹、風車、橋立著跟房子一起排前後 */
 .pt-land img{position:absolute;height:auto;transform:translate(-50%,-86%)}
 .pt-land .field{transform:translate(-50%,-50%)}
-/* 走路的格子是漆在路面上的框線，跟路是同一片。顏色只代表一件事：這是誰的。黃線是店家，停下來就進去 */
+/* 走路的格子是漆在路面上的框線，跟路是同一片。顏色只代表一件事：這是誰的。店家跟空地一樣是米色 */
 .pt .tile{position:absolute;width:128px;height:128px;min-height:0;padding:0;border-radius:16px;transform:none;background:none;box-shadow:none}
 .pt .tile:before{content:"";position:absolute;inset:16px;border-radius:12px}
-.pt .tile.pt-spot:before{border:8px solid #ffc53df2;background:repeating-linear-gradient(135deg,#ffc53d66 0 8px,#ffc53d00 8px 20px)}
+.pt .tile.pt-spot:before{border:8px solid #f3ead0;background:#d8c79c;box-shadow:0 0 0 4px #7d6b4159}
 .pt .tile:is(.pt-chance,.pt-fate,.pt-card):before{border:4px solid #fffbeeb3;background:#fffbee33}
 .pt .tile.owned:before{border:8px solid var(--player);background:color-mix(in srgb,var(--player),transparent 56%);box-shadow:0 0 0 4px #fffc}
 .pt .tile.wrapped:before{border-color:var(--film);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--player),transparent 32%) 0 12px,color-mix(in srgb,var(--film),transparent 32%) 12px 24px)}
@@ -141,6 +141,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-tape{position:absolute;left:8px;right:8px;bottom:24px;width:calc(100% - 16px);height:auto}
 .pt-stand.pop{animation:pt-pop .48s ease-out}
 .pt-stand.pop{transform-origin:50% 100%}
+.pt-was{position:absolute;left:0;bottom:0}
 @keyframes pt-pop{0%{transform:translate(-50%,-100%) scale(.4,.2)}50%{transform:translate(-50%,-100%) scale(1.12,1.28)}}
 .pt-chip{z-index:400;transform:translate(-50%,-50%);padding:0 8px;border-radius:12px;font-size:20px;line-height:24px;white-space:nowrap;color:white;background:var(--player);box-shadow:0 0 0 2px white,0 4px 4px #0004;pointer-events:auto;cursor:pointer}
 .pt-chip.hot2{background:#ffce46;color:#7a1408;box-shadow:0 0 0 4px var(--player),0 4px 4px #0004}
@@ -192,7 +193,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-bomb{position:absolute;left:-12px;top:-28px;width:56px;height:56px;animation:pt-beat .32s ease-in-out infinite alternate}
 .pt-bomb img{width:100%;height:100%;object-fit:contain}
 .pt-bomb b{position:absolute;right:-4px;bottom:-4px;width:24px;border-radius:12px;background:#c2160c;color:#fff;font-size:16px;line-height:24px;text-align:center}
-/* 大神大一號；車子停在腳下，往左走就翻過來；吉凶是頭上一朵雲；住院坐牢擋在人前面 */
+/* 大神大一號；車子停在腳下，往左走就翻過來；住院坐牢擋在人前面 */
 .pt-token>.pt-idol.big{width:88px;height:88px;right:-52px;top:-40px}
 /* 坐牢、住院：人和籠子、病床是同一張圖，比站著大一圈 */
 .pt-body.pt-stay{inset:auto;left:-24px;bottom:-16px;width:152px;height:152px}
@@ -209,12 +210,58 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-token.drive.on:not(.go)>:is(.pt-ride,.pt-body){animation:pt-hop .4s ease-in-out infinite alternate}
 .pt-token.on-ufo>.pt-body{animation:pt-hover .8s ease-in-out infinite alternate}
 @keyframes pt-hover{to{transform:translateY(-8px)}}
+/* 雯雯的飛天車：翅膀三格來回拍，飛的時候離地，影子留在地上；從房子上面飛過去 */
+.pt-token.on-jet{--dy:-72px;z-index:1200!important}
+.pt-token.on-jet:before{left:0;right:0}
+.pt-body.sit.pt-jet{left:-64px;bottom:-48px;width:232px;height:232px;transition:translate .32s ease-out}
+.pt-token.on-jet.go>.pt-jet{translate:0 -48px}
+.pt-token.drive.on-jet>.pt-body.sit.pt-jet{animation:pt-flap .48s step-end infinite}
+.pt-token.drive.on-jet>.pt-body.sit.pt-jet.rear{animation-name:pt-flap2}
+.pt-token.drive.on-jet>.pt-body.sit.pt-jet.one{animation:pt-gallop .24s ease-in-out infinite alternate}
+.pt-jet:not(.one)>.pt-ink{animation:pt-flap3 .48s step-end infinite}
+@keyframes pt-flap{0%{background-position:0 0}25%{background-position:50% 0}50%{background-position:100% 0}75%{background-position:50% 0}}
+@keyframes pt-flap2{0%{background-position:0 100%}25%{background-position:50% 100%}50%{background-position:100% 100%}75%{background-position:50% 100%}}
+@keyframes pt-flap3{0%{translate:3px}25%{translate:0}50%{translate:-2px}75%{translate:0}}
 .pt-token.go>.pt-ride{animation:pt-wheel .4s linear infinite}
 .pt-token.go:is(.on-ball,.on-scooter,.on-car,.on-dozer)>.pt-body{animation:pt-hop .16s ease-in-out infinite alternate}
 .pt-token.go.on-boar>.pt-body{animation:pt-gallop .16s ease-in-out infinite alternate;transform-origin:50% 100%}
 @keyframes pt-wheel{to{rotate:360deg}}
 @keyframes pt-gallop{from{transform:rotate(-4deg)}to{transform:rotate(4deg) translateY(-8px)}}
-.pt-omen{position:absolute;left:calc(28px + var(--dx,0px));top:calc(-40px + var(--dy,0px));width:48px;height:48px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
+/* 粉紅超跑：六格抬轎圖輪流播，人從轎窗探出來，跟著窗戶一起歪。窗戶的位置是量圖得來的，兩個動畫要同一個長度 */
+.pt-sedan{--go:1.92s;container-type:inline-size}
+.pt-body.sit.pt-sedan{left:-72px;bottom:-32px;width:248px;height:189px;transform-origin:50% 100%}
+.pt-sedan.flip{scale:-1 1}
+.pt-sedan>i{position:absolute;inset:0;background:url('../art/rich/pink-f.webp') 0 0/300% 200%}
+.pt-sedan.rear>i{background-image:url('../art/rich/pink-b.webp')}
+.pt-fare{position:absolute;left:0;top:0;width:44.64%;aspect-ratio:1;transform-origin:50% 66%;transform:translate(35.7%,44.1%) rotate(1.4deg);clip-path:polygon(-20% -40%,120% -40%,120% 50%,66% 50%,66% 73%,34% 59%,34% 50%,-20% 50%)}
+.pt-sedan.rear>.pt-fare{transform:translate(88.3%,39.3%) rotate(-1.4deg);clip-path:polygon(-20% -40%,120% -40%,120% 50%,66% 50%,66% 59%,34% 73%,34% 50%,-20% 50%)}
+.pt-fare>.pt-doll{width:100%}
+.pt-fare>.hairy{scale:1.2;transform-origin:50% 100%}
+.pt-token.go>.pt-sedan{--go:.72s}
+.pt-token:is(.on,.go)>.pt-sedan{animation:none}
+.pt-token:is(.on,.go)>.pt-sedan>i{animation:pt-sedan var(--go) step-end infinite}
+.pt-token:is(.on,.go)>.pt-sedan>.pt-fare{animation:pt-fare var(--go) step-end infinite}
+.pt-token:is(.on,.go)>.pt-sedan.rear>.pt-fare{animation-name:pt-fare2}
+@keyframes pt-sedan{0%{background-position:0 0}16.67%{background-position:50% 0}33.33%{background-position:100% 0}50%{background-position:0 100%}66.67%{background-position:50% 100%}83.33%{background-position:100% 100%}}
+@keyframes pt-fare{0%{transform:translate(35.7%,44.1%) rotate(1.4deg)}16.67%{transform:translate(38%,44.9%) rotate(11.9deg)}33.33%{transform:translate(36.9%,33.9%) rotate(3.3deg)}50%{transform:translate(35.5%,42.3%) rotate(2.2deg)}66.67%{transform:translate(38.4%,45.2%) rotate(-4.1deg)}83.33%{transform:translate(40.3%,44.1%) rotate(7.5deg)}}
+@keyframes pt-fare2{0%{transform:translate(88.3%,39.3%) rotate(-1.4deg)}16.67%{transform:translate(84.8%,40%) rotate(-14.7deg)}33.33%{transform:translate(86.7%,27.8%) rotate(-4.2deg)}50%{transform:translate(88.3%,36.3%) rotate(-1.4deg)}66.67%{transform:translate(85.6%,39.9%) rotate(5.5deg)}83.33%{transform:translate(86.5%,32.2%) rotate(-5.9deg)}}
+.pt-token.on-pink{--dy:-72px}
+.pt-token.on-pink:before{left:-32px;right:-32px;bottom:-24px;height:48px}
+.pt-token.on-pink>.pt-tag{top:calc(100% + 24px)}
+.pt-token.on-pink>.pt-tail{right:160px}
+.pt-token.on-pink>.pt-idol{right:-84px;top:-56px}   /* 神明讓到轎頂旁邊，炸彈讓到轎頂前面，不蓋到坐轎的人 */
+.pt-token.on-pink>.pt-idol.big{right:-108px;top:-72px}
+.pt-token.on-pink:after{right:-92px;top:-64px}
+.pt-token.on-pink>.pt-bomb{left:-64px;top:-64px}
+/* 8+9 騎著搶來的機車：狂笑和翹孤輪輪流 */
+.pt-thug{display:block;width:100%;aspect-ratio:1;background:url('../art/rich/punk-ride.webp') 0 0/300% 300%}
+.pt-racer>.pt-thug{position:absolute;left:-36px;bottom:-24px;width:176px;transform-origin:32% 92%}
+.pt-racer.veer>.pt-thug{scale:-1 1}
+.pt-racer:before{background:#0006;box-shadow:none}
+.pt-racer.go>.pt-thug{animation:pt-thug .8s step-end infinite,pt-gallop .12s ease-in-out infinite alternate}
+.pt-racer.rear>.pt-thug{animation-name:pt-thug2,pt-gallop}
+@keyframes pt-thug{0%{background-position:0 0}40%{background-position:50% 0}80%{background-position:100% 0}}
+@keyframes pt-thug2{0%{background-position:0 50%}50%{background-position:50% 50%}}
 .pt-zzz{position:absolute;left:64px;top:-24px;font-size:24px;line-height:32px;font-style:normal;color:#fff;text-shadow:0 0 4px #1b3f8f,0 0 4px #1b3f8f,0 0 8px #1b3f8f;animation:pt-bob .8s ease-in-out infinite alternate}
 .pt-body.worn.walk{animation:pt-waddle .32s ease-in-out infinite alternate}
 @keyframes pt-waddle{from{transform:rotate(-8deg)}to{transform:rotate(8deg) translateY(-4px)}}
@@ -226,7 +273,6 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 頭上的大便；頭髮高的往上放一點 */
 .pt-turd{position:absolute;z-index:1;left:28px;top:calc(-24px + var(--dy,0px));width:48px;height:48px;object-fit:contain}
 .tall~.pt-turd{top:calc(-56px + var(--dy,0px))}
-.pt-turd~.pt-omen{top:calc(-80px + var(--dy,0px))}
 /* 窮神跟著的人：背後一團黑紫色的霉氣 */
 .pt-token.haunt:after{right:-72px;top:-60px;width:128px;height:128px;background:radial-gradient(#1b0633cc 24%,#4c1d9599 48%,#4c1d9500 70%);animation:pt-beat .8s ease-in-out infinite alternate}
 /* 在地圖上走的窮神：比人大一號，頭上掛著他在追誰、還差幾步 */
@@ -258,7 +304,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-hatch{0%{transform:scale(.2)}56%{transform:translateY(-32%) scale(1.12)}}
 /* 琪琪在猜拳台上幫忙 */
 .pt-charm{position:absolute;left:0;bottom:0;z-index:2;width:44%}
-/* 地圖上等人撿的球、神明、坐騎 */
+/* 地圖上的搭檔球、神明、路人 */
 .pt-roam{display:grid;justify-items:center;pointer-events:auto;cursor:pointer;animation:pt-land .4s var(--ease)}
 .pt-roam>.pt-doll,.pt-roam>img{width:80px;height:80px;object-fit:contain;animation:pt-bob .8s ease-in-out infinite alternate}
 .pt-roam>.pt-idol.big{width:104px;height:104px}
@@ -288,14 +334,14 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 
 /* 上排：日曆、四人名牌、小地圖、說明。地圖才是主角，這一排越小越好 */
 .pt-bar{position:absolute;z-index:10;left:var(--l);right:var(--r);top:var(--t);display:grid;grid-template:"hud hud" auto "day keys" auto/1fr auto;gap:8px;pointer-events:none}
-.pt-hud{grid-area:hud;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-top:4px}
-.pt-plate{position:relative;pointer-events:auto;cursor:pointer;height:44px;border-radius:12px;padding:4px 4px 0 36px;color:#fff;background:linear-gradient(#fff4,#fff0 48%),var(--player);box-shadow:0 0 0 1px var(--gold),0 0 0 2px var(--deep),0 4px 4px #0004}
+.pt-hud{grid-area:hud;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 4px;padding-top:8px}
+.pt-plate{position:relative;pointer-events:auto;cursor:pointer;height:44px;border-radius:12px;padding:4px 4px 0 36px;color:#fff;background:linear-gradient(#fff5,#fff0 40%,#0000 60%,#0004),var(--player);box-shadow:inset 0 0 0 1px #fff6,0 0 0 2px var(--gold),0 0 0 3px var(--deep),0 4px 4px 2px #0005}
 .pt-plate .pt-bust{position:absolute;left:0;bottom:0;width:40px;border-radius:0 0 0 12px;overflow:hidden}
 .pt-plate b{display:block;font-size:12px;line-height:16px;letter-spacing:-.04em;white-space:nowrap;text-shadow:0 1px 2px #0008}
 .pt-plate b{position:relative;z-index:1;overflow:hidden}
 .pt-plate strong{--o:#0006;position:absolute;right:4px;bottom:0;padding:0 4px;border-radius:8px;font-size:16px;line-height:24px;letter-spacing:-.04em;text-shadow:0 1px 2px #000,0 0 4px #000}
 .pt-plate small{display:none}
-.pt-plate.on{box-shadow:0 0 0 2px #fff34d,0 0 12px 4px #ffd23c;z-index:1}
+.pt-plate.on{box-shadow:inset 0 0 0 1px #fff,0 0 0 3px #fff34d,0 0 0 4px var(--deep),0 0 16px 4px #ffd23c;z-index:1}
 .pt-plate.on .pt-bust{animation:pt-hop .4s ease-in-out infinite alternate}
 .pt-plate.up strong{animation:pt-up 1s}
 .pt-plate.down strong{animation:pt-down 1s}
@@ -303,9 +349,13 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-down{0%,60%{background:#dc2626;transform:scale(1.12)}}
 .pt-plate em{position:absolute;left:8px;top:-12px;width:24px;z-index:1}
 .pt-plate em img{display:block;width:100%}
-.pt-rage{position:absolute;right:4px;top:-4px;display:flex;gap:4px}
-.pt-rage i{width:4px;height:8px;border-radius:4px;background:#0006}
-.pt-rage i.on{background:#ffb01a;box-shadow:0 0 4px 1px #ff5a1f}
+.pt-rage{position:absolute;z-index:2;right:4px;top:-12px;display:flex}
+.pt-rage img{display:block;width:12px;height:16px;object-fit:contain;filter:grayscale(1) brightness(.32) drop-shadow(0 0 1px #fff9)}
+.pt-rage .on{filter:drop-shadow(0 0 4px #ff5a1f);animation:pt-lick .32s ease-in-out infinite alternate;transform-origin:50% 100%}
+.pt-rage .on+.on{animation-delay:-.12s}
+.pt-rage .on+.on+.on{animation-delay:-.2s}
+@keyframes pt-lick{from{transform:scale(1.04,.92) rotate(-3deg)}to{transform:scale(.96,1.12) rotate(3deg)}}
+.pt-mad{position:absolute;left:-8px;bottom:-4px;width:56px;height:68px;object-fit:fill;animation:pt-lick .28s ease-in-out infinite alternate;transform-origin:50% 100%;filter:drop-shadow(0 0 4px #ff5a1f)}
 .pt-plate .pt-idol{position:absolute;left:-4px;bottom:-4px;width:24px;height:24px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
 .pt-bloom{position:absolute;right:4px;bottom:-12px;background:#ff5fae;color:#fff;border-radius:8px;padding:0 4px;font-size:12px;line-height:16px;font-style:normal}
 .pt-day{grid-area:day;position:relative;margin-left:52px;width:48px;height:48px;text-align:center;filter:drop-shadow(0 2px 2px #0006)}
@@ -314,25 +364,25 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-day small{display:inline;font-size:12px}
 .pt-keys{grid-area:keys;display:flex;gap:8px;margin-right:52px}
 /* 離開：固定在右上角，演出中也按得到；進店、對決時右邊有東西，換到左上角 */
-.pt-on .pt-exit{position:absolute;z-index:21;right:var(--r);top:calc(var(--t) + 56px)}
-.pt-game.many .pt-exit{top:calc(var(--t) + 104px)}
+.pt-on .pt-exit{position:absolute;z-index:21;right:var(--r);top:calc(var(--t) + 60px)}
+.pt-game.many .pt-exit{top:calc(var(--t) + 116px)}
 .pt-game>:is(.pt-room,.pt-arena).on~.pt-exit{right:auto;left:var(--l);top:var(--t)}
 @media(min-aspect-ratio:1/1){.pt-game>:is(.pt-room,.pt-arena).on~.pt-exit{left:calc(var(--l) + 52px)}}
-.pt-on :is(.pt-keys button,.pt-exit){width:44px;min-height:44px;padding:8px;border-radius:12px;pointer-events:auto;background:#0b3a40d9;box-shadow:0 0 0 1px var(--gold),0 4px 4px #0004}
+.pt-on :is(.pt-keys button,.pt-exit){width:44px;min-height:44px;padding:8px;border-radius:50%;pointer-events:auto;background:url('../art/rich/ui-disc.webp') 50%/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(0 4px 2px #0005)}
 .pt-keys img,.pt-exit img{display:block;width:100%;height:28px;object-fit:contain}
-.pt-on .pt-keys .pt-mini{width:72px;padding:0 4px}
+.pt-on .pt-keys .pt-mini{width:72px;padding:0 4px;border-radius:12px;background:#0b3a40e6;box-shadow:0 0 0 2px var(--gold),0 0 0 3px var(--deep);filter:drop-shadow(0 4px 2px #0005)}
 .pt-mini svg{display:block;width:100%}
 
 /* 聊天和麥克風：在日曆左邊，哪個畫面都按得到 */
-.pt-talk{position:fixed;z-index:21;left:var(--l);top:calc(var(--t) + 56px);pointer-events:none;color:var(--brown)}
-.pt-talk.many{top:calc(var(--t) + 104px)}
+.pt-talk{position:fixed;z-index:21;left:var(--l);top:calc(var(--t) + 60px);pointer-events:none;color:var(--brown)}
+.pt-talk.many{top:calc(var(--t) + 116px)}
 .pt-talk-keys{display:grid;gap:8px;width:44px}
-.pt-on .pt-talk-keys button{position:relative;width:44px;height:44px;min-height:0;padding:8px;border-radius:12px;pointer-events:auto;background:#0b3a40d9;box-shadow:0 0 0 1px var(--gold),0 4px 4px #0004}
+.pt-on .pt-talk-keys button{position:relative;width:44px;height:44px;min-height:0;padding:8px;border-radius:50%;pointer-events:auto;background:url('../art/rich/ui-disc.webp') 50%/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(0 4px 2px #0005)}
 .pt-talk-keys img{display:block;width:100%;height:28px;object-fit:contain}
 .pt-talk-keys i{position:absolute;right:-4px;top:-4px;min-width:20px;padding:0 4px;border-radius:12px;background:#d3222a;color:#fff;font-size:12px;line-height:20px;font-style:normal}
 .pt-talk-keys .pt-on-air{display:none}
 .pt-talk-keys .on .pt-on-air{display:block;position:absolute;left:-8px;bottom:-8px;width:24px;height:24px;padding:4px;border-radius:50%;background:#0d7a43;box-shadow:0 0 0 2px #fff}
-.pt-on .pt-talk-keys .on{background:#0d7a43;box-shadow:0 0 0 2px #7dffb4,0 4px 4px #0004}
+.pt-on .pt-talk-keys .on{box-shadow:0 0 0 4px #7dffb4}
 .pt-on .pt-talk-keys .live{animation:pt-live .5s ease-in-out infinite alternate}
 .pt-on .pt-talk-box .wait{opacity:.56}
 @keyframes pt-live{to{box-shadow:0 0 0 8px #7dffb466,0 4px 4px #0004}}
@@ -351,6 +401,17 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-on .pt-talk-box header .on{--c1:#ffe680;--c2:#ffab1f;--c3:#a5500b}
 .pt-on .pt-talk-box [data-talk=deaf]{padding:8px}
 .pt-talk-box [data-talk=deaf] img{display:block;width:28px;height:28px;object-fit:contain}
+.pt-on .pt-talk-box [data-talk=who]{position:relative;padding:8px}
+.pt-talk-box [data-talk=who] img{display:block;width:28px;height:28px;object-fit:contain}
+.pt-talk-box [data-talk=who] i{position:absolute;right:-4px;top:-4px;min-width:20px;padding:0 4px;border-radius:12px;background:#0d7a43;color:#fff;box-shadow:0 0 0 2px #fff;font-size:12px;line-height:20px;font-style:normal}
+.pt-talk-box .pt-online{display:grid;align-content:start;gap:4px}
+.pt-talk-box .pt-online[hidden]{display:none}
+.pt-online li{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:8px;background:#fff}
+.pt-online li:before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 2px #bbf0cd}
+.pt-online li b{flex:1;min-width:0}
+.pt-online li small{flex:none;padding:0 8px;border-radius:8px;background:#ffe2a0;line-height:20px}
+.pt-online li:not(:has(small)){background:none;text-align:center}
+.pt-online li:not(:has(small)):before{display:none}
 .pt-on .pt-talk-box .off{filter:grayscale(1);opacity:.56}
 .pt-talk-box form{display:flex;gap:8px}
 :is(.pt-talk-box,.pt-rename) input{flex:1;min-width:0;height:44px;padding:0 12px;border:2px solid #b88a4a;border-radius:12px;background:#fff;font-size:16px}
@@ -386,16 +447,21 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-say>span{text-wrap:balance}
 /* 手牌多、放不下一排的時候，骰子碗移到手牌上面，不會被擠出畫面；手牌自己縮 */
 .pt-main{display:flex;flex-wrap:wrap-reverse;align-items:end;gap:12px}
-.pt-on .pt-ult{position:relative;flex:none;width:56px;height:56px;min-height:0;padding:0;border-radius:50%;background:none;box-shadow:none;isolation:isolate}
-.pt-ult:before{content:"";position:absolute;inset:-4px;z-index:-1;border-radius:50%;background:conic-gradient(#ff5a1f calc(var(--rage)*360deg),#3b1a10 0);box-shadow:0 0 0 1px var(--gold),0 4px 8px #0006}
-.pt-ult>img:not(.pt-flame){display:block;width:100%;height:100%;object-fit:contain;border-radius:50%}
-.pt-ult:not(.ready)>img{filter:saturate(.64) brightness(.88)}
+/* 大招：一圈火。沒氣是暗的，怒氣一格一格從底下燒上來，燒滿就能放 */
+.pt-on .pt-ult{position:relative;flex:none;width:72px;height:72px;min-height:0;margin:16px 4px 0;padding:0;border-radius:50%;background:none;box-shadow:none;isolation:isolate}
+.pt-ult:before{content:"";position:absolute;inset:8px;z-index:-1;border-radius:50%;background:radial-gradient(#ffb01a,#7a1408 72%);box-shadow:0 0 0 2px var(--gold),0 0 0 4px var(--deep)}
+.pt-ult>img:not(.pt-flame){display:block;width:100%;height:100%;padding:12px;object-fit:contain}
+.pt-ult:not(.ready)>img:not(.pt-flame){filter:saturate(.56) brightness(.88)}
 .pt-ult.ready{animation:pt-beat .48s ease-in-out infinite alternate}
 .pt-ult span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:-8px;font-size:16px;line-height:24px;color:#fff34d;text-shadow:var(--ol)}
 @keyframes pt-beat{to{transform:scale(1.08)}}
-.pt-flame{position:absolute;left:-24px;top:-32px;width:104px;height:104px;max-width:none;object-fit:contain;z-index:-2;animation:pt-flame .4s ease-in-out infinite alternate}
+.pt-flame{position:absolute;left:-14px;top:-22px;width:100px;height:100px;max-width:none;object-fit:contain;z-index:-2;filter:grayscale(1) brightness(.4)}
+.pt-flame.lit{filter:drop-shadow(0 0 8px #ff7a1a);clip-path:inset(calc(100% - var(--rage)*100%) -16% -16%);transition:clip-path .4s}
+.ready>.pt-flame.lit{clip-path:none;animation:pt-flame .4s ease-in-out infinite alternate}
 @keyframes pt-flame{to{transform:scale(1.08) rotate(6deg)}}
-.pt-buffs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pt-buffs{position:absolute;left:0;bottom:112px;display:flex;flex-wrap:wrap-reverse;align-items:center;gap:8px;max-width:calc(100% - 184px)}   /* 錢包和身上的狀態：貼在大招上面，右邊留給擲骰鈕 */
+.pt-purse{display:flex;align-items:center;height:32px;margin-right:4px;padding-right:12px;border-radius:16px;background:linear-gradient(#fff,#ffe9b8);box-shadow:0 0 0 2px var(--gold),0 0 0 3px var(--deep),0 4px 4px #0004;color:var(--red);font-size:20px;line-height:32px;letter-spacing:-.02em}
+.pt-purse img{width:40px;height:40px;margin:-8px 4px 0 -8px;object-fit:contain}
 .pt-on .pt-buffs button{position:relative;display:block;width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:#0b6e86;box-shadow:0 0 0 2px #fff,0 4px 4px #0004}
 .pt-buffs button:after{content:"";position:absolute;inset:-4px}
 .pt-on .pt-buffs .ally{display:flex;align-items:center;gap:4px;width:auto;padding:0 12px 0 0;border-radius:16px;font-size:12px;line-height:16px;font-weight:700;color:#fff;white-space:nowrap}
@@ -403,25 +469,32 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-on .pt-buffs .bad{background:#5b2a9d}
 .pt-buffs img,.pt-buffs .pt-prowl,.pt-buffs .pt-doll,.pt-buffs .pt-bust{width:32px;height:32px;object-fit:contain;border-radius:50%}
 .pt-buffs i{position:absolute;right:-4px;bottom:-4px;min-width:16px;padding:0 4px;border-radius:8px;background:#fff;color:var(--brown);font-size:12px;line-height:16px;font-style:normal;text-align:center}
-.pt-hand{position:relative;z-index:1;flex:1 1 auto;min-width:0;max-width:calc(100% - 68px);display:flex;gap:8px;align-items:end}
-.pt-on .pt-hand button{flex:0 1 52px;width:52px;min-width:0;min-height:0;padding:0;border-radius:8px;background:none;box-shadow:none;transition:transform .12s;filter:brightness(.72) saturate(.72)}
-.pt-on .pt-hand button.can{filter:none}
+/* 手牌：插在紅漆金邊的牌架上，微微展開；現在能出的會亮、會探出來 */
+.pt-hand{position:relative;z-index:1;flex:0 1 auto;min-width:0;max-width:calc(100% - 92px);display:flex;justify-content:center;gap:4px;align-items:end;padding:0 8px 12px}
+.pt-hand:after{content:"";position:absolute;z-index:1;left:0;right:0;bottom:0;height:20px;border-radius:8px;background:linear-gradient(#e8483c,#a3121c 64%,#7a0c14);box-shadow:inset 0 2px #ff9a7a,0 0 0 2px var(--gold),0 0 0 3px var(--deep),0 4px 4px 2px #0005;pointer-events:none}
+.pt-hand.none:after{display:none}
+.pt-on .pt-hand button{flex:0 1 60px;width:60px;min-width:0;min-height:0;padding:0;border-radius:8px;background:none;box-shadow:none;rotate:calc(var(--k)*2deg);transform-origin:50% 100%;transition:transform .12s;filter:brightness(.72) saturate(.64)}
+.pt-on .pt-hand button.can{filter:none;transform:translateY(-8px)}
 .pt-on .pt-hand button:active{transform:translateY(-16px) scale(1.12)}
+.pt-hand .pt-card-face{padding-bottom:12px}   /* 多出來的一截插在牌架後面，卡名才不會被架子蓋到 */
+.pt-hand .can .pt-card-face{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gold),0 4px 12px #0007}
 .pt-card-face{display:block;border-radius:8px;overflow:hidden;background:linear-gradient(#fffdf4,#ffe2a0);box-shadow:0 0 0 1px #fff,0 0 0 2px #19a4b8,0 4px 8px #0005;text-align:center}
 .pt-hand .pt-card-face{width:100%}
 .pt-card-face img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .pt-card-face b{display:block;font-size:12px;line-height:20px;white-space:nowrap;color:var(--brown)}
 .pt-card-face.mid{float:left;width:88px;margin:4px 16px 8px 4px;transform:rotate(-4deg)}
-/* 右下角：公雞碗，有坐騎時上面多一排選幾顆 */
-.pt-throw{flex:none;display:grid;justify-items:center;gap:4px;margin-left:auto}
-.pt-count{display:flex;gap:4px;pointer-events:auto}
-.pt-on .pt-count button{min-width:48px;min-height:44px;padding:4px 8px;border-radius:12px;opacity:.88}
-.pt-on .pt-count .on{--c1:#ffe680;--c2:#ffab1f;--c3:#a5500b;opacity:1}
-.pt-on .pt-gobtn{position:relative;width:104px;height:88px;min-height:0;padding:0;background:none;box-shadow:none;border-radius:50%}
-.pt-gobtn img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #0008)}
-.pt-gobtn i{position:absolute;left:20%;top:-4%;width:40%;aspect-ratio:1;background:url('../art/rich/dice.webp') 80% 0/600% 300%;animation:pt-bob .4s ease-in-out infinite alternate}
-.pt-gobtn i+i{left:46%;top:4%;background-position:0 0;animation-delay:.2s}
-.pt-gobtn span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:-4px;font-size:20px;line-height:24px;color:#fff34d;text-shadow:var(--ol)}
+/* 右下角：大顆擲骰鈕，有坐騎時上面多一排選幾顆 */
+.pt-throw{flex:none;display:grid;justify-items:center;gap:8px;margin-left:auto}
+.pt-count{display:flex;padding:4px;border-radius:24px;background:#06211fd9;box-shadow:0 0 0 2px var(--gold),0 0 0 3px var(--deep),0 4px 4px #0005;pointer-events:auto}
+.pt-on .pt-count button{display:flex;align-items:center;justify-content:center;gap:0;min-width:44px;min-height:44px;padding:4px 8px;border-radius:20px;background:none;box-shadow:none;opacity:.72}
+.pt-count i{width:28px;height:28px;margin:0 -4px;background:url('../art/rich/dice.webp') 80% 0/600% 300%;filter:drop-shadow(0 1px 1px #3a1b0c)}
+.pt-count i+i{background-position:40% 0}
+.pt-count i+i+i{background-position:0 0}
+.pt-on .pt-count .on{background:linear-gradient(#ffe680,#ffab1f);box-shadow:0 0 0 2px #fff;opacity:1}
+.pt-on .pt-gobtn{position:relative;width:104px;height:104px;min-height:0;margin-bottom:8px;padding:0;border-radius:50%;background:none;box-shadow:none;animation:pt-call .8s ease-in-out infinite alternate}
+@keyframes pt-call{from{filter:drop-shadow(0 4px 4px #0008)}to{filter:drop-shadow(0 4px 4px #0008) drop-shadow(0 0 12px #ffd23c)}}
+.pt-gobtn img{display:block;width:100%;height:100%;object-fit:contain}
+.pt-gobtn span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:-8px;font-size:24px;line-height:32px;color:#fff34d;text-shadow:var(--ol)}
 .pt-on .pt-gobtn:active:not(:disabled){transform:translateY(4px) scale(.96);box-shadow:none}
 .pt-on .pt-skip{display:block;min-height:44px;margin-left:auto;padding:8px 20px;border-radius:24px;background:#06211fb3;box-shadow:0 0 0 1px #fff6;color:#fff;font-size:16px;line-height:24px}
 
@@ -555,8 +628,13 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-size{display:inline-block;min-width:40px;margin-right:8px;padding:0 8px;border-radius:8px;background:#fff;color:var(--brown);font-size:24px;line-height:40px;font-style:normal;text-shadow:none}
 .pt-size.big{background:#d6171f;color:#fff34d}
 .pt-actor{position:absolute;left:0;top:0;opacity:0;will-change:transform}
-.pt-actor>img,.pt-actor>.pt-prowl,.pt-actor>.pt-hatch,.pt-actor>.pt-doll{display:block;width:100%;height:100%;object-fit:contain}
+.pt-actor>img,.pt-actor>.pt-thug,.pt-actor>.pt-prowl,.pt-actor>.pt-hatch,.pt-actor>.pt-doll{display:block;width:100%;height:100%;object-fit:contain}
 .pt-actor.laugh>*{animation:pt-laugh .16s ease-in-out infinite alternate;transform-origin:50% 100%}
+/* 被撞飛的人貼在螢幕上：壓扁，再慢慢往下滑 */
+.pt-splat,.pt-splat>.pt-doll{display:block;width:100%;height:100%}
+.pt-actor.laugh>.pt-splat{animation:pt-splat 2.2s ease-in both}
+@keyframes pt-splat{0%{transform:scale(1)}5%{transform:scale(1.32,.8)}12%{transform:scale(1.12,.96)}44%{transform:scale(1.12,.96) translateY(1%)}to{transform:scale(1.06,1.04) translateY(24%) rotate(-6deg)}}
+.pt-crack{display:block;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:1.2;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #0a2a3acc)}
 @keyframes pt-laugh{from{transform:scale(1.03,.96)}to{transform:scale(.98,1.04) translateY(-4px)}}
 .pt-actor .pt-card-face b{font-size:20px;line-height:40px}
 .pt-line{position:absolute;left:16px;right:16px;top:calc(var(--y) + var(--s)*.52);display:grid;justify-items:center;text-align:center;color:#fff;animation:pt-pop2 .24s var(--ease)}
@@ -730,7 +808,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @media(min-aspect-ratio:1/1){.pt-inks{grid-template-columns:repeat(4,minmax(0,1fr))}.pt-inks .nib{grid-column:auto}}
 .pt-rename{display:flex;gap:8px;margin:8px 0}
 .pt-album .pt-pad{width:88px}
-.pt-folk .pt-pad{width:64px;flex:none;border-radius:50%}
+.pt-folk .pt-pad{width:96px;flex:none;border-radius:50%}
 .pt-looks .pt-doll{width:104px;max-width:100%;margin:0 auto}
 .pt-looks span:last-child{display:block;white-space:nowrap;letter-spacing:0}
 .pt-over h2{margin:16px 0 0;font-size:24px;line-height:32px;color:#fff34d;text-shadow:var(--ol)}
@@ -779,26 +857,31 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 
 /* ===== 橫式（電腦、平板橫放）：上排全部排成一列 ===== */
 @media(min-aspect-ratio:1/1){
-.pt-on{--t:16px;--b:16px;--l:16px;--r:16px}
+.pt-on{--t:max(16px,var(--st,0px));--b:max(16px,var(--sb,0px));--l:max(16px,var(--sl,0px));--r:max(16px,var(--sr,0px))}
 .pt-bar{grid-template:"day hud keys" auto/auto minmax(0,1fr) auto;gap:16px;align-items:start}
 .pt-talk,.pt-talk.many{top:var(--t)}
 .pt-talk-box{width:360px;height:min(320px,100dvh - 160px)}
 .pt-talk-note:not(:has(+section:not([hidden]))){left:0;top:52px}   /* 收著的時候放在鍵的下面，不蓋名牌 */
 .pt-on .pt-exit,.pt-game.many .pt-exit{top:var(--t)}
-.pt-hud{grid-template-columns:repeat(4,minmax(0,184px));justify-content:center;gap:12px;padding:0}
+.pt-hud{grid-template-columns:repeat(4,minmax(0,184px));justify-content:center;gap:16px 12px;padding:4px 0 0}
 .pt-plate{height:48px;padding:4px 8px 0 56px}
 .pt-plate .pt-bust{width:56px}
-.pt-plate strong{left:52px;right:auto;font-size:20px}
-.pt-plate small{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:#ffe9a8}
+.pt-plate strong{left:48px;right:auto;font-size:20px}
+.pt-plate small{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;gap:2px;font-size:12px;letter-spacing:-.04em;line-height:16px;color:#ffe9a8}
 .pt-plate small img{width:12px;height:12px}
-.pt-rage{right:8px}
+.pt-rage{right:8px;top:-12px}
+.pt-rage img{width:16px;height:20px}
+.pt-mad{width:72px;height:76px}
 .pt-on .pt-keys .pt-mini{width:80px}
 .pt-say{font-size:20px;line-height:28px}
 .pt-say .pt-bust{width:56px}
 .pt-main{gap:16px}
-.pt-on .pt-ult{width:72px;height:72px}
-.pt-flame{left:-32px;top:-40px;width:136px;height:136px}
-.pt-on .pt-hand button{width:72px;flex-basis:72px}
+.pt-buffs{bottom:152px;max-width:calc(100% - 240px)}
+.pt-on .pt-ult{width:96px;height:96px;margin:24px 12px 0}
+.pt-flame{left:-20px;top:-32px;width:136px;height:136px}
+.pt-ult>img:not(.pt-flame){padding:16px}
+.pt-hand{flex:0 1 auto;max-width:calc(100% - 300px)}
+.pt-on .pt-hand button{width:80px;flex-basis:80px}
 .pt-dice{left:66%;top:16%}
 .pt-room{background-size:cover;background-position:0 40%}
 .pt-room:before{background:linear-gradient(90deg,#17110d00 48%,#17110dcc)}
@@ -812,8 +895,8 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-room[data-room=arena].on~.pt-deck .pt-panel{margin-right:0}   /* 在擂臺上動手：面板靠右，不蓋住裁判長 */
 .pt-on .pt-hand button:hover{transform:translateY(-8px)}
 .pt-hand .pt-card-face b{font-size:16px;line-height:24px}
-.pt-on .pt-gobtn{width:144px;height:120px}
-.pt-gobtn span{font-size:24px;line-height:32px}
+.pt-on .pt-gobtn{width:144px;height:144px}
+.pt-gobtn span{font-size:32px;line-height:40px}
 .pt-panel{width:min(480px,100%)}
 .pt-arena>div[class^=pt-side]{width:min(30%,48vh)}
 .pt-side-a{left:12%;top:20%}
@@ -848,18 +931,21 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 }
 /* 手機橫放：高度很矮，全部收小 */
 @media(min-aspect-ratio:1/1) and (max-height:560px){
-.pt-on{--t:8px;--b:8px}
+.pt-on{--t:max(8px,var(--st,0px));--b:max(8px,var(--sb,0px))}   /* 有瀏海的手機橫放：左右和下面的安全範圍照樣留 */
 .pt-plate{height:44px;padding-left:44px}
 .pt-plate .pt-bust{width:44px}
 .pt-plate strong{left:40px;font-size:16px}
 .pt-say{font-size:16px;line-height:24px;margin-bottom:8px}
 .pt-say .pt-bust{width:48px}
-.pt-on .pt-ult{width:56px;height:56px}
-.pt-flame{left:-24px;top:-32px;width:104px;height:104px}
-.pt-on .pt-hand button{width:52px;flex-basis:52px}
+.pt-on .pt-ult{width:72px;height:72px;margin:16px 4px 0}
+.pt-flame{left:-14px;top:-22px;width:100px;height:100px}
+.pt-ult>img:not(.pt-flame){padding:12px}
+.pt-on .pt-hand button{width:60px;flex-basis:60px}
+.pt-hand{max-width:none;margin-right:auto}
+.pt-main{flex-wrap:nowrap}
 .pt-dice{top:16%;width:216px;height:164px;margin-left:-108px}
 .pt-dice i{width:68px;height:68px;margin:-34px}
-.pt-host,.pt-room:is([data-room=shop],[data-room=clinic]) .pt-host{left:16px;right:calc(max(38.2%,416px) + 24px);top:auto;bottom:16px}   /* 矮螢幕：人物旁邊擠不下，改成下面一條對話框 */
+.pt-host,.pt-room:is([data-room=shop],[data-room=clinic]) .pt-host{left:var(--l);right:calc(max(38.2%,416px) + 24px);top:auto;bottom:16px}   /* 矮螢幕：人物旁邊擠不下，改成下面一條對話框 */
 .pt-host b{order:-1;margin-bottom:4px}
 .pt-host q{font-size:16px;line-height:24px}
 .pt-host q:after{left:24px;top:-16px;border-color:#0000 #0000 var(--brown)}
@@ -873,8 +959,8 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-room h2{font-size:20px;line-height:24px}
 .pt-on .pt-room .pt-row button:last-child:first-child{min-height:44px}
 .pt-hand .pt-card-face b{font-size:12px;line-height:20px}
-.pt-on .pt-gobtn{width:112px;height:88px}
-.pt-gobtn span{font-size:20px;line-height:24px}
+.pt-on .pt-gobtn{width:104px;height:104px}
+.pt-gobtn span{font-size:24px;line-height:32px}
 .pt-panel{width:min(432px,100%)}
 .pt-panel.has-npc .pt-info{min-height:48px}
 .pt-ways .pt-thumb{height:40px}
@@ -902,7 +988,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-debut h2{font-size:48px;line-height:64px}
 @media(min-width:840px){.pt-debut h2{font-size:64px;line-height:80px}}
 .pt-line p{font-size:16px;line-height:24px}
-.pt-buffs{margin-bottom:8px}
+.pt-buffs{bottom:120px}
 .pt-news{width:432px;padding-bottom:8px;display:grid;grid-template-columns:176px 1fr;column-gap:16px}
 .pt-news header{grid-column:1/-1;margin-bottom:12px}
 .pt-news>img{aspect-ratio:1}
@@ -932,8 +1018,10 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-extra .pt-panel{margin:8px 0}
 }
 @media(min-aspect-ratio:1/1){.pt-plate b{text-overflow:ellipsis}}
-@media(min-aspect-ratio:1/1) and (max-width:1080px){.pt-bar{grid-template-columns:auto minmax(0,1fr) auto;gap:12px}.pt-hud{gap:8px}.pt-plate small{display:none}}
-@media(prefers-reduced-motion:reduce){.pt-actor.laugh>*,.pt-actor.magic>*,.pt-debut *,.pt-debut:before,.pt-hunter>*,.pt-lock,.pt-actor>.pt-nib,.fresh path,.pt-fx.grand:after,.pt-token .pt-ride,.pt-body.sit,.pt-roam,.pt-roam *,.pt-token>.pt-idol,.pt-tail .pt-pod,.pt-hatch>.pt-doll,.pt-bomb{animation:none!important}.pt-doll{--lean:0deg!important;--lift:0px!important;--sway:0px!important}}
+@media(min-aspect-ratio:1/1) and (max-width:1080px){.pt-bar{grid-template-columns:auto minmax(0,1fr) auto;gap:12px}.pt-hud{gap:16px 8px}.pt-rage{right:4px}.pt-plate small{display:none}}
+@media(min-aspect-ratio:1/1) and (max-width:800px){.pt-plate{padding-left:32px}.pt-plate .pt-bust{width:36px}.pt-plate strong{left:28px}.pt-rage img{width:12px;height:16px}.pt-mad{width:56px}}
+@media(min-aspect-ratio:1/1) and (max-width:700px){.pt-plate strong{left:24px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.pt-actor.laugh>*,.pt-actor.magic>*,.pt-debut *,.pt-debut:before,.pt-hunter>*,.pt-lock,.pt-actor>.pt-nib,.fresh path,.pt-fx.grand:after,.pt-token .pt-ride,.pt-body.sit:not(.pt-jet),.pt-roam,.pt-roam *,.pt-token>.pt-idol,.pt-tail .pt-pod,.pt-hatch>.pt-doll,.pt-bomb,.pt-rage .on,.pt-mad,.ready>.pt-flame.lit{animation:none!important}.pt-doll{--lean:0deg!important;--lift:0px!important;--sway:0px!important}}
 
 /* 線上：暱稱、等人決定的時限條、聲音 */
 .pt-clock{display:none;position:absolute;left:0;right:0;bottom:-8px;height:8px;border-radius:4px;background:#ffc93c;box-shadow:0 0 0 2px #5c0a12;transform-origin:0 50%}

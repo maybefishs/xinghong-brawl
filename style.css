@@ -1138,6 +1138,7 @@ body:has(.cutin) .chat, body:has(.kaicut) .chat, body:has(.cine) .chat { opacity
 .chatPanel header { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s1); font-size: .8rem; }
 .chatPanel header b { font-size: 1rem; }
 .chatNick { margin-left: auto; min-height: 24px; padding: 0; border: 0; background: none; color: var(--yellow); font-size: .8rem; text-decoration: underline; }
+#chatWho { max-height: 96px; overflow-y: auto; flex: none; line-height: 1.5; overflow-wrap: anywhere; }
 .chatPanel form { display: flex; gap: var(--s1); }
 .chatPanel input { min-width: 0; flex: 1; min-height: 40px; padding: 0 var(--s1); font-size: 1rem; border-radius: 8px; }
 .chatPanel form button { min-height: 40px; padding: 0 var(--s2); font-size: 1rem; border-radius: 8px; }

@@ -6,7 +6,7 @@ window.Q = window.Q || {};
   const $ = (s) => document.querySelector(s);
   const dev = !location.hostname.endsWith('github.io');   // 本機測試用另一間，不灌正式聊天與數字
   let ws = null, sent = 0, wait = 5000, unread = 0, last = null, playedQ = false, myId = 0, where = '', said = '', invCb = null;
-  const statCbs = [];
+  const statCbs = new Set();
   const nick = () => Q.store.get('qsj.nick') || '';
   const send = (o) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
   const sayMe = () => { const k = nick() + '|' + where; if (k !== said && send({ t: 'me', n: nick(), p: where })) said = k; };   // 名單上的暱稱、在哪（有變才送）
@@ -40,6 +40,7 @@ window.Q = window.Q || {};
   function status() {
     $('#chatOn').textContent = last ? `線上 ${last.on} 人` : '連線中…';
     $('#chatBtn').classList.toggle('off', !last);
+    $('#chatWho').textContent = Q.chat.others()?.map(x => `${Q.chat.title(x)}（${Q.chat.doing(x)}）`).join('、') || '目前只有你';
     const n = nick(), inp = $('#chatInput');
     $('#chatNick').textContent = n ? `${n}（改）` : '';
     $('#chatNick').hidden = !n;
@@ -55,6 +56,7 @@ window.Q = window.Q || {};
   }
 
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
+  $('#chatOn').onclick = () => $('#chatOn').setAttribute('aria-expanded', !$('#chatWho').toggleAttribute('hidden'));
   $('#chatNick').onclick = () => { Q.store.del('qsj.nick'); sayMe(); status(); $('#chatInput').focus(); };
   function say(v) {   // 收下了回 true。第一次說的是暱稱；伺服器每秒限一則，太快就先留著字
     if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); sayMe(); status(); return true; }
@@ -75,15 +77,17 @@ window.Q = window.Q || {};
 
   Q.chat = {
     say,
-    onStat(cb) { statCbs.push(cb); cb(last); },                             // 首頁人數、在線名單；null = 連不上
-    played: sendPlayed,                                                     // 開打或進小鎮就叫；已算過的裝置不會重複算
-    where(p) { where = p; sayMe(); },                                       // 自己在哪：''（選單）、'lobby'（線上房間）、'play'（對戰中）
+    onStat(cb) { statCbs.add(cb); cb(last); return () => statCbs.delete(cb); },   // null = 連不上
+    played: sendPlayed,   // 開打或進小鎮就叫；已算過的裝置不會重複算
+    where(p) { where = p; sayMe(); },   // 自己在哪：''（選單）、'lobby'（線上房間）、'play'（對戰中）
+    title: (x) => x.n || '訪客' + x.id % 1000,
+    doing: (x) => ({ play: '對戰中', lobby: '在房間' })[x.p] || '逛首頁',
     others() { return last && Array.isArray(last.ppl) ? last.ppl.filter((x) => x.id !== myId) : null; },   // 在線名單（不含自己）；null = 沒連上或伺服器是舊版（沒有名單）
     invite(id, r) { return send({ t: 'inv', to: id, r }); },
     onInvite(cb) { invCb = cb; },
-    openNick() { open(true); },                                             // 還沒取暱稱：打開聊天室讓他取
-    connected() { return !!last; },                                         // 是否已連上在線名單
-    syncNick() { sayMe(); status(); },                                      // 玩家資料改完暱稱立即同步
+    openNick() { open(true); },   // 還沒取暱稱：打開聊天室讓他取
+    connected() { return !!last; },   // 是否已連上在線名單
+    syncNick() { sayMe(); status(); },   // 玩家資料改完暱稱立即同步
   };
   status(); connect();
 })(window.Q);

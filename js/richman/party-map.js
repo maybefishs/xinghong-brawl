@@ -20,7 +20,7 @@
   ];
   // 北圈：台1線上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
   const NORTH = [
-    spot('jail', '看守所', 'jail', 'E'), lot('dacun', '大村', 'bagua', 0, 'tra_dacun', 'W'), lot('huatan', '花壇', 'bagua', 0, 'jasmine_hall', 'W'), lot('fenyuan', '芬園', 'bagua', 0, 'baozang_temple', 'E'),
+    fate, lot('dacun', '大村', 'bagua', 0, 'tra_dacun', 'W'), lot('huatan', '花壇', 'bagua', 0, 'jasmine_hall', 'W'), lot('fenyuan', '芬園', 'bagua', 0, 'baozang_temple', 'E'),
     spot('buddha', '八卦山大佛', 'buddha', 'E'), spot('hospital', '彰基', 'cch_hospital', 'E'), lot('changhua', '彰化市', 'bagua', 2, 'confucius_temple', 'N'), chance,
     spot('depot', '扇形車庫', 'roundhouse', 'W'), card, spot('market', '精誠夜市', 'jingcheng_nightmarket', 'N'), lot('hemei', '和美', 'coast', 1, 'daodong', 'N'), lot('shengang', '伸港', 'coast', 0, 'fiddler_crab_shore', 'N'),
     lot('xianxi', '線西', 'coast', 0, 'clam_barracks', 'W'), fate, spot('glass', '玻璃館', 'glass_museum', 'W'), card, spot('mazu', '鹿港天后宮', 'lukang-mazu', 'W'),
@@ -32,7 +32,7 @@
     spot('clinic', '員基', 'clinic', 'E'), lot('yongjing', '永靖', 'flower', 0, 'chengmei_garden', 'W'), lot('shetou', '社頭', 'yuanlin', 0, 'taiwan_socks_museum', 'E'), spot('hsr', '高鐵站', 'hsr', 'E'),
     lot('tianzhong', '田中', 'yuanlin', 1, 'tra_tianzhong', 'E'), lot('ershui', '二水', 'yuanlin', 0, 'steam_loco', 'E'), spot('canal', '八堡圳', 'babao_canal_park', 'N'), chance,
     lot('xizhou', '溪州', 'river', 0, 'xizhou_park', 'W'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt', 'W'), spot('flower', '公路花園', 'flower-garden', 'E'), lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse', 'N'),
-    lot('pitou', '埤頭', 'erlin', 0, 'rice_castle', 'N'), spot('tools', '道具店', 'tools', 'N'), spot('stable', '坐騎店', 'stable', 'N'), card, lot('zhutang', '竹塘', 'river', 0, 'zhutang_banyan', 'N'), fate,
+    lot('pitou', '埤頭', 'erlin', 0, 'rice_castle', 'N'), spot('tools', '道具店', 'tools', 'N'), spot('stable', '坐騎店', 'stable', 'N'), card, lot('zhutang', '竹塘', 'river', 0, 'zhutang_banyan', 'N'), spot('jail', '二林監獄', 'jail', 'N'),
     lot('dacheng', '大城', 'river', 0, 'xigang_harbor', 'W'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk', 'W'), spot('lighthouse', '王功燈塔', 'lighthouse', 'W'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
     chance, fate,
   ];
@@ -73,8 +73,8 @@
   for (const [from, d, n, kind] of EXITS) for (let k = 1; k <= n; k++) roads.push({ at: from.map((v, i) => v + STEP[d][i] * k), art: 'road-' + kind + '-i', turn: 'NS'.includes(d) ? 0 : 1 });
   // 地景：照當地真的有的東西擺。名字對應 art/rich/land-*.webp，後面是一個個 [欄, 列]。寬度大於 0 是貼在地上的田，小於 0 是立著的東西
   const LAND = {
-    rice: [320, [4, 3], [5, 3], [9, 4], [2, 10], [2, 11], [2, 13], [3, 13], [3, 14], [8, 0], [1, 5.4], [12, 6], [9, 15], [10.2, 15.2], [6, -2.1]], gold: [320, [11.4, 15.1], [3, 3], [4, 2], [9, 0], [3, 10], [4, 13], [2, 14], [8, 15], [8.6, -1.2]],
-    grape: [320, [6, 6], [7, 6], [8, 6], [5, 9]], mums: [320, [6, 9], [8, 10], [9, 11]], purple: [320, [7, 9], [8, 9], [9, 9]], cabbage: [320, [4, 9], [5, 1], [6, 1], [5, 13], [4, 14]],
+    rice: [320, [4, 3], [5, 3], [9, 4], [2, 10], [2, 13], [3, 13], [3, 14], [8, 0], [1, 5.4], [12, 6], [9, 15], [10.2, 15.2], [6, -2.1]], gold: [320, [11.4, 15.1], [3, 3], [4, 2], [9, 0], [3, 10], [4, 13], [2, 14], [8, 15], [8.6, -1.2]],
+    grape: [320, [11.2, 6.8], [6, 6], [7, 6], [8, 6], [5, 9]], mums: [320, [6, 9], [8, 10], [9, 11]], purple: [320, [7, 9], [8, 9], [9, 9]], cabbage: [320, [4, 9], [5, 1], [6, 1], [5, 13], [4, 14]],
     pond: [320, [.8, 6.4], [0, 7.4], [-.2, 6.2], [8, 13], [5, -2.1]], guava: [320, [5, 12], [12.2, 9.6], [12.2, 10.8], [12.2, 12]], bales: [320, [3, 4], [11.4, .2], [5, 14.6]],
     park: [720, [7, 4.3]],
     banyan: [-288, [5.3, 4.6], [1.6, 14.6]], bamboo: [-176, [5, 5.6], [6, 15.2]], palm: [-224, [12.4, 3.4], [12.6, 4.2], [12.4, 7.6], [11.3, 9.9], [8.4, 3], [12.4, 14.6]], wood: [-352, [12.6, 1.6], [12.9, 13.6], [13.2, 6]],
