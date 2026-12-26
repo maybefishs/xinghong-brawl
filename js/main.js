@@ -520,7 +520,7 @@
         if (H.end) what = 'home';
         if (what === 'again') return online ? hostStart() : startLocal(roll(localPlayers()));
         if (what === 'seat') { if (online) return hostToLobby(); act = 0; show('select'); return renderSelect(); }
-        if (host) dropTicket(); else keepTicket();
+        if (!host) keepTicket(); else if (!H.end) dropTicket();   // 被別的分頁接走的，憑證是那邊在用
         if (room) leaveRoom();
         show('title');
       }),
@@ -655,11 +655,12 @@
       ready(code, k) { room.code = code; room.k = k; room.relay = Q.net.onRelay() ? 1 : 0; act = 0; msg(''); if (richOk(room.resume?.rich)) return hostStart(); show('lobby'); renderLobby(); keepTicket(); },   // 大富翁直接接著玩，不用再按一次開始
       stay: () => !!Q.rich,
       link(ok) {
-        if (!room || !Q.rich) return;
+        if (!room) return;
         richDown(ok ? '' : 'me');
-        if (!ok) { room.off ||= Date.now(); return; }
-        for (const p of room.players) if (p.away >= room.off) p.away = Date.now();   // 我斷線以後才不見的：大家要重新接，再等他們一下。更早就不在的照舊由電腦代打
-        room.off = 0; Q.net.broadcast(room.startMsg); richSeats();   // 斷線那一刻寫的動作沒送出去：整份清單再給一次，大家只補少的
+        if (!ok) { if (Q.rich) room.off ||= Date.now(); return; }
+        if (Q.rich && room.off) for (const p of room.players) if (p.away >= room.off) p.away = Date.now();   // 我斷線以後才不見的：大家要重新接，再等他們一下。更早就不在的照舊由電腦代打
+        room.off = 0; if (!Q.rich) return pushLobby();   // 斷線中已經按了回房間：大家還停在棋盤上，補叫他們回來
+        Q.net.broadcast(room.startMsg); richSeats();   // 斷線那一刻寫的動作沒送出去：整份清單再給一次，大家只補少的
       },
       key: (slot) => room && room.keys[slot],
       back(slot, re) { if (re || room?.phase !== 'lobby') resync(slot); },

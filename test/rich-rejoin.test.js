@@ -74,6 +74,6 @@ test('誰在代打看得到、掉線不會整頁消失', () => {
   for (const k of ['lost', 'net', 'left', 'idle']) { assert.match(ui, new RegExp('OFF = \\{[^}]*' + k + ':')); assert.match(ui, new RegExp('GONE = \\{[^}]*' + k + ':')); }
   assert.match(ui, /class="pt-off"/); assert.match(css, /\.pt-off\{/); assert.match(css, /\.pt-net\{/); assert.match(main, /t: 'off', off/); assert.match(main, /m\.t === 'off'/);
   assert.match(main, /drives: \(i\) => \{ if \(H\.end\) return false;/, '被別的分頁接走、房間沒了，舊畫面不可以自己把整局打完');
-  assert.match(main, /room\.off = 0; Q\.net\.broadcast\(room\.startMsg\)/, '房主閃斷那一刻寫的動作沒送出去，接回來要補');
+  assert.match(main, /room\.off = 0; if \(!Q\.rich\) return pushLobby\(\);[^\n]*\n\s*Q\.net\.broadcast\(room\.startMsg\)/, '房主閃斷那一刻寫的動作沒送出去，接回來要補');
   assert.match(index, /noCdn && document\.readyState !== 'complete'/, '開好以後才斷線，不可以整頁重新整理');
 });
