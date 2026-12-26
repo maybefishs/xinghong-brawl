@@ -1,4 +1,4 @@
-// 星鴻大富翁的聊天和語音。左上角兩顆鍵：聊天室（單人也能用，接首頁那間大廳）、麥克風（多人才有）。
+// 星鴻大富翁的聊天和語音。左上角一顆聊天鍵（單人也能用，接首頁那間大廳），麥克風收在聊天室最上面那一排；開著的時候聊天鍵會亮綠燈。
 // 訊息走房間原本的連線，房主轉發，發話的人是誰由房主蓋章：{ t: 'tk', i: 誰, to: 給誰（沒寫就是全桌） }
 //   s 文字　hi 進桌打招呼（1 我來了、2 收到）　m 麥克風開關　v 正在講話　k,o / k,a / k,c 直連的開場白、回話、路徑　d 一小段聲音
 // 聲音：誰開麥克風，誰就對每個人各開一條直連（只出不進，所以兩邊同時開也不會打架）。
@@ -153,9 +153,9 @@
 
     // ===== 畫面 =====
     const box = document.createElement('aside'); box.className = 'pt-talk' + (seats.length > 4 ? ' many' : '');
-    box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i></button>' + '<button type="button" data-talk="mic"></button></div>' +
+    box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i>' + ui.img('mic', 'pt-on-air') + '</button></div>' +
       '<p class="pt-talk-note" aria-live="polite"></p>' +
-      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
+      '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><span></span>' + (H.online ? '<button type="button" data-talk="deaf"></button>' : '') + '<button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
       '<form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol></section>';
     document.body.append(box);
     const $ = q => box.querySelector(q), [mine, hall] = box.querySelectorAll('ol'), panel = $('section'), input = $('input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
@@ -176,7 +176,7 @@
       for (const b of box.querySelectorAll('[data-talk=chat]')) b.setAttribute('aria-expanded', !panel.hidden);
       for (const k of ['table', 'hall']) $('[data-talk=' + k + ']')?.classList.toggle('on', tab === k);
       const m = $('[data-talk=mic]'), d = $('[data-talk=deaf]');
-      if (m) { m.innerHTML = ui.img(mic ? 'mic' : 'mic-off'); m.className = mic ? live.has(ME) ? 'on live' : 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
+      if (m) { $('.pt-talk-keys button').className = mic ? live.has(ME) ? 'on live' : 'on' : ''; m.innerHTML = ui.img(mic ? 'mic' : 'mic-off') + '<b>' + (mic ? '說話中' : '麥克風') + '</b>'; m.className = mic ? 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
       if (d) { d.innerHTML = ui.img('sound'); d.className = deaf ? 'off' : ''; d.setAttribute('aria-label', deaf ? '打開大家的聲音' : '關掉大家的聲音'); d.setAttribute('aria-pressed', deaf); }
       const named = table || W.Q?.store?.get('qsj.nick');
       input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';

@@ -15,7 +15,7 @@
   const spot = (id, name, art, yard) => ({ id, name, kind: 'spot', art, yard });
   const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '抽卡', kind: 'card' };
   const MAIN = [
-    { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, fate, spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'xihu', 1, 'xihu_market', 'N'),
+    { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, spot('arena', '分手擂臺', 'arena', 'N'), spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'xihu', 1, 'xihu_market', 'N'),
     spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'xihu', 0, 'luocuo_church', 'N'), card, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
   ];
   // 北圈：台1線上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
@@ -62,7 +62,8 @@
   const lay = (...runs) => runs.flatMap(([kind, n]) => Array(n).fill(kind));
   const PAVE = [...lay(['street', C]), ...lay(['highway', 6], ['street', 5], ['county', 2], ['board', 4], ['brick', 3], ['farm', 4]), ...lay(['county', 6], ['cobble', 2], ['highway', 2], ['garden', 2], ['farm', 4], ['cobble', 2], ['board', 3], ['county', 3])];
   // 通往外縣市的三條（台中、南投、雲林）：從哪裡接出去、往哪個方向、幾格、什麼路
-  const EXITS = [[[10, 2], 'N', 11, 'highway'], [[10, 5], 'E', 16, 'county'], [[7, 14], 'S', 12, 'highway']];
+  const EXITS = [[[10, 2], 'N', 11, 'highway', '台中'], [[10, 5], 'E', 16, 'county', '南投'], [[7, 14], 'S', 12, 'highway', '雲林']];
+  const GATES = EXITS.map(([p, d, , , name]) => ({ t: at.findIndex(q => String(q) === String(p)), step: STEP[d], name }));   // 縣市交界：窮神從這裡進彰化
   const SHAPES = { i: 'NS', l: 'NE', t: 'NSE' }, spin = (d, n) => 'NESW'['NESW'.indexOf(d) + n & 3];
   const toward = (a, b) => Object.keys(STEP).find(k => STEP[k][0] === b[0] - a[0] && STEP[k][1] === b[1] - a[1]);
   const roads = at.map((p, t) => {
@@ -82,5 +83,9 @@
     hill: [-880, [14.6, 11.2]], bridge: [-640, [7, 17.2]], arches: [-560, [10, -1.6]],
   };
   const land = Object.entries(LAND).flatMap(([n, [size, ...spots]]) => spots.map(p => [n, p, size]));
-  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, side, next, prev, twin, ahead, at, plot, roads, land };
+  // 不管單行道的最短路，窮神追人用：near 隔壁有哪些格、far 差幾步、route 一格一格怎麼走
+  const near = tiles.map((_, t) => tiles.flatMap((_, k) => k !== t && [0, 1].some(w => next(t, w) === k || next(k, w) === t) ? [k] : []));
+  const steps = tiles.map((_, t) => { const d = Array(N).fill(-1), queue = [t]; d[t] = 0; for (const a of queue) for (const b of near[a]) if (d[b] < 0) { d[b] = d[a] + 1; queue.push(b); } return d; });
+  const far = (a, b) => steps[b][a], route = (a, b) => { const out = []; while (a !== b) out.push(a = near[a].find(x => far(x, b) < far(a, b))); return out; };
+  Q.PartyMap = { ZONES, WAYS, tiles, START, FORK, side, next, prev, twin, ahead, far, route, GATES, at, plot, roads, land };
 })(window.Q);
