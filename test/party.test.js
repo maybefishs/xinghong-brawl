@@ -990,6 +990,14 @@ test('大富翁：窮神一趟只變身一次，鬧滿五次走人，休息兩�
       if(!s.hunt&&!s.players.some(p=>p.god?.k==='poor'))due=s.due;}}
   assert(full>10&&trips>70,full+'/'+trips);
 });
+test('選角大廳的麥克風：進房才下載，離開房間先關，換畫面收掉，開打後同一間房才接著開',()=>{
+  const fs=require('node:fs'),R=__dirname+'/../',main=fs.readFileSync(R+'js/main.js','utf8'),talk=fs.readFileSync(R+'js/richman/party-talk.js','utf8');
+  assert.doesNotMatch(fs.readFileSync(R+'index.html','utf8'),/<script[^>]*party-talk/);
+  assert.match(main,/function leaveRoom\(\)[^\n]*\n\s*Q\.LobbyTalk\?\.stop/); assert.match(main,/screen === 'lobby'\) \{[^\n]*Q\.LobbyTalk\?\.\(\)/);
+  assert.equal(main.match(/\(Q\.rich \|\| Q\.LobbyTalk\)\?\.hear/g).length,2,'房主和其他人都要收得到');
+  assert.match(main,/code: room\?\.code/); assert.match(talk,/const table = H\.code/);
+  assert.match(talk,/if \(my !== turn\) \{ stream/,'問權限時離開了，答應也不能開'); assert.match(talk,/mic && !H\.once/); assert.match(talk,/once: room\.game !== 'rich'/,'其他遊戲打完回大廳，沒按就不能自己開');
+});
 test('大富翁：畫面上的每條音量都有自己的線；代打一律不會替真人投降',()=>{
   const read=f=>require('fs').readFileSync(require('path').join(__dirname,'..',f),'utf8'), ui=read('js/richman/party-ui.js'), io=read('js/io.js'), keys=[...ui.matchAll(/\['(\w+)', '(音樂|音效|大家說話)'\]/g)].map(x=>x[1]);
   assert.deepEqual(keys,['music','sfx','voice']);for(const k of keys)assert(io.includes("pct('vol."+k+"'"),k);

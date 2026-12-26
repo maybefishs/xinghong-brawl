@@ -63,7 +63,7 @@
     }
     if (id !== screen && screen === 'rich') { $('#rich').replaceChildren(); Q.rich = null; }   // 整頁拿掉：圖、計時器、聲音一起收乾淨
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
-    if (id !== screen && screen === 'lobby') renderFighterStage($('#lobbyFighter'), -1);
+    if (id !== screen && screen === 'lobby') { renderFighterStage($('#lobbyFighter'), -1); Q.LobbyTalk?.(); }
     screen = id;
     if (!looping && !ownScreen(id)) { looping = true; last = performance.now(); requestAnimationFrame(frame); }
     document.body.classList.toggle('battleOn', id === 'battle');
@@ -447,6 +447,7 @@
   // 這邊管選角、房間和動作清單，用 Q.rich 跟那頁溝通（欄位說明在 party-ui.js 開頭）。
   // 同一個開局照順序套同樣的動作，每台算出來都一樣，所以連線只傳動作（ra）；接回來的人拿整份清單補到最新。
   const richMap = lazyJs('js/richman/party-map.js', 'PartyMap'), richRules = lazyJs('js/richman/party.js', 'Party');
+  const talkLib = lazyJs('js/richman/party-talk.js', 'LobbyTalk');   // 選角大廳的麥克風
   const richLib = () => richMap().then(richRules);
   let richPage = null, richQueue = null, richLanes = 0;
   const richHtml = () => richPage || (richPage = fetch('js/richman/index.html?v=' + VER).then((r) => { if (!r.ok) throw new Error('rich'); return r.text(); }).catch((e) => { richPage = null; throw e; }));
@@ -485,7 +486,7 @@
   function richOpen(g, seats = {}, me = 0) {
     const online = !!room, host = !room || room.host, box = $('#rich');
     const H = Q.rich = {
-      game: g, me, online, host, v: VER, over: false, vol: Q.vol,
+      game: g, me, online, host, code: room?.code, v: VER, over: false, vol: Q.vol,
       seats: g.chars.map((_, i) => ({ n: typeof seats[i] === 'string' ? seats[i].slice(0, 12) : '' })),
       drives: (i) => host && (online ? (() => { const p = room?.players.find((x) => x.slot === i); return !p || p.cpu || !!p.away; })() : i !== 0),
       put(id) { g.log.push(id); if (online && room) Q.net.broadcast({ t: 'ra', n: g.log.length - 1, id }); keepTicket(); },
@@ -667,7 +668,7 @@
         }
         if (m.t === 'ra') Q.rich?.ask?.(slot, m);   // 大富翁：party-ui.js 核對
         if (m.t === 'rs' && Q.rich) resync(slot);
-        if (m.t === 'tk') Q.rich?.hear?.(slot, m);   // 聊天、語音（party-talk.js）
+        if (m.t === 'tk') (Q.rich || Q.LobbyTalk)?.hear?.(slot, m);   // 聊天、語音（party-talk.js）
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
         if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續。驗證在 puzChoose
         if (m.t === 'me') { const s = (v, k) => typeof v === 'string' ? v.trim().slice(0, k) : ''; p.nick = s(m.n, 12); p.tt = s(m.tt, 8); pushLobby(); renderLobby(); }
@@ -792,7 +793,7 @@
           if (m.n === log.length) { log.push(m.id); Q.rich.poke?.(); } else if (m.n > log.length) Q.net.send({ t: 'rs' });
           return;
         }
-        if (m.t === 'tk') return Q.rich?.hear?.(0, m);
+        if (m.t === 'tk') return (Q.rich || Q.LobbyTalk)?.hear?.(0, m);
         if (m.t === 'start') {
           if (Q.okMap(m.map)) Q.setMap(m.map);
           room.phase = 'battle'; mode = 'client'; snaps = []; lastBits = -1; Q.nicks = m.seats || {};
@@ -830,6 +831,7 @@
     });
   }
   function leaveRoom() {   // 自己離開先講一聲 bye：對方馬上放掉位子，不用等斷線保留時間
+    Q.LobbyTalk?.stop?.();
     if (room && (room.host || room.you >= 0)) (room.host ? Q.net.broadcast : Q.net.send)({ t: 'bye' });
     Q.net.close(); room = null; mode = null; st = null; snaps = [];
     clearTimeout(resultTimer); resultTimer = null; Q.setMap(cfg.map);   // 離開別人的房間：換回自己的地圖
@@ -885,6 +887,7 @@
       ? (room.players.length < 2 ? '等待朋友加入…傳完房號請回到這個畫面（切走時別人加不進來）。也可以按「＋ 加入電腦」先跟電腦打' : room.players.some((p) => p.cpu) && room.players.length >= room.max ? '有人加入時會自動換掉一台電腦' : '')
       : '等待房主開始…';
     renderInvite();
+    talkLib().then(() => Q.LobbyTalk(screen === 'lobby' && room), () => {});
   }
 
   // ===== 結算 =====
