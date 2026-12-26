@@ -264,7 +264,7 @@
     if (poor) oust(s, p, poor);   // 好神明把窮神擠走
   }
   // ===== 窮神：全場只有一位，趕得走、死不了 =====
-  // 大紅包被搶走就現身，跟著離那一格最遠的人，之後每開一包重新找一次；跟人擦身而過就換人跟（看 meet）。
+  // 大紅包被搶走就現身，跟著離那一格最遠的人，之後每開一包重新找一次；停在同一格就換人跟（看 rob）。
   // f 變成哪一種、n 這種還剩幾次，換人也跟著走。g 是從別人身上過來的那一位，沒有就是剛出現
   function cling(s, i, from = null, g = from != null ? s.players[from].god : { k: 'poor', f: null, n: 1, big: false, left: 0 }, far = false) {   // far：因為離大紅包最遠才找上他
     const q = s.players[i];
@@ -294,7 +294,7 @@
       case 'spree': fine(w, Math.max(200, ten(p.cash * .15)), { x: rand(s, JUNK.length) }); break;
       case 'dump': { const t = pickOf(s, own), amt = ten(worth(t, s.lots[t].lv) * .3); say(w, { t, amt }); s.lots[t] = { owner: null, lv: 0, wrap: null }; p.cash += amt; ev(s, 'dump', { i, t, amt }); } break;
       case 'toss': say(w); lose(s, p, 1, 'poor'); break;
-      case 'back': say(w); fly(s, p, back(p.pos, 3), 'poor'); break;
+      case 'back': say(w); fly(s, p, back(p.pos, 3), 'poor'); rest(s, p); break;
       case 'baby': fine(w, 100); break;
       case 'loan': { const d = dice(1), amt = d[0] * INTEREST; say(w, { d, amt }); charge(s, i, amt, null, 'loan'); } break;
       case 'court': { const t = pickOf(s, own); say(w, { t }); flat(s, t, 'court'); } break;
@@ -314,7 +314,7 @@
       }
     }
     rage(s, i);
-    const h = s.players.find(x => is(x, 'poor'));   // 倒退的時候可能撞到人，已經換人跟了
+    const h = s.players.find(x => is(x, 'poor'));   // 倒退可能剛好停在別人那格，已經換人跟了
     if (h && h.god.n <= 0) morph(s, h);
   }
   function morph(s, p) {
@@ -454,20 +454,19 @@
   function meet(s, p, q) {
     if (p.bomb != null && is(q, 'mazu')) perk(s, q.i, { g: 'mazu' }, '炸彈？不收！');
     else if (p.bomb != null && q.bomb == null) { q.bomb = p.bomb; p.bomb = null; ev(s, 'bomb', { i: q.i, n: q.bomb, from: p.i }); }
-    const [a, b] = is(p, 'poor') ? [p, q] : [q, p];   // 窮神：碰到誰就換誰
-    if (is(a, 'poor')) cling(s, b.i, a.i);
     if (q.dress) charge(s, q.i, PHOTO, p.i, 'photo');
     if (p.dress) charge(s, p.i, PHOTO, q.i, 'photo');
     if (s.parade) charge(s, q.i, INCENSE, p.i, 'incense');
     if (s.ram) { charge(s, q.i, RAM, p.i, 'ram'); rage(s, q.i); }
     else if (has(p, 'niu')) { perk(s, p.i, { c: 'niu' }, '撞！'); charge(s, q.i, BUMP, p.i, 'bump'); }
   }
-  // 停在同一格才搶得到：搭檔跟你走；自己沒有好神明，就把他的好神明搶過來；自己的歪神丟給他。媽祖誰都搶不走，歪神也不敢靠近她
+  // 停在同一格才搶得到：搭檔跟你走；自己沒有好神明，就把他的好神明搶過來；自己的歪神丟給他。窮神兩邊都算，你停到他那格就換你被跟。媽祖誰都搶不走，歪神也不敢靠近她
   function rob(s, p, q) {
     if (q.allies.length) steal(s, p, q);
-    const bad = cursed(p) && !is(p, 'poor') && p.god, his = q.god;   // 窮神擦身就換人了，不在這裡丟
+    const bad = cursed(p) && !is(p, 'poor') && p.god, his = q.god;
+    if (is(p, 'poor')) cling(s, q.i, p.i); else if (is(q, 'poor')) cling(s, p.i, q.i);
     if (is(q, 'mazu')) { if (!p.god || bad) perk(s, q.i, { g: 'mazu' }, bad ? '歪神快跑！' : '搶不走！'); return; }
-    if (his && !cursed(q) && (!p.god || bad)) bless(s, p.i, his.k, { from: q.i, old: his });
+    if (his && !GODS[his.k].bad && (!p.god || bad)) bless(s, p.i, his.k, { from: q.i, old: his });
     if (bad) bless(s, q.i, bad.k, { from: p.i, old: bad });
   }
   // 北圈、南圈各有一個大紅包
@@ -495,7 +494,7 @@
   }
   // 停下來才算，路過不算：搶同一格的人，再碰上那一格的東西
   function rest(s, p) {
-    for (const q of pairs(s, p)) rob(s, cur(s), q);
+    for (const q of pairs(s, p).sort((a, b) => is(a, 'poor') - is(b, 'poor'))) rob(s, cur(s), q);   // 帶窮神的排最後，才不會剛接手又轉給同一格的別人
     touch(s, p);
   }
   // 那一格的東西：打開搭檔球、神明上身、牽走路上的坐騎（比現在騎的慢就不換）、碰上路人
@@ -1180,7 +1179,7 @@
       stride(c, sum + plus, way);
       if (!q.stay) rest(c, q);
       const spared = !q.stay && toll(c, q, q.pos) && dodge(c, q, q.pos);
-      all.push({ sum, way, v: plight(c, q) + (q.stay || spared ? 0 : value(c, q, q.pos)) });
+      all.push({ sum, way, v: plight(c, q) + (q.stay || spared ? 0 : ground(c, q, q.pos)) });   // 碰到的人 rest 已經算完，不能再用 value 加一次
     }
     return all.reduce((a, b) => b.v < a.v ? b : a);
   }
@@ -1321,12 +1320,10 @@
   }
 
   // ===== 電腦：會衝動、會記恨第一名，不會算太精 =====
-  // bonus：路過就拿得到的好處；value：再加上停下來的好壞
+  // bonus：路過就拿得到的好處；ground：再加上停下來的好壞；value：再加上站在那格的人
   function bonus(s, p, t) {
     let v = s.gifts.includes(t) ? GIFT : 0;
     if (p.bomb != null && s.players.some(q => q.i !== p.i && q.pos === t && !q.stay && q.bomb == null && !is(q, 'mazu'))) v += 400;
-    const met = s.players.filter(q => q.i !== p.i && q.pos === t && !q.stay);   // 帶著窮神就去撞人，沒帶就閃開他
-    if (is(p, 'poor') ? met.some(q => !is(q, 'mazu')) : !is(p, 'mazu') && met.some(q => is(q, 'poor'))) v += is(p, 'poor') ? 800 : -800;
     return v;
   }
   // 停在那格會碰上的：搭檔球、神明、路人
@@ -1336,9 +1333,10 @@
       + ({ dog: ride?.ram ? 0 : -600, cop: ride?.plate ? -600 : 0, beggar: -200, thief: -200, stylist: 300, seer: 300, dealer: 300 }[x] || 0);
   }
   const LIKE = { spot: 300 };
-  const loot = (p, q) => q.allies.length * 200 + (is(q, 'mazu') ? 0 : (cursed(p) && !is(p, 'poor') ? 400 : 0) + (q.god && !cursed(q) && (!p.god || cursed(p) && !is(p, 'poor')) ? 400 : 0));   // 停在 q 那格能搶到、丟掉多少
-  function value(s, p, t) {
-    const m = s.mounts.find(n => n.t === t), v = bonus(s, p, t) + here(s, p, t) + s.players.filter(q => q.i !== p.i && q.pos === t && !q.stay).reduce((n, q) => n + loot(p, q), 0) + (!p.ride && ['garage', 'stable'].includes(T[t].id) || m && RIDES[m.k].dice > diceOf(p) ? 400 : 0);
+  const loot = (p, q) => q.allies.length * 200 + (is(q, 'mazu') ? 0 : (is(p, 'poor') ? 800 : cursed(p) ? 400 : 0) - (is(q, 'poor') && !is(p, 'mazu') ? 800 : 0) + (q.god && !cursed(q) && (!p.god || cursed(p)) ? 400 : 0));   // 停在 q 那格能搶到、丟掉多少
+  const value = (s, p, t) => ground(s, p, t) + s.players.filter(q => q.i !== p.i && q.pos === t && !q.stay).reduce((n, q) => n + loot(p, q), 0);
+  function ground(s, p, t) {   // 只算那一格，不算站在上面的人
+    const m = s.mounts.find(n => n.t === t), v = bonus(s, p, t) + here(s, p, t) + (!p.ride && ['garage', 'stable'].includes(T[t].id) || m && RIDES[m.k].dice > diceOf(p) ? 400 : 0);
     if (kind(t) !== 'lot') return v + (LIKE[kind(t)] || 100);
     const l = s.lots[t], due = toll(s, p, t);
     if (due) return v - due.fee;

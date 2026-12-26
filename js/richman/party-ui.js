@@ -482,7 +482,7 @@
       const from = e.t != null ? onTile(e.t) : e.from != null ? onMan(e.from) : [front().W / 2, -120];
       view.gods = view.gods.filter(x => x.k !== e.g); view.players.forEach(q => { if (q.god?.k === e.g) q.god = null; }); tokens();
       look(p.pos); mood[e.i] = g.bad ? POSE.cry : POSE.joy;
-      if (poor && e.from != null && !e.far) {   // 擦身而過、被推過來：笑著跳到下一個人身上
+      if (poor && e.from != null && !e.far) {   // 同一格換人、被推過來：笑著跳到下一個人身上
         const to = onMan(e.i), mid = arc(from, to, 160); sfx('curse'); say('');
         await toss(idol(who1, true), 160 * Z, [[from, .6], [mid, 1.4, -8], [mid, 1.4, 8], [to, .6]], 1000); shake(); mood[e.from] = POSE.joy;
         set(e); paint(); return tell(name(e.from) + '把' + g.n + '甩給' + name(e.i) + '了！', e.i);
@@ -1244,7 +1244,7 @@
       '<li><b>大招</b>被整、付過路費、猜拳輸，火圈就多一格，三格燒滿就能放。</li>' +
       '<li><b>輸贏</b>這局玩「' + X.MODES[s.mode].n + '」：' + X.MODES[s.mode].d + '。總資產是現金加房子，最多玩 ' + X.MODES[s.mode].last + ' 輪。冠軍可以幫最後一名挑造型上台。</li></ul>' +
       '<h3>神明</h3><p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位，新的會換掉舊的。財神、福神、衰神有大有小，大的厲害很多。媽祖誰都搶不走，有她在，歪神也進不來。</p><div class="pt-gods">' + Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(g => { const x = X.god(g); return tile(x.bad ? 'bad' : 'good', idol(g), x.n, x.d); }).join('') + '</div>' +
-      '<h3>窮神</h3><p>最可怕的壞神明。一開始不在，第一包大紅包被搶走才現身，跟上離那裡最遠的人，之後每開一包就重新找一次。他跟著你，每回合結束就搞一次破壞，鬧完還會變身。他不會自己走，只能推給別人：跟人擦身而過、去大佛拜拜、到醫院檢查、出送神符，或停在好神明那格。命運的「天公請客」「神明生日」會把他收走，下一包大紅包再來。跟著媽祖就不怕他。</p><div class="pt-gods">' + [null, ...Object.keys(X.POOR)].map(f => { const g = { k: 'poor', f }, x = X.god(g); return tile('bad', idol(g), x.n, x.d); }).join('') + '</div>' +
+      '<h3>窮神</h3><p>最可怕的壞神明。一開始不在，第一包大紅包被搶走才現身，跟上離那裡最遠的人，之後每開一包就重新找一次。他跟著你，每回合結束就搞一次破壞，鬧完還會變身。他不會自己走，要停在同一格才會換人跟：停到別人那格就丟給他，停到他跟著的人那格就換你倒楣。也可以去大佛拜拜、到醫院檢查、出送神符，或停在好神明那格。命運的「天公請客」「神明生日」會把他收走，下一包大紅包再來。跟著媽祖就不怕他。</p><div class="pt-gods">' + [null, ...Object.keys(X.POOR)].map(f => { const g = { k: 'poor', f }, x = X.god(g); return tile('bad', idol(g), x.n, x.d); }).join('') + '</div>' +
       '<h3>坐騎</h3><p>走路只擲 1 顆骰子，騎得越快擲越多，擲之前可以選要用幾顆。停在載具店、坐騎店可以買，路上的坐騎停在同一格就直接騎走。住院坐牢就沒了。</p><div class="pt-gods">' + Object.entries(X.RIDES).map(([k, r]) => tile('good', sprite('fx-' + k), r.n, r.d)).join('') + '</div>' +
       '<h3>路人</h3><p>停在他們那格才會碰上。</p><div class="pt-gods">' + Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d)).join('') + '</div>' +
       '<h3>醫院和看守所</h3><p>住院停 ' + X.SICK + ' 回合。坐牢停 ' + X.JAIL + ' 回合，關著的時候收不到過路費，可以花 ' + money(X.BAIL) + ' 保釋。自己走進去的人，護理長和所長會借人給你去整對手。</p>' +
@@ -1257,7 +1257,7 @@
   // 點名牌或小牌子：這個人身上跟著誰、各有什麼用
   function folk(i) {
     const p = view.players[i], g = p.god && X.god(p.god), o = p.omen && X.OMENS[p.omen.k], item = (art, n, d) => '<div class="pt-folk">' + art + '<p><b>' + n + '</b>' + d + '</p></div>';
-    const list = [g && item(idol(p.god), g.n, g.d + (p.god.k === 'poor' ? '。他不會自己走，跟別人擦身而過就換人跟' : '。剩 ' + (p.god.left + 1) + ' 回合') + (p.god.k === 'poor' ? '' : g.bad ? '，停在別人那格就能丟給他' : p.god.k === 'mazu' ? '' : '，別人停在同一格會搶走')),
+    const list = [g && item(idol(p.god), g.n, g.d + (p.god.k === 'poor' ? '。他不會自己走' : '。剩 ' + (p.god.left + 1) + ' 回合') + (g.bad ? '，停在別人那格就能丟給對方' : p.god.k === 'mazu' ? '' : '，別人停在同一格會搶走')),
       p.stay && item(sprite(BED[p.stay.k]), { jail: '坐牢中', hospital: '住院中', star: '困在窮光蛋星' }[p.stay.k], '還要停 ' + p.stay.left + ' 回合' + ({ jail: '，這段時間收不到過路費', star: '，每回合收門票 ' + money(X.TICKET) }[p.stay.k] || '')),
       p.hair && item(chest(i), X.HAIRS[p.hair.k], '猜拳輸了被剪的，剩 ' + (p.hair.left + 1) + ' 回合'), p.poop && item(sprite('fx-poop'), '頭上有大便', '去八堡圳或醫院才洗得掉'), p.ink && item(closeup(p, p.ink), '臉被畫花', '去八堡圳或醫院才洗得掉'), p.alias != null && item(sprite('fx-tag'), '被改名「' + X.NAMES[p.alias] + '」', '回公司花 ' + money(X.RENAME) + ' 改回來'),
       p.dress && item(chest(i), X.LOOKS[p.c][p.dress.k][0] + '造型', '碰到誰都要付 ' + money(X.PHOTO) + ' 封口費'), o && item(sprite(o[1] > 0 ? 'fx-sun' : 'fx-storm'), o[0], '每回合' + (o[1] > 0 ? '撿到 ' : '掉 ') + money(o[1]) + '，剩 ' + p.omen.left + ' 回合'),

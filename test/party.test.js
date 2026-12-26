@@ -395,6 +395,7 @@ test('大富翁：歪神的效果，以及三回合後離開',()=>{
   assert.equal(M.side(stop(F,s=>{s.drops[far(1,0)]={k:'cone',by:1};s.lots[far(2,1)]=rent(far(2,1),1);s.lots[far(6,0)].owner=null;}).players[0].pos),M.side(far(1,1)),'一邊被擋住就帶去另一邊');
   assert.equal(stop(9,s=>{s.lots[14]=rent(14,1);s.players.slice(1).forEach(q=>{q.pos=14;});}).players[0].pos,14,'收費房裡站了三個人，照樣帶去付錢');
   assert.notEqual(stop(17,s=>{s.gifts=[22,null];}).players[0].pos,22,'不會帶去撿大紅包');
+  for(let t=10;t<15;t++)for(let r=1;r<9;r++){const n=stop(9,s=>{s.rng=r*7919;s.players.forEach((q,i)=>{if(i)q.pos=29+i;});s.players[1].pos=t;s.players[1].god={k:'poor',f:null,n:1,big:false,left:0};});assert.deepEqual([n.events.filter(e=>e.k==='step').at(-1).t,n.events.find(e=>e.k==='god'&&e.g==='poor')?.i],[t,0],'沒有別的倒楣事，就帶你去踩窮神');}
   assert.equal(stop(9,s=>{s.players[0].bomb=5;s.players[1].pos=15;}).players[0].bomb!=null,true,'不會幫忙把炸彈丟給別人');
   for(const [name,set] of [['地上有土地公',s=>{s.gods=[{k:'earth',big:false,t:14}];}],['站著帶土地公的人',s=>{s.players[2].pos=14;s.players[2].god={k:'earth',big:false,left:3};}],['地上有大財神',s=>{s.gods=[{k:'wealth',big:true,t:14}];}]])
     assert.equal(stop(9,s=>{s.lots[10]=rent(10,1);s.lots[14]=rent(14,3);set(s);}).players[0].pos,10,name+'：去了反而免付，改帶去真的要付錢的那間');
@@ -542,7 +543,7 @@ test('大富翁：媽祖接住整人卡丟回去，歪神和山芋近不了身',
   s=X.act(at1('wreck',s=>{s.players[1].cards=['nope'];}),'card:wreck:1');assert.deepEqual(s.players[1].cards,['nope'],'媽祖擋了就不用出想得美');
   s=X.act(at1('swap',s=>{s.lots[C]={owner:0,lv:1,wrap:null};s.lots[A].lv=3;}),'card:swap:1');assert.equal(s.events.find(e=>e.k==='bounce').back,false);assert.deepEqual([s.lots[A].owner,s.lots[C].owner],[1,0],'丟回去沒意義就作廢');
   s=at1('dice',s=>{s.players[0].god=poor();s.players[0].bomb=2;s.players[0].pos=9;s.players[1].pos=11;});s=X.act(s,'card:dice:11');
-  assert.deepEqual([s.players[0].god.k,s.players[1].god.k,s.players[1].bomb],['poor','mazu',null],'擦身而過也傳不過去');
+  assert.deepEqual([s.players[0].god.k,s.players[1].god.k,s.players[1].bomb],['poor','mazu',null],'停在同一格也傳不過去');
   s=base();s.players[0].god={k:'mazu',left:3};s.players[0].pos=9;s.gods=[{k:'jinx',big:true,t:11}];s=step(s,11);assert.deepEqual([s.players[0].god.k,s.gods.some(g=>g.k==='jinx')],['mazu',false],'踩到歪神，歪神跑掉');
   s=base();s.players[0].bomb=2;s.players[0].pos=9;s.gods=[{k:'mazu',big:false,t:11}];s=step(s,11);assert.equal(s.players[0].bomb,null,'媽祖來了順手丟掉山芋');
 });
@@ -769,8 +770,8 @@ test('大富翁：路上的坐騎每輪只換掉最舊的一隻，隨時有三�
   let kept=0,same=0;
   for(let seed=1;seed<=12;seed++){
     let s=X.create(['jing','niu','qi','geng'],seed*7919);
-    while(s.ask.k!=='over'){const was=s.mounts.map(m=>m.k+m.t),r=s.round;s=X.act(s,X.cpu(s));const now=s.mounts.map(m=>m.k+m.t);
-      if(s.round!==r&&s.ask.k!=='over'&&was.length===3&&!s.events.some(e=>e.k==='ride'||e.k==='rewind')){assert.equal(now.length,3);assert.deepEqual(now.slice(0,2),was.slice(1),'剩下的兩隻留在原地');kept++;same+=now.includes(was[0]);}}
+    while(s.ask.k!=='over'){const was=s.mounts.map(m=>m.k+m.t),r=s.round;s=X.act(s,X.cpu(s));const now=s.mounts.map(m=>m.k+m.t),d=s.round-r;
+      if(d&&s.ask.k!=='over'&&was.length===3&&!s.events.some(e=>e.k==='ride'||e.k==='rewind')){assert.equal(now.length,3);assert.deepEqual(now.slice(0,3-d),was.slice(d),'過幾輪就換幾隻，其他留在原地');kept++;same+=now.includes(was[0]);}}
   }
   assert(kept>30&&same<kept/4,'最舊的那隻要換掉');
 });
@@ -881,16 +882,18 @@ test('大富翁：窮神一開始不在，第一包大紅包被搶走才現身�
   let all=0;for(let g=1;g<=80;g++){let s=X.create([0,1,2,3].map(i=>ALL[(g+i)%9]),g*7919),open=false;while(s.ask.k!=='over'){s=X.act(s,X.cpu(s));for(const e of s.events){open||=e.k==='open';if(e.k==='god'&&e.g==='poor'){all++;assert(open,'還沒有人搶到紅包就出現');}}}}
   assert(all>80*3,'一局要換人跟好幾次 '+all/80);
 });
-test('大富翁：窮神跟人擦身而過就換人跟，兩個方向都算；媽祖不收',()=>{
-  const go=(set,to=12)=>{const s=base();s.players[0].pos=9;s.players[0].ride=null;s.players[1].pos=10;s.players[2].pos=30;s.players[3].pos=31;set(s);return ask(s,to);};
-  assert.equal(poorAt(go(s=>{s.players[0].god=poor();})),1,'甩給別人');
-  assert.equal(poorAt(go(s=>{s.players[1].god=poor();})),0,'經過帶窮神的人，輪到自己');
-  let s=go(s=>{s.players[0].god=poor('king',1);s.players[2].pos=11;});assert.deepEqual([poorAt(s),s.players[1].god.f,s.players[1].god.n],[1,'king',1],'變身照舊，甩掉以後再碰到別人不會跑回來');
-  assert.equal(poorAt(go(s=>{s.players[1].god=poor();s.players[2].pos=11;})),2,'撿到又馬上甩給下一個');
-  s=go(s=>{s.players[0].god=poor();s.players[1].god=god('mazu');});assert.deepEqual([poorAt(s),s.players[1].god.k],[0,'mazu']);
-  s=go(s=>{s.players[0].god=god('mazu');s.players[1].god=poor();});assert.deepEqual([poorAt(s),s.players[0].god.k],[1,'mazu']);
-  s=go(s=>{s.players[0].god=poor();s.players[1].god=god('tiger');});assert.deepEqual([poorAt(s),s.players[0].god],[1,null],'好神明被窮神嚇跑');
-  s=go(s=>{s.players[0].god=poor();s.players[1].stay={k:'hospital',left:1};s.players[1].ride=null;});assert.equal(poorAt(s),0,'住院的人在屋子裡，碰不到');
+test('大富翁：窮神要停在同一格才換人跟，兩個方向都算，路過沒事；媽祖不收',()=>{
+  const go=(set,to=10)=>{const s=base();s.players[0].pos=9;s.players[0].ride=null;s.players[1].pos=10;s.players[2].pos=30;s.players[3].pos=31;set(s);return ask(s,to);};
+  const mine=s=>{s.players[0].god=poor('king',1);},his=s=>{s.players[1].god=poor('king',1);};
+  for(const [set,old,now] of [[mine,0,1],[his,1,0]]){assert.equal(poorAt(go(set,12)),old,'路過就換人了');const s=go(set);assert.equal(poorAt(s),now,'停在同一格沒換人');assert.deepEqual([s.players[now].god.f,s.players[now].god.n],['king',1],'變身照舊');}
+  assert.equal(poorAt(go(s=>{his(s);s.players[2].pos=10;})),0,'同一格有第三個人，也不會剛接手就轉出去');
+  let s=go(s=>{mine(s);s.players[1].god=god('mazu');});assert.deepEqual([poorAt(s),s.players[1].god.k],[0,'mazu']);assert.equal(s.events.filter(e=>e.k==='perk'&&e.g==='mazu').length,1,'媽祖只講一次');
+  s=go(s=>{mine(s);s.players[1].god=god('mazu');s.players[2].pos=10;});assert.equal(poorAt(s),2,'媽祖不收，就給同一格的下一個人');
+  s=go(s=>{his(s);s.players[0].god=god('mazu');});assert.deepEqual([poorAt(s),s.players[0].god.k],[1,'mazu']);
+  s=go(s=>{mine(s);s.players[1].god=god('tiger');});assert.deepEqual([poorAt(s),s.players[0].god.k],[1,'tiger'],'丟掉窮神，順手搶走好神明');
+  s=go(s=>{his(s);s.players[0].god=god('tiger');});assert.deepEqual([poorAt(s),s.players[1].god],[0,null],'好神明被窮神嚇跑');
+  s=go(s=>{his(s);s.players[0].god=god('jinx');});assert.deepEqual([poorAt(s),s.players[1].god.k],[0,'jinx'],'歪神互換');
+  s=go(s=>{mine(s);s.players[1].stay={k:'hospital',left:1};s.players[1].ride=null;});assert.equal(poorAt(s),0,'住院的人在屋子裡，碰不到');
 });
 test('大富翁：窮神每回合結束搞一次破壞，四招都對，鬧完就變身',()=>{
   let [n,w]=haunt(null,'spree');assert.deepEqual([w.amt,n.players[0].cash,w.x<X.JUNK.length],[300,1700,true]);assert.equal(n.players[0].rage,1,'被整會累積怒氣');
@@ -899,7 +902,7 @@ test('大富翁：窮神每回合結束搞一次破壞，四招都對，鬧完�
   [n]=haunt(null,'toss');assert.equal(n.players[0].cards.length,1);[n]=haunt(null,'back');assert.equal(n.players[0].pos,8);
   [n]=haunt(null,'back',s=>{s.players[0].cash=0;s.players[0].cards=['dice'];});assert.equal(n.players[0].god.f,'loan','沒錢才會變大窮神');
   for(let r=1;r<200;r++){const s=base();s.rng=r*7919;Object.assign(s.players[0],{pos:9,ride:null,god:poor()});const n=X.act(ask(s,11),'skip');if(n.players[0].cash>=500)assert.notEqual(n.players[0].god.f,'loan');}
-  [n]=haunt(null,'back',s=>{s.players[1].pos=8;});assert.equal(poorAt(n),1,'倒退撞到人就換人跟');
+  [n]=haunt(null,'back',s=>{s.players[1].pos=8;});assert.equal(poorAt(n),1,'倒退剛好停在別人那格，就換人跟');
 });
 test('大富翁：窮神變身後每一種的招式',()=>{
   let [n,w]=haunt('baby','baby');assert.deepEqual([n.players[0].cash,n.players[0].god.f],[1900,null],'寶寶只討 $100，討完變回原本的窮神');
