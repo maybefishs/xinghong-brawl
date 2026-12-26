@@ -5,6 +5,7 @@ const SP = new URL(location).searchParams;
 const V = SP.get('v') || '';
 const AV = SP.get('av') || V;
 const C = 'xh';
+const HOME = new URL('index.html', location).href;   // 首頁只存一份：網址後面帶房號、LINE 參數都算同一頁
 const DEPLOY = /^\d{4}[a-z]+$/;   // 部署版號長這樣（1210m）；音樂的 ?v=2 不是，換版也留著
 // 12/21 起圖、音樂、程式從 Cloudflare 拿：網址開頭 v1221e- 是部署版號，同一個網址內容不會變（tools/cdn_upload.py）
 const CDN_HOST = /^v(\d{4}[a-z]+)-xinghong-cdn\.xinghong-brawl\.workers\.dev$/;
@@ -27,7 +28,10 @@ const canonicalMediaUrl = (url) => {
   return url;
 };
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(fetch(HOME, { cache: 'no-cache' }).then((r) => { if (r.ok) return caches.open(C).then((c) => c.put(HOME, r)); }).catch(() => {}));   // 換版當下就把新首頁存好；放在 activate 會擋住整頁的請求
+});
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   const c = await caches.open(C);
   for (const r of await c.keys()) {
@@ -69,10 +73,12 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || (!cdn && u.origin !== location.origin) || u.pathname.endsWith('/sw.js')) return;
   if (req.headers.has('range')) return e.respondWith(range(req));
   if (req.mode === 'navigate') {   // 首頁：要最新的，網路卡住 4 秒就先用存的
-    const live = net(req);
+    // no-cache：瀏覽器自己會照網址留 10 分鐘的舊頁，要跟網站確認過才算。以前照完整網址各存一份，換個網址進來就變回舊版（12/26）
+    const key = u.href.split(/[?#]/)[0].replace(/\/$/, '/index.html'), old = () => caches.match(key).then((hit) => hit || caches.match(req));
+    const live = fetch(req, { cache: 'no-cache' }).catch(() => fetch(req)).then((res) => { put(key, res.clone()); return res; });
     return e.respondWith(Promise.race([live, new Promise((ok) => setTimeout(ok, 4000))])
-      .then((res) => res || caches.match(req).then((hit) => hit || live))
-      .catch(() => caches.match(req)));
+      .then((res) => res || old().then((hit) => hit || live))
+      .catch(old));
   }
   if (isMedia(req.url) && verOf(req.url)) {   // 有版號的媒體才鎖版；同源沒版號的（CDN 失敗備援、本機）走下面「先給存的、背景更新」
     const key = canonicalMediaUrl(req.url);

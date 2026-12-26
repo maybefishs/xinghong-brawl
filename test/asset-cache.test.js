@@ -38,7 +38,7 @@ function makeEnv({ v, av, initial = {}, onFetch } = {}) {
   };
   const mockFetch = async (input, init) => {
     const req = input instanceof Request ? input : new Request(input, init);
-    fetches.push({ url: req.url, mode: req.mode, range: req.headers.get('range') });
+    fetches.push({ url: req.url, mode: req.mode, range: req.headers.get('range'), cache: init?.cache });
     if (onFetch) return onFetch(req);
     return new Response('net:' + req.url, { status: 200 });
   };
@@ -66,8 +66,8 @@ function makeEnv({ v, av, initial = {}, onFetch } = {}) {
     listeners.activate({ waitUntil: (x) => { p = x; } });
     await p;
   }
-  async function handleFetch(url, opts = {}) {
-    const req = new Request(url, opts);
+  async function handleFetch(url, { nav, ...opts } = {}) {   // nav：開網頁（規格不准自己造 navigate，只好改屬性）
+    const req = new Request(url, opts); if (nav) Object.defineProperty(req, 'mode', { value: 'navigate' });
     let respPromise;
     const waited = [];
     listeners.fetch({
@@ -213,4 +213,14 @@ test('7. 舊 jsDelivr 快取：啟用新版時整批清掉', async () => {
   const keys = [...env.store.keys()];
   assert.ok(!keys.some((k) => k.includes('jsdelivr')), 'jsDelivr 的都清掉');
   assert.ok(keys.includes(`${cdn('1221d')}/art/ui/i_banana.webp?v=1221d`), 'Cloudflare v<AV>- 美術保留');
+});
+
+test('8. 首頁：看過新版就不會變回舊版，換網址、網路卡住、離線都一樣', async () => {
+  assert.doesNotMatch(swCode.match(/addEventListener\('activate'[\s\S]*?\n\}\)\(\)\)\);/)[0], /fetch\(/, '啟用時不能等網路，會擋住整頁');
+  let ver = 'G', dead = false; const base = ORIGIN + '/xinghong-brawl/';
+  const env = makeEnv({ v: '1226h', av: '1223b', initial: { [base + '?openExternalBrowser=1']: 'F' }, onFetch: async () => { if (dead) throw new Error('離線'); return new Response(ver, { status: 200 }); } });
+  const open = async (url) => (await env.handleFetch(url, { nav: 1 })).text();
+  assert.equal(await open(base), 'G'); assert.equal(env.fetches.at(-1).cache, 'no-cache', '不能用瀏覽器留的 10 分鐘舊頁');
+  dead = true;
+  for (const x of ['', 'index.html', '?openExternalBrowser=1', 'index.html?openExternalBrowser=1#1234']) assert.equal(await open(base + x), 'G', x);
 });
