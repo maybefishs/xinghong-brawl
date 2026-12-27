@@ -146,9 +146,9 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 選格子：不能選的變淡、地名收起來，能選的發亮，指到的那一格插一面大牌子 */
 .picking .pt-names>b:not(.aim){display:none}
 .picking .pt-names>.aim{background:#fff34d;color:#5c1a08;box-shadow:0 0 0 2px #5c1a08}
-.picking .pt-names>.now{z-index:1;margin-top:-40px;padding:4px 12px;border-radius:12px;background:#ff5a1f;color:#fff;box-shadow:0 0 0 2px #fff,0 4px 8px #0008;font-size:20px;line-height:24px;animation:pt-hop .4s ease-in-out infinite alternate}
+.picking .pt-names>.now{z-index:1;margin-top:-40px;padding:4px 12px;border-radius:12px;background:#ff5a1f;color:#fff;box-shadow:0 0 0 2px #fff,0 4px 8px #0008;font-size:20px;line-height:24px;animation:pt-hop-mid .4s ease-in-out infinite alternate}
 .pt-names>.now:after{content:"";position:absolute;left:50%;top:calc(100% + 2px);margin-left:-8px;border:8px solid #0000;border-top:12px solid #ff5a1f}
-@keyframes pt-hop{to{transform:translate(-50%,-50%) translateY(-4px)}}
+@keyframes pt-hop-mid{to{transform:translate(-50%,-50%) translateY(-4px)}}
 .picking :is(.pt-stand:not(.aim),.pt-land,.pt-prop,.pt-roam){opacity:.32}
 .picking .pt-chip:not(.aim){opacity:0}
 .picking .pt-stand,.picking .tile{cursor:pointer}
@@ -1165,7 +1165,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-cut.fate .pt-news{background:#fff5eb;box-shadow:0 0 0 4px #9760c9,0 16px 24px #0008}
 .pt-cut.fate .pt-words strong{color:#612e8b}
 .pt-cut.on.draw .pt-news{animation:pt-reveal .48s ease-out both}
-.pt-ticket,.pt-lots{position:absolute;inset:0;margin:auto;animation:pt-draw .4s ease-in both}
+.pt-ticket,.pt-lots{position:absolute;inset:0;margin:auto;animation:pt-flip .4s ease-in both}
 .pt-ticket{display:grid;place-items:center;width:256px;height:160px;background:repeating-linear-gradient(135deg,#ffe89a 0 8px,#ffd665 8px 16px);border-radius:16px;outline:4px dashed #99480e;outline-offset:-12px;color:#77350e;font-size:32px;letter-spacing:.2em;text-shadow:none}
 .pt-lots{width:112px;height:160px;display:flex;justify-content:center;gap:8px}
 .pt-lots:after{content:"";position:absolute;inset:40% 0 0;border-radius:8px 8px 24px 24px;background:linear-gradient(90deg,#65192c,#da4036,#731332);border-block:8px solid #ffd173;box-shadow:0 8px 16px #0006}
@@ -1173,7 +1173,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-lots i:nth-child(2){rotate:0deg;translate:0 -24px}
 .pt-lots i:last-child{rotate:12deg}
 @keyframes pt-reveal{0%,60%{opacity:0;transform:perspective(640px) rotateY(-88deg)}100%{opacity:1;transform:rotate(-3deg)}}
-@keyframes pt-draw{0%{transform:rotate(8deg) scale(.8)}40%{transform:rotate(-8deg)}72%{opacity:1;transform:rotate(4deg)}100%{opacity:0;transform:perspective(640px) rotateY(88deg)}}
+@keyframes pt-flip{0%{transform:rotate(8deg) scale(.8)}40%{transform:rotate(-8deg)}72%{opacity:1;transform:rotate(4deg)}100%{opacity:0;transform:perspective(640px) rotateY(88deg)}}
 .pt-history{width:min(100%,480px);padding:16px;margin:16px 0 0;border-radius:16px;background:#45152dd9;color:#fff5cf;font-size:16px;line-height:24px;text-align:center}
 .pt-history b,.pt-history small{display:block}
 .pt-history small{font-size:12px;line-height:16px}

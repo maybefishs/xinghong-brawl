@@ -97,6 +97,9 @@ test('暫離和斷線分得出來：暫離是電腦代打，斷線、離開是�
   const nick = /resting\(\) =>|const resting = \(\) => ([^;]+);/.exec(ui)[1]; assert.match(nick, /H\.online/, '單人局不需要暫離'); assert.match(ui, /if \(!resting\(\) && \(lazy\[ME\]/, '碰到畫面不會取消暫離');
   assert.match(ui, /離開這一局"'\) \+ nook\(\)/, '暫離鍵跟著離開鍵'); assert.equal(ui.split('nook()').length, 2, '骰子旁邊不可以再放暫離，會不小心按到');
 });
+test('動畫名字不可以重複：後面的會蓋掉前面的（畫臉的筆跡曾經被抽籤的翻面動畫蓋掉，畫完就翻過去不見）', () => {
+  const all = [...read('css/party.css').matchAll(/@keyframes ([\w-]+)/g)].map(x => x[1]); assert.deepEqual(all.filter((n, i) => all.indexOf(n) !== i), []);
+});
 test('同一格站好幾個人：更衣室、道具要落在他本人站的位置，不是格子中央', () => {
   const vm = require('node:vm'), ui = read('js/richman/party-ui.js').replace(/\r/g, ''), line = k => ui.split('\n').find(l => l.trim().startsWith('const ' + k + ' '));
   const box = vm.createContext({ Z: .5, jet: null, trek: null, M: { at: [[0, 0], [9, 9]] }, seat: at => [at[0] * 100, at[1] * 100], up: ([x, y], n) => [x, y - n * .5], view: { turn: 0, players: [0, 1, 2, 3].map(i => ({ i, pos: 0 })) } });
