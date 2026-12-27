@@ -909,13 +909,14 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 #lobby .slot .tt { display: inline; margin-left: 4px; }
 #lobby .slot .x { position: static; margin-right: calc(-1 * var(--s1)); color: #fff; background: none; border: 0; box-shadow: none; }
 #lobby .slot::before, #lobby .slot .rnd { display: none; }
+#lobby .slot.cpu .nm { display: inline; font-size: .8rem; font-weight: 900; white-space: nowrap; }   /* 電腦選了誰直接寫出來 */
 #lobby .slot.add { position: sticky; right: 0; height: var(--s6); padding: 0 var(--s2); color: var(--ink); border-color: var(--ink); background: #fff !important; font-size: 1rem; }
 @media (max-width: 1224px) { .lobbyTop { padding-right: var(--s6); } }   /* 讓開右上角的聊天按鈕，QR 碼被壓到會掃不出來 */
 @media (max-height: 480px), (max-width: 680px) {
   #lobby { padding: max(var(--s1), env(safe-area-inset-top, 0px)) max(var(--s1), env(safe-area-inset-right, 0px)) max(var(--s1), env(safe-area-inset-bottom, 0px)) max(var(--s1), env(safe-area-inset-left, 0px)); }
   .lobby-content { padding: var(--s1) var(--s2); }
   .lobbyTop { column-gap: var(--s2); }
-  .lobbyRoom { flex-basis: 272px; row-gap: 0; }
+  .lobbyRoom { flex-basis: 272px; row-gap: 4px; }
   .lobbyRoom .sub { font-size: .8rem; }
   #roomCode { font-size: 1.953rem; letter-spacing: 4px; -webkit-text-stroke: 4px var(--ink); }
   #btnShare { min-height: var(--s5); font-size: .8rem; }

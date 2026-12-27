@@ -787,8 +787,8 @@
   function addCpu() {
     if (!room || !room.host || room.phase !== 'lobby' || room.players.length >= room.max) return;
     const slot = freeSlot();
-    room.players.push({ slot, c: freeChar(room.players), inp: 0, cpu: true });
-    pushLobby(); renderLobby();
+    room.players.push({ slot, c: freeChar(room.players), inp: 0, cpu: true }); act = slot;   // 加完直接輪到幫它選角色
+    pushLobby(); renderLobby(); $('#players .act')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   function delCpu(slot) {
     const bot = room && room.players.find((p) => p.cpu && p.slot === slot);
@@ -944,7 +944,8 @@
     $('#lobbyWait').textContent = needUpdate ? popUpdateText()
       : !room.host ? (room.recruit ? `等房主出發，一起闖${Q.STORY.anon}的關卡…` : '等待房主開始…')
       : n < 2 ? '傳完請回到這裡，別人才加得進來' : room.recruit ? '人到齊就按「出發！」'
-      : rich ? (n < 4 ? '可以開始了，空位由電腦補上' : '') : n >= room.max && room.players.some((p) => p.cpu) ? '有人加入時會自動換掉一台電腦' : '';
+      : cur?.cpu ? `正在幫「${Q.label(cur)}」選角色，點下面的人就換`
+      : rich ? (list.some((p) => p.cpu) ? '點最下面的電腦，可以幫它選角色' : n < 4 ? '可以開始了，空位由電腦補上' : '') : n >= room.max && room.players.some((p) => p.cpu) ? '有人加入時會自動換掉一台電腦' : '';
     renderInvite();
     talkLib().then(() => Q.LobbyTalk(screen === 'lobby' && room), () => {});
   }

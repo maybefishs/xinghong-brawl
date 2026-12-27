@@ -95,4 +95,16 @@ test('暫離和斷線分得出來：暫離是電腦代打，斷線、離開是�
   p.away = now; assert.equal(vm.runInContext('seatOff', box)(p), 'lost'); assert.equal(U.drives(1), false, '剛斷線先等他'); now += 9000; assert.equal(U.drives(1), true); box.back(p);
   box.room.off = now; U.nap(1, 2); assert.equal(U.drives(1), false, '房主自己斷線時不替別人決定');
   const nick = /resting\(\) =>|const resting = \(\) => ([^;]+);/.exec(ui)[1]; assert.match(nick, /H\.online/, '單人局不需要暫離'); assert.match(ui, /if \(!resting\(\) && \(lazy\[ME\]/, '碰到畫面不會取消暫離');
+  assert.match(ui, /離開這一局"'\) \+ nook\(\)/, '暫離鍵跟著離開鍵'); assert.equal(ui.split('nook()').length, 2, '骰子旁邊不可以再放暫離，會不小心按到');
+});
+test('同一格站好幾個人：更衣室、道具要落在他本人站的位置，不是格子中央', () => {
+  const vm = require('node:vm'), ui = read('js/richman/party-ui.js').replace(/\r/g, ''), line = k => ui.split('\n').find(l => l.trim().startsWith('const ' + k + ' '));
+  const box = vm.createContext({ Z: .5, jet: null, trek: null, M: { at: [[0, 0], [9, 9]] }, seat: at => [at[0] * 100, at[1] * 100], up: ([x, y], n) => [x, y - n * .5], view: { turn: 0, players: [0, 1, 2, 3].map(i => ({ i, pos: 0 })) } });
+  const at = (...i) => vm.runInContext(['SPOTS', 'mates', 'placeOf', 'onTile'].map(line).join('\n') + '\n' + JSON.stringify(i) + '.map(onMan)', vm.createContext({ ...box }));
+  const all = at(0, 1, 2, 3); assert.equal(new Set(all.map(String)).size, 4, '四個人四個位置：' + all.join(' ｜ ')); assert.equal(String(all[0]), '0,8', '輪到的人站最前面'); assert(all.every(([x, y]) => Math.abs(x) <= 56 && y <= 8 && y >= -56));
+  box.view.players[2].pos = 1; assert.equal(String(at(2)[0]), '900,880', '自己一格就在正中央'); box.trek = { i: 0, on: true }; assert.equal(String(at(0)[0]), '0,-20', '走路時走在路中間');
+});
+test('選角大廳：房主加一台電腦就直接輪到幫它選角色，電腦那格寫出選了誰', () => {
+  const main = read('js/main.js').replace(/\r/g, ''), add = main.slice(main.indexOf('function addCpu'), main.indexOf('function delCpu'));
+  assert.match(add, /act = slot;/); assert.match(main, /正在幫「\$\{Q\.label\(cur\)\}」選角色/); assert.match(read('style.css'), /#lobby \.slot\.cpu \.nm \{ display: inline/);
 });

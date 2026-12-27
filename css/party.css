@@ -399,6 +399,9 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 離開：固定在右上角，演出中也按得到；進店、對決時右邊有東西，換到左上角 */
 .pt-on .pt-exit{position:absolute;z-index:21;right:var(--r);top:calc(var(--t) + 60px)}
 .pt-game.many .pt-exit{top:calc(var(--t) + 116px)}
+.pt-on .pt-brb{position:absolute;z-index:21;right:var(--r);top:calc(var(--t) + 112px)}
+.pt-game.many .pt-brb{top:calc(var(--t) + 168px)}
+.pt-on .pt-brb[hidden],.pt-game>:is(.pt-room,.pt-arena).on~.pt-brb{display:none}   /* 店裡和猜拳沒位子放：按離開鍵，視窗裡也有 */
 .pt-game>:is(.pt-room,.pt-arena).on~.pt-exit{right:auto;left:var(--l);top:var(--t)}
 @media(min-aspect-ratio:1/1){.pt-game>:is(.pt-room,.pt-arena).on~.pt-exit{left:calc(var(--l) + 52px)}}
 .pt-on :is(.pt-keys button,.pt-exit){width:44px;min-height:44px;padding:8px;border-radius:50%;pointer-events:auto;background:url('../art/rich/ui-disc.webp') 50%/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(0 4px 2px #0005)}
@@ -954,6 +957,8 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-talk-box{width:360px;height:min(320px,100dvh - 160px)}
 .pt-talk-note:not(:has(+section:not([hidden]))){left:0;top:52px}   /* 收著的時候放在鍵的下面，不蓋名牌 */
 .pt-on .pt-exit,.pt-game.many .pt-exit{top:var(--t)}
+.pt-on .pt-brb,.pt-game.many .pt-brb{top:calc(var(--t) + 52px)}
+.pt-game:has(.pt-modes) .pt-brb{display:none}   /* 開局選玩法的面板比較高，會碰到 */
 .pt-hud{grid-template-columns:repeat(4,minmax(0,184px));justify-content:center;gap:16px 12px;padding:4px 0 0}
 .pt-plate{height:48px;padding:4px 8px 0 56px}
 .pt-plate .pt-bust{width:56px}

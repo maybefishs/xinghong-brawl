@@ -364,7 +364,7 @@
   const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   const seat = at => { const o = corner(), c = full ? CROP : WORLD; return flat(at).map((n, k) => o[k] + (n - c[k]) * Z); };   // 地圖座標 → 螢幕位置
   const up = ([x, y], n) => [x, y - n * Z];
-  const onTile = t => up(seat(M.at[t]), 40), onMan = i => onTile(view.players[i].pos);
+  const onTile = t => up(seat(M.at[t]), 40), onMan = i => { const p = view.players[i], at = onTile(p.pos), to = placeOf(p); return at.map((n, k) => n + to[k] * Z); };   // 同一格站好幾個人時，要對準他本人站的位置
   function front() {   // 鏡頭前：直式在上面三分之一，橫式在左邊三分之一，字放另一邊
     const v = $('.pt-view'), W = v.clientWidth, H = v.clientHeight, wide = W > H;
     return { W, H, S: Math.round(wide ? Math.min(W * .32, H * .5) : Math.min(W * .64, H * .36)), at: wide ? [W * .36, H * .46] : [W * .5, H * .36] };
@@ -755,7 +755,7 @@
     },
     async hair(e) {
       const c = s.players[e.i].c, p = await booth(e); sfx('scissors');
-      await visit({ a: groom(c, e.n), b: groom(c, e.n, '', POSE.cry), from: p, spin: 0, size: 1.24, title: name(e.i) + '變成' + X.HAIRS[e.n], text: name(e.by) + '剪的，要頂 ' + X.HAIR + ' 回合', tone: 'good', sound: 'laugh', clip: 'say-hair', hit: mock });
+      await visit({ a: groom(c, e.n), b: groom(c, e.n, '', POSE.cry), from: p, to: p, spin: 0, size: 1.24, title: name(e.i) + '變成' + X.HAIRS[e.n], text: name(e.by) + '剪的，要頂 ' + X.HAIR + ' 回合', tone: 'good', sound: 'laugh', clip: 'say-hair', hit: mock });
     },
     async ink(e) {
       const p = view.players[e.i]; await gaze(spotOf(e.i));
@@ -774,7 +774,7 @@
     // ----- 變裝、算命 -----
     async dress(e) {
       const c = s.players[e.i].c, [n, q, v = e.look] = X.LOOKS[c][e.look], p = await booth(e);
-      await visit({ a: outfit(c, e.look), b: outfit(c, e.look, '', POSE.cry), from: p, spin: 0, size: 1.12, title: name(e.i) + '變成' + n, text: e.by != null && e.by !== e.i ? name(e.by) + '挑的，要穿 ' + X.STAY + ' 回合' : '要穿 ' + X.STAY + ' 回合', quote: q, tone: 'good', sound: 'laugh', clip: 'look-' + c + '-' + v,
+      await visit({ a: outfit(c, e.look), b: outfit(c, e.look, '', POSE.cry), from: p, to: p, spin: 0, size: 1.12, title: name(e.i) + '變成' + n, text: e.by != null && e.by !== e.i ? name(e.by) + '挑的，要穿 ' + X.STAY + ' 回合' : '要穿 ' + X.STAY + ' 回合', quote: q, tone: 'good', sound: 'laugh', clip: 'look-' + c + '-' + v,
         hit: mock });
     },
     async tell(e) {
@@ -1158,6 +1158,8 @@
   // 同一格站好幾個人：在格子裡排開，臉和名字都不會互相蓋住。騎車、坐牢、住院的圖比較大，三個人以上就一起縮小一點；五個人以上排成前後兩排，再小一號。輪到的人站最前面
   const SPOTS = [[], [[0, 0]], [[-72, 0], [72, 0]], [[0, -64], [-88, 16], [88, 16]], [[0, -72], [-112, -8], [112, -8], [0, 56]], ...[[0], [-40, 40], [-80, 80, 0], [-120, 120, -40, 40]].map(row => [[-120, -60], [120, -60], [-40, -68], [40, -68], ...row.map(x => [x, 52])])];
   const wide = p => p.stay || p.ride || p.seal === 'sleep';
+  const mates = p => view.players.filter(q => q === p || jet?.i !== p.i && q.pos === p.pos && jet?.i !== q.i).sort((a, b) => (a.i === view.turn) - (b.i === view.turn));   // 跟他站同一格的人（含他自己）
+  const placeOf = p => { const all = mates(p); return trek?.i === p.i && trek.on ? [0, 0] : SPOTS[all.length][all.indexOf(p)]; };   // 他離格子中央多遠；走路時走在路中間，停下來才讓位
   function tokens() {
     const layer = $('.pt-tokens'); if (!layer) return;
     const put = (id, cls, t, html, [x, y], color) => {
@@ -1169,13 +1171,13 @@
     const tag = n => '<b class="pt-tag">' + n + '</b>';
     if (jet && gait?.i === jet.i) { jet.up = gait.cls.includes('back'); jet.flip = gait.flip; }
     for (const p of view.players) {
-      const air = jet?.i === p.i, same = view.players.filter(q => q === p || !air && q.pos === p.pos && jet?.i !== q.i).sort((a, b) => (a.i === view.turn) - (b.i === view.turn)), place = SPOTS[same.length][same.indexOf(p)];
+      const air = jet?.i === p.i, same = mates(p);
       const walk = gait?.i === p.i ? gait : null, up = !!walk?.cls.includes('back'), nap = !p.stay && p.seal === 'sleep', truck = rig?.i === p.i, digs = !truck && view.crush && p.i === view.turn && !p.stay && !nap, sits = digs || !nap && p.ride && !p.slow && !(p.ride === 'ball' && style(p));
       const god = p.god && X.god(p.god), gear = [god && !truck && idol(p.god), p.poop && !truck && sprite('fx-poop', 'pt-turd'), p.slow && !air && sprite('fx-turtle', 'pt-turtle'), p.ride === 'ball' && !p.slow && !digs && !nap && !truck && !air && sprite('fx-ball', 'pt-ride'),
         p.seal === 'sleep' && '<i class="pt-zzz">Zzz</i>', p.seal === 'seal' && sprite('fx-seal', 'pt-seal'), p.bomb != null && '<span class="pt-bomb">' + sprite('fx-bomb') + '<b>' + p.bomb + '</b></span>', p.dream && sprite('fx-moon', 'pt-moon'), p.dream && '<i class="pt-zzz">Zzz</i>', p.flip && sprite('fx-uturn', 'pt-flip')];
       put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (aim?.who.includes(p.i) ? ' aim' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
         (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', mood[p.i] || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i) + offTag(p.i)),
-        trek?.i === p.i && trek.on ? [0, 0] : place, colors[p.i]);   // 走路時走在路中間，停下來才讓位
+        placeOf(p), colors[p.i]);
       const el = layer.querySelector('[data-id="p' + p.i + '"]'), man = el.querySelector('.pt-body');
       for (const c of ['walk', 'back']) man.classList.toggle(c, !!walk && !digs && !truck && !air && (!p.ride || !!p.slow) && walk.cls.includes(c));   // 騎著就不踏步
       man.classList.toggle('flip', truck ? rig.flip : air ? jet.flip : !!walk?.flip); el.classList.toggle('go', !!walk);
@@ -1227,12 +1229,12 @@
   function doze(on) { if (Date.now() - acted < 600) return; acted = Date.now(); wish = on; lazy[ME] = false; if (modal.open) modal.close(); H.nap(ME, on ? 2 : 0); settle(); }
   function settle() {   // 換手：正在選的收起來，換成「我回來了」；回來就把該我決定的還給我
     if (resting() === dozing) return;
-    dozing = !dozing; if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
+    dozing = !dozing; if ($('.pt-brb')) $('.pt-brb').hidden = dozing; if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     if (busy || at !== log.length || H.drives(s.ask.i)) panel(); else rest();
   }
   // 不是輪到我的時候，右下角放什麼
-  const lounge = () => '<div class="pt-lounge">' + (resting() ? '<p><b>電腦幫你玩，大家看得到你暫離</b>' + (H.host ? '你是房主，這個畫面要開著' : '') + '</p>' + button('awake', '我回來了', 'gold') : nook() + (busy ? button('fast', '跳過', 'pt-skip') : '')) + '</div>';
-  const nook = () => H.online && !H.over ? button('rest', sprite('fx-robo') + '暫離', 'pt-yield pt-brb').replace('<button', '<button aria-label="暫離，電腦先幫你玩"') : '';
+  const lounge = () => '<div class="pt-lounge">' + (resting() ? '<p><b>電腦幫你玩，大家看得到你暫離</b>' + (H.host ? '你是房主，這個畫面要開著' : '') + '</p>' + button('awake', '我回來了', 'gold') : busy ? button('fast', '跳過', 'pt-skip') : '') + '</div>';
+  const nook = () => H.online ? button('rest', sprite('fx-robo') + '暫離', 'pt-yield pt-brb').replace('<button', '<button aria-label="暫離，電腦先幫你玩"' + (resting() ? ' hidden' : '')) : '';   // 放在離開鍵下面，離骰子最遠，才不會誤按
   // 斷線、回來、電腦代打：名牌和頭上掛標示，左上角講一句；跟我自己有關的一直掛在畫面上，直到沒事
   const bulletin = document.createElement('p'); bulletin.className = 'pt-net'; bulletin.setAttribute('role', 'status'); document.body.append(bulletin);
   let was = {}, wasDown = '';
@@ -1262,7 +1264,7 @@
     root.innerHTML = '<section class="pt pt-game' + (view.players.length > 4 ? ' many' : '') + '"><div class="pt-view" tabindex="0" aria-label="彰化地圖，可以拖曳，兩指可以放大縮小"><div class="pt-map"><div class="pt-world">' + LAND + ROADS + '<svg class="pt-links" width="8" height="8" aria-hidden="true"></svg><div class="pt-floor"></div><div class="pt-stands"></div><div class="pt-tokens"></div></div><div class="pt-names" aria-hidden="true"></div></div></div>' +
       '<div class="pt-bar"><div class="pt-day"></div><div class="pt-hud"></div><div class="pt-keys"><button class="pt-mini" data-key="zoom" aria-label="看全圖"></button>' + button('help', ui('book')).replace('<button', '<button aria-label="玩法說明"') + '</div></div>' +
       '<div class="pt-dice" aria-hidden="true"></div><div class="pt-room"></div><div class="pt-arena"></div><div class="pt-fx"></div>' +
-      button('leave', ui('exit'), 'pt-exit').replace('<button', '<button aria-label="離開這一局"') +
+      button('leave', ui('exit'), 'pt-exit').replace('<button', '<button aria-label="離開這一局"') + nook() +
       '<div class="pt-deck"><p class="pt-say" aria-live="polite"></p><i class="pt-clock"></i><div class="pt-ask"></div></div><div class="pt-cut" aria-live="polite"></div></section>';
     drawn = [[], [], []]; wired = ''; paint(); lens(); panel();
     $('.pt-view').addEventListener('pointerdown', () => { cam.on = false; cam.held = true; }); pinchable($('.pt-view'));
@@ -1507,7 +1509,7 @@
     el.innerHTML = '<div class="pt-main">' +
       button('use:ult', ui('flame', 'pt-flame') + ui('flame', 'pt-flame lit') + img('kart/powers/' + p.c + '.webp') + (ready ? '<span>大招！</span>' : ''), 'pt-ult' + (ready ? ' ready' : '')).replace('<button', '<button aria-label="大招 ' + Q.KPOWERS[p.c].n + '，怒氣 ' + p.rage + '，滿 ' + X.RAGE + ' 才能放" style="--rage:' + p.rage / X.RAGE + '"') +
       '<div class="pt-rack' + (n ? '' : ' none') + '"><div class="pt-buffs">' + buffs(p) + '</div><div class="pt-hand">' + p.cards.map((c, k) => button('use:card:' + c, cardArt(c), can('card:' + c) ? 'can' : '').replace('<button', '<button style="--k:' + (k - (n - 1) / 2) + '" aria-label="' + X.CARDS[c].n + '，' + X.CARDS[c].d + '"')).join('') + '</div><p class="pt-till"><span>現金</span><b>' + money(p.cash) + '</b></p></div>' +
-      '<div class="pt-throw"><div class="pt-lounge">' + nook() + (can('yield') ? button('yield', sprite('fx-flag') + '投降', 'pt-yield') : '') + '</div>' + (pickable ? '<div class="pt-count" role="group" aria-label="要擲幾顆骰子">' + Array.from({ length: most }, (_, x) => button('count:' + (x + 1), '<i></i>'.repeat(x + 1), x + 1 === k ? 'on' : '').replace('<button', '<button aria-label="擲 ' + (x + 1) + ' 顆" aria-pressed="' + (x + 1 === k) + '"')).join('') + '</div>' : '') +
+      '<div class="pt-throw"><div class="pt-lounge">' + (can('yield') ? button('yield', sprite('fx-flag') + '投降', 'pt-yield') : '') + '</div>' + (pickable ? '<div class="pt-count" role="group" aria-label="要擲幾顆骰子">' + Array.from({ length: most }, (_, x) => button('count:' + (x + 1), '<i></i>'.repeat(x + 1), x + 1 === k ? 'on' : '').replace('<button', '<button aria-label="擲 ' + (x + 1) + ' 顆" aria-pressed="' + (x + 1 === k) + '"')).join('') + '</div>' : '') +
       button(k < most ? 'do:roll:' + k : 'do:roll', ui('roll') + '<span>' + (p.slow ? '走 1 步' : '擲骰子') + '</span>', 'pt-gobtn') + '</div></div>';
   }
 
@@ -1721,7 +1723,7 @@
         [ui('rock'), '不想付錢就猜拳', (H.online ? '雙方同時出拳，旁觀者中資產最少的兩人可以一起押。' : '') + '贏了免付，再贏一次整棟搶走，輸了付兩倍。猜贏還可以整對方：改怪名字、剪怪髮型、頭上放大便、在臉上塗鴉。'],
         [sprite('pod0'), '停下來才算', '神明、路人、搭檔球、店家，停在那一格才碰得到。大紅包和陷阱，路過就會碰到。'],
         [ui('fire'), '放大招', '被整、付過路費、猜拳輸都會加火，燒滿三格就能放。'],
-        ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按骰子旁邊的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。']] : []),
+        ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按右上角離開鍵下面的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。']] : []),
       ]) + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
       gods: () => '<p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位。</p>' + tiles(Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(god)) +
         '<h3>窮神</h3><p>第 ' + X.COMES + ' 輪起自己走路來抓人，平常追第一名，附近有連買兩回合或懶得走路的人就先抓他。停在同一格才會被纏上，每回合搞一次破壞，鬧滿 ' + X.WOES + ' 次才走。</p><p>想甩掉他：停到別人那格丟給對方、停在好神明那格、去大佛拜拜，或用送神符。跟著媽祖就不怕。</p>' + tiles([null, ...Object.keys(X.POOR)].map(f => god({ k: 'poor', f }))),
