@@ -119,6 +119,46 @@ test('大富翁：搭檔一次只能帶一位，新的換掉舊的，舊的回�
   s=X.act(visit('jail',two),'buy:spy:1');assert.deepEqual([s.players[0].allies,s.players[1].allies],[['wen'],[]]);
   s=X.act(visit('lighthouse',two),'buy:find');assert.equal(s.players[0].allies.length,1);assert.notEqual(s.players[0].allies[0],'kai');
 });
+test('快打首三輪：走過空地先結算落點，再補買一次，不能買已經有主人的地',()=>{
+  assert.deepEqual([X.kind(6),X.kind(15)],['chance','card']);
+  let s=base();s.players[0].ride=null;
+  for(let r=1;r<=200;r++){
+    s.rng=r*7919;
+    const n=X.act(s,'roll');
+    if(n.ask.k==='spot'&&n.players[0].pos===4){s=n;break;}
+  }
+  assert.equal(s.ask.k,'spot');
+  const offer=X.act(s,'leave');assert.equal(offer.ask.passed,true);assert.equal(offer.ask.t,3);
+  assert.equal(X.act(offer,'skip').turn,1);
+  const bought=X.act(offer,'build');assert.equal(bought.players[0].pos,4);assert.equal(bought.lots[3].owner,0);
+  assert.equal(bought.players[0].cash,offer.players[0].cash-X.cost(3,0));
+  for(const change of [v=>v.offered.push(0),v=>v.lots[3].owner=1,v=>v.players[0].cash=0]){
+    const v=structuredClone(s);change(v);assert.equal(X.act(v,'leave').turn,1);
+  }
+});
+test('賣屋試算不改狀態，斷線、實付金額和破產與付款一致',()=>{
+  for(const mode of ['quick','bust']){
+    let s=base();s.mode=mode;s.players[0].cash=80;
+    s.lots[3]={owner:1,lv:3};s.lots[9]={owner:0,lv:2};s.lots[10]={owner:0,lv:1};
+    s=ask(s,3);const old=structuredClone(s),q=X.quote(s,0,s.ask.fee);assert.deepEqual(s,old);
+    assert.deepEqual(q.sales.map(x=>x.t),[10,9]);assert.deepEqual(q.sales[0].links,[9]);
+    const n=X.act(s,'pay');assert.deepEqual(n.events.filter(e=>e.k==='sell').map(e=>e.t),[10,9]);
+    assert.equal(n.players[0].cash,q.left);assert.equal(n.players[1].cash-s.players[1].cash,q.paid);
+    assert.equal(q.bust,mode==='bust');assert.equal(n.bust===0,q.bust);
+  }
+});
+test('猜拳代打不讀對手拳，雙方同一種子三種出法下的代打相同，重播局面一致',()=>{
+  for(let i=0;i<48;i++){
+    let st=base();st.rng=i*7919;st.lots[3]={owner:1,lv:1,wrap:null};st=X.act(step(st,3),'duel');
+    while(st.ask.k==='bet')st=X.act(st,X.cpu(st));
+    const answers=X.options(st).map(id=>{
+      const n=X.act(st,id),cpu=X.cpu(n);
+      assert.deepEqual(X.act(n,cpu),[id,cpu].reduce(X.act,st));
+      return cpu;
+    });
+    assert.equal(new Set(answers).size,1);
+  }
+});
 test('大富翁：八個人猜拳，只問最窮的兩位押注',()=>{
   let s=base(ALL.slice(0,8));s.lots[3]={owner:1,lv:1,wrap:null};s.players[4].cash=100;s.players[6].cash=200;s=X.act(step(s,3),'duel');
   const who=[];while(s.ask.k==='bet'){who.push(s.ask.i);s=X.act(s,X.options(s)[0]);}assert.deepEqual(who,[4,6]);assert.equal(s.ask.k,'rps');
@@ -294,7 +334,10 @@ test('大富翁：特殊建築有老闆接待，每個選項各自的效果',()=
   assert.deepEqual([s.players[0].god,s.players[0].bomb,s.players[0].slow],[null,null,0]);
   s=X.act(visit('clinic'),'buy:doctor:3');assert.equal(s.players[3].seal,'sleep');
   s=X.act(visit('clinic'),'buy:shot');assert.equal(s.players[0].boost,X.SHOT);
-  while(!(s.turn===0&&s.ask.k==='turn'&&s.round===2))s=X.act(s,X.cpu(s));assert.deepEqual([s.players[0].boost,X.throws({...s,ram:false},{...s.players[0],god:null,slow:0,ride:null})],[0,1+X.SHOT],'下回合多兩顆');
+  // 其他人直接離開擂臺，避免隨機事件把打完針的人送進醫院或跳過下一回合。
+  for(let i=1;i<4;i++)s=X.act(ask(s,at('arena')),'leave');
+  assert.deepEqual([s.turn,s.ask.k,s.round],[0,'turn',2]);
+  assert.deepEqual([s.players[0].boost,X.throws({...s,ram:false},{...s.players[0],god:null,slow:0,ride:null})],[0,1+X.SHOT],'下回合多兩顆');
   s=visit('jail');assert(can(s).every(o=>o==='leave'||/^buy:(robber|thug):/.test(o)),'沒有卡片就沒得偷，沒有搭檔就沒得策反');
   assert.deepEqual(cash(X.act(s,'buy:robber:1')),[2000-X.HIRES.robber.fee+400,1600,2000,2000]);
   s=X.act(visit('jail',s=>{s.players[3].allies=[s.roam.shift().c];}),'buy:spy:3');assert.deepEqual([s.players[0].allies.length,s.players[3].allies.length,s.players[3].seal],[1,0,null],'間諜策反一位搭檔，不會讓人停一回合');
@@ -1165,4 +1208,30 @@ test('大富翁：每張看得到臉的人物圖都知道臉在哪，塗鴉才�
     for(const [k,l] of Object.entries(want))for(const i of l){if(k==='ride-kai-x'&&i===3)continue;const f=F[k]?.[i];assert(f&&f.length===4&&f[0]>0&&f[0]<1000&&f[1]>0&&f[1]<1000&&f[2]>80&&f[2]<1000&&Math.abs(f[3])<=60,k+' 第 '+i+' 格');}
   }
   for(const k of ['fly-wen','fly-wen-x','fly-wen-h'])for(const i of [0,1,2])assert.equal(F[k][i].length,4,'飛天車 '+k+i);
+});
+
+test('多人同時押注和出拳：收到最後一份才公開、平手只重出拳、斷線與逾時可接續',()=>{
+  const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
+  const section=(start,end)=>ui.slice(ui.indexOf(start),ui.indexOf(end,ui.indexOf(start)));
+  const code=section('const joint = st','const auto = ()')+section('H.ask = (i, m) =>','function popup(');
+  function room(st){
+    let now=0, timer, label='';
+    const log=[],off=new Set(), H={host:true,online:true,drives:i=>off.has(i),put:id=>log.push(id)};
+    const env={X,s:st,H,at:0,ME:0,log,busy:false,lazy:{},TIME:40000,SLOW:8000,clock:0,sent:false,
+      Date:{now:()=>now},setTimeout(fn,ms){timer={fn,due:now+ms}},clearTimeout(){timer=null},
+      pump(){},panel(){},arena(o){label=o.title},$:()=>({classList:{remove(){}}})};
+    require('node:vm').runInNewContext(code,env);
+    return {log,H,off,send:(i,id,n=0)=>H.ask(i,{id,n}),collect:env.collect,late(){now=timer.due;timer.fn();return label}};
+  }
+  let s=base();s.lots[3]={owner:1,lv:1,wrap:null};s=X.act(step(s,3),'duel');
+  const r=room(s);r.collect();r.send(1,'rps:2');r.send(1,'rps:0');r.send(0,'rps:2');r.send(3,'bet:1');
+  r.send(2,'rps:0');r.send(2,'bet:0',4);assert.deepEqual(r.log,[]);
+  r.H.down='cut';r.send(2,'bet:0');assert.deepEqual(r.log,[]);r.H.down='';r.collect();
+  assert.deepEqual(r.log,['bet:0','bet:1','rps:2','rps:2']);
+  const tie=r.log.reduce(X.act,s),again=room(tie);again.send(3,'bet:0');again.send(1,'rps:1');again.send(0,'rps:2');
+  assert.deepEqual(again.log,['rps:2','rps:1']);
+  const more=X.act(again.log.reduce(X.act,tie),'more'),last=room(more);last.off.add(1);last.send(0,'rps:0');
+  assert.equal(last.log.length,2);assert.equal(last.log[1],X.cpu(X.act(more,'rps:0')));
+  const timeout=room(s);timeout.collect();assert.match(timeout.late(),/電腦代打/);assert.equal(timeout.log.length,0);
+  timeout.late();assert.equal(timeout.log.length,4);assert.doesNotThrow(()=>timeout.log.reduce(X.act,s));
 });

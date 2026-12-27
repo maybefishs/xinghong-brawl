@@ -225,22 +225,31 @@
   }
   const ten = n => Math.round(n / 10) * 10;
   const safe = p => (is(p, 'wealth') || is(p, 'luck')) && p.god.big;
+  // 預告與結算共用。先賣低樓層，同級按地號，逐棟計算被拆掉的連線。
+  function quote(s, i, amt) {
+    let cash = s.players[i].cash;
+    const sales = [];
+    if (cash < amt) for (const t of mine(s, i).sort((a, b) => s.lots[a].lv - s.lots[b].lv || a - b)) {
+      const value = worth(t, s.lots[t].lv);
+      sales.push({ t, value, links: linked(s, t).filter(x => !sales.some(r => r.t === x)) });
+      cash += value;
+      if (cash >= amt) break;
+    }
+    const paid = Math.min(cash, amt);
+    return { sales, paid, left: cash - paid, bust: paid < amt && !!MODES[s.mode].bust };
+  }
   function charge(s, i, amt, to, why) {
     const p = s.players[i];
     if (why === 'event' && safe(p)) { perk(s, i, { g: p.god.k }, '不用付！'); return 0; }
-    if (p.cash < amt) {
-      for (const t of mine(s, i).sort((a, b) => s.lots[a].lv - s.lots[b].lv || a - b)) {
-        if (p.cash >= amt) break;
-        p.cash += worth(t, s.lots[t].lv);
-        s.lots[t] = { owner: null, lv: 0, wrap: null };
-        ev(s, 'sell', { i, t });
-      }
+    const { sales, paid, left, bust } = quote(s, i, amt);
+    for (const { t } of sales) {
+      s.lots[t] = { owner: null, lv: 0, wrap: null };
+      ev(s, 'sell', { i, t });
     }
-    const paid = Math.min(p.cash, amt);
-    p.cash -= paid;
+    p.cash = left;
     if (to != null) s.players[to].cash += paid;
     ev(s, 'pay', { i, to, amt: paid, why, broke: paid < amt });
-    if (paid < amt && MODES[s.mode].bust) s.bust ??= i;
+    if (bust) s.bust ??= i;
     return paid;
   }
   function rage(s, i) {
@@ -624,6 +633,9 @@
       const from = p.pos;
       if (from === FORK && way == null && s.asleep) way = rand(s, 2);
       if (from === FORK && way == null && !s.back) { s.ask = { i: p.i, k: 'way', left, to: [0, 1].map(w => end(from, left, w)) }; return false; }
+      // 已經踏進又走出的地才算路過。遙控指定落點、倒退和夢遊不送補買。
+      if (s.mode === 'quick' && s.round <= 3 && !s.offered.includes(p.i) && !s.asleep && !s.back && s.dice.length &&
+          s.moved && s.firstPlot == null && kind(from) === 'lot' && s.lots[from].owner == null && !mine(s, p.i).length) s.firstPlot = from;
       p.pos = s.back ? prev(from) : next(from, way);
       ev(s, 'step', { i: p.i, t: p.pos }); s.moved++;
       const l = s.lots[p.pos];
@@ -1172,7 +1184,7 @@
   const peel = (s, i) => { for (const l of s.lots) if (l.wrap?.by === i && --l.wrap.left <= 0) l.wrap = null; };
   function begin(s) {
     const p = cur(s);
-    Object.assign(s, { played: false, rolled: false, ram: false, crush: false, asleep: false, spill: false, again: false, parade: false, back: false, woe: false, moved: 0, built: false, bite: {}, extra: 0, dice: [] });
+    Object.assign(s, { played: false, rolled: false, ram: false, crush: false, asleep: false, spill: false, again: false, parade: false, back: false, woe: false, moved: 0, firstPlot: null, built: false, bite: {}, extra: 0, dice: [] });
     p.bloom = false;
     if (p.dress && p.dress.left-- <= 0) p.dress = null;
     if (p.hair && p.hair.left-- <= 0) p.hair = null;
@@ -1215,6 +1227,14 @@
     if (done(s)) return;
     if (s.again && !cur(s).stay) { s.again = false; return ask(s); }
     if (!s.woe && is(cur(s), 'poor') && !cur(s).stay) { s.woe = true; haunt(s, cur(s)); if (done(s)) return; }
+    // 落點和事件都結算後才問一次，不取代原本的停格互動。
+    const p = cur(s), t = s.firstPlot;
+    if (t != null && !s.offered.includes(p.i) && !p.stay && !s.built && !s.asleep && s.ask.k !== 'lot' &&
+        s.lots[t].owner == null && !mine(s, p.i).length && p.cash >= cost(t, 0)) {
+      s.offered.push(p.i);
+      s.ask = { i: p.i, k: 'lot', t, fee: cost(t, 0), lv: 0, passed: true };
+      return;
+    }
     note(s, cur(s)); track(s);   // 每個人走完，窮神都重看一次要追誰
     if (++s.turn === s.players.length) {
       s.turn = 0;
@@ -1273,7 +1293,7 @@
 
   // 開新的一局，先讓房主（第一位）挑玩法
   function open(chars, seed) {
-    const s = { v: 13, mode: 'quick', bust: null, gifts: [], gods: [], hunt: null, due: COMES, folk: [], rng: seed >>> 0, round: 1, turn: 0, forms: [], why: null, drops: Array(N).fill(null), stamp: null, hot: null, told: [], duel: null, play: null, events: [],
+    const s = { v: 13, offered: [], mode: 'quick', bust: null, gifts: [], gods: [], hunt: null, due: COMES, folk: [], rng: seed >>> 0, round: 1, turn: 0, forms: [], why: null, drops: Array(N).fill(null), stamp: null, hot: null, told: [], duel: null, play: null, events: [],
       lots: T.map(() => ({ owner: null, lv: 0, wrap: null })), roam: [],
       players: chars.map((c, i) => ({ i, c, cash: CASH, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, god: null, bomb: null, seal: null, stay: null, ride: null, boost: 0, flip: false, dream: 0, pal: null, dress: null, alias: null, hair: null, poop: false, ink: null, lag: 9, spree: 0, vice: null })) };
     s.pod = {}; s.bag = [];   // 搭檔裝在球裡，踩到才知道是誰。每局重新排順序，看顏色猜不到
@@ -1620,5 +1640,5 @@
   }
 
   Q.Party = { MODES, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
-    art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, linked, total, rank, mine, best, worth };
+    art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
 })(window.Q);

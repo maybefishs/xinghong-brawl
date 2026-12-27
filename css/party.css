@@ -1131,3 +1131,38 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-vol input{flex:1;min-width:0;accent-color:var(--red)}
 .pt-wait{font-size:20px;line-height:28px;text-align:center}
 .pt-end .pt-wait{width:max-content;margin:0 auto 8px;padding:4px 16px;border-radius:16px;background:var(--deep)}
+
+/* 地主座號跟上方名牌對照。地圖遠景仍只顯示地名。 */
+.pt-day>span{position:absolute;top:100%;left:50%;translate:-50% 0;white-space:nowrap;padding:0 8px;background:#123c37;color:#fff5bf;font-size:12px;line-height:16px;border-radius:8px}
+.pt-plate:not(.on,.active,.aim,.up,.down){filter:saturate(.64)}
+.pt-land img:not(.field){opacity:.84}
+.pt-stand.aim .pt-build{filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 16px #ffb717)}
+.pt-chip>b{display:inline-grid;place-items:center;color:var(--player);background:#fff;border-radius:50%;width:24px;height:24px;margin:0 4px 0 -4px;text-shadow:none;font-size:16px}
+.pt-chip.danger{background:#951d19;color:#fff;box-shadow:0 0 0 4px #ffce46,0 4px 8px #0006}
+.pt-chip.aim{box-shadow:0 0 0 8px #ffce46}
+.pt-chip:after{position:absolute;content:"";left:50%;translate:-50% 0;top:100%;margin-top:4px;height:8px;width:16px;background:#ffe7a0;border-radius:4px;box-shadow:0 0 0 4px var(--player)}
+.pt-chip.lv2:after{width:32px}
+.pt-chip.lv3:after{width:48px;background:#ffda30;box-shadow:0 0 0 4px var(--player),0 0 16px 8px #ffda3099}
+.pt-modes button:first-child{position:relative;background:#fff3bc;box-shadow:inset 0 0 0 4px #e79720,0 4px 0 #984914}
+.pt-modes i{position:absolute;left:8px;top:8px;border-radius:8px;padding:0 8px;font:inherit;font-size:12px;line-height:24px;background:#9b2016;color:#fff}
+.pt-cut.chance .pt-news{background:#fff3c7;box-shadow:0 0 0 4px #ffcf49,0 16px 24px #0008}
+.pt-cut.chance header{background:#ffcd50;color:#572804;border-bottom:4px dashed #b96b1c}
+.pt-cut.fate .pt-news{background:#fff5eb;box-shadow:0 0 0 4px #9760c9,0 16px 24px #0008}
+.pt-cut.fate .pt-words strong{color:#612e8b}
+.pt-cut.on.draw .pt-news{animation:pt-reveal .48s ease-out both}
+.pt-ticket,.pt-lots{position:absolute;inset:0;margin:auto;animation:pt-draw .4s ease-in both}
+.pt-ticket{display:grid;place-items:center;width:256px;height:160px;background:repeating-linear-gradient(135deg,#ffe89a 0 8px,#ffd665 8px 16px);border-radius:16px;outline:4px dashed #99480e;outline-offset:-12px;color:#77350e;font-size:32px;letter-spacing:.2em;text-shadow:none}
+.pt-lots{width:112px;height:160px;display:flex;justify-content:center;gap:8px}
+.pt-lots:after{content:"";position:absolute;inset:40% 0 0;border-radius:8px 8px 24px 24px;background:linear-gradient(90deg,#65192c,#da4036,#731332);border-block:8px solid #ffd173;box-shadow:0 8px 16px #0006}
+.pt-lots i{background:#ffdd90;color:#8f2716;width:24px;border-radius:12px;text-align:center;padding-top:8px;font-style:normal;font-size:16px;line-height:24px;rotate:-12deg}
+.pt-lots i:nth-child(2){rotate:0deg;translate:0 -24px}
+.pt-lots i:last-child{rotate:12deg}
+@keyframes pt-reveal{0%,60%{opacity:0;transform:perspective(640px) rotateY(-88deg)}100%{opacity:1;transform:rotate(-3deg)}}
+@keyframes pt-draw{0%{transform:rotate(8deg) scale(.8)}40%{transform:rotate(-8deg)}72%{opacity:1;transform:rotate(4deg)}100%{opacity:0;transform:perspective(640px) rotateY(88deg)}}
+.pt-history{width:min(100%,480px);padding:16px;margin:16px 0 0;border-radius:16px;background:#45152dd9;color:#fff5cf;font-size:16px;line-height:24px;text-align:center}
+.pt-history b,.pt-history small{display:block}
+.pt-history small{font-size:12px;line-height:16px}
+@media(prefers-reduced-motion:reduce){.pt-podium>div:first-child .pt-doll,.pt-cut.on .pt-news{animation:none}}
+.pt-risk{max-height:24dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.pt-chip.aim{background:#fff2b3;color:#63240b;text-shadow:none}
+@media(min-width:1320px){.pt-game:not(.many) .pt-plate strong:before{content:"資產 ";font-size:12px}}

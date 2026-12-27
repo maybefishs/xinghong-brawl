@@ -14,12 +14,12 @@
   const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '抽卡', kind: 'card' };
   const MAIN = [
     { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, spot('arena', '分手擂臺', 'arena', 'N'), spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'yuanlin', 1, 'xihu_market', 'N'),
-    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'yuanlin', 0, 'luocuo_church', 'N'), card, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
+    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'yuanlin', 0, 'luocuo_church', 'N'), chance, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'D'),
   ];
   // 北圈：台1線上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
   const NORTH = [
     fate, lot('dacun', '大村', 'bagua', 0, 'tra_dacun', 'W'), lot('huatan', '花壇', 'bagua', 0, 'jasmine_hall', 'W'), lot('fenyuan', '芬園', 'bagua', 0, 'baozang_temple', 'E'),
-    spot('buddha', '八卦山大佛', 'buddha', 'E'), spot('hospital', '彰基', 'cch_hospital', 'E'), lot('changhua', '彰化市', 'bagua', 2, 'confucius_temple', 'N'), chance,
+    spot('buddha', '八卦山大佛', 'buddha', 'E'), spot('hospital', '彰基', 'cch_hospital', 'E'), lot('changhua', '彰化市', 'bagua', 2, 'confucius_temple', 'N'), card,
     spot('depot', '扇形車庫', 'roundhouse', 'W'), card, spot('market', '精誠夜市', 'jingcheng_nightmarket', 'N'), lot('hemei', '和美', 'coast', 1, 'daodong', 'N'), lot('shengang', '伸港', 'coast', 0, 'fiddler_crab_shore', 'N'),
     lot('xianxi', '線西', 'coast', 0, 'clam_barracks', 'W'), fate, spot('glass', '玻璃館', 'glass_museum', 'W'), card, spot('mazu', '鹿港天后宮', 'lukang-mazu', 'W'),
     lot('lukang', '鹿港', 'lukang', 2, 'lukang-street', 'W'), lot('fuxing', '福興', 'lukang', 0, 'fuxing_granary', 'W'), chance, lot('xiushui', '秀水', 'lukang', 0, 'yiyuan_mansion', 'E'),
