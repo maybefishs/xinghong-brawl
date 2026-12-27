@@ -1015,7 +1015,47 @@ test('選角大廳的麥克風：進房才下載，離開房間先關，換畫�
   assert.match(main,/function leaveRoom\(\)[^\n]*\n\s*Q\.LobbyTalk\?\.stop/); assert.match(main,/screen === 'lobby'\) \{[^\n]*Q\.LobbyTalk\?\.\(\)/);
   assert.equal(main.match(/\(Q\.rich \|\| Q\.LobbyTalk\)\?\.hear/g).length,2,'房主和其他人都要收得到');
   assert.match(main,/code: room\?\.code/); assert.match(talk,/const table = H\.code/);
-  assert.match(talk,/if \(my !== turn\) \{ stream/,'問權限時離開了，答應也不能開'); assert.match(talk,/mic && !H\.once/); assert.match(talk,/once: room\.game !== 'rich'/,'其他遊戲打完回大廳，沒按就不能自己開');
+  assert.match(talk,/mic && !H\.once/); assert.match(talk,/once: room\.game !== 'rich'/,'其他遊戲打完回大廳，沒按就不能自己開');
+});
+test('語音中斷：來電、凍結、拔掉都會自己接回來；自己關掉、離開、不給權限的絕對不會自己打開',async()=>{
+  const code=require('node:fs').readFileSync(__dirname+'/../js/richman/party-talk.js','utf8'), rest=async()=>{for(let k=0;k<12;k++)await null;};
+  // 假的瀏覽器：時鐘自己撥，麥克風給不給、有沒有聲音自己決定
+  function table(){
+    let now=1e6; const jobs=[],asks=[],pcs=[],acs=[],sent=[],doc={},any=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.iterator?function*(){for(let i=0;i<3;i++)yield any();}:k===Symbol.toPrimitive?()=>'':any(),set:()=>true,apply:()=>any()});
+    const B={mode:'ok',asks,pcs,sent,mics:()=>asks.filter(x=>x.track?.readyState==='live').length};
+    class AC{constructor(){this.state='running';this.currentTime=0;this.destination={};this.sampleRate=48000;acs.push(this);}resume(){return Promise.resolve();}close(){this.state='closed';}createMediaStreamSource(){return{connect(){},disconnect(){}};}createScriptProcessor(){return this.tap={connect(){}};}createGain(){return{gain:{},connect:x=>x};}createDynamicsCompressor(){return{threshold:{},ratio:{},attack:{},knee:{},connect:x=>x};}}
+    class PC{constructor(){this.connectionState='new';pcs.push(this);}addTrack(){}createOffer(){return Promise.resolve({type:'offer',sdp:'o'});}setLocalDescription(d){this.localDescription=d;return Promise.resolve();}close(){this.connectionState='closed';}to(x){this.connectionState=x;this.onconnectionstatechange();}}
+    const win={Q:{net:{sendTo:(j,m)=>sent.push({...m,j})}},AudioContext:AC,RTCPeerConnection:PC,Audio:function(){return any();},document:{hidden:false,createElement:any,querySelector:any,addEventListener:(k,f)=>{doc[k]=f;},removeEventListener(){}},
+      navigator:{mediaDevices:{getUserMedia:()=>{const ask={};asks.push(ask);if(B.mode==='wait')return new Promise(r=>{ask.yes=()=>r(give(ask));});return B.mode==='ok'?Promise.resolve(give(ask)):Promise.reject(Object.assign(Error(),{name:B.mode}));}}},
+      addEventListener:(k,f)=>{doc[k]=f;},removeEventListener(){},matchMedia:()=>({matches:false}),setInterval:f=>{jobs.push({f,every:2000,at:now+2000});return 1;},clearInterval(){},setTimeout:(f,ms)=>{jobs.push({f,at:now+(ms||0)});},clearTimeout(){},Date:{now:()=>now},btoa,atob};
+    const give=ask=>{const t=ask.track={readyState:'live',muted:false,stop(){t.readyState='ended';}};return{getTracks:()=>[t],getAudioTracks:()=>[t]};};
+    win.window=win; require('node:vm').runInNewContext(code,win);
+    const H={me:0,host:true,online:true,lobby:true,once:true,code:'1234',seats:[{n:'1'},{n:'1'},{n:'1'}]}, talk=win.Q.RichTalk(H,{note:x=>{B.said=x;},changed(){},bubble(){},img:()=>'',name:()=>'',color:()=>''});
+    // 過幾秒；sound：這段時間麥克風收到什麼（null＝整條線停住，連資料都沒有）
+    B.pass=async(sec,sound=.3)=>{for(let k=0;k<sec*10;k++){now+=100;for(const a of acs)if(a.state==='running')a.currentTime+=.1;const a=acs.findLast(x=>x.tap?.onaudioprocess);if(a&&sound!=null)a.tap.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(128).fill(sound)}});for(const j of [...jobs])if(j.at<=now){if(j.every)j.at=now+j.every;else jobs.splice(jobs.indexOf(j),1);j.f();}await rest();}};
+    B.freeze=sec=>{now+=sec*1000;}; B.see=()=>doc.visibilitychange(); B.tap=()=>doc.click(); B.now=()=>asks.at(-1).track; B.talk=talk; B.H=H; B.win=win; B.on=()=>talk.state(0);
+    return B;
+  }
+  const open=async()=>{const B=table();B.talk.flip();await rest();await B.pass(5);assert.equal(B.asks.length,1);assert.equal(B.pcs.length,2,'對另外兩個人各一條');for(const p of B.pcs)p.to('connected');return B;};
+  let B=await open();await B.pass(60);assert.equal(B.asks.length,1,'好好的不可以一直重拿');assert.equal(B.pcs.length,2);
+  for(const [why,hurt,sound] of [['一片安靜',()=>{},0],['被整個關掉',b=>{b.now().readyState='ended';b.now().onended();},null],['資料停住',()=>{},null]]){
+    B=await open();hurt(B);await B.pass(8,sound);assert(B.asks.length>1,why+'：要重拿麥克風');assert.equal(B.mics(),1,why+'：舊的要放掉');
+    await B.pass(3);assert.equal(B.pcs.length,4,why+'：有聲音了就對每個人重接');assert.equal(B.on(),'live',why);
+  }
+  B=await open();B.mode='NotReadableError';B.now().muted=true;B.now().onmute();await B.pass(200,null);
+  assert.equal(B.on(),'','通話中要老實說沒開');assert.equal(B.sent.findLast(m=>m.m!=null).m,0);assert(B.asks.length<25,'不可以一直問 '+B.asks.length);
+  B.mode='ok';B.see();await rest();await B.pass(3);assert.equal(B.on(),'live','掛掉電話就接回來');assert.match(B.said,/接回來了/);
+  B=await open();B.freeze(40);B.see();await rest();assert.equal(B.asks.length,2,'凍結回來要重拿');assert.equal(B.sent.filter(m=>m.hi===1&&m.j===1).length,2,'也請大家對我重接');
+  B=await open();B.pcs[0].to('failed');await B.pass(6);assert.equal(B.pcs.length,3,'直連失敗要重接');
+  B=await open();B.H.hear(1,{t:'tk',m:1});B.H.hear(1,{t:'tk',v:1});await B.pass(8);assert.equal(B.sent.filter(m=>m.hi===1&&m.j===1).length,2,'他在講話我卻沒聲音：請他重接');
+  B=table();B.talk.flip();await rest();for(let k=0;k<4;k++){await B.pass(2);await B.pass(1,0);}await B.pass(1);await B.pass(60,0);assert.equal(B.asks.length,1,'安靜時本來就全是 0 的麥克風不算壞');assert.equal(B.on(),'open');
+  B.freeze(40);B.see();for(let k=0;k<12;k++){await B.pass(5,0);B.tap();}assert.equal(B.asks.length,2,'切回來重拿一次就好，之後安靜又一直點畫面也不能一直重拿');assert.equal(B.on(),'open');const had=B.pcs.length;await B.pass(1);assert.equal(B.on(),'live');assert.equal(B.pcs.length,had+2,'一講話就對每個人重接');
+  B=table();B.talk.flip();await rest();for(let k=0;k<24;k++){await B.pass(5,0);B.tap();}assert(B.asks.length<9,'開了一直沒講話、手一直點，也不能一直重拿 '+B.asks.length);await B.pass(1);assert.equal(B.on(),'live');
+  // 絕對不會自己打開
+  B=await open();B.talk.flip();const n=B.asks.length;B.see();B.freeze(60);B.see();await B.pass(60);assert.equal(B.asks.length,n);assert.equal(B.mics(),0,'自己關掉的');
+  B=table();B.mode='wait';B.talk.flip();B.talk.stop();B.asks[0].yes();await rest();assert.equal(B.mics(),0,'問權限時離開了，答應也不能開');
+  B=await open();B.mode='wait';B.now().readyState='ended';B.now().onended();await B.pass(3,null);assert.equal(B.asks.length,2);B.talk.stop();B.asks[1].yes();await rest();await B.pass(30);assert.equal(B.mics(),0,'重拿到一半離開了');assert.equal(B.asks.length,2);
+  B=await open();B.mode='NotAllowedError';B.now().readyState='ended';B.now().onended();await B.pass(60,null);assert.equal(B.asks.length,3,'連兩次不准就不要再問');assert.equal(B.on(),'');assert.match(B.said,/權限/);
 });
 test('大富翁：畫面上的每條音量都有自己的線；代打一律不會替真人投降',()=>{
   const read=f=>require('fs').readFileSync(require('path').join(__dirname,'..',f),'utf8'), ui=read('js/richman/party-ui.js'), io=read('js/io.js'), keys=[...ui.matchAll(/\['(\w+)', '(音樂|音效|大家說話)'\]/g)].map(x=>x[1]);

@@ -44,7 +44,7 @@
     let tab = H.online ? 'table' : 'hall', unread = 0;
 
     // ===== 傳話 =====
-    const last = {}, rate = {}, seen = {};   // seen：上次聽到他的消息是什麼時候
+    const last = {}, rate = {}, seen = {}, since = {};   // seen：上次聽到他的消息是什麼時候；since：他從什麼時候開始講話
     function hear(from, m) {
       if (!H.host) return Number.isInteger(m.i) && m.i >= 0 && m.i < seats.length && m.i !== ME && take(m.i, clean(m));
       const x = clean(m); if (!x || !seats.includes(from)) return;
@@ -59,7 +59,7 @@
       if (!m) return;
       seen[i] = Date.now();
       if (m.s) return line(i, m.s);
-      if (m.hi) { mark(open, i, m.m); if (m.hi === 1) tell({ hi: 2, m: mic ? 1 : 0 }, i); if (mic) call(i); return; }
+      if (m.hi) { mark(open, i, m.m); if (m.hi === 1) tell({ hi: 2, m: talks() }, i); if (m.hi === 1 || !lines[i]?.up) call(i); return; }   // 他剛來、剛回來、或說他聽不到我：對他重接
       if (m.m != null) { mark(open, i, m.m); if (!m.m) { mark(live, i, 0); hang(i); } return; }
       if (m.v != null) return mark(live, i, m.v);
       if (m.d) return playBit(i, m.d);
@@ -69,9 +69,23 @@
       if (m.a) pc.setRemoteDescription({ type: 'answer', sdp: m.a }).then(() => flush(pc)).catch(() => {});
       else later(pc, () => pc.addIceCandidate(JSON.parse(m.c)).catch(() => {}));
     }
-    const mark = (set, i, on) => { if (set.has(i) !== !!on) { if (on) set.add(i); else set.delete(i); ui.changed(); if (i === ME) show(); if (set === live) W.Q.duck?.([...live].some(j => j !== ME)); } };   // 別人在講話，音樂、音效先讓開
-    // 開著麥克風的人每 10 秒報一次平安；25 秒沒消息就是斷線了，把他的麥克風標誌收掉
-    const beat = setInterval(() => { if (mic) tell({ m: 1 }); for (const i of [...open]) if (i !== ME && Date.now() - seen[i] > 25000) { mark(live, i, 0); mark(open, i, 0); hang(i); } }, 10000);
+    const mark = (set, i, on) => { if (set.has(i) !== !!on) { if (on) { set.add(i); since[i] = Date.now(); } else set.delete(i); ui.changed(); if (i === ME) show(); if (set === live) W.Q.duck?.([...live].some(j => j !== ME)); } };   // 別人在講話，音樂、音效先讓開
+    // 每兩秒巡一次：開著麥克風的人每 10 秒報平安，25 秒沒消息就把他的麥克風標誌收掉；順便看說的、聽的兩邊是不是都還活著
+    let past = Date.now(), told = Date.now(), away = false;
+    function tick() {
+      const now = Date.now(); if (now - past > 8000) away = true; past = now;   // 巡邏停了很久：畫面被凍結過（來電、鎖螢幕、切到別的 App）
+      if (away && !document.hidden) return back();
+      if (now - told > 10000) { told = now; if (talks()) tell({ m: 1 }); }
+      for (const i of [...open]) if (i !== ME && now - seen[i] > 25000) { mark(live, i, 0); mark(open, i, 0); if (ears[i]?.pc.connectionState !== 'connected') hang(i); }
+      check(); listen();
+    }
+    const beat = setInterval(tick, 2000);
+    // 回來了：說的重新拿麥克風，聽的請大家對我重接，等於每個人都關掉再開一次
+    function back() {
+      away = false; for (const i in seen) seen[i] = Date.now();
+      if (mic && Date.now() - mic.at > 15000) mic.cut = true;   // 剛拿到的不用再拿一次，有問題 check 看得出來
+      check(true); tell({ hi: 1, m: talks() });
+    }
     // 路徑比開場白早到就先等一下
     const later = (pc, job) => { if (pc.remoteDescription) { try { job(); } catch { /* 看不懂的路徑就算了 */ } } else (pc.jobs ||= []).push(job); };
     const flush = pc => { const jobs = pc.jobs || []; pc.jobs = []; for (const job of jobs) try { job(); } catch { /* 同上 */ } };
@@ -79,61 +93,110 @@
     // ===== 說 =====
     const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
     const lines = {};   // 我對每個人的直連
-    let mic = null, busy = false, serial = 0, turn = 0;
-    function call(j) {
-      if (!mic || !real[j]) return;
+    let mic = null, busy = false, serial = 0, turn = 0;   // mic 有東西＝他要開著；lost：開著但現在收不到聲音
+    const talks = () => mic && !mic.lost ? 1 : 0;
+    function call(j, n = 0) {   // n：連續第幾次沒接通
+      if (!mic || busy || mic.lost || mic.back || !real[j]) return;   // 麥克風正在重拿：拿到有聲音的，ready 會對每個人重接
       lines[j]?.pc?.close();
       const k = ++serial, one = lines[j] = { k, pc: null, up: false };   // up：直連通了，不用再切小段
       if (!window.RTCPeerConnection) return;
       const pc = one.pc = new RTCPeerConnection(ICE);
+      // 斷了、一直沒接通：過一下再接，越隔越久（最久一分鐘）；這段時間聲音走小段
+      const again = () => { if (one.over) return; one.over = true; one.up = false; pc.close(); setTimeout(() => { if (lines[j] === one) call(j, Math.min(n + 1, 4)); }, 4000 << n); };
       pc.onicecandidate = e => { if (e.candidate?.candidate) tell({ k, c: JSON.stringify(e.candidate) }, j); };
-      pc.onconnectionstatechange = () => { one.up = pc.connectionState === 'connected'; if (pc.connectionState === 'failed') pc.close(); };
+      pc.onconnectionstatechange = () => { one.up = pc.connectionState === 'connected'; if (one.up) n = 0; if (pc.connectionState === 'failed') again(); };
+      setTimeout(() => { if (lines[j] === one && ['new', 'connecting'].includes(pc.connectionState)) again(); }, 20000);
       for (const x of mic.stream.getAudioTracks()) pc.addTrack(x, mic.stream);
       pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => tell({ k, o: pc.localDescription.sdp }, j)).catch(() => {});
     }
-    async function start(back) {   // back：剛剛就開著，斷線接回來或再來一局
-      if (mic || busy) return;
-      const dev = navigator.mediaDevices || W.navigator.mediaDevices;
-      if (!dev?.getUserMedia) return note('這個瀏覽器不能用麥克風。用 Chrome 或 Safari 開遊戲就可以；現在還是聽得到別人說話');
-      busy = true; show(); const my = ++turn;
-      const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); ac.resume?.();   // 要在手指點下去的當下開
+    const dev = () => navigator.mediaDevices || W.navigator.mediaDevices, room = () => new (window.AudioContext || window.webkitAudioContext)();
+    // 拿一次麥克風，接上「有沒有在講話」和「切小段」。max：最多等多久（重拿的時候系統可能一直不回話）
+    async function grab(ac, max) {
+      let stream = null;
       try {
-        const stream = await dev.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (my !== turn) { stream.getTracks().forEach(x => x.stop()); ac.close(); busy = false; return; }   // 還在問權限就離開了：答應了也不開
-        const src = ac.createMediaStreamSource(stream), tap = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain();   // ponytail: ScriptProcessor 舊但每家瀏覽器都有，要更省電再換 AudioWorklet
-        let tail = 0, bits = [];
-        mic = { stream, ac, talking: false }; mute.gain.value = 0;
+        let late = false; const got = dev().getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        got.then(x => { if (late) x.getTracks().forEach(t => t.stop()); }, () => {});
+        stream = await (max ? Promise.race([got, new Promise((_, no) => setTimeout(() => { late = true; no(Error('等太久')); }, max))]) : got);
+        const src = ac.createMediaStreamSource(stream), tap = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain(), track = stream.getAudioTracks()[0], t0 = Date.now();   // ponytail: ScriptProcessor 舊但每家瀏覽器都有，要更省電再換 AudioWorklet
+        // at 什麼時候拿到　beat 上次有資料進來　loud 上次不是全 0　heard 有過聲音　cut 被系統打斷過　n 連續重拿第幾次　back 重拿的、還沒確定有聲音
+        const one = { stream, ac, src, tap, track, at: t0, beat: t0, loud: t0, heard: false, cut: false, n: 0, lost: false, back: false, talking: false };
+        let tail = 0, bits = []; mute.gain.value = 0;
         tap.onaudioprocess = e => {
-          const a = e.inputBuffer.getChannelData(0); tail = loud(a) > .012 ? 10 : Math.max(0, tail - 1);   // 講完再留半秒，字尾不會被切掉
-          if (mic && mic.talking !== tail > 0) { mic.talking = tail > 0; mark(live, ME, mic.talking); tell({ v: mic.talking ? 1 : 0 }); }
+          if (mic !== one) return;
+          const a = e.inputBuffer.getChannelData(0), v = loud(a); one.beat = Date.now(); if (v) { if (one.heard && one.beat - one.loud > 300) gaps++; one.loud = one.beat; one.heard = true; if (one.back) ready(one); }
+          tail = v > .012 ? 10 : Math.max(0, tail - 1);   // 講完再留半秒，字尾不會被切掉
+          if (one.talking !== tail > 0) { one.talking = tail > 0; mark(live, ME, one.talking); tell({ v: one.talking ? 1 : 0 }); }
           const to = Object.keys(lines).filter(j => !lines[j].up).map(Number);
           if (tail && to.length) bits.push(...shrink(a, ac.sampleRate)); else if (!tail) bits.length = 0;
           if (bits.length >= RATE / 6) tell({ d: pack(bits.splice(0)) }, to);
         };
         src.connect(tap); tap.connect(mute); mute.connect(ac.destination);
-        stream.getAudioTracks()[0].onended = () => { stop(); note('麥克風被系統關掉了，再按一次就能繼續說'); };   // 來電、拔耳機
-        mark(open, ME, 1); tell({ m: 1 }); real.forEach((yes, j) => { if (yes) call(j); });
-        note(back ? '麥克風繼續開著，全桌都聽得到你說話' : '麥克風開了，全桌都聽得到你說話');
-      } catch (e) {
-        ac.close(); note(e?.name === 'NotFoundError' ? '找不到麥克風' : '沒有拿到麥克風的權限。請在瀏覽器的網站設定打開麥克風，再按一次；LINE 裡面不能用的話，改用 Chrome 或 Safari');
-      }
-      busy = false; show();
+        const hit = () => { if (Date.now() - one.at > 3000) one.cut = true; };   // 剛打開那一下手機自己會抖一下，不算被打斷（不然會一直重拿）
+        track.onended = () => check(); track.onmute = () => { hit(); check(); }; track.onunmute = () => { hit(); check(true); };
+        ac.onstatechange = () => { if (ac.state !== 'running') hit(); else if (one.cut) check(true); };
+        return one;
+      } catch (e) { stream?.getTracks().forEach(t => t.stop()); ac.close(); throw e; }
+    }
+    function shut(one) {
+      one.track.onended = one.track.onmute = one.track.onunmute = one.ac.onstatechange = one.tap.onaudioprocess = null;
+      one.stream.getTracks().forEach(x => x.stop()); if (one.ac.state !== 'closed') one.ac.close();
+    }
+    const DENY = '沒有拿到麥克風的權限。請在瀏覽器的網站設定打開麥克風，再按一次；LINE 裡面不能用的話，改用 Chrome 或 Safari';
+    async function start(back) {   // back：剛剛就開著，斷線接回來或再來一局
+      if (mic || busy) return;
+      if (!dev()?.getUserMedia) return note('這個瀏覽器不能用麥克風。用 Chrome 或 Safari 開遊戲就可以；現在還是聽得到別人說話');
+      busy = true; show(); const my = ++turn, ac = room(); ac.resume?.();   // 要在手指點下去的當下開
+      let one = null, why = ''; try { one = await grab(ac); } catch (e) { why = e?.name || '?'; }
+      if (my !== turn) { if (one) shut(one); return; }   // 還在問權限就離開了：答應了也不開
+      busy = false;
+      if (one) { mic = one; mark(open, ME, 1); tell({ m: 1 }); real.forEach((_, j) => call(j)); }
+      note(!one ? why === 'NotFoundError' ? '找不到麥克風' : DENY : back ? '麥克風繼續開著，全桌都聽得到你說話' : '麥克風開了，全桌都聽得到你說話');
+      show();
+    }
+    // 麥克風還活著嗎？來電、切到別的 App、鎖螢幕、拔耳機之後，手機常常留一條沒聲音的線：圖示亮著、不報錯，但全桌聽不到。發現了就重拿，不用自己關掉再開
+    // hand：系統剛放開、畫面剛回來、手指剛碰，馬上試；沒有的話越試越久：被系統拿走的最久 10 秒一次（掛掉電話要快點接回來），只是沒聲音的最久 30 秒一次；二十次還不行就等下一個 hand
+    let gaps = 0;   // 有的麥克風降噪很強，沒人講話時本來就全是 0：講話中間斷斷續續出現過三次，以後就不拿安靜當故障
+    function check(hand) {
+      const one = mic, now = Date.now(); if (!one || busy) return;
+      if (!['running', 'closed'].includes(one.ac.state)) one.ac.resume?.()?.catch?.(() => {});
+      const dead = one.track.readyState === 'ended' || one.track.muted || one.cut || now - one.beat > 3000, flat = gaps < 3 && now - one.loud > 5000;
+      if (!dead && !flat) { if (now - one.at > 20000) one.n = 0; return; }
+      if (one.n && !one.lost) lose(one);
+      if (document.hidden || !hand && one.n > 19 || now - one.at < Math.min(dead ? 10000 : 30000, (hand ? 1500 : 2000) << one.n)) return;
+      renew();
+    }
+    function lose(one) {   // 重拿一次還是沒聲音：老實說，別讓大家以為他開著
+      one.lost = true; one.talking = false; mark(live, ME, 0); mark(open, ME, 0); tell({ m: 0 }); show();
+      note('麥克風現在沒有聲音，說句話試試。如果正在通話，掛掉後會自動接回來');
+    }
+    async function renew() {
+      const old = mic, my = turn, n = old.n + 1; busy = true;
+      if (old.talking) { mark(live, ME, 0); tell({ v: 0 }); } shut(old);
+      let one = null, no = false; try { const ac = room(); ac.resume?.(); one = await grab(ac, 20000); } catch (e) { no = e?.name === 'NotAllowedError'; /* 其他的多半是還在通話，等一下再試 */ }
+      if (my !== turn) { if (one) shut(one); return; }   // 等的時候自己關掉了
+      if (no && old.no) { stop(); return note(DENY); }   // 連兩次都說不准：不要一直跳出來問
+      busy = false; if (one) { mic = one; one.back = true; one.lost = old.lost; } else { old.at = Date.now(); old.talking = false; old.no = no; }
+      mic.n = Math.min(n, 20); show();
+    }
+    function ready(one) {   // 重拿的麥克風真的有聲音了：對每個人重新接線
+      one.back = false; if (one.lost) { one.lost = false; note('麥克風接回來了，全桌都聽得到你說話'); }
+      mark(open, ME, 1); tell({ m: 1 }); real.forEach((_, j) => call(j)); show();
     }
     function stop() {
-      turn++; if (!mic) return;
-      const { stream, ac } = mic; mic = null;
-      stream.getTracks().forEach(x => { x.onended = null; x.stop(); }); ac.close();
+      turn++; const was = busy, one = mic; busy = false; mic = null; if (!one) { if (was) show(); return; }
+      shut(one);
       for (const j in lines) { lines[j].pc?.close(); delete lines[j]; }
       open.delete(ME); live.delete(ME); tell({ m: 0 }); ui.changed(); show();
     }
 
     // ===== 聽 =====
-    const ears = {}, queue = {};   // 別人對我的直連；切成小段的聲音排到什麼時候
+    const ears = {}, mouths = {}, queue = {};   // 別人對我的直連；每個人固定一個 <audio>（手機只准手指碰過的那個出聲，不能一直換新的）；切成小段的聲音排到什麼時候
+    const got = {}, asked = {};   // 上次真的收到他的聲音；上次請他重接
     // 大家說話的音量自己一條線（跟音樂、音效分開）：50 是原音的兩倍，100 是四倍（手機的麥克風收進來都偏小聲），後面的壓縮器把大聲的壓住：小聲的人聽得清楚，大聲的人不會爆音。
     // 直連的聲音平常由 <audio> 出聲；要放大，或手機不准網頁改 <audio> 的音量（iPhone），才改走這條線
-    let out = null, knob = null;
+    let out = null, knob = null, held = false, clock = -1, clockAt = 0, stuck = 0;   // held：喇叭被來電搶走
     const speaker = () => {
-      if (!out) { out = new (window.AudioContext || window.webkitAudioContext)(); knob = out.createGain(); const cap = out.createDynamicsCompressor(), post = out.createGain(); for (const [k, v] of Object.entries({ threshold: -12, ratio: 20, attack: 0, knee: 12 })) cap[k].value = v; post.gain.value = 1.2; knob.connect(cap).connect(post).connect(out.destination); out.onstatechange = tune; tune(); }
+      if (!out) { out = new (window.AudioContext || window.webkitAudioContext)(); knob = out.createGain(); const cap = out.createDynamicsCompressor(), post = out.createGain(); for (const [k, v] of Object.entries({ threshold: -12, ratio: 20, attack: 0, knee: 12 })) cap[k].value = v; post.gain.value = 1.2; knob.connect(cap).connect(post).connect(out.destination); out.onstatechange = () => { if (out.state === 'interrupted') held = true; else if (held) { held = false; away = true; } tune(); }; tune(); }
       return out;
     };
     function tune() {
@@ -145,10 +208,31 @@
       }
     }
     function hang(i) { const x = ears[i]; if (!x) return; x.pc.close(); x.src?.disconnect(); x.el.srcObject = null; delete ears[i]; }
+    const plug = x => { try { x.src = speaker().createMediaStreamSource(x.el.srcObject); } catch { x.src = null; /* 接不上就聽 <audio> 的 */ } tune(); };
+    // 換一條新的喇叭線：來電之後，舊的有時候叫不醒，或看起來在跑卻停住了
+    function fresh() {
+      const old = out; out = null; old.onstatechange = null; old.close(); stuck = 0; clock = -1;
+      for (const i in ears) ears[i].src = null; for (const i in queue) delete queue[i];
+      speaker(); for (const i in ears) if (ears[i].el.srcObject) plug(ears[i]);
+    }
+    const play = () => { for (const i in ears) { const { el } = ears[i]; if (el.paused && el.srcObject) el.play().catch(() => {}); } };   // 有的手機要等手指碰一下才准出聲，見 wake
+    // 聽的這邊還活著嗎？
+    async function listen() {
+      const now = Date.now(); play();
+      if (out && out.state !== 'running') out.resume?.()?.catch?.(() => {});
+      else if (out && now - clockAt > 1500) { if (out.currentTime === clock) fresh(); clock = out.currentTime; clockAt = now; }
+      for (const i in ears) {
+        const x = ears[i]; if (x.pc.connectionState === 'failed') { hang(i); continue; }
+        let n = 0; try { (await x.pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp') n += r.packetsReceived || 0; }); } catch { continue; }
+        if (n > (x.n || 0)) got[i] = Date.now(); x.n = n;
+      }
+      // 他說他正在講話，我卻五秒沒收到半點聲音：跟他打招呼，他就會對我重接
+      for (const i of live) if (i !== ME && now - Math.max(got[i] || 0, since[i]) > 5000 && now - (asked[i] || 0) > 10000) { asked[i] = now; tell({ hi: 1, m: talks() }, i); }
+    }
     async function answer(i, { k, o }) {
       hang(i); if (!window.RTCPeerConnection) return;
-      const pc = new RTCPeerConnection(ICE), el = new Audio(), ear = ears[i] = { k, pc, el, src: null }; el.setAttribute('playsinline', '');
-      pc.ontrack = e => { el.srcObject = e.streams[0]; try { ear.src = speaker().createMediaStreamSource(e.streams[0]); } catch { /* 接不上就聽 <audio> 的 */ } tune(); el.play().catch(() => {}); };   // 有的手機要等手指碰一下才准出聲，見 wake
+      const pc = new RTCPeerConnection(ICE), el = mouths[i] ||= new Audio(), ear = ears[i] = { k, pc, el, src: null }; el.setAttribute('playsinline', '');
+      pc.ontrack = e => { if (ears[i] !== ear) return; el.srcObject = e.streams[0]; plug(ear); play(); };
       pc.onicecandidate = e => { if (e.candidate?.candidate) tell({ k, b: 1, c: JSON.stringify(e.candidate) }, i); };
       try { await pc.setRemoteDescription({ type: 'offer', sdp: o }); flush(pc); await pc.setLocalDescription(await pc.createAnswer()); tell({ k, a: pc.localDescription.sdp }, i); } catch { /* 接不起來就聽小段的 */ }
     }
@@ -160,9 +244,14 @@
       for (let k = 0; k < u8.length; k++) ch[k] = stretch(u8[k]);
       if (!(queue[i] > now)) queue[i] = now + .16;   // 先存一點點，網路抖一下才不會斷
       if (queue[i] > now + 1) return;   // 塞車了：丟掉舊的，不要越拖越久
-      src.buffer = buf; src.connect(knob); src.start(queue[i]); queue[i] += buf.duration;
+      src.buffer = buf; src.connect(knob); src.start(queue[i]); queue[i] += buf.duration; got[i] = Date.now();
     }
-    const wake = () => { if (mic && mic.ac.state !== 'running') mic.ac.resume(); if (out && out.state !== 'running') out.resume(); else if (H.online) speaker(); for (const i in ears) if (ears[i].el.paused && ears[i].el.srcObject) ears[i].el.play().catch(() => {}); };
+    const wake = () => {   // 手指碰到畫面：手機只在這時候准我們叫醒聲音
+      if (!out) { if (H.online) speaker(); } else if (out.state === 'running') stuck = 0;
+      else { if (stuck && Date.now() - stuck > 1500) fresh(); stuck ||= Date.now(); out.resume?.()?.catch?.(() => {}); }
+      play(); check(true);
+    };
+    const seeing = () => { if (!document.hidden) { wake(); tick(); } };
 
     // ===== 畫面 =====
     // 選角大廳只用聲音，按鈕是它自己的（最下面的 LobbyTalk），這一塊就不放上畫面
@@ -194,7 +283,7 @@
       for (const b of box.querySelectorAll('[data-talk=chat]')) b.setAttribute('aria-expanded', !panel.hidden);
       for (const k of ['table', 'hall']) $('[data-talk=' + k + ']')?.classList.toggle('on', tab === k);
       const m = $('[data-talk=mic]');
-      if (m) { $('.pt-talk-keys button').className = mic ? live.has(ME) ? 'on live' : 'on' : ''; m.innerHTML = ui.img(mic ? 'mic' : 'mic-off') + '<b>' + (mic ? '說話中' : '麥克風') + '</b>'; m.className = mic ? 'on' : busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
+      if (m) { $('.pt-talk-keys button').className = talks() ? live.has(ME) ? 'on live' : 'on' : ''; m.innerHTML = ui.img(talks() ? 'mic' : 'mic-off') + '<b>' + (talks() ? '說話中' : mic ? '接回中' : '麥克風') + '</b>'; m.className = talks() ? 'on' : mic || busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
       if (H.lobby) ui.changed();
       const named = table || W.Q?.store?.get('qsj.nick');
       input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';
@@ -219,22 +308,23 @@
     if (HALL) { const eye = new MutationObserver(() => { if (!panel.hidden) { copy(); show(); } }); eye.observe(HALL, { childList: true }); addEventListener('pagehide', () => eye.disconnect()); }
     // 有人上線下線：開著聊天室就跟著更新。大廳的人數也是同一份
     const offStat = W.Q?.chat?.onStat?.(() => { if (!panel.hidden) show(); });
-    addEventListener('pointerdown', wake, true);
+    const TOUCH = ['pointerdown', 'touchend', 'click', 'keydown'];   // iPhone 的 pointerdown 不算「手指碰過」，touchend 和 click 才算
+    for (const k of TOUCH) addEventListener(k, wake, true); document.addEventListener('visibilitychange', seeing);
     // 選角進遊戲、斷線接回來、再來一局會換一個新畫面：30 秒內還是同一間房，麥克風就接著開。自己按離開會先關掉（party-ui.js、main.js 的 leaveRoom），不會接
     const table = H.code, was = W.Q?.richMic;
-    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); removeEventListener('pointerdown', wake, true); removeEventListener('pagehide', close); }
+    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); for (const k of TOUCH) removeEventListener(k, wake, true); document.removeEventListener('visibilitychange', seeing); removeEventListener('pagehide', close); }
     addEventListener('pagehide', close);
     // 選角大廳會有人進出：走掉的人，那條線和標誌一起收掉
     function sit(list) { real.forEach((old, i) => { real[i] = !!list[i].n && i !== ME; if (old && !real[i]) { lines[i]?.pc?.close(); delete lines[i]; hang(i); mark(live, i, 0); mark(open, i, 0); } }); }
-    if (H.online) { H.hear = hear; H.hi = () => tell({ hi: 1, m: mic ? 1 : 0 }); tell({ hi: 1, m: 0 }); if (was) W.Q.richMic = null; if (was?.table === table && Date.now() - was.at < 30000) start(true); }
+    if (H.online) { H.hear = hear; H.hi = () => { check(true); tell({ hi: 1, m: talks() }); }; tell({ hi: 1, m: 0 }); if (was) W.Q.richMic = null; if (was?.table === table && Date.now() - was.at < 30000) start(true); }
     show();
-    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', busy: () => busy, note, stop, close, sit, flip, tune, lines, ears };
+    return { state: i => live.has(i) ? 'live' : open.has(i) ? 'open' : '', busy: () => busy && !mic, lost: () => !!mic?.lost, note, stop, close, sit, flip, tune, lines, ears };
   };
 
   // ===== 選角大廳 =====
   // 每種遊戲的多人房都一樣：等人、選角時就能講話，按鈕在「離開房間」旁邊，底列的名牌上會亮小麥克風。
   // main.js：renderLobby 每次重畫都叫 LobbyTalk(room)，離開大廳叫 LobbyTalk()。開打時麥克風還開著，大富翁會接著開，其他遊戲就關掉。
-  const CSS = '.lobbyMic{position:relative;display:inline-flex}.lobbyMic button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;white-space:nowrap}.lobbyMic img{width:24px;height:24px;object-fit:contain}.lobbyMic [aria-pressed=true]{background:#35c46a;color:#fff}' +
+  const CSS = '.lobbyMic{position:relative;display:inline-flex}.lobbyMic button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;white-space:nowrap}.lobbyMic img{width:24px;height:24px;object-fit:contain}.lobbyMic .on{background:#35c46a;color:#fff}' +
     '.lobbyMic p{position:absolute;z-index:3;left:50%;bottom:calc(100% + 16px);width:max-content;max-width:min(80vw,320px);margin:0;padding:8px 16px;border-radius:16px;background:var(--ink);color:#fff;font-size:1rem;line-height:1.5;transform:translateX(-50%)}.lobbyMic p:empty{display:none}' +
     '#players [data-mic]::after{content:"";flex:none;width:24px;height:24px;border-radius:50%;background:#fff url(art/rich/ui-mic.webp) center/16px no-repeat}#players [data-mic=live]::after{background-color:#7dffa8;box-shadow:0 0 0 4px #35c46a}';
   let now = null;
@@ -247,8 +337,8 @@
     let talk = null, fade = 0;
     wrap.className = 'lobbyMic'; key.type = 'button'; key.id = 'btnMic'; hint.setAttribute('role', 'status'); css.textContent = CSS; wrap.append(css, key, hint);
     const paint = () => {
-      const on = !!talk?.state(room.you);
-      key.innerHTML = '<img src="art/rich/ui-mic' + (on ? '' : '-off') + '.webp" alt="">' + (on ? '說話中' : '麥克風'); key.disabled = !!talk?.busy(); key.setAttribute('aria-pressed', on); key.setAttribute('aria-label', on ? '關掉麥克風' : '打開麥克風');
+      const on = !!talk?.state(room.you), lost = !!talk?.lost();
+      key.innerHTML = '<img src="art/rich/ui-mic' + (on ? '' : '-off') + '.webp" alt="">' + (on ? '說話中' : lost ? '接回中' : '麥克風'); key.className = on ? 'on' : ''; key.disabled = !!talk?.busy(); key.setAttribute('aria-pressed', on || lost); key.setAttribute('aria-label', on || lost ? '關掉麥克風' : '打開麥克風');
       room.players.forEach((p, i) => { const c = document.querySelector('#players').children[i], s = !p.cpu && talk?.state(p.slot); if (c) if (s) c.dataset.mic = s; else delete c.dataset.mic; });
     };
     const H = { me: room.you, online: true, host: room.host, code: room.code, lobby: true, once: room.game !== 'rich', vol: Q.vol, seats: seats() };
