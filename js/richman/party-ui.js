@@ -1101,7 +1101,7 @@
   function stand(t) {
     const x = T[t], { l, own, on, hot, shut, foot, offer } = state(t), d = view.drops[t], built = !!x.art, at = built ? M.plot[t] : M.at[t];
     const due = own && X.toll(view, view.players[ME], t);
-    const predicted = offer && own && !shut ? (s.ask.lv ? '蓋後 ' : '買後 ') + money(X.rent(preview(s.ask), t)) : '';
+    const predicted = offer && own && !shut ? '過路費 ' + money(X.rent(preview(s.ask), t)) : '';
     const danger = due && due.fee >= Math.min(1000, view.players[ME].cash / 2);
     const cls = ['pt-stand', 'pt-' + x.kind, own ? 'owned lv' + l.lv : '', l.wrap ? 'wrapped' : '', hot ? 'hot2' : '', on ? 'aim' : '', shut && l.wet === l.shut ? 'wet' : ''].filter(Boolean).join(' ');
     return '<div aria-hidden="true">' +
@@ -1380,11 +1380,15 @@
   }
 
   let count = 0;   // 這回合想擲幾顆骰子，0 是全部
-  function risk(amt) {
-    const { sales, left, paid, bust } = X.quote(s, ME, amt);
-    const sold = sales.map(r => T[r.t].name + (r.links.length ? '（與' + r.links.map(t => T[t].name).join('、') + '斷線）' : ''));
-    return (sold.length ? '賣' + sold.join('、') + '，' : '') + (bust ? '破產' : paid < amt ? '只能付 ' + money(paid) : '剩 ' + money(left));
+  // 付款與猜拳都用實際結算金額。兩個選項都得賣的房子只說一次。
+  function saleNote(pay, loss) {
+    const places = rows => rows.map(r => T[r.t].name).join('、').replace(/、([^、]+)$/, '和$1');
+    const extra = loss.sales.slice(pay.sales.length), notes = [];
+    if (pay.sales.length) notes.push('現金不夠，得賣掉' + places(pay.sales) + '的房子。');
+    if (extra.length) notes.push('猜輸' + (pay.sales.length ? '還' : '就') + '得賣掉' + places(extra) + '的房子。');
+    return notes.length ? '<small class="pt-risk">' + notes.join('<br>') + '</small>' : '';
   }
+  const loseText = q => q.bust ? '輸了就破產' : !q.paid ? '輸了也沒錢可付' : (q.left ? '輸了付 ' : '輸了付光 ') + money(q.paid);
   function panel() {
     const el = $('.pt-ask'), store = $('.pt-room'); if (!el) return;
     shownAt = Date.now();
@@ -1398,9 +1402,11 @@
     }
     if (!mine) { el.innerHTML = busy ? button('fast', '跳過', 'pt-skip') : ''; return; }
     if (a.k !== 'rps' && a.k !== 'bet') arena(null);
-    const stake = () => d.a === ME
-      ? (d.stage === 1 ? '贏了免付' : '贏了' + lot(d.t) + '變你的') + '，輸了付 ' + money(d.fee * 2) + '，' + risk(d.fee * 2)
-      : '贏了收 ' + money(d.fee * 2) + (d.stage === 1 ? '，輸了收不到錢' : '，輸了' + lot(d.t) + '被搶走');
+    const stake = () => {
+      const loss = X.quote(s, d.a, d.fee * 2);
+      if (d.a !== ME) return '贏了收 ' + money(loss.paid) + (d.stage === 1 ? '，輸了收不到錢' : '，輸了就失去' + lot(d.t));
+      return (d.stage === 1 ? '贏了免付' : '贏了就搶到' + lot(d.t)) + '，' + loseText(loss) + saleNote({ sales: [] }, loss);
+    };
     const show = (o, buttons, cls) => { el.innerHTML = ask(o, buttons, cls); };
     switch (a.k) {
       case 'dice': return show({ art: '<span class="pt-npc">' + hatch('ami') + '</span>', title: '會停在' + a.to.map((t, k) => T[t].name + (a.to.length > 1 ? '（' + M.WAYS[k] + '）' : '')).join('或'), text: '阿米幫你看過了，要重擲嗎？' }, row([button('do:again', '重擲'), button('do:keep', '就走這個', 'gold')]));
@@ -1410,8 +1416,14 @@
       }).reverse(), 'pt-ways'));   // 斜角地圖上南圈在左、北圈在右
       case 'lot': {   // 買不買、蓋不蓋，都自己決定
         const x = T[a.t], then = preview(a);
-        const fee = X.rent(then, a.t), pair = a.lv ? [] : X.linked(then, a.t, ME);
-        return show({ art: img(a.lv ? 'rich/home' + (a.lv + 1) + '.webp' : art(a.t), 'pt-thumb'), title: a.lv ? x.name + '加蓋成' + X.HOUSE[a.lv + 1] + '？' : (a.passed ? '路過補買一次・' : '買下') + x.name + '？', text: (then.lots[a.t].wrap ? '包膜中，暫由' + name(then.lots[a.t].wrap.by) + '收 ' : then.lots[a.t].shut >= s.round ? '解封後基本過路費 ' : '別人踩到，付你 ') + (a.lv ? money(X.rent(view, a.t)) + ' → ' : '') + money(fee) + (pair.length ? '<br>連線後 ' + pair.map(t => T[t].name + ' ' + money(X.rent(then, t))).join('、') : '') + '<small>' + (a.lv ? '蓋' : '買') + '完剩 ' + money(p.cash - a.fee) + '</small>' },
+        const fee = X.rent(then, a.t), house = then.lots[a.t];
+        const raised = a.lv ? [] : X.linked(then, a.t, ME).filter(t => X.rent(then, t) > X.rent(s, t));
+        const title = a.lv ? x.name + '要加蓋成' + X.HOUSE[a.lv + 1] + '嗎？' : a.passed ? '要補買剛路過的' + x.name + '嗎？' : '買下' + x.name + '？';
+        const rent = house.shut >= s.round ? '解封後的過路費是 ' : house.wrap ? '過路費暫時由' + name(house.wrap.by) + '收，金額是 '
+          : a.lv ? '過路費從 ' + money(X.rent(s, a.t)) + ' 漲到 ' : '別人踩到' + x.name + '，你收 ';
+        const nearby = raised.map(t => '<br>' + T[t].name + '的過路費也漲到 ' + money(X.rent(then, t))).join('');
+        return show({ art: img(a.lv ? 'rich/home' + (a.lv + 1) + '.webp' : art(a.t), 'pt-thumb'), title,
+          text: rent + money(fee) + nearby + '<small>' + (a.lv ? '蓋' : '買') + '完還有 ' + money(p.cash - a.fee) + ' 現金</small>' },
           row([button('do:skip', a.lv ? '先不蓋' : '不買'), button('do:build', (a.lv ? '加蓋' : '買下') + '<small>' + money(a.fee) + '</small>', 'gold')]));
       }
       case 'mode': return show({ title: '擲骰買地，踩到別人的地就付錢' }, row(Object.entries(X.MODES).map(([k, m]) => button('do:mode:' + k, img('rich/mode-' + k + '.webp') + '<b>' + m.n + '</b>' + (k === 'quick' ? '<i>新手推薦</i>' : '') + '<small>' + m.d + '</small>')), 'pt-modes'));
@@ -1426,10 +1438,21 @@
         const paid = k => list.includes('bribe:' + i + ':' + k) ? [button('do:bribe:' + i + ':' + k, sign(k), 'gold')] : [];
         return show({ title: '算' + name(i) + '的命' }, row([...paid(4), button('do:cast:' + i, sprite('fx-sticks', 'pt-thumb') + '<span>擲骰子</span><small>免費，凶多吉少</small>'), ...paid(0)], 'pt-ways') + row([button('back', '換一個人')]));
       }
-      case 'toll': return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: T[a.t].name + '由' + name(a.to) + '收費<small class="pt-risk">直接付，' + risk(a.fee) + '<br>猜輸，' + risk(a.fee * 2) + '</small>' }, row([button('do:pay', '乖乖付<small>' + money(a.fee) + '</small>'), button('do:duel', '猜拳！<small>贏了免付，輸了付 ' + money(a.fee * 2) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
+      case 'toll': {
+        const pay = X.quote(s, ME, a.fee), loss = X.quote(s, ME, a.fee * 2);
+        const where = s.lots[a.t].owner === a.to ? '你踩到' + name(a.to) + '在' + T[a.t].name + '的' + X.HOUSE[s.lots[a.t].lv] : '你在' + T[a.t].name + '，過路費要付給' + name(a.to);
+        const label = pay.bust ? '會破產' : !pay.paid ? '沒錢可付' : pay.paid < a.fee ? '付光現金' : '剩 ' + money(pay.left);
+        const payButton = pay.paid ? '付 ' + money(pay.paid) : '結算';
+        return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: where + saleNote(pay, loss) },
+          row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳<small>贏了免付，' + loseText(loss) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
+      }
       case 'bet': arena({ a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) }, row([d.a, d.b].map(i => face(i, 'do:bet:' + i))));
       case 'rps': arena({ a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')), 'pt-fists'));
-      case 'greed': return show({ art: npc(ME, POSE.joy) + thumb(a.t), title: '贏了，免付！', text: '再賭一把，把' + lot(a.t) + '整棟搶走？<small>猜輸，' + risk(a.fee * 2) + '</small>' }, row([button('do:stop', '見好就收'), button('do:more', '搶！<small>輸了付 ' + money(a.fee * 2) + '</small>', 'gold')]), 'has-npc');
+      case 'greed': {
+        const loss = X.quote(s, ME, a.fee * 2);
+        return show({ art: npc(ME, POSE.joy) + thumb(a.t), title: '贏了，免付！', text: '再贏一次，' + lot(a.t) + '就歸你。' + saleNote({ sales: [] }, loss) },
+          row([button('do:stop', '見好就收'), button('do:more', '再猜一次<small>' + loseText(loss) + '</small>', 'gold')]), 'has-npc');
+      }
       case 'prank': {   // 猜拳贏了：改名、換髮型、頭上放大便，挑一種
         const it = name(a.to), c = s.players[a.to].c, exit = a.only ? button('do:cancel', '取消，換別的') : button('back', '返回'), again = row([exit]), choice = (key, art, n, d) => button(key, art + '<b>' + n + '</b><small>' + d + '</small>');
         if (aim?.prank === 'name') return rename(el, a, again);
