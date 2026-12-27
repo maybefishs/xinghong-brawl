@@ -42,10 +42,9 @@ window.Q = window.Q || {};
     $('#chatBtn').classList.toggle('off', !last);
     $('#chatWho').textContent = Q.chat.others()?.map(x => `${Q.chat.title(x)}（${Q.chat.doing(x)}）`).join('、') || '目前只有你';
     const n = nick(), inp = $('#chatInput');
-    $('#chatNick').textContent = n ? `${n}（改）` : '';
-    $('#chatNick').hidden = !n;
-    inp.maxLength = n ? 80 : 8;
-    inp.placeholder = n ? '說點什麼…（80 字內）' : '先取個暱稱（8 字內）';
+    inp.maxLength = 80;
+    inp.disabled = $('#chatForm button').disabled = !n;
+    inp.placeholder = n ? '說點什麼…（80 字內）' : '請先到首頁設定暱稱';
   }
   function open(v) {
     $('#chatPanel').hidden = !v; $('#chatBtn').setAttribute('aria-expanded', v);
@@ -57,9 +56,8 @@ window.Q = window.Q || {};
 
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
   $('#chatOn').onclick = () => $('#chatOn').setAttribute('aria-expanded', !$('#chatWho').toggleAttribute('hidden'));
-  $('#chatNick').onclick = () => { Q.store.del('qsj.nick'); sayMe(); status(); $('#chatInput').focus(); };
-  function say(v) {   // 收下了回 true。第一次說的是暱稱；伺服器每秒限一則，太快就先留著字
-    if (!nick()) { Q.store.set('qsj.nick', v.slice(0, 8)); sayMe(); status(); return true; }
+  function say(v) {
+    if (!nick()) return false;
     if (Date.now() - sent < 1000 || !send({ t: 'say', n: nick(), s: v })) return false;
     sent = Date.now(); return true;
   }
@@ -85,7 +83,6 @@ window.Q = window.Q || {};
     others() { return last && Array.isArray(last.ppl) ? last.ppl.filter((x) => x.id !== myId) : null; },   // 在線名單（不含自己）；null = 沒連上或伺服器是舊版（沒有名單）
     invite(id, r) { return send({ t: 'inv', to: id, r }); },
     onInvite(cb) { invCb = cb; },
-    openNick() { open(true); },   // 還沒取暱稱：打開聊天室讓他取
     connected() { return !!last; },   // 是否已連上在線名單
     syncNick() { sayMe(); status(); },   // 玩家資料改完暱稱立即同步
   };

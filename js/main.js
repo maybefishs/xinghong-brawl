@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = 'dc2e352e';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
+  const RULES = '4ed0e8f4';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
@@ -515,6 +515,7 @@
       nap(i, on) { on = +on; if (!host) return Q.net.send({ t: 'idle', on }); const p = online && room?.players.find((x) => x.slot === i); if (p && (p.idle || 0) !== on && !(on === 1 && p.idle === 2)) { p.idle = on; richSeats(); } },
       put(id) { g.log.push(id); if (online && room) Q.net.broadcast({ t: 'ra', n: g.log.length - 1, id }); keepTicket(); },
       send(id) { Q.net.send({ t: 'ra', n: g.log.length, id }); },
+      sync() { if (Q.rich === H && online && !host && !H.down && !H.end && !H.over) Q.net.send({ t: 'rs', n: g.log.length, seed: g.seed }); },
       music: (fast) => Q.music.play('bgm/rich' + (fast ? 2 : 1) + '.mp3'),
       tap: () => Q.unlockAudio(),   // iPhone 接完電話聲音會停，要在手指碰到的當下叫醒
       ready() { frame.focus(); },
@@ -711,7 +712,7 @@
           p.inp = bits; p.inpT = performance.now();
         }
         if (m.t === 'ra') Q.rich?.ask?.(slot, m);   // 大富翁：party-ui.js 核對
-        if (m.t === 'rs' && Q.rich) resync(slot);
+        if (m.t === 'rs' && Q.rich && (m.seed !== Q.rich.game.seed || m.n !== Q.rich.game.log.length)) resync(slot);
         if (m.t === 'idle' && Q.rich) Q.rich.nap(slot, m.on === 1 || m.on === 2 ? m.on : 0);
         if (m.t === 'tk') (Q.rich || Q.LobbyTalk)?.hear?.(slot, m);   // 聊天、語音（party-talk.js）
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
@@ -1463,7 +1464,7 @@
       b.onclick = () => { if (sendInvOne(x.id)) renderInvite(); };
       return b;
     }) : [el('span', 'sub', '現在沒有其他人在線上')]),
-    ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱讓對方認得你'), { type: 'button', onclick: () => Q.chat.openNick() })]));
+    ...(Q.store.get('qsj.nick') ? [] : [Object.assign(el('button', '', '先取暱稱讓對方認得你'), { type: 'button', onclick: () => askName(renderInvite) })]));
   }
   Q.chat.onStat(renderInvite);
   let invT = 0;

@@ -32,7 +32,7 @@
   };
   // 本機直接開這一頁：自己跟三台電腦玩，測試用。?c=niu,kai,ami,wen 指定角色、?seed=1 固定亂數，重新整理接著玩
   function solo() {
-    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1227e', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228b', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
     const game = old || { chars: (q.get('c') || 'ami,geng,wen,niu').split(','), seed: +(q.get('seed') || Math.random() * 4294967296) >>> 0, log: [] };
     return { game, me: 0, seats: game.seats || game.chars.map(() => ({})), host: true, drives: i => i !== 0, put(id) { game.log.push(id); sessionStorage.setItem(KEY, JSON.stringify(game)); }, done() { sessionStorage.removeItem(KEY); location.reload(); } };
   }
@@ -528,6 +528,13 @@
 
   // 一個 event 一段演出。view 是畫面看到的狀態，用規則檔的 replay 一件一件跟著改，全部演完再對齊真正的狀態。
   const set = e => X.replay(view, e);
+  async function duo(i, ult = false) {
+    const p = view.players[i], skill = X.combo(p);
+    if (!skill) return;
+    const c = p.c, art = '<div class="pt-pair">' + body(i, '', ult ? POSE.mad : POSE.champ) + doll(c, '', POSE.joy) + img('kart/powers/' + c + '.webp') + '</div>';
+    say(''); sfx('win');
+    await cut({ art, title: skill.n, text: ult ? skill.ult : name(i) + ' ＋ ' + who(c) + '<br>' + skill.ally, quote: ult ? '組合大招' : '搭檔和大招都升級了！', clip: ult ? 'ult-' + c : null, tone: 'ult duo' });
+  }
   const spotOf = i => i === 'h' ? view.hunt.t : i === 'k' ? punk.t : view.players[i].pos;
   let jet = null;   // 開著飛天車的人：{ i, ms 一格多久, up 背對鏡頭, flip 往左 }
   const TUMBLE = [[0, 0, 0], [40, -200, 360], [64, -240, 540], [40, -120, 660], [0, 0, 720], [0, -24, 720], [0, 0, 720]].map(([x, y, r]) => ({ transform: 'translate(' + x + 'px,' + y + 'px) rotate(' + r + 'deg)' }));   // 被撞飛，翻兩圈掉回來
@@ -971,8 +978,8 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     // ----- 搭檔（身邊只站得下一位） -----
     async ally(e) {
       const from = onMan(e.i); view.roam = view.roam.filter(r => r.c !== e.c); tokens(); mood[e.i] = POSE.joy;
-      await visit({ a: pod(e.c), b: hatch(e.c), from, to: from, title: (e.i === ME ? '' : name(e.i)) + '抽中' + who(e.c) + '！', text: '從現在起，' + X.ROLES[e.c].ally, quote: TALK[e.c][2], clip: 'talk-' + e.c + '-2', tone: 'good', sound: 'poof', hit: p => coins(p, null, 10) });
-      await bye(e); set(e); paint(); puff(onMan(e.i)); await wait(300);
+      await visit({ a: pod(e.c), b: hatch(e.c), from, to: from, title: (e.i === ME ? '' : name(e.i)) + '抽中' + who(e.c) + '！', text: view.players[e.i].c === e.c ? '同角色搭檔，組合技發動！' : X.ROLES[e.c].ally, quote: TALK[e.c][2], clip: 'talk-' + e.c + '-2', tone: 'good', sound: 'poof', hit: p => coins(p, null, 10) });
+      await bye(e); set(e); paint(); puff(onMan(e.i)); await wait(300); await duo(e.i);
     },
     async steal(e) {
       await gaze(spotOf(e.i));
@@ -981,6 +988,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       if (magnet) { sfx('whoosh'); await move(magnet, [[hold, .2], [hold, 1.1], [hold, 1]], 400, 'ease-out'); }
       sfx(e.j === ME ? 'down' : 'win'); await toss(pod(e.c), 72 * Z, [[a, .8], [arc(a, b, 120), 1.4, 360], [b, .8, 720]], 800);
       magnet?.remove(); await bye(e); set(e); paint();
+      await duo(e.i);
       const text = name(e.i) + '帶走' + name(e.j) + '的' + who(e.c);
       if (e.i !== ME && e.j !== ME) return tell(text, e.i);
       say(''); await cut({ art: e.j === ME ? hurt(ME) : cool(ME), title: e.j === ME ? '搭檔被帶走了' : '搭檔搶到手', text, ...line(s.players[e.i].c, true), tone: e.j === ME ? 'bad' : 'good' });
@@ -990,6 +998,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       view.players.forEach(q => { q.allies = []; }); tokens(); sfx('shuffle');
       await Promise.all(run.map(([c, a, b]) => { const [p, q] = [onMan(a), onMan(b)]; return toss(doll(c, '', POSE.joy), z, Array.from({ length: 9 }, (_, k) => [p.map((v, n) => v + (q[n] - v) * k / 8 - n * k % 2 * z * .4), 1, k % 2 ? 12 : -12]), 1800, 'linear'); }));
       set(e); paint(); run.forEach(([, , b]) => puff(onMan(b))); await tell('搭檔全部跳槽了', null);
+      for (const [, , i] of run) await duo(i);
     },
     async roam(e) { set(e); tokens(); await wait(200); },
 
@@ -1052,6 +1061,18 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     },
     async crush(e) { set(e); tokens(); sfx('dozer'); await cheer(e.i, sprite('fx-dozer'), '通通讓開！', 1300); },
     // 換地：房子跟著換主人；換屋：地不動，樓對調
+    async exchange(e) {
+      const cash = e.c === 'exchangeCash', label = i => cash ? money(view.players[i].cash) : X.mine(view, i).length + ' 棟';
+      const a = label(e.i), b = label(e.j), delta = view.players[e.j].cash - view.players[e.i].cash;
+      sfx('shuffle');
+      await cut({ art: sprite('card-' + e.c, 'pt-place'), title: X.CARDS[e.c].n, text: name(e.i) + ' 拿到 ' + b + '<br>' + name(e.j) + ' 拿到 ' + a, tone: 'ult' });
+      if (cash) { coins(onMan(e.i), onMan(e.j), 8); coins(onMan(e.j), onMan(e.i), 8); }
+      else await overview();
+      set(e); paint();
+      if (cash) { float(e.i, delta); float(e.j, -delta); }
+      else for (const i of [e.i, e.j]) X.mine(view, i).forEach(t => pop(t));
+      await wait(960);
+    },
     async trade(e) {
       const { S, at: c, W } = front(), fly = t => img(house(view.lots[t])), A = add(fly(e.a), S * .6), B = add(fly(e.b), S * .6), gap = Math.min(W * .24, S * .6), l = [c[0] - gap, c[1]], r = [c[0] + gap, c[1]];
       say(name(e.i) + '的' + T[e.a].name + ' ⇄ ' + name(e.j) + '的' + T[e.b].name, e.i); $('.pt-fx').classList.add('on'); sfx('whoosh');
@@ -1146,7 +1167,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         set(e); board(); const p = onMan(e.i), h = up(p, 56); setTimeout(() => { if (root.isConnected) { shake(); sfx('hit'); } }, hurry ? 0 : 640);
         toss(sprite('bowl'), 72 * Z, [[p], [up(p, 320), 1.2, 400], [h, 1, 900], [h, 1.08, 908], [h, 1, 900], [h, 1, 900], [h, 1, 900, 0]], 1900);
       }
-      const text = name(e.i) + { pit: '掉進' + name(e.by) + '挖的坑', bowl: '踩到' + name(e.by) + '的豆花滑倒', cone: '撞上' + name(e.by) + '的路障，停下來', mine: '踩到' + name(e.by) + '埋的地雷' }[e.what];
+      const text = name(e.i) + { pit: '掉進' + name(e.by) + '挖的坑', bowl: '踩到' + name(e.by) + '的豆花滑倒' + (view.drops[e.t] ? '，還剩一碗！' : ''), cone: '撞上' + name(e.by) + '的路障，停下來', mine: '踩到' + name(e.by) + '埋的地雷' }[e.what];
       say(text, e.i); if (e.what === 'mine') boom(onTile(e.t), 1.4);
       await jolt(e.i, e.what === 'pit' ? [{}, { transform: 'translateY(-32px)' }, { transform: 'translateY(56px) scale(.6)', opacity: 0 }, { transform: 'translateY(56px) scale(.6)', opacity: 0 }, { transform: 'translateY(-16px)' }, {}]
         : e.what === 'bowl' ? [{}, { transform: 'translateY(-104px) rotate(-120deg)' }, { transform: 'translateY(-112px) rotate(-240deg)' }, { transform: 'translateY(16px) rotate(-360deg) scale(1.24,.68)' }, { transform: 'rotate(-360deg)' }]
@@ -1224,7 +1245,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       const all = view.players.filter(q => e.at[q.i] !== q.pos).map(q => q.i); sky(); set(e); tokens(); look(spotOf(view.turn)); sfx('fall');
       all.forEach(i => jolt(i, FALLEN, 800)); await wait(520); shake(); sfx('hit'); await tell('大家換位置', null);
     },
-    async ult(e) { const c = s.players[e.i].c, k = Q.KPOWERS[c]; played = 'ult'; set(e); hud(); sfx('win'); say(''); await cut({ art: img('kart/powers/' + c + '.webp', 'pt-power') + body(e.i, 'pt-face', POSE.mad), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' }, 2800); },
+    async ult(e) { const c = s.players[e.i].c, k = Q.KPOWERS[c]; played = 'ult'; set(e); hud(); if (X.combo(view.players[e.i])) return duo(e.i, true); sfx('win'); say(''); await cut({ art: img('kart/powers/' + c + '.webp', 'pt-power') + body(e.i, 'pt-face', POSE.mad), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' }, 2800); },
     async duel(e) { sfx('gong'); speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
     async bet() { },
     async rps(e) {
@@ -1298,7 +1319,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       '<span class="' + cls + '" data-key="town:' + t + '" style="' + pin(at, built ? 72 : 16) + depth(at) + paintOf(l) + '">' + img(own ? house(l) : x.kind === 'lot' ? 'rich/plot.webp' : art(t), 'pt-build b-' + (own ? 'home' : x.kind === 'lot' ? 'plot' : x.art || x.kind)) + (x.kind === 'lot' && !own ? img(art(t), 'pt-mark') : '') + (own ? owner(l) : '') + (l.mart ? sprite('fx-mart', 'pt-sign') : '') + (shut && l.wet !== l.shut ? sprite('fx-tape', 'pt-tape') : '') + '</span>' +
       (own ? '<span class="pt-chip ' + cls + (danger ? ' danger' : '') + '" style="' + pin(at, 84) + paintOf(l) + '"><b>' + (l.owner + 1) + '</b>' + (predicted || (danger ? money(due.fee) : foot)) + '</span>' : '') +   // 有主人的只掛過路費，地名點一下或長按再看
       (view.gifts.includes(t) ? '<span class="pt-prop" style="' + spot(t) + '">' + GIFT + '</span>' : '') +
-      (d ? '<span class="pt-prop" style="' + pin(M.at[t], 20) + depth(M.at[t], 2) + '">' + img('rich/' + ({ cone: 'fx-cone', mine: 'fx-mine' }[d.k] || d.k) + '.webp', 'pt-drop', { bowl: '豆花', pit: '坑', cone: '路障', mine: '地雷' }[d.k]) + '</span>' : '') + '</div>';
+      (d ? '<span class="pt-prop" style="' + pin(M.at[t], 20) + depth(M.at[t], 2) + '">' + img('rich/' + ({ cone: 'fx-cone', mine: 'fx-mine' }[d.k] || d.k) + '.webp', 'pt-drop', { bowl: '豆花', pit: '坑', cone: '路障', mine: '地雷' }[d.k]) + (d.count > 1 ? '<b class="pt-stack">×' + d.count + '</b>' : '') + '</span>' : '') + '</div>';
   }
   // 地名牌：不跟著地圖縮放，看遠的時候才有，顏色跟著主人。選格子的時候只留可以選的，指到的那一格變成大牌子
   function sign(t) {
@@ -1475,7 +1496,12 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   }
   // 選人時，名字下面的提示：這招對他有多大用處
   const near = p => '人在' + T[p.pos].name, home = p => { const t = X.best(view, p.i); return t == null ? '' : T[t].name + '的' + X.HOUSE[view.lots[t].lv]; }, cash = p => '現金 ' + money(p.cash);
+  const property = i => {
+    const n = X.mine(view, i).length;
+    return n ? n + ' 棟，共 ' + money(X.exchangeValue(view, 'exchangeLots', i)) : '沒有房子';
+  };
   const NOTE = {
+    exchangeCash: p => money(p.cash), exchangeLots: p => property(p.i),
     turn: p => { const t = M.twin(p.pos), due = X.toll(view, p, t); return '送去' + T[t].name + (due ? '，付 ' + money(due.fee) + (due.to === ME ? ' 給你' : '') : ''); },
     mirror: near, missile: near, nuke: near, warp: near, thread: near, rocket: near, bait: p => '離窮神 ' + M.far(view.hunt.t, p.pos) + ' 步', wreck: home, monster: home, swap: home, switch: home, thug: home, tax: cash, split: cash, robber: cash, black: p => '身價 ' + money(X.total(view, p.i)),
     steal: p => p.cards.length + ' 張卡', poach: p => p.allies.map(who).join('、'), thief: p => p.cards.length + ' 張卡',
@@ -1523,9 +1549,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   // 進到店裡：老闆站左邊招呼，右邊是他的東西。買不起、用不到的會寫原因
   function shop(a, p, list) {
     const x = X.SPOTS[a.id], pick = X.picks(a), chosen = pick.find(y => y.k === aim?.deal), ids = k => list.filter(id => id.split(':')[1] === k);
-    const why = y => (y.fee || 0) > p.cash ? '現金不夠' : y.card && p.cards.length >= X.HAND ? '手牌滿了' : y.who ? '現在沒有人可以選' : '現在用不到';
+    const why = y => y.k === p.ride ? '已經騎著了' : (y.fee || 0) > p.cash ? '現金不夠' : y.card && p.cards.length >= X.HAND ? '手牌滿了' : y.who ? '現在沒有人可以選' : '現在用不到';
     const shelf = chosen ? '<h2>' + chosen.n + '</h2><p>' + chosen.d + '。選誰？</p>' + row(ids(chosen.k).map(id => +id.split(':')[2]).map(i => face(i, 'do:buy:' + chosen.k + ':' + i, NOTE[chosen.k]?.(view.players[i])))) + row([button('back', '返回')])
-      : '<h2>' + (a.id === 'shop' ? '黑市' : T[p.pos].id === a.id ? T[p.pos].name : x.host) + '<small>' + ui('coin1') + money(p.cash) + '</small></h2><div class="pt-goods">' + pick.map(y => { const can = ids(y.k).length; return button(y.who ? 'deal:' + y.k : y.tile ? 'fare:' + y.k : 'do:buy:' + y.k, sprite(y.art, y.card ? 'card' : '') + '<span><b>' + y.n + '</b><small>' + (can ? y.d : why(y)) + '</small></span><em>' + (y.fee ? money(y.fee) : y.get ? '拿 ' + money(y.get) : '免費') + '</em>', '', !can); }).join('') + '</div>' + row([button('do:leave', '離開')]);
+      : '<h2>' + (a.id === 'shop' ? '黑市' : T[p.pos].id === a.id ? T[p.pos].name : x.host) + '<small>' + ui('coin1') + money(p.cash) + '</small></h2><div class="pt-goods">' + pick.map(y => { const can = ids(y.k).length; return button(y.who ? 'deal:' + y.k : y.tile ? 'fare:' + y.k : 'do:buy:' + y.k, sprite(y.art, y.card ? 'card' : '') + '<span><b>' + y.n + '</b><small>' + (can ? (X.RIDES[y.k] && p.ride ? X.RIDES[y.k].dice < X.RIDES[p.ride].dice ? '少 1 顆骰子｜' : '換乘｜' : '') + y.d : why(y)) + '</small></span><em>' + (y.fee ? money(y.fee) : y.get ? '拿 ' + money(y.get) : '免費') + '</em>', '', !can); }).join('') + '</div>' + row([button('do:leave', '離開')]);
     return '<div class="pt-host"><q>' + x.q + '</q><b>' + x.host + '</b></div><div class="pt-panel">' + shelf + '</div>';
   }
   // ===== 夜市的套圈圈和撈金魚：自己玩、看別人玩，都是同一個攤子 =====
@@ -1617,22 +1643,22 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     };
     const show = (o, buttons, cls) => { el.innerHTML = ask(o, buttons, cls); }, ends = ts => ts.map((t, k) => T[t].name + (ts.length > 1 ? '（' + M.WAYS[k] + '）' : '')).join('或');
     switch (a.k) {
-      case 'dice': return show({ art: '<span class="pt-npc">' + hatch('ami') + '</span>', title: '會停在' + ends(a.to), text: '阿米幫你看過了，要重擲嗎？' }, row([button('do:again', '重擲'), button('do:keep', '就走這個', 'gold')]));
-      case 'step': return show({ title: '雯雯：要多走 1 步嗎？' }, row(a.to.map((ts, k) => button('do:step:' + k, '<b>走 ' + (a.n + k) + ' 步</b>' + thumb(ts[0]) + '<span>停在' + ends(ts) + '</span>' + (ts.length > 1 ? '' : '<small>' + brief(ts[0]) + '</small>'))), 'pt-ways'));
+      case 'dice': return show({ art: '<span class="pt-npc">' + hatch('ami') + '</span>', title: '會停在' + ends(a.to), text: X.combo(p) ? '還能重擲 ' + (X.combo(p).rerolls - s.rolled + 1) + ' 次' : '阿米幫你看過了，要重擲嗎？' }, row([button('do:again', '重擲'), button('do:keep', '就走這個', 'gold')]));
+      case 'step': return show({ title: a.to.length > 2 ? '雯雯幫你多走幾步？' : '雯雯：要多走 1 步嗎？' }, row(a.to.map((ts, k) => button('do:step:' + k, '<b>走 ' + (a.n + k) + ' 步</b>' + thumb(ts[0]) + '<span>停在' + ends(ts) + '</span>' + (ts.length > 1 ? '' : '<small>' + brief(ts[0]) + '</small>'))), 'pt-ways'));
       case 'way': return show({ title: '往哪邊走？', text: '還有 ' + a.left + ' 步' }, row(a.to.map((t, w) => {
         const far = M.ahead(M.FORK, view.gifts[w]);
         return button('do:way:' + w, '<b>' + '↗↙'[w] + ' ' + M.WAYS[w] + '</b>' + thumb(t) + '<span>停在' + T[t].name + '</span><small>' + brief(t) + '</small><small class="pt-far">' + img('rich/gift.webp') + (far <= a.left ? '拿得到！' : far + ' 格外') + '</small>');
       }).reverse(), 'pt-ways'));   // 斜角地圖上南圈在左、北圈在右
       case 'lot': {   // 買不買、蓋不蓋，都自己決定
         const x = T[a.t], then = preview(a);
-        const fee = X.rent(then, a.t), house = then.lots[a.t];
+        const fee = X.rent(then, a.t), after = then.lots[a.t], refund = a.lv ? X.buildRefund(p, a.fee) : 0;
         const raised = a.lv ? [] : X.linked(then, a.t, ME).filter(t => X.rent(then, t) > X.rent(s, t));
         const title = a.lv ? x.name + '要加蓋成' + X.HOUSE[a.lv + 1] + '嗎？' : a.passed ? '要補買剛路過的' + x.name + '嗎？' : '買下' + x.name + '？';
-        const rent = house.shut >= s.round ? '解封後的過路費是 ' : house.wrap ? '過路費暫時由' + name(house.wrap.by) + '收，金額是 '
+        const rent = after.shut >= s.round ? '解封後的過路費是 ' : after.wrap ? '過路費暫時由' + name(after.wrap.by) + '收，金額是 '
           : a.lv ? '過路費從 ' + money(X.rent(s, a.t)) + ' 漲到 ' : '別人踩到' + x.name + '，你收 ';
         const nearby = raised.map(t => '<br>' + T[t].name + '的過路費也漲到 ' + money(X.rent(then, t))).join('');
-        return show({ art: img(a.lv ? house({ lv: a.lv + 1 }) : art(a.t), 'pt-thumb'), title,
-          text: rent + money(fee) + nearby + '<small>' + (a.lv ? '蓋' : '買') + '完還有 ' + money(p.cash - a.fee) + ' 現金</small>' },
+        return show({ art: img(a.lv ? house(after) : art(a.t), 'pt-thumb'), title,
+          text: rent + money(fee) + nearby + '<small>' + (refund ? '退 ' + money(refund) + '，' : '') + (a.lv ? '蓋' : '買') + '完還有 ' + money(p.cash - a.fee + refund) + ' 現金</small>' },
           row([button('do:skip', a.lv ? '先不蓋' : '不買'), button('do:build', (a.lv ? '加蓋' : '買下') + '<small>' + money(a.fee) + '</small>', 'gold')]));
       }
       case 'mode': return show({ title: '擲骰買地，踩到別人的地就付錢' }, row(Object.entries(X.MODES).map(([k, m]) => button('do:mode:' + k, img('rich/mode-' + k + '.webp') + '<b>' + m.n + '</b>' + (k === 'quick' ? '<i>新手推薦</i>' : '') + '<small>' + m.d + '</small>')), 'pt-modes'));
@@ -1676,6 +1702,12 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       const exit = aim.exit || button('back', '返回'), info = { art: aim.card ? cardArt(aim.card, 'mid') : aim.ult ? img('kart/powers/' + p.c + '.webp', 'pt-power') : '', title: aim.title, quote: aim.quote, text: aim.text };
       if (aim.card === 'dress' && aim.to != null) return show({ title: '幫' + name(aim.to) + '挑一套', text: RULE }, looks(aim.to, 'card:dress:' + aim.to) + row([button('back', '返回')]));
       if (aim.card === 'ink' && aim.to != null) return easel(el, aim.to);
+      if (aim.who.length && X.CARDS[aim.card]?.marketOnly) {
+        const cash = aim.card === 'exchangeCash';
+        const have = cash ? '你有 ' + money(p.cash) : X.mine(view, ME).length ? '你有 ' + property(ME) : '你還沒有房子';
+        return show({ ...info, text: have + '<br>跟誰交換全部' + (cash ? '現金' : '房子') + '？' },
+          row(aim.who.map(i => face(i, named(i), NOTE[aim.card](view.players[i])))) + row([exit]));
+      }
       if (aim.who.length) return show({ ...info, text: aim.text + (aim.card === 'pact' ? '。跟誰？' : X.CARDS[aim.card]?.self ? '。選誰？' : '。要整誰？') }, row(aim.who.map(i => face(i, named(i), NOTE[aim.card]?.(view.players[i])))) + row([exit]));
       if (aim.at != null) {
         const t = aim.at, step = ['cone', 'mine'].includes(aim.card) && M.far(p.pos, t);
@@ -1691,14 +1723,14 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     const chip = (cls, art, n, label) => '<button data-key="folk:' + p.i + '" class="' + cls + '" aria-label="' + label + (n ? '，剩 ' + n : '') + '">' + art + (n ? '<i>' + n + '</i>' : '') + '</button>', g = p.god && X.god(p.god);
     return [g && chip(g.bad ? 'bad' : 'good', idol(p.god), p.god.k === 'poor' ? p.god.left : p.god.left + 1, g.n), view.hunt?.to === p.i && chip('bad', pic6('walk', 3), M.far(view.hunt.t, p.pos), '窮神在追你，差幾步'),
       p.dress && chip('bad', chest(p.i), p.dress.left + 1, '變裝'), p.hair && chip('bad', chest(p.i), p.hair.left + 1, X.HAIRS[p.hair.k]), p.poop && chip('bad', sprite('fx-poop'), 0, '頭上有大便'), p.ink && chip('bad', sprite('fx-pen'), 0, '臉被畫花'), p.alias != null && chip('bad', sprite('fx-tag'), 0, '被改名'), p.pal && chip('good', head(s.players[p.pal.i].c, ''), Math.max(1, p.pal.until - view.round + 1), '跟' + name(p.pal.i) + '結盟'),
-      p.ride && chip('good', sprite('fx-' + p.ride), 0, X.RIDES[p.ride].n), ...p.allies.map(c => '<button data-key="folk:' + p.i + '" class="ally" aria-label="搭檔' + who(c) + '，' + X.ROLES[c].ally + '">' + pod(c) + '<span>' + X.ROLES[c].tag + '</span></button>'), p.free > 0 && chip('good', sprite('svc-bouquet'), p.free, '過路費免付'),
+      p.ride && chip('good', sprite('fx-' + p.ride), 0, X.RIDES[p.ride].n), ...p.allies.map(c => '<button data-key="folk:' + p.i + '" class="ally" aria-label="搭檔' + who(c) + '，' + X.role(p, c).ally + '">' + pod(c) + '<span>' + (X.combo(p) ? '★ ' : '') + X.role(p, c).tag + '</span></button>'), p.free > 0 && chip('good', sprite('svc-bouquet'), p.free, '過路費免付'),
       p.slow && chip('bad', sprite('fx-turtle'), p.slow, '烏龜'), p.flip && chip('bad', sprite('fx-uturn'), 0, '倒著走'), p.bomb != null && chip('bad', sprite('fx-bomb'), p.bomb, '定時炸彈')].filter(Boolean).join('');
   };
   // 平常的操作列：左邊一整塊操作盤（大招圓牌鑲在左端，牌架上刻著現金，手牌插在後面，身上的狀態排在上面），右邊擲骰子。有坐騎的人可以選要擲幾顆
   function hand(el, p, list) {
     const can = id => list.some(x => x === id || x.startsWith(id + ':')), ready = p.rage >= X.RAGE, n = p.cards.length, most = X.throws(s, p), k = Math.min(count || most, most), pickable = list.includes('roll:1');
     el.innerHTML = '<div class="pt-main">' +
-      button('use:ult', ui('flame', 'pt-flame') + ui('flame', 'pt-flame lit') + img('kart/powers/' + p.c + '.webp') + (ready ? '<span>大招！</span>' : ''), 'pt-ult' + (ready ? ' ready' : '')).replace('<button', '<button aria-label="大招 ' + Q.KPOWERS[p.c].n + '，怒氣 ' + p.rage + '，滿 ' + X.RAGE + ' 才能放" style="--rage:' + p.rage / X.RAGE + '"') +
+      button('use:ult', ui('flame', 'pt-flame') + ui('flame', 'pt-flame lit') + img('kart/powers/' + p.c + '.webp') + (ready ? '<span>' + (X.combo(p) ? '組合技！' : '大招！') + '</span>' : ''), 'pt-ult' + (ready ? ' ready' : '')).replace('<button', '<button aria-label="大招 ' + (X.combo(p)?.n || Q.KPOWERS[p.c].n) + '，怒氣 ' + p.rage + '，滿 ' + X.RAGE + ' 才能放" style="--rage:' + p.rage / X.RAGE + '"') +
       '<div class="pt-rack' + (n ? '' : ' none') + '"><div class="pt-buffs">' + buffs(p) + '</div><div class="pt-hand">' + p.cards.map((c, k) => button('use:card:' + c, cardArt(c), can('card:' + c) ? 'can' : '').replace('<button', '<button style="--k:' + (k - (n - 1) / 2) + '" aria-label="' + X.CARDS[c].n + '，' + X.CARDS[c].d + '"')).join('') + '</div><p class="pt-till"><span>現金</span><b>' + money(p.cash) + '</b></p></div>' +
       '<div class="pt-throw"><div class="pt-lounge">' + (can('yield') ? button('yield', sprite('fx-flag') + '投降', 'pt-yield') : '') + '</div>' + (pickable ? '<div class="pt-count" role="group" aria-label="要擲幾顆骰子">' + Array.from({ length: most }, (_, x) => button('count:' + (x + 1), '<i></i>'.repeat(x + 1), x + 1 === k ? 'on' : '').replace('<button', '<button aria-label="擲 ' + (x + 1) + ' 顆" aria-pressed="' + (x + 1 === k) + '"')).join('') + '</div>' : '') +
       button(k < most ? 'do:roll:' + k : 'do:roll', ui('roll') + '<span>' + (p.slow ? '走 1 步' : '擲骰子') + '</span>', 'pt-gobtn') + '</div></div>';
@@ -1829,10 +1861,11 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   };
   // 照清單一個一個演。清單演完了，輪到電腦或斷線的人就由我代打；輪到真人就停下來等
   async function pump() {
-    if (!view || busy || H.over) return;   // 圖還在載（載好會把清單補完再開演），或正在演（演完自己會接著看清單）
+    if (!view || busy || H.over || partial()) return;   // 圖還在載（載好會把清單補完再開演），或正在演（演完自己會接著看清單）
     if (at === log.length && (joint(s) || !H.drives(s.ask.i))) return rest();
     busy = true; sent = false; if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     while (s.ask.k !== 'over') {
+      if (partial()) break;
       if (log.length - at > 8) { while (at < log.length - 1) step(); view = fresh(s); rig = jet = punk = gait = trek = left = null; mood = []; arena(null); paint(); }   // 離開了一陣子才接回來：中間的直接跳過，從最新這一步看起
       if (at === log.length) { if (joint(s) || !H.drives(s.ask.i)) break; H.put(auto()); }
       step(); panel(); await play(s.events);
@@ -1840,6 +1873,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       if (s.ask.i !== ME && !joint(s) && at === log.length) await wait(160);
     }
     busy = false;
+    if (partial()) { sent = true; panel(); return; }
     if (s.ask.k === 'over') { await wait(600); over(); return scrollTo(0, 0); }
     rest();
   }
@@ -1866,7 +1900,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   addEventListener('pointerdown', () => { if (H.over && (wish || H.off?.[ME] === 'rest')) { wish = false; H.nap(ME, 0); } if (!resting() && (lazy[ME] || gone(ME) === 'idle')) { lazy[ME] = false; H.nap?.(ME, false); if (!busy && at === log.length && s.ask.i === ME) tick(); } H.tap?.(); }, true);
   function run(id) {   // 我決定了：我是房主（或單人）就直接寫進清單，不是就請房主寫，等清單回來才演
     acted = Date.now();
-    if (busy || sent || H.end || (joint(s) && (at !== log.length || H.down))) return;
+    if (busy || sent || H.end || at !== log.length || (joint(s) && H.down)) return;
     if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     if (joint(s)) {
       sent = true; panel(); outgoing = { n: at, id };
@@ -1876,14 +1910,24 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     }
     if (H.host) { H.put(id); return pump(); }
     sent = true; panel(); H.send(id);
-    const no = at; setTimeout(() => { if (sent && at === no && !busy) { sent = false; panel(); } }, 5000);   // 沒收到回音就讓他再按一次
+    const no = at; setTimeout(() => { if (sent && at === no && at === log.length && !busy && !H.end) { sent = false; rest(); } }, 5000);   // 沒收到回音就讓他再按一次
+  }
+  // 最後一筆漏掉時，不會有下一個序號提醒客端。定期核對長度，進度一致時房主不回傳整局。
+  const partial = () => !H.host && joint(s) && log.length > at && log.length - at < seatsFor(s).length;
+  if (H.online && !H.host) {
+    const check = () => {
+      if (document.hidden || H.down || H.end || H.over) return;
+      H.sync();
+      if (sent && outgoing?.n === log.length && at === log.length) H.send(outgoing.id);
+    };
+    setInterval(check, 4000);
+    document.addEventListener('visibilitychange', check);
   }
   H.poke = () => {
     // 房主重開時，尚未公開的選擇不在存檔。收到相同進度的同步通知後再送一次。
     if (!H.host && !H.down && !H.end && sent && outgoing?.n === log.length && at === log.length) H.send(outgoing.id);
     // 同一批會分成數則通知。客戶端收齊才重播，避免中間一瞬間又開放出拳。
-    if (!H.host && joint(s) && log.length > at && log.length - at < seatsFor(s).length) return;
-    pump();
+    if (at !== log.length || H.host) pump();
   };
   H.ask = (i, m) => {   // 房主：別人要做的動作，用最新的局面核對過才寫進清單
     if (!H.host || m.n !== log.length || typeof m.id !== 'string' || H.end) return;
@@ -1918,9 +1962,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       ]) + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
       gods: () => '<p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位。</p>' + tiles(Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(god)) +
         '<h3>窮神</h3><p>第 ' + X.COMES + ' 輪起自己走路來抓人，平常追第一名，附近有連買兩回合或懶得走路的人就先抓他。停在同一格才會被纏上，每回合搞一次破壞，鬧滿 ' + X.WOES + ' 次才走。</p><p>想甩掉他：停到別人那格丟給對方、停在好神明那格、去大佛拜拜，或用送神符。跟著媽祖就不怕。</p>' + tiles([null, ...Object.keys(X.POOR)].map(f => god({ k: 'poor', f }))),
-      folk: () => '<h3>搭檔</h3><p>停在彩色球那格就打開，抽中誰就帶誰走，身邊只能帶一位。停在別人站的那格，他的搭檔和好神明歸你，你身上的歪神丟給他。</p><h3>路人</h3>' + tiles(Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d))) +
+      folk: () => '<h3>搭檔</h3><p>停在彩色球那格就打開，只能帶一位搭檔。抽到跟自己一樣的角色，搭檔能力和大招都會變強。停在別人站的那格，他的搭檔和好神明歸你，你身上的歪神丟給他。</p><h3>同角色組合技</h3>' + list(X.COLLEAGUES.map(c => { const skill = X.COMBOS[c]; return [img('kart/powers/' + c + '.webp'), who(c) + '・' + skill.n, skill.ally + '<br>大招｜' + skill.ult]; })) + '<h3>路人</h3>' + tiles(Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d))) +
         '<h3>坐騎</h3><p>走路擲 1 顆骰子，騎得越快擲越多顆，要用幾顆自己選。住院、坐牢就沒了。</p>' + tiles(Object.entries(X.RIDES).map(([k, r]) => tile('good', sprite('fx-' + k), r.n, r.d))),
-      card: () => '<p>一回合出一張，手上最多 ' + X.HAND + ' 張。經過公司、停在抽卡格，或去店裡都拿得到。</p>' + [['cards', '卡片'], ['tools', '道具'], ['shop', '黑市']].map(([id, n]) => '<h3>' + n + '</h3>' + tiles(X.stock(id).map(c => tile('good', sprite('card-' + c, 'card'), X.CARDS[c].n, X.CARDS[c].d + '<br>' + money(X.price(c)))))).join(''),
+      card: () => '<p>一回合出一張，手上最多 ' + X.HAND + ' 張。經過公司或停在抽卡格可以抽卡。兩張交換卡只在黑市賣。</p>' + [['cards', '卡片'], ['tools', '道具'], ['shop', '黑市']].map(([id, n]) => '<h3>' + n + '</h3>' + tiles(X.stock(id).map(c => tile('good', sprite('card-' + c, 'card'), X.CARDS[c].n, X.CARDS[c].d + '<br>' + money(X.price(c)))))).join(''),
       shop: () => '<p>停在這些地方就會進去，老闆的招數挑一樣。</p>' + tiles(T.flatMap((x, t) => x.kind === 'spot' ? [tile('good', img(art(t)), x.name, X.SPOTS[x.id].d)] : [])) +
         '<h3>住院和坐牢</h3><p>住院停 ' + X.SICK + ' 回合。坐牢停 ' + X.JAIL + ' 回合，關著的時候收不到過路費，可以花 ' + money(X.BAIL) + ' 保釋。</p>',
     }[tab]());
@@ -1934,7 +1978,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       p.stay && item(sprite(BED[p.stay.k]), { jail: '坐牢中', hospital: '住院中' }[p.stay.k], '還要停 ' + p.stay.left + ' 回合' + (p.stay.k === 'jail' ? '，這段時間收不到過路費' : '')),
       p.hair && item(chest(i), X.HAIRS[p.hair.k], '被人剪的，剩 ' + (p.hair.left + 1) + ' 回合'), p.poop && item(sprite('fx-poop'), '頭上有大便', '去八堡圳或醫院才洗得掉'), p.ink && item(closeup(p, p.ink), '臉被畫花', '去八堡圳或醫院才洗得掉'), p.alias != null && item(sprite('fx-tag'), '被改名「' + safe(p.alias) + '」', '回公司花 ' + money(X.RENAME) + ' 改回來'),
       p.dress && item(chest(i), X.LOOKS[p.c][p.dress.k][0] + '造型', '碰到誰都要付 ' + money(X.PHOTO) + ' 封口費'),
-      p.ride && item(sprite('fx-' + p.ride), X.RIDES[p.ride].n, X.RIDES[p.ride].d), ...p.allies.map(c => item(hatch(c), '搭檔' + who(c), X.ROLES[c].ally)),
+      p.ride && item(sprite('fx-' + p.ride), X.RIDES[p.ride].n, X.RIDES[p.ride].d), ...p.allies.map(c => item(hatch(c), X.combo(p)?.n || '搭檔' + who(c), X.role(p, c).ally + (X.combo(p) ? '<br>大招｜' + X.combo(p).ult : ''))),
       p.bomb != null && item(sprite('fx-bomb'), '定時炸彈', '剩 ' + p.bomb + ' 回合爆炸，經過別人就甩給他'), p.pal && item(sprite('fx-pact'), '跟' + name(p.pal.i) + '結盟', '到第 ' + p.pal.until + ' 輪為止互相不收過路費，出牌或找人衝著他去就破局'), p.dream && item(sprite('fx-moon'), '夢遊', '還要亂走 ' + p.dream + ' 回合，不能買東西，也收不到過路費'), p.flip && item(sprite('fx-uturn'), '向後轉', '下次擲骰倒著走'), p.boost && item(sprite('svc-shot'), '元氣針', '下回合多擲 ' + p.boost + ' 顆骰子'), p.free > 0 && item(sprite('svc-bouquet'), '花束 ' + p.free + ' 束', '下次過路費免付'), p.slow && item(sprite('fx-turtle'), '烏龜', '還有 ' + p.slow + ' 回合只能走 1 步'), p.seal && item(sprite(p.seal === 'seal' ? 'fx-seal' : p.seal === 'spy' ? 'fx-cuffs' : 'fx-gas'), '動不了', '下回合跳過')].filter(Boolean);
     popup(nick(i) + (H.seats[i].n || alias(i) ? '（' + (alias(i) && H.seats[i].n ? safe(H.seats[i].n) + '，' : '') + who(p.c) + '）' : ''), item(chest(i), '現金 ' + money(p.cash), '總資產 ' + money(X.total(view, i)) + '，' + X.mine(view, i).length + ' 棟房子') + (list.join('') || '<p>身邊沒有搭檔，也沒有神明。</p>'));
   }
@@ -1944,7 +1988,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     switch (id[0]) {
       case 'p': return folk(+k);
       case 'h': { const h = view.hunt; return h && show(X.god({ k: 'poor', f: h.f }).n, h.f ? idol({ k: 'poor', f: h.f }) : pic6('walk', 0), (h.to == null ? '現在找不到人可以追' : '正在追' + name(h.to) + '：' + WHY[h.why] + '，還差 ' + M.far(h.t, spotOf(h.to)) + ' 步') + '。每輪大家走完，他就擲一顆骰子去追人，停在誰那格就跟著誰搞破壞。放路障可以擋他，去大佛拜拜能叫他改追別人', X.god({ k: 'poor' }).q, 'god-poor-s'); }
-      case 'r': return show('搭檔球', pod(k), '停在這格就打開，抽中誰就帶誰走。身邊只能帶一位，新的會換掉舊的。每輪會自己往前滾幾格');
+      case 'r': return show('搭檔球', pod(k), '停在這格就打開，抽中誰就帶誰走。只能帶一位，新的會換掉舊的。抽到跟自己一樣的角色，搭檔能力和大招都會變強。');
       case 'f': return show(X.FOLKS[k].n, folkArt(k), X.FOLKS[k].d, X.FOLKS[k].q, { dog: '', dealer: 'spot-shop' }[k] ?? 'npc-' + k);
       case 'g': { const g = view.gods.find(x => x.k === k), x = g && X.god(g); return g && show(x.n, idol(g), '停在這格就跟著你 ' + X.STAY + ' 回合：' + x.d, x.q, icon(g)); }
     }
@@ -1959,7 +2003,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     if (l.shut >= view.round) rows.push(closed(l) + '，到第 ' + l.shut + ' 輪結束都收不到過路費。');
     if (l.wrap) rows.push('被' + name(l.wrap.by) + '包膜，租金歸' + name(l.wrap.by) + '。');
     if (view.gifts.includes(t)) rows.push('大紅包在這裡，先到先拿 ' + money(X.GIFT) + '。');
-    if (d) rows.push(name(d.by) + '在這裡' + { pit: '挖了坑。', bowl: '放了豆花。', cone: '放了路障，經過就要停下來。', mine: '埋了地雷，踩到就住院。' }[d.k]);
+    if (d) rows.push(name(d.by) + '在這裡' + { pit: '挖了坑。', bowl: '放了豆花，還有 ' + (d.count || 1) + ' 碗。每踩一次賠 ' + money(d.n || X.BOWL) + '。', cone: '放了路障，經過就要停下來。', mine: '埋了地雷，踩到就住院。' }[d.k]);
     view.players.filter(p => p.pos === t).forEach(p => rows.push(name(p.i) + '在這裡' + (p.allies.length ? '，帶著' + p.allies.map(who).join('、') : '') + '。'));
     if (view.hunt?.t === t) rows.push(view.hunt.no === ME ? '窮神在這裡，剛被你趕走，暫時不會跟著你。' : '窮神在這裡，停在這格就會被他跟上。');
     view.roam.filter(r => r.t === t).forEach(() => rows.push('這裡有一顆搭檔球，停在這格就打開。'));
@@ -1981,7 +2025,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, () => clearTimeout(press));
   addEventListener('gesturestart', e => e.preventDefault(), { passive: false });   // iPhone、iPad：兩指只縮放地圖，不要把整頁放大
   addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });   // 按住不放只做遊戲的事，不跳系統選單
-  const NOWAY = { pit: '這一格還有別人或別的東西', cone: '前面 6 格都有人或有東西', mine: '前面 6 格都有人或有東西', worker: '你沒有可以加蓋的房子', mart: '你沒有可以改的房子', grow: '你沒有可以加蓋的房子', hike: '你還沒有房子，或已經漲價了', seize: '對手沒有可以查封的房子', raze: '對手沒有拆得掉的房子', buyout: '要站在對手的房子上，錢也要夠', auction: '要站在對手的房子上', robo: '前面沒有東西可以掃', bait: '窮神在路上找人的時候才能用', rewind: '第二輪開始才能用', scooter: '你騎的已經一樣快或更快了' };   // 這張卡現在用不了的原因
+  const NOWAY = { exchangeCash: '大家的現金都一樣', exchangeLots: '還沒有人買房子', pit: '這一格還有別人或別的東西', cone: '前面 6 格都有人或有東西', mine: '前面 6 格都有人或有東西', worker: '你沒有可以加蓋的房子', mart: '你沒有可以改的房子', grow: '你沒有可以加蓋的房子', hike: '你還沒有房子，或已經漲價了', seize: '對手沒有可以查封的房子', raze: '對手沒有拆得掉的房子', buyout: '要站在對手的房子上，錢也要夠', auction: '要站在對手的房子上', robo: '前面沒有東西可以掃', bait: '窮神在路上找人的時候才能用', rewind: '第二輪開始才能用', scooter: '你騎的已經一樣快或更快了' };   // 這張卡現在用不了的原因
   // 在臉上畫
   const penned = () => (aim.card ? 'card:ink:' + aim.to : 'ink') + ':~' + aim.ink;
   let pen = null;
@@ -2041,7 +2085,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       const why = args.length || list.includes(arg) || card?.react || (!card && p.rage < X.RAGE) ? '' : s.played && card ? '這回合出過牌了' : NOWAY[id] || '現在沒有人可以整';
       const go = args.length || list.includes(arg);
       SOUND.play('card');
-      aim = { id: arg, card: card && id, ult: !card, title: card ? card.n : Q.KPOWERS[p.c].n, quote: card ? '' : Q.KPOWERS[p.c].q, text: card ? card.d : X.ROLES[p.c].ult, tiles: toPlayer ? [] : args, who: toPlayer ? args : [], why, go, tip: card ? card.d + '。點地圖換一格' : '' };
+      aim = { id: arg, card: card && id, ult: !card, title: card ? card.n : X.combo(p)?.n || Q.KPOWERS[p.c].n, quote: card ? '' : Q.KPOWERS[p.c].q, text: card ? card.d : X.role(p).ult, tiles: toPlayer ? [] : args, who: toPlayer ? args : [], why, go, tip: card ? card.d + '。點地圖換一格' : '' };
       if (aim.tiles.length) pick(); else { paint(); panel(); }
     }
   });

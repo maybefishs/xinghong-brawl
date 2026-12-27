@@ -1,7 +1,7 @@
 // profile.js — 玩家身分與永久紀錄（跨遊戲共用）、比賽追蹤、成就判定、獎勵結算。
 // 權威資料在伺服器（relay-worker 的 Players：/api/*）；這台裝置存一份快取（qsj.prof）和還沒送出的戰績（qsj.profQ），連不上時照樣記、之後補送。
 // 身分 = 伺服器發的 id ＋ 祕密 key（qsj.cred = "ID.KEY"）。換手機／清掉瀏覽器資料：輸入「恢復碼」（同一組 id＋key）就還原。
-// 暱稱沿用聊天室的 qsj.nick（同一個來源），劇情通關沿用 qsj.kai。金幣、建材、排行榜一律以伺服器回傳為準。
+// 首頁、房間、聊天室共用暱稱 qsj.nick（同一個來源），劇情通關沿用 qsj.kai。金幣、建材、排行榜一律以伺服器回傳為準。
 window.Q = window.Q || {};
 (function (Q) {
   const API = (Q.NET && Q.NET.relay || '').replace(/^ws/, 'http').replace(/\/$/, '');
@@ -53,7 +53,7 @@ window.Q = window.Q || {};
         // 舊資料帶上去：暱稱、劇情進度、已解成就（還沒有伺服器帳號時記在這台的）
         await api('/api/profile', { nick: P.nick || undefined, avatar: P.avatar, story: P.story }).then((x) => take(x.profile)).catch(() => {});
       } else {
-        const nick = Q.store.get('qsj.nick');   // 聊天室改了暱稱 → 先送上去，再拿伺服器的資料（不然會被舊暱稱蓋回去）
+        const nick = Q.store.get('qsj.nick');   // 本機改了暱稱 → 先送上去，再拿伺服器的資料（不然會被舊暱稱蓋回去）
         take((await api(nick && nick !== P.nick ? '/api/profile' : '/api/me', nick && nick !== P.nick ? { nick } : undefined)).profile);
       }
       while (queue.length) {

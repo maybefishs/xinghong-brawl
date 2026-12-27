@@ -1274,3 +1274,96 @@ test('多人同時押注和出拳：收到最後一份才公開、平手只重�
   const timeout=room(s);timeout.collect();assert.match(timeout.late(),/電腦代打/);assert.equal(timeout.log.length,0);
   timeout.late();assert.equal(timeout.log.length,4);assert.doesNotThrow(()=>timeout.log.reduce(X.act,s));
 });
+
+test('黑市交換卡只換指定兩人的現金或整批房產，擋牌與重播一致',()=>{
+  const swap=['exchangeCash','exchangeLots'], ceiling=Math.max(...Object.keys(X.CARDS).filter(k=>!swap.includes(k)).map(X.price));
+  const [a,b,c,d]=M.tiles.flatMap((x,i)=>x.kind==='lot'?[i]:[]);
+  for(const k of swap){
+    assert(X.price(k)>ceiling&&X.stock('shop').includes(k)&&X.CARDS[k].marketOnly);
+    const s=base(), id='card:'+k+':1';
+    s.players[0].cards=[k];s.players[0].cash=0;s.players[1].cash=4160;
+    own([a,0],[b,1,3],[c,1,2],[d,2])(s);
+    Object.assign(s.lots[b],{mart:true,shut:2,wrap:{by:0,left:2}});
+    assert(!X.can(s,'card:'+k+':0'));
+    const n=X.act(s,id),v=structuredClone(s);
+    for(const e of n.events)X.replay(v,e);
+    const cash=x=>x.players.map(p=>p.cash);
+    assert.deepEqual(cash(n),k==='exchangeCash'?[4160,0,2000,2000]:cash(s));
+    assert.deepEqual([a,b,c,d].map(t=>n.lots[t].owner),k==='exchangeLots'?[1,0,0,2]:[0,1,1,2]);
+    assert.deepEqual(n.lots[b],k==='exchangeLots'?{...s.lots[b],owner:0,wrap:null}:s.lots[b]);
+    assert.deepEqual(cash(v),cash(n));assert.deepEqual(v.lots,n.lots);
+    s.players[1].cards=['nope'];const stopped=X.act(X.act(s,id),'nope');
+    assert.deepEqual(cash(stopped),cash(s));assert.deepEqual(stopped.lots,s.lots);
+    s.players[1].god={k:'mazu',left:1};assert(!X.act(s,id).events.some(e=>e.k==='exchange'));
+    const hand=base();hand.ask={k:'spot',i:0,id:'shop',goods:[k]};
+    const bought=X.act(hand,'buy:'+k);
+    assert(bought.players[0].cards.includes(k));assert.equal(bought.players[0].cash,2000-X.price(k));
+  }
+});
+test('坐騎店能從機車和其他坐騎換野豬，不重買、不透支',()=>{
+  for(const ride of ['scooter','ball','ufo','car',null,'boar']){
+    const s=visit('stable',s=>{s.players[0].ride=ride;});
+    assert.equal(X.can(s,'buy:boar'),ride!=='boar');
+    if(ride!=='boar')assert.equal(X.act(s,'buy:boar').players[0].ride,'boar');
+  }
+  const poor=visit('stable',s=>{s.players[0].cash=0;});
+  assert.equal(poor.ask.id,'stable');assert.deepEqual(X.options(poor),['leave']);
+});
+const paired=c=>{
+  const s=base([c,...ALL.filter(x=>x!==c).slice(0,3)]);
+  Object.assign(s.players[0],{allies:[c],pos:9,rage:X.RAGE,ride:null});
+  s.roam=[];s.hunt=null;
+  return s;
+};
+test('同角色組合技只在配對時生效，九人的強化與大招各自生效',()=>{
+  for(const c of ALL){
+    const s=paired(c), p=s.players[0];
+    assert.equal(X.role(p),X.COMBOS[c]);assert.notEqual(X.role(p).ult,X.ROLES[c].ult);
+    p.allies=[];assert.equal(X.combo(p),null);assert.equal(X.role(p),X.ROLES[c]);
+  }
+  let s=X.act(paired('wen'),'roll');assert.deepEqual(X.options(s),['step:0','step:1','step:2']);
+  assert(X.act(s,'step:2').events.some(e=>e.k==='step'));
+  assert(X.act(paired('wen'),'ult:10').events.some(e=>e.k==='gain'&&e.amt===100));
+  s=paired('ami');assert(X.options(s).includes('ult:24'));
+  s=X.act(X.act(s,'roll'),'again');assert(X.can(s,'again'));assert(!X.can(X.act(s,'again'),'again'));
+  s=paired('niu');s.players[1].pos=10;
+  assert(ask(s,11).events.some(e=>e.why==='bump'&&e.amt===250));
+  assert(ask(X.act(s,'ult'),11).events.some(e=>e.why==='ram'&&e.amt===700));
+  s=paired('xin');own([19,1,2])(s);assert(X.act(s,'ult').events.some(e=>e.why==='film'&&e.amt===650));
+  s=paired('kai');s.gifts[0]=10;const gifts=X.act(s,'ult').events.filter(e=>e.k==='gain').map(e=>e.amt);
+  assert(gifts.includes(150)&&gifts.includes(600));
+  s=paired('geng');const t=M.tiles.findIndex(x=>['chance','fate'].includes(x.kind));
+  s.players[0].pos=M.prev(t);assert(ask(s,t).events.some(e=>e.why==='extra'&&e.amt===550));
+  assert([0,1].includes(X.act(s,'ult').events.find(e=>e.k==='tell'&&e.i===0).omen));
+  for(const [c,f] of [['jing',240],['qi',190]])assert.deepEqual(X.act(paired(c),'ult').events.filter(e=>e.k==='pay').map(e=>e.amt),[f,f,f]);
+});
+test('端不住的他：平時最多三碗，絕招兩人依序踩，重播保留剩餘碗數',()=>{
+  const s=paired('xian'), n=ask(s,15);
+  assert.equal(n.events.filter(e=>e.k==='drop').length,3);
+  const poured=ask(X.act(s,'ult'),12), t=10;
+  assert.equal(poured.drops[t].count,2);
+  let item={...poured.drops[t],by:3};
+  for(const i of [1,2]){
+    const st=base();st.players[0].pos=9;st.turn=i;st.ask={k:'turn',i};st.players[0].pos=0;st.players[i].pos=9;st.drops[t]=item;
+    const v=structuredClone(st), result=ask(st,t);
+    for(const e of result.events)X.replay(v,e);
+    item=result.drops[t];assert.deepEqual(v.drops[t],item);
+    assert.equal(item?.count??0,2-i);assert.equal(result.players[3].cash,2150);
+  }
+});
+test('買房及兩次加蓋都能顯示按鈕，預覽餘額與小昕退款結算一致',()=>{
+  const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
+  const src=ui.slice(ui.indexOf("case 'lot': {",ui.indexOf('function panel()')),ui.indexOf("case 'toll':",ui.indexOf('function panel()')));
+  for(const lv of [0,1,2]){
+    const s=paired('xin'),t=19,p=s.players[0];p.pos=t;
+    if(lv)own([t,0,lv])(s);
+    const a=s.ask={k:'lot',i:0,t,lv,fee:X.cost(t,lv)};
+    let info,actions;
+    require('node:vm').runInNewContext("(()=>{switch(a.k){"+src+"}})()",{a,p,s,X,T:M.tiles,ME:0,house:l=>'home'+l.lv,art:()=>'',img:x=>x,
+      preview:()=>({...s,lots:s.lots.map((l,i)=>i===t?{...l,owner:0,lv:lv+1}:l)}),button:k=>k,row:x=>x,money:n=>'$'+n,show:(o,keys)=>{info=o;actions=keys}});
+    assert.deepEqual([...actions],['do:skip','do:build']);if(lv)assert.equal(info.art,'home'+(lv+1));
+    const built=X.act(s,'build');assert.equal(built.lots[t].lv,lv+1);
+    assert(info.text.includes('$'+built.players[0].cash+' 現金'));
+    assert.equal(X.act(s,'skip').lots[t].lv,lv);
+  }
+});

@@ -292,7 +292,8 @@
       if (m) { $('.pt-talk-keys button').className = talks() ? live.has(ME) ? 'on live' : 'on' : ''; m.innerHTML = ui.img(talks() ? 'mic' : 'mic-off') + '<b>' + (talks() ? '說話中' : mic ? '接回中' : '麥克風') + '</b>'; m.className = talks() ? 'on' : mic || busy ? 'wait' : ''; m.setAttribute('aria-label', !H.online ? '麥克風，多人房才能用' : mic ? '關掉麥克風' : '打開麥克風'); m.setAttribute('aria-pressed', !!mic); }
       if (H.lobby) ui.changed();
       const named = table || W.Q?.store?.get('qsj.nick');
-      input.maxLength = named ? 80 : 8; input.placeholder = named ? '說點什麼…' : '先取個暱稱（8 字內）';
+      input.disabled = $('form button').disabled = !named;
+      input.maxLength = 80; input.placeholder = named ? '說點什麼…' : '請先到首頁設定暱稱';
     }
     const flip = () => { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); };
     box.addEventListener('click', e => {

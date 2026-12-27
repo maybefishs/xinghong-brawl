@@ -183,6 +183,18 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-chip.aim{box-shadow:0 0 0 4px #ffb717}
 .pt-prop .pt-gift{display:block;width:64px;height:72px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
 @keyframes pt-bob{to{transform:translateY(-8px)}}
+.pt-stack{position:absolute;right:0;top:0;border-radius:16px;background:#9c2018;color:#fff;padding:0 8px;font:bold 24px/32px sans-serif}
+.pt-pair{position:relative;display:grid;grid-template-columns:repeat(2,1fr);align-items:end;width:144px;aspect-ratio:4/3;isolation:isolate}
+.pt-pair>.pt-doll{width:96px;margin-inline:-12px;filter:drop-shadow(0 4px 4px #220c49)}
+.pt-pair>img{position:absolute;left:50%;bottom:0;width:56px;translate:-50% 16%;filter:drop-shadow(0 0 8px #ffdb68)}
+.pt-pair:before{content:"";position:absolute;inset:-32px -16px;z-index:-1;background:repeating-conic-gradient(#ffdc63aa 0deg 8deg,transparent 8deg 24deg);mask-image:radial-gradient(#000,transparent 68%)}
+@media(prefers-reduced-motion:no-preference){
+.pt-pair>.pt-doll{animation:pt-team .56s ease-out}
+.pt-pair>.pt-doll:nth-child(2){--step:40px}
+.pt-pair>img{animation:pt-pair-power .72s ease-out}
+@keyframes pt-team{from{translate:var(--step,-40px) 16px;opacity:0}64%{translate:0 -16px}}
+@keyframes pt-pair-power{0%,48%{scale:0}80%{scale:1.4}}
+}
 .pt-drop{display:block;width:72px;height:56px;object-fit:contain}
 /* 棋子 */
 .pt-token,.pt-roam,.pt-float{position:absolute;transform:translate(-50%,-100%)}

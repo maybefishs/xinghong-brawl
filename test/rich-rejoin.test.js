@@ -111,3 +111,25 @@ test('選角大廳：房主加一台電腦就直接輪到幫它選角色，電�
   const main = read('js/main.js').replace(/\r/g, ''), add = main.slice(main.indexOf('function addCpu'), main.indexOf('function delCpu'));
   assert.match(add, /act = slot;/); assert.match(main, /正在幫「\$\{Q\.label\(cur\)\}」選角色/); assert.match(read('style.css'), /#lobby \.slot\.cpu \.nm \{ display: inline/);
 });
+
+test('客端漏掉末筆會主動補齊，同步不會重開出拳、重設倒數或重送舊回合', () => {
+  const ui = read('js/richman/party-ui.js'), main = read('js/main.js');
+  const chunk = (s,a,b) => s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
+  const g = {seed:7, log:[]}, calls=[], H={online:true,host:false,game:g,send:id=>calls.push(id)};
+  let interval, resume, pumps=0;
+  const env={g,H,online:true,host:false,log:g.log,at:0,s:{},sent:true,outgoing:{n:0,id:'rps:2'},
+    joint:()=>true,seatsFor:()=>[0,1],pump(){pumps++},Q:{rich:H,net:{send:m=>calls.push(m)}},
+    setInterval(cb,ms){interval=cb;assert(ms>0&&ms<=5000)},document:{hidden:false,addEventListener(k,cb){assert.equal(k,'visibilitychange');resume=cb}}};
+  H.sync=vm.runInNewContext('({'+chunk(main,'sync() { if (Q.rich === H','music: (fast)')+'}).sync',env);
+  vm.runInNewContext(chunk(ui,'const partial = () =>','H.ask = (i, m) =>'),env);
+  interval();assert.deepEqual({...calls.shift()},{t:'rs',n:0,seed:7});assert.equal(calls.shift(),'rps:2');
+  H.poke();assert.equal(pumps,0);assert.equal(calls.shift(),'rps:2');
+  g.log.push('rps:1');assert(vm.runInNewContext('partial()',env));resume();
+  assert.equal(calls.shift().n,1);assert.equal(calls.length,0);
+  const checkHost=vm.runInNewContext('(m,slot,resync)=>{'+chunk(main,"if (m.t === 'rs'","if (m.t === 'idle'")+'}',env);
+  let count=0;const sync=()=>count++;
+  checkHost({t:'rs',n:1,seed:7},1,sync);assert.equal(count,0);
+  checkHost({t:'rs',n:0,seed:7},1,sync);assert.equal(count,1);
+  g.log.push('rps:2');assert(!vm.runInNewContext('partial()',env));H.poke();assert.equal(pumps,1);
+  H.down='cut';interval();assert.equal(calls.length,0);
+});
