@@ -13,9 +13,11 @@
   const CELL = 192, HALF = [CELL, CELL * .625], ORIGIN = [3168, 528], CROP = [592, 544, 4800, 3120];   // CROP：看全圖時只框彰化本體 [左, 上, 寬, 高]
   const flat = ([c, r]) => [ORIGIN[0] + (c - r) * HALF[0], ORIGIN[1] + (c + r) * HALF[1]];
   const SOUND = Q.RichSound;
-  // H.off = { 第幾位: 原因 } 這位現在不是本人在玩；H.down 我自己的連線（'' 正常、cut 剛斷、me 我的網路、host 房主不在）；H.end 這一局為什麼沒了；H.nap(i, 真假) 誰放著沒動。主程式一有變化就叫 H.news()
-  const OFF = { lost: '斷線中', net: '電腦代打', left: '電腦代打', idle: '電腦代打' }, GONE = { lost: '斷線了，等他一下', net: '還沒回來，電腦先代打', left: '離開了，由電腦代打', idle: '一直沒動，電腦先代打' };
+  // H.off = { 第幾位: 原因 } 這位現在不是本人在玩；H.down 我自己的連線（'' 正常、cut 剛斷、me 我的網路、host 房主不在）；H.end 這一局為什麼沒了；H.nap(i, 0 本人在玩／1 放著沒動／2 按了暫離)。主程式一有變化就叫 H.news()
+  // 接管：人不在線上。代打：人還連著，自己按了暫離或放著沒動。兩種顏色不同（CSS 的 .cut）
+  const OFF = { lost: '斷線中', net: '電腦接管（斷線）', left: '電腦接管（離開）', idle: '電腦代打（沒動）', rest: '電腦代打（暫離）' }, GONE = { lost: '斷線了，等他一下', net: '還沒回來，電腦先接管', left: '離開了，由電腦接管', idle: '一直沒動，電腦先代打', rest: '暫離一下，電腦先代打' };
   const gone = i => OFF[H.off?.[i]] ? H.off[i] : '';
+  const offTag = (i, short) => { const k = gone(i), el = short ? 'i' : 'small'; return k ? '<' + el + ' class="pt-off' + (k === 'rest' || k === 'idle' ? '' : ' cut') + '">' + (short ? OFF[k].replace('電腦', '') : OFF[k].replace('電腦', '<i>電腦</i>')) + '</' + el + '>' : ''; };
   // 前兩句被整，後兩句整到人。第幾句就是語音檔 talk-<誰>-<幾>，改字要重錄
   const TALK = {
     niu:  ['我酒都醒了！', '這杯先欠著！', '來，喝！', '聽不到聽不到！'],
@@ -142,7 +144,7 @@
   const $ = q => root.querySelector(q);
   // 旁白：左邊是誰的事，底色是他的顏色；空字串就收起來
   let said = null;   // 旁白最後講的那句：他斷線、回來時照原句重寫一次，標示才會跟著變
-  const say = (text, i = view.turn) => { said = [text, i]; const el = $('.pt-say'); if (!el) return; el.style.setProperty('--player', i == null ? '#5c0a12' : colors[i]); el.innerHTML = text && (i == null ? '' : chest(i, '', mood[i])) + '<span>' + text + (i != null && gone(i) ? '<small>' + OFF[gone(i)] + '</small>' : '') + '</span>'; };
+  const say = (text, i = view.turn) => { said = [text, i]; const el = $('.pt-say'); if (!el) return; el.style.setProperty('--player', i == null ? '#5c0a12' : colors[i]); el.innerHTML = text && (i == null ? '' : chest(i, '', mood[i])) + '<span>' + text + (i != null ? offTag(i) : '') + '</span>'; };
   const tell = (text, i) => { say(text, i); return wait(read(text)); };
   // look：band 橫幅（預設）、news 快報、play 出牌、ranks 排名
   async function cut(o, ms = read(o.title + (o.text || '') + (o.quote || ''), 1900)) {
@@ -1172,7 +1174,7 @@
       const god = p.god && X.god(p.god), gear = [god && !truck && idol(p.god), p.poop && !truck && sprite('fx-poop', 'pt-turd'), p.slow && !air && sprite('fx-turtle', 'pt-turtle'), p.ride === 'ball' && !p.slow && !digs && !nap && !truck && !air && sprite('fx-ball', 'pt-ride'),
         p.seal === 'sleep' && '<i class="pt-zzz">Zzz</i>', p.seal === 'seal' && sprite('fx-seal', 'pt-seal'), p.bomb != null && '<span class="pt-bomb">' + sprite('fx-bomb') + '<b>' + p.bomb + '</b></span>', p.dream && sprite('fx-moon', 'pt-moon'), p.dream && '<i class="pt-zzz">Zzz</i>', p.flip && sprite('fx-uturn', 'pt-flip')];
       put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (aim?.who.includes(p.i) ? ' aim' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
-        (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', mood[p.i] || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i) + (gone(p.i) ? '<small>' + OFF[gone(p.i)] + '</small>' : '')),
+        (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', mood[p.i] || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i) + offTag(p.i)),
         trek?.i === p.i && trek.on ? [0, 0] : place, colors[p.i]);   // 走路時走在路中間，停下來才讓位
       const el = layer.querySelector('[data-id="p' + p.i + '"]'), man = el.querySelector('.pt-body');
       for (const c of ['walk', 'back']) man.classList.toggle(c, !!walk && !digs && !truck && !air && (!p.ride || !!p.slow) && walk.cls.includes(c));   // 騎著就不踏步
@@ -1215,10 +1217,22 @@
       chest(p.i, '', mood[p.i] || POSE.stand) + (alone && sum[p.i] === top ? '<em aria-label="目前第一">' + ui('crown') + '</em>' : '') + '<b>' + (p.i + 1) + ' ' + nick(p.i) + '</b>' +
       '<span class="pt-rage" role="img" aria-label="怒氣 ' + p.rage + '">' + Array.from({ length: X.RAGE }, (_, k) => ui('fire', k < p.rage ? 'on' : '')).join('') + '</span>' +
       '<strong aria-label="總資產 ' + money(sum[p.i]) + '">' + money(sum[p.i]) + '</strong><small>' + ui('coin1') + '<span class="pt-sr">現金</span>' + money(p.cash) + '</small>' +
-      (p.god ? idol(p.god) : p.stay ? sprite(BED[p.stay.k], 'pt-idol') : '') + (p.bloom ? '<i class="pt-bloom">雙倍</i>' : '') + (gone(p.i) ? '<i class="pt-off">' + OFF[gone(p.i)] + '</i>' : '') + (talk?.state(p.i) ? '<span class="pt-voice ' + talk.state(p.i) + '">' + ui('mic', '', '麥克風開著') + '</span>' : '') + '</div>').join('');
+      (p.god ? idol(p.god) : p.stay ? sprite(BED[p.stay.k], 'pt-idol') : '') + (p.bloom ? '<i class="pt-bloom">雙倍</i>' : '') + offTag(p.i, true) + (talk?.state(p.i) ? '<span class="pt-voice ' + talk.state(p.i) + '">' + ui('mic', '', '麥克風開著') + '</span>' : '') + '</div>').join('');
     shown = sum;
   }
   function paint() { hud(); board(); tokens(); }
+  // 暫離：自己按的，按「我回來了」才結束，碰到畫面不算。wish 是我要的；房主那邊不一樣（剛接回來、房主重開過）就再說一次
+  let wish = null, dozing = false, acted = 0;   // acted：我上次按下去的時間。按鈕會換位置，連點的第二下不可以按到暫離
+  const resting = () => !!H.online && !H.over && !H.end && (wish ?? H.off?.[ME] === 'rest');
+  function doze(on) { if (Date.now() - acted < 600) return; acted = Date.now(); wish = on; lazy[ME] = false; if (modal.open) modal.close(); H.nap(ME, on ? 2 : 0); settle(); }
+  function settle() {   // 換手：正在選的收起來，換成「我回來了」；回來就把該我決定的還給我
+    if (resting() === dozing) return;
+    dozing = !dozing; if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
+    if (busy || at !== log.length || H.drives(s.ask.i)) panel(); else rest();
+  }
+  // 不是輪到我的時候，右下角放什麼
+  const lounge = () => '<div class="pt-lounge">' + (resting() ? '<p><b>電腦幫你玩，大家看得到你暫離</b>' + (H.host ? '你是房主，這個畫面要開著' : '') + '</p>' + button('awake', '我回來了', 'gold') : nook() + (busy ? button('fast', '跳過', 'pt-skip') : '')) + '</div>';
+  const nook = () => H.online && !H.over ? button('rest', sprite('fx-robo') + '暫離', 'pt-yield pt-brb').replace('<button', '<button aria-label="暫離，電腦先幫你玩"') : '';
   // 斷線、回來、電腦代打：名牌和頭上掛標示，左上角講一句；跟我自己有關的一直掛在畫面上，直到沒事
   const bulletin = document.createElement('p'); bulletin.className = 'pt-net'; bulletin.setAttribute('role', 'status'); document.body.append(bulletin);
   let was = {}, wasDown = '';
@@ -1229,7 +1243,9 @@
     if (wasDown && !H.down && !H.end && !H.host && sent && outgoing?.n === log.length) H.send(outgoing.id);
     if (H.down && inbox) inbox.start = null;
     wasDown = H.down;
-    bulletin.textContent = H.end || { cut: '連線中斷，正在接回去…', me: '你的網路斷了，正在接回去…\n' + (H.host ? '大家先停在這裡等你' : '這段時間由電腦幫你玩'), host: '房主斷線了，等他回來就接著玩' }[H.down] || (gone(ME) === 'idle' ? '你一直沒動，電腦先幫你玩\n點一下畫面就換你' : '');
+    if (wish != null && !H.down && !H.end && !H.over && wish !== (H.off?.[ME] === 'rest')) H.nap(ME, wish ? 2 : 0);
+    if (!H.over) settle();
+    bulletin.textContent = H.end || { cut: '連線中斷，正在接回去…', me: '你的網路斷了，正在接回去…\n' + (H.host ? '大家先停在這裡等你' : '這段時間由電腦接管'), host: '房主斷線了，等他回來就接著玩' }[H.down] || (gone(ME) === 'idle' ? '你一直沒動，電腦先幫你玩\n點一下畫面就換你' : '');
     if (H.end && !H.over) popup('連線結束了', '<p class="pt-bye">' + safe(H.end) + '</p><div class="pt-row">' + button('home', '回首頁', 'gold') + '</div>');
     if (H.over) { const p = $('.pt-wait'); if (p && H.end) p.textContent = H.end; return; }
     hud(); tokens(); if (said) say(...said);
@@ -1392,15 +1408,15 @@
   function panel() {
     const el = $('.pt-ask'), store = $('.pt-room'); if (!el) return;
     shownAt = Date.now();
-    const local = decision(s, ME), a = local.ask, p = view.players[ME], list = a.i === ME ? X.options(local) : [], d = s.duel, mine = a.i === ME && !busy && !sent, inside = mine && a.k === 'spot' && !aim?.tiles.length, ring = mine && a.k === 'prank' && !!a.only;   // ring：在擂臺上動手，背景留在店裡
+    const local = decision(s, ME), a = local.ask, p = view.players[ME], list = a.i === ME ? X.options(local) : [], d = s.duel, mine = a.i === ME && !busy && !sent && !resting(), inside = mine && a.k === 'spot' && !aim?.tiles.length, ring = mine && a.k === 'prank' && !!a.only;   // ring：在擂臺上動手，背景留在店裡
     store.classList.toggle('on', inside || ring); store.dataset.room = ring ? 'arena' : a.id; if (ring) { store.style.backgroundImage = 'url(art/rich/room-arena.webp)'; store.innerHTML = ''; aim ||= { tiles: [], who: [], prank: a.only }; }   // data-id 只給地圖上的人物，這裡用了的話按鈕會被當成看介紹
     if (inside) { store.style.backgroundImage = 'url(art/rich/room-' + a.id + '.webp)'; store.innerHTML = shop(a, p, list); el.innerHTML = ''; return; }
     if (!busy && ['ring', 'fish'].includes(a.k)) {
-      if (sent) { el.innerHTML = ''; return; }   // 已經丟出去了，等房主回覆，攤子不動
-      stall({ ...a, mine, sway: true }); el.innerHTML = !mine ? '' : a.k === 'ring' ? ask({ title: '套圈圈', text: '圈圈晃到想要的獎品上面就丟，只有一次' }, row([button('toss', '丟！', 'gold')]), 'pt-game1')
+      if (sent && !resting()) { el.innerHTML = ''; return; }   // 已經丟出去了，等房主回覆，攤子不動
+      stall({ ...a, mine, sway: true }); el.innerHTML = !mine ? lounge() : a.k === 'ring' ? ask({ title: '套圈圈', text: '圈圈晃到想要的獎品上面就丟，只有一次' }, row([button('toss', '丟！', 'gold')]), 'pt-game1')
         : ask({ title: '第 ' + (a.n + 1) + ' 條 ' + money(X.FISH[a.n][0]), text: '紙網破掉的機會 <b>' + X.FISH[a.n][1] + '%</b>' + (a.n ? '，破了 ' + money(a.pot) + ' 全部放生' : '') }, row([...(a.n ? [button('do:net', '收網<small>拿 ' + money(a.pot) + '</small>')] : []), button('do:scoop', '撈！', 'gold')]), 'pt-game1'); return;
     }
-    if (!mine) { el.innerHTML = busy ? button('fast', '跳過', 'pt-skip') : ''; return; }
+    if (!mine) { el.innerHTML = lounge(); return; }
     if (a.k !== 'rps' && a.k !== 'bet') arena(null);
     const stake = () => {
       const loss = X.quote(s, d.a, d.fee * 2);
@@ -1491,7 +1507,7 @@
     el.innerHTML = '<div class="pt-main">' +
       button('use:ult', ui('flame', 'pt-flame') + ui('flame', 'pt-flame lit') + img('kart/powers/' + p.c + '.webp') + (ready ? '<span>大招！</span>' : ''), 'pt-ult' + (ready ? ' ready' : '')).replace('<button', '<button aria-label="大招 ' + Q.KPOWERS[p.c].n + '，怒氣 ' + p.rage + '，滿 ' + X.RAGE + ' 才能放" style="--rage:' + p.rage / X.RAGE + '"') +
       '<div class="pt-rack' + (n ? '' : ' none') + '"><div class="pt-buffs">' + buffs(p) + '</div><div class="pt-hand">' + p.cards.map((c, k) => button('use:card:' + c, cardArt(c), can('card:' + c) ? 'can' : '').replace('<button', '<button style="--k:' + (k - (n - 1) / 2) + '" aria-label="' + X.CARDS[c].n + '，' + X.CARDS[c].d + '"')).join('') + '</div><p class="pt-till"><span>現金</span><b>' + money(p.cash) + '</b></p></div>' +
-      '<div class="pt-throw">' + (can('yield') ? button('yield', sprite('fx-flag') + '投降', 'pt-yield') : '') + (pickable ? '<div class="pt-count" role="group" aria-label="要擲幾顆骰子">' + Array.from({ length: most }, (_, x) => button('count:' + (x + 1), '<i></i>'.repeat(x + 1), x + 1 === k ? 'on' : '').replace('<button', '<button aria-label="擲 ' + (x + 1) + ' 顆" aria-pressed="' + (x + 1 === k) + '"')).join('') + '</div>' : '') +
+      '<div class="pt-throw"><div class="pt-lounge">' + nook() + (can('yield') ? button('yield', sprite('fx-flag') + '投降', 'pt-yield') : '') + '</div>' + (pickable ? '<div class="pt-count" role="group" aria-label="要擲幾顆骰子">' + Array.from({ length: most }, (_, x) => button('count:' + (x + 1), '<i></i>'.repeat(x + 1), x + 1 === k ? 'on' : '').replace('<button', '<button aria-label="擲 ' + (x + 1) + ' 顆" aria-pressed="' + (x + 1 === k) + '"')).join('') + '</div>' : '') +
       button(k < most ? 'do:roll:' + k : 'do:roll', ui('roll') + '<span>' + (p.slow ? '走 1 步' : '擲骰子') + '</span>', 'pt-gobtn') + '</div></div>';
   }
 
@@ -1599,7 +1615,7 @@
     pump();
   }
   function waitDuel() {
-    const choosing = decision(s, ME).ask.i === ME && !sent;
+    const choosing = decision(s, ME).ask.i === ME && !sent && !resting();
     if (!choosing) {
       arena({ a: s.duel.a, b: s.duel.b, title: sent ? '已鎖定，等大家出拳' : '雙方同時出拳中…' });
       say('');
@@ -1649,13 +1665,14 @@
   function tick() {
     if (joint(s)) return collect();
     clearTimeout(clock); const i = s.ask.i, mine = i === ME, bar = $('.pt-clock');
-    if (!H.online || H.end || (!mine && !H.host)) return;
+    if (!H.online || H.end || (mine ? resting() : !H.host)) return;
     const ms = (more === at ? TIME * 2 : lazy[i] ? SLOW : TIME) + (mine ? 0 : 15000), no = at;   // 房主多等 15 秒：對方的手機可能還在演
     if (mine) { bar.style.animationDuration = ms + 'ms'; bar.classList.remove('on'); void bar.offsetWidth; bar.classList.add('on'); }
     clock = setTimeout(() => { if (H.down) return tick(); if (H.end || busy || at !== no || at !== log.length) return; lazy[i] = true; H.nap?.(i, true); if (mine) run(aim?.ink ? penned() : typed() || auto()); else { H.put(auto()); pump(); } }, ms);
   }
-  addEventListener('pointerdown', () => { if (lazy[ME] || gone(ME) === 'idle') { lazy[ME] = false; H.nap?.(ME, false); if (!busy && at === log.length && s.ask.i === ME) tick(); } H.tap?.(); }, true);
+  addEventListener('pointerdown', () => { if (H.over && (wish || H.off?.[ME] === 'rest')) { wish = false; H.nap(ME, 0); } if (!resting() && (lazy[ME] || gone(ME) === 'idle')) { lazy[ME] = false; H.nap?.(ME, false); if (!busy && at === log.length && s.ask.i === ME) tick(); } H.tap?.(); }, true);
   function run(id) {   // 我決定了：我是房主（或單人）就直接寫進清單，不是就請房主寫，等清單回來才演
+    acted = Date.now();
     if (busy || sent || H.end || (joint(s) && (at !== log.length || H.down))) return;
     if (aim) drop(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     if (joint(s)) {
@@ -1704,6 +1721,7 @@
         [ui('rock'), '不想付錢就猜拳', (H.online ? '雙方同時出拳，旁觀者中資產最少的兩人可以一起押。' : '') + '贏了免付，再贏一次整棟搶走，輸了付兩倍。猜贏還可以整對方：改怪名字、剪怪髮型、頭上放大便、在臉上塗鴉。'],
         [sprite('pod0'), '停下來才算', '神明、路人、搭檔球、店家，停在那一格才碰得到。大紅包和陷阱，路過就會碰到。'],
         [ui('fire'), '放大招', '被整、付過路費、猜拳輸都會加火，燒滿三格就能放。'],
+        ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按骰子旁邊的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。']] : []),
       ]) + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
       gods: () => '<p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位。</p>' + tiles(Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(god)) +
         '<h3>窮神</h3><p>第 ' + X.COMES + ' 輪起自己走路來抓人，平常追第一名，附近有連買兩回合或懶得走路的人就先抓他。停在同一格才會被纏上，每回合搞一次破壞，鬧滿 ' + X.WOES + ' 次才走。</p><p>想甩掉他：停到別人那格丟給對方、停在好神明那格、去大佛拜拜，或用送神符。跟著媽祖就不怕。</p>' + tiles([null, ...Object.keys(X.POOR)].map(f => god({ k: 'poor', f }))),
@@ -1714,7 +1732,7 @@
         '<h3>住院和坐牢</h3><p>住院停 ' + X.SICK + ' 回合。坐牢停 ' + X.JAIL + ' 回合，關著的時候收不到過路費，可以花 ' + money(X.BAIL) + ' 保釋。</p>',
     }[tab]());
   }
-  const leave = () => popup('要離開嗎？', '<p>' + (!H.online ? '這一局不會保留。' : H.host ? '你是房主，離開後這一局就結束了。' : '離開後由電腦代打。想回來，到首頁按「回到遊戲」。') + '</p><div class="pt-row">' + button('close', '繼續玩', 'gold') + button('home', '離開') + '</div>');
+  const leave = () => popup('要離開嗎？', '<p>' + (!H.online ? '這一局不會保留。' : H.host ? '你是房主，離開後這一局就結束了。' : '離開後由電腦接管。想回來，到首頁按「回到遊戲」。') + (H.online && !resting() ? '<br>只是走開一下，按「暫離」，電腦先幫你玩。' : '') + '</p><div class="pt-row">' + button('close', '繼續玩', 'gold') + (H.online && !resting() ? button('rest', '暫離') : '') + button('home', '離開') + '</div>');
   H.back = () => { if (modal.open) return modal.close(); if (s.ask.k !== 'over') return leave(); talk?.stop(); H.done('home'); };
   // 點名牌或小牌子：這個人身上跟著誰、各有什麼用
   function folk(i) {
@@ -1793,6 +1811,7 @@
     const man = e.target.closest('[data-id]'), el = e.target.closest('[data-key]'), at1 = man ? 'who:' + man.dataset.id : el?.dataset.key, hit = aim?.who.length && /^(who:p|folk:)(\d)$/.exec(at1), key = hit && aim.who.includes(+hit[2]) ? named(hit[2]) : at1;   // 選人的時候，直接點地圖上的人或名牌也可以
     if (key === 'help') return help();
     if (key === 'leave') return leave();
+    if (key === 'rest' || key === 'awake') return doze(key === 'rest');
     if (key === 'yield') return popup('要投降嗎？', '<p>舉了白旗這局就結束，馬上算總資產。不管你有多少錢，都排最後一名。</p><div class="pt-row">' + button('close', '再撐一下', 'gold') + button('do:yield', '投降') + '</div>');
     if (['again', 'seat', 'home'].includes(key)) { if (key !== 'again') talk?.stop(); return H.done(key); }
     if (key === 'zoom') { if (aim?.tiles.length) return frameUp(); tour = false; full = !full; return lens(); }

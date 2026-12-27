@@ -492,15 +492,17 @@
   const stayOn = () => { if (screen === 'rich' && !document.hidden) navigator.wakeLock?.request('screen').then((w) => { if (screen !== 'rich') return w.release(); awake?.release().catch(() => {}); awake = w; }).catch(() => {}); };
   document.addEventListener('visibilitychange', stayOn);
   const tab = (k, v) => { try { const old = sessionStorage.getItem(k); if (v) sessionStorage.setItem(k, v); else if (v === '') sessionStorage.removeItem(k); return old; } catch (e) { return null; } };   // 只跟著這個分頁的小記號
-  // 誰的位子現在不是本人在玩（房主說了算，廣播給大家）：lost 剛斷線，先等他 HOLD 毫秒；net 還沒回來、left 自己離開、idle 放著沒動，這三種由電腦代打
+  // 誰的位子現在不是本人在玩（房主說了算，廣播給大家）：lost 剛斷線，先等他 HOLD 毫秒（暫離中的本來就是電腦在玩，不用等，照樣標暫離）；net 還沒回來、left 自己離開，由電腦接管；rest 自己按暫離、idle 放著沒動，人還連著，由電腦代打。p.idle：1 沒動、2 暫離
   const HOLD = 8000;
   let seatT = null;
-  const seatOff = (p) => p.cpu ? '' : p.away ? p.away === 1 ? 'left' : Date.now() - p.away < HOLD ? 'lost' : 'net' : p.idle ? 'idle' : '';
+  const seatOff = (p) => p.cpu ? '' : p.away ? p.away === 1 ? 'left' : Date.now() - p.away < HOLD ? p.idle === 2 ? 'rest' : 'lost' : 'net' : p.idle ? p.idle === 2 ? 'rest' : 'idle' : '';
+  const seated = (p) => { if (p.bye || p.idle !== 2) p.idle = 0; p.away = p.bye = 0; };   // 接回來了。按了暫離的人可能只是手機自己重連，等他按「我回來了」才還他
   function richSeats() {
     if (!room?.host || !Q.rich || room.off) return;   // room.off：我自己斷線中，別人在不在我不知道，標示先不動
+    const fresh = room.players.some((p) => p.away > 1 && Date.now() - p.away < HOLD);   // 要比算標示先看，不然剛好卡在第 8 秒就沒人再來改
     const off = Object.fromEntries(room.players.map((p) => [p.slot, seatOff(p)]).filter((x) => x[1]));
     Q.net.broadcast({ t: 'off', off }); Q.rich.off = off; Q.rich.news?.();
-    clearTimeout(seatT); if (Object.values(off).includes('lost')) seatT = setTimeout(richSeats, 1000);
+    clearTimeout(seatT); if (fresh) seatT = setTimeout(richSeats, 1000);
   }
   function richDown(why) { if (Q.rich && Q.rich.down !== why) { Q.rich.down = why; Q.rich.news?.(); } }   // 我自己的連線：'' 正常、cut 剛斷、me 我的網路、host 房主不在
   function richEnd(t) { const H = Q.rich; H.end = t; leaveRoom(); H.news?.(); }   // 這一局沒了：在棋盤上講清楚，讓他自己按離開，不要整個畫面突然不見
@@ -509,8 +511,8 @@
     const H = Q.rich = {
       game: g, me, online, host, code: room?.code, v: VER, over: false, vol: Q.vol, off: {}, down: '', end: '',
       seats: g.chars.map((_, i) => ({ n: typeof seats[i] === 'string' ? seats[i].slice(0, 12) : '' })),
-      drives: (i) => { if (H.end) return false; if (!online) return i !== 0; const p = room?.players.find((x) => x.slot === i); return host && (!p || p.cpu || !!p.away && !room.off && seatOff(p) !== 'lost'); },   // 房主自己斷線時（room.off）不替別人下決定，等大家接回來
-      nap(i, on) { if (!host) return Q.net.send({ t: 'idle', on: on ? 1 : 0 }); const p = online && room?.players.find((x) => x.slot === i); if (p && !p.idle !== !on) { p.idle = on ? 1 : 0; richSeats(); } },
+      drives: (i) => { if (H.end) return false; if (!online) return i !== 0; const p = room?.players.find((x) => x.slot === i); return host && (!p || p.cpu || !room.off && ['net', 'left', 'rest'].includes(seatOff(p))); },   // 房主自己斷線時（room.off）不替別人下決定，等大家接回來
+      nap(i, on) { on = +on; if (!host) return Q.net.send({ t: 'idle', on }); const p = online && room?.players.find((x) => x.slot === i); if (p && (p.idle || 0) !== on && !(on === 1 && p.idle === 2)) { p.idle = on; richSeats(); } },
       put(id) { g.log.push(id); if (online && room) Q.net.broadcast({ t: 'ra', n: g.log.length - 1, id }); keepTicket(); },
       send(id) { Q.net.send({ t: 'ra', n: g.log.length, id }); },
       music: (fast) => Q.music.play('bgm/rich' + (fast ? 2 : 1) + '.mp3'),
@@ -669,7 +671,7 @@
         if (!room) return -1;
         if (re && Number.isInteger(re.slot) && re.slot > 0 && typeof re.key === 'string' && room.keys[re.slot] === re.key) {   // 原位子接回
           const p = room.players.find((x) => x.slot === re.slot);
-          if (p && !p.cpu) { p.away = p.bye = p.idle = 0; p.inp = 0; renderLobby(); return re.slot; }
+          if (p && !p.cpu) { seated(p); p.inp = 0; renderLobby(); return re.slot; }
           if ((room.phase === 'lobby' || Q.rich && !p) && (p || room.players.length < room.max)) {   // 大富翁：房主重開房間先開局了，他晚一步也接得回來
             room.players = room.players.filter((x) => x !== p);
             const c = Number.isInteger(re.c) && re.c >= 0 && re.c <= Q.RND ? re.c : Q.CAST[re.slot % Q.CAST.length];
@@ -679,7 +681,7 @@
         }
         if (Q.rich && name) {   // 沒有憑證（LINE 閃退改用 Safari 開、清過資料）：用原本的名字進來，就接回他空著的位子
           const p = room.players.find((x) => x.away && Q.rich.seats[x.slot]?.n === name);
-          if (p) { p.away = p.bye = p.idle = 0; room.keys[p.slot] = Math.random().toString(36).slice(2); return p.slot; }
+          if (p) { seated(p); room.keys[p.slot] = Math.random().toString(36).slice(2); return p.slot; }
         }
         if (room.phase !== 'lobby') return -1;
         if (room.players.length >= room.max) {    // 滿了但有電腦：真人優先，讓出一台電腦的位子
@@ -710,7 +712,7 @@
         }
         if (m.t === 'ra') Q.rich?.ask?.(slot, m);   // 大富翁：party-ui.js 核對
         if (m.t === 'rs' && Q.rich) resync(slot);
-        if (m.t === 'idle' && Q.rich) Q.rich.nap(slot, m.on === 1);
+        if (m.t === 'idle' && Q.rich) Q.rich.nap(slot, m.on === 1 || m.on === 2 ? m.on : 0);
         if (m.t === 'tk') (Q.rich || Q.LobbyTalk)?.hear?.(slot, m);   // 聊天、語音（party-talk.js）
         if (m.t === 'take' && loot && screen === 'loot') takeItem(slot, m.item);
         if (m.t === 'pz' && st && mode === 'host' && st.puz) { if (m.k === -1) Q.puzNext(st, slot); else Q.puzChoose(st, slot, m.k); }   // k = -1：點對話框繼續。驗證在 puzChoose
@@ -770,7 +772,7 @@
     if (room.game === 'rich') {
       const back = room.resume?.rich, g = richOk(back) ? back : richGame(room.players.map((p) => ({ slot: p.slot, c: p.c, cpu: !!p.cpu }))), seats = { ...room.resume?.seats, ...seatNames() };   // 房主重開時還沒接回來的人，沿用原本的名字
       room.resume = null; room.phase = 'battle'; mode = 'host';
-      for (const p of room.players) p.idle = 0;
+      for (const p of room.players) if (!Q.rich || p.idle !== 2) p.idle = 0;   // 再來一局：還在暫離的人照舊由電腦代打
       Q.net.broadcast(room.startMsg = { t: 'start', names: NAMES(), map: cfg.map, rich: g, seats, v: RULES });   // rich 是同一個物件：有人接回來時送出去的就是最新的清單
       richOpen(g, seats); return richSeats();
     }

@@ -357,7 +357,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 
 /* 上排：日曆、四人名牌、小地圖、說明。地圖才是主角，這一排越小越好 */
 .pt-bar{position:absolute;z-index:10;left:var(--l);right:var(--r);top:var(--t);display:grid;grid-template:"hud hud" auto "day keys" auto/1fr auto;gap:8px;pointer-events:none}
-.pt-hud{grid-area:hud;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 4px;padding-top:8px}
+.pt-hud{grid-area:hud;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 4px;padding-top:8px;z-index:1}
 .pt-plate{position:relative;pointer-events:auto;cursor:pointer;height:44px;border-radius:12px;padding:4px 4px 0 36px;color:#fff;background:linear-gradient(#fff5,#fff0 40%,#0000 60%,#0004),var(--player);box-shadow:inset 0 0 0 1px #fff6,0 0 0 2px var(--gold),0 0 0 3px var(--deep),0 4px 4px 2px #0005}
 .pt-plate .pt-bust{position:absolute;left:0;bottom:0;width:40px;border-radius:0 0 0 12px;overflow:hidden}
 .pt-plate b{display:block;font-size:12px;line-height:16px;letter-spacing:-.04em;white-space:nowrap;text-shadow:0 1px 2px #0008}
@@ -381,10 +381,14 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-mad{position:absolute;left:-8px;bottom:-4px;width:56px;height:68px;object-fit:fill;animation:pt-lick .28s ease-in-out infinite alternate;transform-origin:50% 100%;filter:drop-shadow(0 0 4px #ff5a1f)}
 .pt-plate .pt-idol{position:absolute;left:-4px;bottom:-4px;width:24px;height:24px;object-fit:contain;animation:pt-bob .6s ease-in-out infinite alternate}
 .pt-bloom{position:absolute;right:4px;bottom:-12px;background:#ff5fae;color:#fff;border-radius:8px;padding:0 4px;font-size:12px;line-height:16px;font-style:normal}
-/* 這位現在不是本人在玩：名牌的人變灰，名牌、頭上、旁白都寫「電腦代打」 */
-.pt-off,.pt-tag small,.pt-say small{background:#23222e;color:#ffe14d;font-weight:700;font-style:normal;white-space:nowrap}
-.pt-off{position:absolute;z-index:2;left:24px;bottom:-12px;padding:0 4px;border-radius:8px;font-size:12px;line-height:16px;box-shadow:0 0 0 1px #fff}
+/* 這位現在不是本人在玩：名牌的人變灰，名牌、頭上、旁白都寫清楚。黃字是代打（暫離、沒動），紅底是接管（斷線、離開） */
+.pt-off{background:#23222e;color:#ffe14d;font-weight:700;font-style:normal;white-space:nowrap}
+.pt-off.cut{background:#b3141d;color:#fff}
+.pt-plate .pt-off{position:absolute;z-index:2;left:4px;bottom:-12px;padding:0 4px;border-radius:8px;font-size:12px;line-height:16px;box-shadow:0 0 0 1px #fff}
 .pt-tag small{display:block;margin:0 -8px;padding:0 8px;font-size:16px;line-height:24px}
+.pt-off i{font-style:normal}
+.pt-token.crowd>.pt-tag{max-width:120px}
+.pt-token.crowd .pt-off i{display:none}   /* 擠在同一格放不下全名，省掉「電腦」，留下暫離、斷線這幾個字 */
 .pt-say small{margin-left:8px;padding:4px 8px;border-radius:12px;font-size:12px;line-height:16px;text-shadow:none}
 .pt-plate.away .pt-bust{filter:grayscale(1)}
 .pt-day{grid-area:day;position:relative;margin-left:52px;width:48px;height:48px;text-align:center;filter:drop-shadow(0 2px 2px #0006)}
@@ -538,7 +542,13 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-gobtn img{display:block;width:100%;height:100%;object-fit:contain}
 .pt-gobtn span{--o:var(--deep);position:absolute;left:-8px;right:-8px;bottom:-8px;font-size:24px;line-height:32px;color:#fff34d;text-shadow:var(--ol)}
 .pt-on .pt-gobtn:active:not(:disabled){transform:translateY(4px) scale(.96);box-shadow:none}
-.pt-on .pt-skip{display:block;min-height:44px;margin-left:auto;padding:8px 20px;border-radius:24px;background:#06211fb3;box-shadow:0 0 0 1px #fff6;color:#fff;font-size:16px;line-height:24px}
+/* 右下角：暫離、投降、跳過排一列；暫離中換成「我回來了」 */
+.pt-lounge{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.pt-on .pt-lounge button{flex:none}
+.pt-lounge p{margin:0;padding:8px 16px;border-radius:16px;background:#06211fd9;color:#fff;font-size:16px;line-height:24px;text-align:right}
+.pt-lounge p b{display:block}
+.pt-on .pt-lounge .gold{flex:none;min-height:56px;padding:8px 24px;border-radius:32px;font-size:20px;line-height:32px}
+.pt-on .pt-skip{display:block;min-height:44px;padding:8px 20px;border-radius:24px;background:#06211fb3;box-shadow:0 0 0 1px #fff6;color:#fff;font-size:16px;line-height:24px}
 
 /* 決定框裡的東西 */
 .pt-panel.pt-pick{animation:none}

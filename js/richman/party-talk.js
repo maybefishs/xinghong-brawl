@@ -77,14 +77,19 @@
       if (away && !document.hidden) return back();
       if (now - told > 10000) { told = now; if (talks()) tell({ m: 1 }); }
       for (const i of [...open]) if (i !== ME && now - seen[i] > 25000) { mark(live, i, 0); mark(open, i, 0); if (ears[i]?.pc.connectionState !== 'connected') hang(i); }
-      check(); listen();
+      check(); listen(); keep();
     }
     const beat = setInterval(tick, 2000);
-    // 回來了：說的重新拿麥克風，聽的請大家對我重接，等於每個人都關掉再開一次
+    // 回來了：聽的請大家對我重接；說的，麥克風在背景停過、或這五秒全是 0 才重拿，一直有在收就不動它，聲音才不會斷一下
     function back() {
       away = false; for (const i in seen) seen[i] = Date.now();
-      if (mic && Date.now() - mic.at > 15000) mic.cut = true;   // 剛拿到的不用再拿一次，有問題 check 看得出來
+      if (mic && Date.now() - mic.at > 15000 && (mic.hole || Date.now() - mic.beat > 3000 || Date.now() - mic.loud > 5000)) mic.cut = true;   // 剛拿到的不用再拿一次，有問題 check 看得出來
       check(true); tell({ hi: 1, m: talks() });
+    }
+    // iPhone 切到別的畫面時，網頁的聲音預設會被系統停掉；標成通話（我開著、或正在要麥克風）或播放（只有聽）才會繼續。要麥克風以前就要先換成通話，標成播放時系統不給麥克風。沒人講話就還給系統，不佔著別的 App 的聲音
+    function keep() {
+      const type = mic || busy ? 'play-and-record' : Object.keys(ears).length ? 'playback' : 'auto';
+      for (const n of new Set([navigator, W.navigator])) if (n.audioSession && n.audioSession.type !== type) try { n.audioSession.type = type; } catch { /* 不給改就照系統的 */ }
     }
     // 路徑比開場白早到就先等一下
     const later = (pc, job) => { if (pc.remoteDescription) { try { job(); } catch { /* 看不懂的路徑就算了 */ } } else (pc.jobs ||= []).push(job); };
@@ -123,7 +128,8 @@
         let tail = 0, bits = []; mute.gain.value = 0;
         tap.onaudioprocess = e => {
           if (mic !== one) return;
-          const a = e.inputBuffer.getChannelData(0), v = loud(a); one.beat = Date.now(); if (v) { if (one.heard && one.beat - one.loud > 300) gaps++; one.loud = one.beat; one.heard = true; if (one.back) ready(one); }
+          const a = e.inputBuffer.getChannelData(0), v = loud(a); if (Date.now() - one.beat > 3000) one.hole = true; one.beat = Date.now();   // hole：停過三秒以上，在背景被系統收走過，見 back
+          if (v) { if (one.heard && one.beat - one.loud > 300) gaps++; one.loud = one.beat; one.heard = true; if (one.back) ready(one); }
           tail = v > .012 ? 10 : Math.max(0, tail - 1);   // 講完再留半秒，字尾不會被切掉
           if (one.talking !== tail > 0) { one.talking = tail > 0; mark(live, ME, one.talking); tell({ v: one.talking ? 1 : 0 }); }
           const to = Object.keys(lines).filter(j => !lines[j].up).map(Number);
@@ -145,12 +151,12 @@
     async function start(back) {   // back：剛剛就開著，斷線接回來或再來一局
       if (mic || busy) return;
       if (!dev()?.getUserMedia) return note('這個瀏覽器不能用麥克風。用 Chrome 或 Safari 開遊戲就可以；現在還是聽得到別人說話');
-      busy = true; show(); const my = ++turn, ac = room(); ac.resume?.();   // 要在手指點下去的當下開
+      busy = true; keep(); show(); const my = ++turn, ac = room(); ac.resume?.();   // 要在手指點下去的當下開
       let one = null, why = ''; try { one = await grab(ac); } catch (e) { why = e?.name || '?'; }
       if (my !== turn) { if (one) shut(one); return; }   // 還在問權限就離開了：答應了也不開
-      busy = false;
-      if (one) { mic = one; mark(open, ME, 1); tell({ m: 1 }); real.forEach((_, j) => call(j)); }
-      note(!one ? why === 'NotFoundError' ? '找不到麥克風' : DENY : back ? '麥克風繼續開著，全桌都聽得到你說話' : '麥克風開了，全桌都聽得到你說話');
+      busy = false; mic = one; keep();
+      if (one) { mark(open, ME, 1); tell({ m: 1 }); real.forEach((_, j) => call(j)); }
+      note(!one ? why === 'NotFoundError' ? '找不到麥克風' : DENY : back ? '麥克風繼續開著，全桌都聽得到你說話' : '麥克風開了，全桌都聽得到你說話' + (/\bLine\//.test(navigator.userAgent) ? '。在 LINE 裡切到別的畫面，聲音會先停，回來自動接上；用 Safari 或 Chrome 開比較不會斷' : ''));
       show();
     }
     // 麥克風還活著嗎？來電、切到別的 App、鎖螢幕、拔耳機之後，手機常常留一條沒聲音的線：圖示亮著、不報錯，但全桌聽不到。發現了就重拿，不用自己關掉再開
@@ -161,13 +167,14 @@
       if (!['running', 'closed'].includes(one.ac.state)) one.ac.resume?.()?.catch?.(() => {});
       const dead = one.track.readyState === 'ended' || one.track.muted || one.cut || now - one.beat > 3000, flat = gaps < 3 && now - one.loud > 5000;
       if (!dead && !flat) { if (now - one.at > 20000) one.n = 0; return; }
+      if (document.hidden && (one.track.muted || one.track.readyState === 'ended') && !one.lost) lose(one);   // 人在別的畫面、系統不准收音（LINE 裡面就是）：先跟大家說，回來自動接上
       if (one.n && !one.lost) lose(one);
       if (document.hidden || !hand && one.n > 19 || now - one.at < Math.min(dead ? 10000 : 30000, (hand ? 1500 : 2000) << one.n)) return;
       renew();
     }
     function lose(one) {   // 重拿一次還是沒聲音：老實說，別讓大家以為他開著
       one.lost = true; one.talking = false; mark(live, ME, 0); mark(open, ME, 0); tell({ m: 0 }); show();
-      note('麥克風現在沒有聲音，說句話試試。如果正在通話，掛掉後會自動接回來');
+      if (!document.hidden) note('麥克風現在沒有聲音，說句話試試。如果正在通話，掛掉後會自動接回來');
     }
     async function renew() {
       const old = mic, my = turn, n = old.n + 1; busy = true;
@@ -183,8 +190,7 @@
       mark(open, ME, 1); tell({ m: 1 }); real.forEach((_, j) => call(j)); show();
     }
     function stop() {
-      turn++; const was = busy, one = mic; busy = false; mic = null; if (!one) { if (was) show(); return; }
-      shut(one);
+      turn++; const was = busy, one = mic; busy = false; mic = null; if (one) shut(one); keep(); if (!one) { if (was) show(); return; }
       for (const j in lines) { lines[j].pc?.close(); delete lines[j]; }
       open.delete(ME); live.delete(ME); tell({ m: 0 }); ui.changed(); show();
     }
@@ -207,7 +213,7 @@
         if (bus) src.connect(knob); else src?.disconnect(); el.muted = !v || bus;
       }
     }
-    function hang(i) { const x = ears[i]; if (!x) return; x.pc.close(); x.src?.disconnect(); x.el.srcObject = null; delete ears[i]; }
+    function hang(i) { const x = ears[i]; if (!x) return; x.pc.close(); x.src?.disconnect(); x.el.srcObject = null; delete ears[i]; keep(); }
     const plug = x => { try { x.src = speaker().createMediaStreamSource(x.el.srcObject); } catch { x.src = null; /* 接不上就聽 <audio> 的 */ } tune(); };
     // 換一條新的喇叭線：來電之後，舊的有時候叫不醒，或看起來在跑卻停住了
     function fresh() {
@@ -232,7 +238,7 @@
     async function answer(i, { k, o }) {
       hang(i); if (!window.RTCPeerConnection) return;
       const pc = new RTCPeerConnection(ICE), el = mouths[i] ||= new Audio(), ear = ears[i] = { k, pc, el, src: null }; el.setAttribute('playsinline', '');
-      pc.ontrack = e => { if (ears[i] !== ear) return; el.srcObject = e.streams[0]; plug(ear); play(); };
+      pc.ontrack = e => { if (ears[i] !== ear) return; el.srcObject = e.streams[0]; plug(ear); play(); keep(); };
       pc.onicecandidate = e => { if (e.candidate?.candidate) tell({ k, b: 1, c: JSON.stringify(e.candidate) }, i); };
       try { await pc.setRemoteDescription({ type: 'offer', sdp: o }); flush(pc); await pc.setLocalDescription(await pc.createAnswer()); tell({ k, a: pc.localDescription.sdp }, i); } catch { /* 接不起來就聽小段的 */ }
     }

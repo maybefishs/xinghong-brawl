@@ -71,9 +71,28 @@ test('規則指紋：改了 party-map.js 或 party.js 就要更新 main.js 的 R
 });
 test('誰在代打看得到、掉線不會整頁消失', () => {
   const ui = read('js/richman/party-ui.js'), main = read('js/main.js'), css = read('css/party.css'), index = read('index.html');
-  for (const k of ['lost', 'net', 'left', 'idle']) { assert.match(ui, new RegExp('OFF = \\{[^}]*' + k + ':')); assert.match(ui, new RegExp('GONE = \\{[^}]*' + k + ':')); }
-  assert.match(ui, /class="pt-off"/); assert.match(css, /\.pt-off\{/); assert.match(css, /\.pt-net\{/); assert.match(main, /t: 'off', off/); assert.match(main, /m\.t === 'off'/);
+  for (const k of ['lost', 'net', 'left', 'idle', 'rest']) { assert.match(ui, new RegExp('OFF = \\{[^}]*' + k + ':')); assert.match(ui, new RegExp('GONE = \\{[^}]*' + k + ':')); }
+  assert.match(ui, /class="pt-off'/); assert.match(css, /\.pt-off\{/); assert.match(css, /\.pt-off\.cut\{/); assert.match(css, /\.pt-net\{/); assert.match(main, /t: 'off', off/); assert.match(main, /m\.t === 'off'/);
   assert.match(main, /drives: \(i\) => \{ if \(H\.end\) return false;/, '被別的分頁接走、房間沒了，舊畫面不可以自己把整局打完');
   assert.match(main, /room\.off = 0; if \(!Q\.rich\) return pushLobby\(\);[^\n]*\n\s*Q\.net\.broadcast\(room\.startMsg\)/, '房主閃斷那一刻寫的動作沒送出去，接回來要補');
   assert.match(index, /noCdn && document\.readyState !== 'complete'/, '開好以後才斷線，不可以整頁重新整理');
+});
+test('暫離和斷線分得出來：暫離是電腦代打，斷線、離開是電腦接管；暫離只有自己按才結束', () => {
+  const vm = require('node:vm'), ui = read('js/richman/party-ui.js'), main = read('js/main.js').replace(/\r/g, ''), cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
+  const OFF = vm.runInNewContext('(' + /const OFF = (\{[^}]*\})/.exec(ui)[1] + ')');
+  assert.equal(OFF.rest, '電腦代打（暫離）'); assert.equal(OFF.net, '電腦接管（斷線）'); assert.match(OFF.idle, /代打/); assert.match(OFF.left, /接管/); assert.equal(new Set(Object.values(OFF)).size, 5);
+  let now = 1e6; const box = { Date: { now: () => now }, Q: {}, sent: [], host: true, online: true, H: {} };
+  box.room = { host: true, off: 0, players: [{ slot: 0 }, { slot: 1 }, { slot: 2, cpu: true }] }; box.richSeats = () => box.sent.push(box.room.players.map(p => vm.runInContext('seatOff', box)(p)).join());
+  vm.createContext(box); vm.runInContext(cut(main, 'const HOLD', 'let seatT') + cut(main, 'const seatOff', 'function richSeats') + 'var U = {' + cut(main, 'drives: (i) =>', 'put(id) {') + '}; var back = seated;', box);
+  const { U } = box, [, p] = box.room.players;
+  assert.equal(U.drives(1), false); U.nap(1, 1); assert.equal(box.sent.at(-1), ',idle,'); assert.equal(U.drives(1), false, '沒動的人還是等他，只是等得短'); U.nap(1, false); assert.equal(box.sent.at(-1), ',,');
+  U.nap(1, 2); assert.equal(box.sent.at(-1), ',rest,'); assert.equal(U.drives(1), true, '暫離馬上由電腦打，不用等時間到'); const n = box.sent.length; U.nap(1, 1); assert.equal(box.sent.length, n, '時間到不可以蓋掉暫離');
+  U.nap(0, 2); assert.equal(U.drives(0), true, '房主也可以暫離'); U.nap(0, 0); assert.equal(U.drives(0), false);
+  p.away = now; assert.equal(vm.runInContext('seatOff', box)(p), 'rest'); assert.equal(U.drives(1), true);
+  let timer = null, told; Object.assign(box, { seatT: null, clearTimeout() { timer = null; }, setTimeout: f => { timer = f; } }); box.Q = { rich: {}, net: { broadcast: m => { told = m.off; } } };
+  vm.runInContext(cut(main, 'function richSeats', 'function richDown').replaceAll('richSeats', 'tellAll'), box); box.tellAll(); assert.equal(told[1], 'rest'); assert(timer, '暫離中斷線也要記得八秒後改標'); now += 7990; box.Q.rich.news = () => { now += 20; }; timer(); assert.equal(told[1], 'rest'); assert(timer, '畫面重畫時剛好跨過第八秒也不能漏'); timer(); assert.equal(told[1], 'net'); assert.equal(timer, null); now += 1000; assert.equal(vm.runInContext('seatOff', box)(p), 'net', '暫離當中斷線，要標斷線');
+  box.back(p); assert.equal(vm.runInContext('seatOff', box)(p), 'rest', '手機自己重連，人不一定回來了'); p.away = p.bye = 1; box.back(p); assert.equal(vm.runInContext('seatOff', box)(p), '', '自己按離開又回來的，就是人回來了');
+  p.away = now; assert.equal(vm.runInContext('seatOff', box)(p), 'lost'); assert.equal(U.drives(1), false, '剛斷線先等他'); now += 9000; assert.equal(U.drives(1), true); box.back(p);
+  box.room.off = now; U.nap(1, 2); assert.equal(U.drives(1), false, '房主自己斷線時不替別人決定');
+  const nick = /resting\(\) =>|const resting = \(\) => ([^;]+);/.exec(ui)[1]; assert.match(nick, /H\.online/, '單人局不需要暫離'); assert.match(ui, /if \(!resting\(\) && \(lazy\[ME\]/, '碰到畫面不會取消暫離');
 });
