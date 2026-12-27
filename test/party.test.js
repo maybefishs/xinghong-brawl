@@ -1129,6 +1129,17 @@ test('大富翁：窮神變身後每一種的招式',()=>{
     const w=all.find(e=>e.k==='woe'),k=all.indexOf(w),run=all.slice(k).filter(e=>e.k==='step'&&e.how==='truck');assert.equal(run.length,w.d.reduce((a,b)=>a+b));assert.equal(n.players[0].pos,run.at(-1).t);
     for(const {t} of run)if(X.kind(t)==='lot')assert.equal(n.lots[t].owner,s.lots[t].owner===3?3:null);
     assert(!all.slice(k,all.findIndex(e=>e.k==='morph')).some(e=>['gain','draw','open','ally'].includes(e.k)),'暴衝的路上什麼都不算');}
+  // 專挑房子多的路；一棟都沒撞到就不停車；沒得撞（沒人買地、小昕罩著）才照點數停
+  const ride=(owned,seed,set,at=11)=>{const s=base();s.rng=seed*7919;lots.forEach(t=>{s.lots[t]=owned.includes(t)?{owner:1,lv:2,wrap:null}:{owner:null,lv:0,wrap:null};});s.gods=[];s.folk=[];s.roam=[];s.drops=s.drops.map(()=>null);Object.assign(s.players[0],{pos:M.prev(at),ride:null,cash:99999,god:poor('truck')});s.players.slice(1).forEach(p=>{p.pos=40;p.stay={k:'jail',left:2};p.ride=null;p.allies=[];});set?.(s);
+    let n=ask(s,at);const all=[...n.events];for(let k=0;k<20&&!all.some(e=>e.k==='woe');k++){n=X.act(n,X.options(n).find(o=>['skip','leave','pay','stop','keep'].includes(o))||X.cpu(n));all.push(...n.events);}
+    const w=all.find(e=>e.k==='woe'),run=all.filter(e=>e.k==='step'&&e.how==='truck');return{n,run,sum:w.d.reduce((a,b)=>a+b),hit:all.filter(e=>e.k==='wreck'&&e.by==='truck').map(e=>e.t)};};
+  const back1=lots.filter(t=>t<M.FORK),left=lots.filter(t=>t>M.FORK&&t<32),right=lots.filter(t=>t>=32);
+  for(let seed=1;seed<9;seed++){
+    let r=ride([back1[0]],seed);assert.deepEqual(r.hit,[back1[0]],'再遠也會開到');assert.equal(r.run.at(-1).t,back1[0],'撞到就停');assert.equal(r.run.findIndex(e=>e.wild),r.sum,'超過點數才說不肯停');
+    r=ride([],seed);assert.equal(r.run.length,r.sum);assert.deepEqual(r.hit,[]);assert(!r.run.some(e=>e.wild));
+    r=ride([back1[0]],seed,s=>{s.players[1].allies=['xin'];});assert.equal(r.run.length,r.sum,'小昕罩著的不算');assert.deepEqual(r.hit,[]);
+    for(const mine of [left,right]){r=ride(mine,seed,null,5);assert(mine.includes(r.hit[0]),'路口挑有房子的那條');}
+  }
 });
 test('大富翁：窮神趕得走、死不了，天公請客、神明生日會先把他收走',()=>{
   const fate=(name,set)=>{const s=base();s.events=[];set(s);X.EVENTS.fate.find(e=>e[0]===name)[2](s);return s;};

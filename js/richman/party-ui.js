@@ -553,7 +553,7 @@
     async step(e, more, next) {   // next：緊接著要走的下一格，沒有就是停在這格
       if (e.how === 'truck') {   // 窮神毀滅號載著人暴衝。圖是朝畫面左邊開的，往右就翻過來
         const [c, r] = M.at[spotOf(e.i)], [x, y] = M.at[e.t]; if (!rig) { cam.held = false; sfx('dozer'); }
-        rig = { i: e.i, flip: x > c || y < r }; set(e); tokens(); look(e.t); dust(M.at[e.t], true); return wait(240);
+        rig = { i: e.i, flip: x > c || y < r, hit: rig?.hit || [] }; if (e.wild) say('一棟都沒撞到，不肯停車！', e.i); set(e); tokens(); look(e.t); dust(M.at[e.t], true); return wait(240);
       }
       left = { i: e.i, n: more }; await pace(e.i, e.t, next, () => set(e), .9 + more % 3 * .08);
       if (next != null) return;
@@ -628,7 +628,7 @@
       const g = { k: 'poor', f: e.f }, me = name(e.i), it = X.god(g).n, [title, text, sound, more = '', side = ''] = {
         spree: () => [it + '拿' + me + '的錢亂買', '買了' + X.JUNK[e.x] + '，花掉 ' + money(e.amt), 'cash', sprite('fx-junk'), 'left'], dump: () => [it + '賤賣' + me + '的房子', T[e.t].name + '只賣三折', 'gavel'], toss: () => [it + '亂丟' + me + '的卡片', '', 'shuffle'], back: () => [it + '拖著' + me + '倒退', '倒退 3 格', 'whoosh'],
         baby: () => [it + '跟' + me + '討零用錢', '拿走 ' + money(e.amt), 'laugh'], loan: () => [it + '來討債了', '擲出幾點，就還幾個 $300', 'evil'], court: () => [me + '的' + T[e.t].name + '被法拍', '整棟沒收，一毛錢都拿不到', 'gavel'], tow: () => [it + '拖走' + me + '的車', '', 'gavel'], fine: () => [it + '開' + me + '罰單', '罰 ' + money(e.amt), 'stamp'],
-        dice: () => [it + '要灑錢了', '十顆骰子，一點 $50', 'gong'], wipe: () => [me + '的卡片全變成炸彈', '3 回合後爆炸', 'fuse'], truck: () => [it + '發動了', '擲 3 顆骰子，沿路的房子全部撞爛', 'dozer'] }[e.w]();
+        dice: () => [it + '要灑錢了', '十顆骰子，一點 $50', 'gong'], wipe: () => [me + '的卡片全變成炸彈', '3 回合後爆炸', 'fuse'], truck: () => [it + '發動了', '專挑房子多的路，沒撞到不停車', 'dozer'] }[e.w]();
       await gaze(spotOf(e.i)); const p = onMan(e.i); mood[e.i] = POSE.cry;
       await visit({ a: idol(g), b: idol(g, true) + (more && '<span class="pt-prey ' + side + '">' + more + '</span>'), from: p, to: p, spin: 0, size: 1.12, grand: ['king', 'truck'].includes(e.f), title, text, tone: 'bad', sound, hit: shake });
       set(e); if (e.w === 'dice') await hail(e.d, '−' + money(e.amt)); else if (e.d) await throwDice(e.d, e.w === 'loan' ? '−' + money(e.amt) : e.d.reduce((a, b) => a + b) + ' 格', e.i);
@@ -819,7 +819,7 @@
     async wreck(e) {
       const h = up(seat(M.plot[e.t]), 24);
       if (e.by === 'court') { await gaze(e.t); sfx('gavel'); await toss(sprite('fx-gavel'), 144 * Z, [[up(h, 160), 1.2, -48], [h, 1.2, 16], [h, 1.2, 0]], 480, 'ease-in'); boom(h); set(e); paint(); pop(e.t); return wait(700); }
-      if (['missile', 'nuke', 'raze', 'dozer', 'truck', 'typhoon', 'quake', 'meteor'].includes(e.by)) { if (!['nuke', 'truck'].includes(e.by)) await gaze(e.t); sfx('wreck'); boom(h, full ? 2 : .8); set(e); board(); pop(e.t); if (SKY[e.by]) say(name(e.i) + '的' + T[e.t].name + (e.lv ? '少一層' : '整間垮了'), e.i); return wait(SKY[e.by] ? 640 : ['dozer', 'truck'].includes(e.by) ? 200 : 320); }
+      if (['missile', 'nuke', 'raze', 'dozer', 'truck', 'typhoon', 'quake', 'meteor'].includes(e.by)) { if (!['nuke', 'truck'].includes(e.by)) await gaze(e.t); if (e.by === 'truck') rig?.hit.push(e.i); sfx('wreck'); boom(h, full ? 2 : .8); set(e); board(); pop(e.t); if (SKY[e.by]) say(name(e.i) + '的' + T[e.t].name + (e.lv ? '少一層' : '整間垮了'), e.i); return wait(SKY[e.by] ? 640 : ['dozer', 'truck'].includes(e.by) ? 200 : 320); }
       if (e.by === 'devil') { const a = onMan(view.turn); await toss(idol({ k: 'devil' }, true), 104 * Z, [[a, .6], [up(h, 24), 1.2, 24], [h, 1.2, -24]], 360, 'ease-in'); boom(h, .6); set(e); board(); pop(e.t); return wait(240); }
       if (e.by === 'monster') {
         await gaze(e.t); const q = up(seat(M.plot[e.t]), 64), el = add(sprite('fx-monster'), 240 * Z); sfx('rooster');
@@ -1149,7 +1149,7 @@
   function pop(t) { $('.pt-stands')?.children[t]?.firstElementChild.classList.add('pop'); }
   // 走路：看下一格在哪個方向，決定正面或背面、要不要左右翻
   let veer = false;   // 窮神的圖朝畫面右邊，往左走就翻過來，停下來也維持那一面
-  let gait = null, rig = null;   // rig：正被窮神毀滅號載著暴衝的人 { i, flip }
+  let gait = null, rig = null;   // rig：正被窮神毀滅號載著暴衝的人 { i, flip, hit 撞爛的房子是誰的 }
   const RAMPAGE = ['step', 'wreck', 'rage', 'perk'];   // 暴衝途中會發生的事
   function stride(i, from, to) {
     const dc = M.at[to][0] - M.at[from][0], dr = M.at[to][1] - M.at[from][1];
@@ -1550,7 +1550,7 @@
   // ===== 流程 =====
   async function play(events) {
     for (const [k, e] of events.entries()) {
-      const crash = !!rig && RAMPAGE.includes(e.k); if (rig && !crash) { rig = null; tokens(); }   // 暴衝從頭到尾也算同一件事
+      const crash = !!rig && RAMPAGE.includes(e.k); if (rig && !crash) { const { i, hit } = rig; rig = null; tokens(); await tell(hit.length ? '窮神毀滅號撞爛 ' + hit.length + ' 棟房子：' + [...new Set(hit)].map(o => name(o) + ' ' + hit.filter(x => x === o).length + ' 棟').join('、') : '路上沒有房子可以撞，窮神毀滅號白跑一趟', i); }   // 暴衝從頭到尾也算同一件事，停下來才算帳
       if (!crash && (e.k !== 'step' || events[k - 1]?.k !== 'step')) { hurry = log.length - at > 1; beat = Date.now(); }   // 走路算同一件事，跳過就直接走到；落後別人兩個動作以上就快轉追上
       if (gait && e.k !== 'step') { gait = null; tokens(); }
       if (!['duel', 'bet', 'rps', 'more', 'luck'].includes(e.k)) arena(null);

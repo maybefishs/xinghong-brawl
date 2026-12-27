@@ -81,7 +81,7 @@
     loan:  { n: '大窮神', turns: 1, odds: 1, one: ['利滾利', '擲一顆骰子，一點收 $' + INTEREST + ' 利息，付不出來就賣房子。最愛找現金不到 $' + BROKE + ' 的人', '大窮神駕到！你的就是大家的，來，分一分！'] },
     court: { n: '法拍窮神', turns: 2, odds: 3, one: ['沒收房子', '回合結束隨機法拍你一棟房子，小昕也保不住。沒有房子就沒收坐騎', '三、二、一，成交！這棟我收走。'] },
     king:  { n: '窮神大王', turns: 2, odds: 2, one: ['最兇的一種', '回合結束來一招狠的：擲 ' + KING + ' 顆骰子噴掉現金，或清空手牌再綁上定時炸彈', '跪下！本大王讓你窮到底！'] },
-    truck: { n: '窮神毀滅號', turns: 1, odds: 2, one: ['一路撞爛', '回合結束擲 3 顆骰子載著你暴衝，沿路的房子全部夷平，不管是誰的', '閃開閃開！煞車壞掉啦！'] },
+    truck: { n: '窮神毀滅號', turns: 1, odds: 2, one: ['一路撞爛', '回合結束擲 3 顆骰子載著你暴衝，專挑房子多的路，沿路全部夷平，不管是誰的。沒撞到不停車', '閃開閃開！煞車壞掉啦！'] },
   };
   const JUNK = ['充氣紅鶴', '鍍金馬桶座', '沒插頭的電風扇', '花園小矮人', '橡皮大魚', '左腳專用拖鞋'];
   // 猜拳贏家整輸家：系統抽的怪名字（五個字以內，不拿長相、性別開玩笑）、惡搞髮型（圖在 doll-*-h、ride-*-h，一列一種）
@@ -347,9 +347,12 @@
       case 'dice': { const d = dice(KING); fine(w, sum(d) * 50, { d }); } break;
       case 'wipe': say(w); lose(s, p, HAND, 'poor'); p.bomb = FUSE; ev(s, 'bomb', { i, n: FUSE, from: null }); break;
       case 'truck': {
-        const d = dice(3); say(w, { d });
-        for (let k = sum(d); k--;) {   // 只管往前衝：不領薪水、不撿東西、不碰人
-          p.pos = next(p.pos, rand(s, 2)); ev(s, 'step', { i, t: p.pos, how: 'truck' });
+        const d = dice(3), n = sum(d), side = rand(s, 2); say(w, { d });
+        // 兩條路都先試開：撞得到比較多棟的那條才走，一棟都沒撞到就繼續開到撞到為止。整張地圖都沒得撞，才照點數停
+        const ram = way => { const path = []; let t = p.pos, hit = 0; while (path.length < n || !hit && path.length < T.length) { path.push(t = next(t, way)); if (s.lots[t].owner != null && !solid(s, t)) hit++; } return { path, hit }; };
+        const [go] = [ram(side), ram(1 - side)].sort((a, b) => b.hit - a.hit || a.path.length - b.path.length);
+        for (const [k, t] of (go.hit ? go.path : go.path.slice(0, n)).entries()) {   // 只管往前衝：不領薪水、不撿東西、不碰人
+          p.pos = t; ev(s, 'step', { i, t, how: 'truck', ...(k === n && { wild: true }) });
           const o = s.lots[p.pos].owner;
           if (o == null) continue;
           if (solid(s, p.pos)) saved(s, [p.pos]); else { flat(s, p.pos, 'truck'); if (o !== i) rage(s, o); }
