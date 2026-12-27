@@ -9,6 +9,7 @@ TASKS = Path(git('config','--local','--get','brawl.workflowRoot'))/'tasks'
 NOW = lambda: datetime.now(timezone.utc).astimezone().replace(microsecond=0)
 TTL = timedelta(hours=2)
 IDLE = timedelta(minutes=20)   # 租約未到期但閒置這麼久且工作區乾淨，別的工具可直接 recover
+ASKED = re.compile(r'Jeremy.*「[^」]+」', re.S)   # Jeremy 開口就能接手（2026-12-27 定案）：把他的原話抄進紀錄，不看到期、閒置、工作區
 
 def need(ok, msg):
     if not ok: raise SystemExit(msg)
@@ -96,15 +97,15 @@ def acquire(t,cmd,args):
     need(len(args)>=2 and args[0] in TOOLS,'claim TOOL MODEL | recover TOOL MODEL PREVIOUS_SESSION REASON')
     tool,model=args[:2]
     need(re.fullmatch(r'[A-Za-z0-9_. +()/-]{1,96}',model),'Use a model name or unknown')
+    asked=ASKED.search(' '.join(args[2:]))
     if cmd=='claim':
         need(t.get('status')=='queued' and not t.get('owner_session'),'Not queued; read the current task')
-        need(t.get('handoff_to') in ('',tool),'Another tool was named in handoff')
+        need(t.get('handoff_to') in ('',tool) or asked,'Another tool was named in handoff')
     else:
         need(len(args)>=4 and t.get('status')=='in_progress' and args[2]==t.get('owner_session') and ' '.join(args[3:]).strip(),
              'Check previous owner, session and task state first')
         if t.live() and not t.idle():
-            need(os.environ.get('BRAWL_STOP_CONFIRMED')==args[2],
-                 f'Active owner (last activity under {IDLE.seconds//60} min or dirty tree): explicit stopped-session confirmation required')
+            need(asked, f'原方 {IDLE.seconds//60} 分鐘內還有動作或工作區不乾淨。Jeremy 要求接手的話，把他的原話寫進原因：Jeremy「…」')
         print(git('status','--short','--branch','--untracked-files=all'),file=sys.stderr)
         print(git('ls-remote','origin','refs/heads/main'),file=sys.stderr)
     sid=secrets.token_hex(12)
