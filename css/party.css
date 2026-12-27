@@ -195,6 +195,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-token.pack{scale:.88}
 .pt-token.tight{scale:.76}
 .pt-token.crowd{scale:.68}
+.pt-token.lead{scale:1.32;transform-origin:0 0;z-index:1290!important;transition:scale .24s ease-out}   /* 正在演的那個人，跟對手一起放大 */
 /* 腳下只掛名字，其他長按看 */
 .pt-tag{position:absolute;z-index:3;left:50%;top:calc(100% - 4px);transform:translateX(-50%);padding:0 8px;border-radius:12px;background:var(--player);color:#fff;font-size:20px;line-height:24px;white-space:nowrap;box-shadow:0 0 0 2px #fff,0 4px 4px #0004;max-width:184px;overflow:hidden;text-overflow:ellipsis}
 .pt-token.pack>.pt-tag{max-width:160px}
@@ -723,11 +724,18 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-actor{position:absolute;left:0;top:0;opacity:0;will-change:transform}
 .pt-actor>img,.pt-actor>.pt-thug,.pt-actor>.pt-prowl,.pt-actor>.pt-hatch,.pt-actor>.pt-doll{display:block;width:100%;height:100%;object-fit:contain}
 .pt-actor.laugh>*{animation:pt-laugh .16s ease-in-out infinite alternate;transform-origin:50% 100%}
-/* 被撞飛的人貼在螢幕上：壓扁，再慢慢往下滑 */
-.pt-splat,.pt-splat>.pt-doll{display:block;width:100%;height:100%}
-.pt-actor.laugh>.pt-splat{animation:pt-splat 2.2s ease-in both}
-@keyframes pt-splat{0%{transform:scale(1)}5%{transform:scale(1.32,.8)}12%{transform:scale(1.12,.96)}44%{transform:scale(1.12,.96) translateY(1%)}to{transform:scale(1.06,1.04) translateY(24%) rotate(-6deg)}}
-.pt-crack{display:block;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:1.2;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #0a2a3acc)}
+/* 地圖上的動作片：一張圖切成好幾格，人和狗畫在一起的寬一倍 */
+.pt-reel{position:relative;display:block;width:100%;height:100%}
+.pt-reel.wide{width:200%;margin-left:-50%}
+.pt-actor.flip>*{scale:-1 1}
+.pt-reel>i{position:absolute;left:12%;top:20%;width:76%;height:76%}
+.pt-reel.wide>i{left:14%;top:16%;width:38%}
+.pt-reel>i>.pt-doll.pt-doll{position:absolute;inset:0;display:block;width:100%;height:100%}
+.pt-reel>.pt-reel{position:absolute;left:46%;top:0;width:50%}
+.pt-roam.away{opacity:0}
+.pt-twister{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 8px #0006)}
+.pt-twister ellipse{fill:#c9d8dde6;stroke:#5d7682;stroke-width:1.6;animation:pt-twist .32s calc(var(--k)*-.08s) ease-in-out infinite alternate}
+@keyframes pt-twist{from{transform:translateX(-5px)}to{transform:translateX(5px)}}
 @keyframes pt-laugh{from{transform:scale(1.03,.96)}to{transform:scale(.98,1.04) translateY(-4px)}}
 .pt-actor .pt-card-face b{font-size:20px;line-height:40px}
 .pt-line{position:absolute;left:16px;right:16px;top:calc(var(--y) + var(--s)*.52);display:grid;justify-items:center;text-align:center;color:#fff;animation:pt-pop2 .24s var(--ease)}

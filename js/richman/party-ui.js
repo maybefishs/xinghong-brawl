@@ -81,7 +81,7 @@
   };
   // 粉紅超跑：六格抬轎的圖，人坐在轎窗後面，跟著轎子一起晃（每一格窗戶的位置寫在 party.css 的 pt-fare）。從背後看是回頭往後看
   const sedan = (p, up) => '<span class="pt-body sit pt-sedan' + (up ? ' rear' : '') + '" role="img" aria-label="' + who(p.c) + '坐粉紅超跑"><i></i><span class="pt-fare">' + figure(p, '', POSE.joy) + '</span></span>';
-  const rider = (p, up) => {
+  const rider = (p, up = 0) => {
     if (p.ride === 'pink') return sedan(p, up);
     const worn = p.ride !== 'ball' && style(p), k = MOUNTS.indexOf(p.ride), n = worn ? worn.k * 4 + k : k < 0 ? 8 : k === 3 ? 6 + up : k + up * 3, cols = worn ? 4 : 3, rows = worn ? worn.n : 3;
     return inked('<span class="pt-doll pt-body sit" data-c="' + p.c + '" role="img" aria-label="' + who(p.c) + '" style="background:' + pic('ride-' + p.c + (worn ? worn.s : '')) + ' ' + n % cols * 100 / (cols - 1) + '% ' + Math.floor(n / cols) * 100 / (rows - 1) + '%/' + cols * 100 + '% ' + rows * 100 + '%"></span>', p, 'ride-' + p.c + (worn ? worn.s : ''), n);
@@ -203,7 +203,7 @@
   const WORLD = [0, 0, 5760, 4720];
   let Z = 1, mag = 1, pinch = null;   // Z：地圖現在縮放幾倍；mag：玩家用兩指調過的倍率，調過就一直照他的；pinch：手指正在縮放
   const gap = { r: 0, b: 0 };   // 選格子的時候，右邊（直式是下面）被選單蓋住多少
-  function look(t, jump) { cam.held = false; pan(M.at[t], jump); }
+  function look(t, jump) { cam.held = false; pan(['hospital', 'clinic'].includes(T[t].id) ? [M.at[t][0] + .5, M.at[t][1] - .5] : M.at[t], jump); }   // 醫院：鏡頭往右半格，躺在醫院那邊的人才看得到
   function pan(at, jump) {
     const v = $('.pt-view'); if (!v || full || pinch) return;
     const clamp = (n, max) => Math.max(0, Math.min(max, Math.round(n)));
@@ -449,9 +449,10 @@
     }
     p.pos = e.t; tokens(); look(e.t); man(e.i)?.classList.add('away');
     a = onMan(e.i);
-    if (!car) await toss(cargo, 104 * Z, [[[a[0], -160], 1.2, e.how === 'rocket' ? -720 : 0], [a, 1]], 520, 'ease-in');
+    if (car) await wait(380);   // 人還藏著的時候先移到新的格子，不然會看到他在路上滑過去
+    else await toss(cargo, 104 * Z, [[[a[0], -160], 1.2, e.how === 'rocket' ? -720 : 0], [a, 1]], 520, 'ease-in');
     man(e.i)?.classList.remove('away');
-    if (e.how === 'rocket') boom(a, .8); else { sfx('poof'); puff(a); }
+    if (e.how === 'rocket') boom(a, .8); else { sfx('poof'); if (!e.rig) puff(a); }
   }
   // 拆房子：怪手開進來敲一下
   async function smash(t, dozer) {
@@ -514,7 +515,7 @@
 
   // 天災的天氣：蓋在地圖上的一層，一直演到換下一個人。tour：為了看災情暫時切到全圖，演完切回來
   const SKY = { typhoon: 'storm', quake: 'nuke', flood: 'water', meteor: 'gong', flu: 'gas', alien: 'ufo', crowd: 'cheer', sale: 'shuffle', rain: 'win' };
-  const FALL = { flu: () => sprite('fx-virus'), rain: () => sprite('fx-envelope'), sale: k => sprite('card-' + Object.keys(X.CARDS)[k * 3]) };
+  const FALL = { flu: () => sprite('fx-virus'), rain: () => sprite('fx-envelope'), tax: () => sprite('fx-bill'), sale: k => sprite('card-' + Object.keys(X.CARDS)[k * 3]) };
   let tour = false;
   function sky(id) {
     $('.pt-sky')?.remove(); $('.pt-view')?.classList.toggle('quake', id === 'quake' && !still());
@@ -530,18 +531,160 @@
   const spotOf = i => i === 'h' ? view.hunt.t : i === 'k' ? punk.t : view.players[i].pos;
   let jet = null;   // 開著飛天車的人：{ i, ms 一格多久, up 背對鏡頭, flip 往左 }
   const TUMBLE = [[0, 0, 0], [40, -200, 360], [64, -240, 540], [40, -120, 660], [0, 0, 720], [0, -24, 720], [0, 0, 720]].map(([x, y, r]) => ({ transform: 'translate(' + x + 'px,' + y + 'px) rotate(' + r + 'deg)' }));   // 被撞飛，翻兩圈掉回來
-  const CRACK = '<svg class="pt-crack" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M50 -1 67 -2 81 0 93 0 99 8M43 20 50 29 67 29 79 46 84 52M56 35 54 53 59 71M27 41 37 47 51 51 61 59 71 69M-9 48 -11 63 -23 73 -36 87 -34 93M-22 62 -42 64 -58 72M-27 36 -35 49 -43 64 -60 74 -56 81M-48 7 -65 12 -76 11 -91 19 -96 25M-64 16 -76 -6 -90 -17M-42 -16 -55 -15 -64 -23 -74 -28 -89 -25 -97 -18M-28 -35 -40 -43 -41 -58 -54 -68 -67 -73M-45 -48 -36 -67 -35 -85M-1 -50 6 -61 3 -73 -1 -89 -12 -98M15 -48 20 -59 23 -71 28 -88 39 -91M26 -61 45 -61 61 -69M41 -33 51 -47 63 -51 71 -68"/></svg>';
-  // 牛牛撞人：她往前一頂，對方翻滾著飛起來。大招更狠，整個人飛到鏡頭前貼在玻璃上往下滑，再掉回原地
-  async function crash(e) {
-    await gaze(spotOf(e.i)); const p = onMan(e.i); mood[e.to] = POSE.joy; mood[e.i] = POSE.cry; tokens(); say('');
-    jolt(e.to, [[0, 0], [-40, -16], [56, 20], [0, 0]].map(([x, r]) => ({ transform: 'translateX(' + x + 'px) rotate(' + r + 'deg)' })), 400); await wait(240);
-    boom(p, 1.2); sfx('wreck');
-    if (e.why === 'bump') return jolt(e.i, TUMBLE, 900);
-    man(e.i)?.classList.add('away');
-    await visit({ a: '<span class="pt-splat">' + body(e.i, '', POSE.cry) + '</span>', from: p, to: p, spin: 2, size: 1.24, title: name(e.i) + '被撞飛！', text: '賠' + name(e.to) + ' ' + money(e.amt), quote: line(s.players[e.i].c, false).quote, tone: e.i === ME ? 'bad' : 'good', sound: 'wreck', ms: 2200,
-      hit: c => { shake(); const k = add(CRACK, front().S * 1.6); k.animate([frame([c, .4]), frame([c, 1])], { duration: 120, fill: 'both' }); setTimeout(() => k.remove(), hurry ? 200 : 2200); } });
-    man(e.i)?.classList.remove('away'); puff(p); shake();
+  // ===== 地圖上的動作片：一張圖切成好幾格照順序換，人沿著路自己動。座標是地圖的，鏡頭跟著跑 =====
+  const reel = (n, k) => { const [c, r] = n.startsWith('bite') ? [2, 3] : X.FOLKS[n] ? [3, 3] : [3, 2]; return '<span class="pt-reel' + (c === 2 ? ' wide' : '') + '" style="background:url(art/rich/gag-' + n + '.webp) ' + k % c * 100 / (c - 1) + '% ' + Math.floor(k / c) * 100 / (r - 1) + '%/' + c * 100 + '% ' + r * 100 + '%"></span>'; };
+  // 每位同事挨揍（hit：飛出去、摔平、嚇壞、爬起來、跑、跑，跟壞人圖的後六格一樣）和被狗咬（bite：咬住、拖、拖、拖、騎車被咬、被扯下車）都有專用的圖。變裝、換髮型、臉上有塗鴉的人沒有，拿現在的樣子轉個方向來演
+  const LEAN = { hit: [40, 88, 0, 48, -12, 12], bite: [-8, -84, -76, -88, 0, -56] };
+  const star = (i, kind) => { const p = view.players[i]; return style(p) || p.ink ? k => '<span class="pt-reel' + (kind === 'bite' ? ' wide' : '') + '"><i style="rotate:' + LEAN[kind][k] + 'deg">' + (kind === 'bite' && k === 4 ? rider(p) : body(i, '', POSE.cry)) + '</i>' + (kind === 'bite' ? reel('dogpull', k % 4) : '') + '</span>' : k => reel(kind + '-' + p.c, k); };
+  const pose = (el, k) => { const now = el.firstElementChild, t = document.createElement('template'); t.innerHTML = el.shot(k); const next = t.content.firstElementChild; if (now?.matches('.pt-reel:empty') && next.matches('.pt-reel:empty')) now.style.background = next.style.background; else el.replaceChildren(next); };   // 同一張圖只換位置，才不會閃
+  const loop = (el, ks, ms) => { let n = 0; pose(el, ks[0]); const id = setInterval(() => el.isConnected ? pose(el, ks[++n % ks.length]) : clearInterval(id), hurry ? ms / 4 : ms); return () => clearInterval(id); };
+  const floor = t => { const [x, y] = flat(M.at[t]); return [x, y + 24]; };   // 這一格的地面，演員的腳踩在這裡
+  function cast(shot, k, at, size = 168) {
+    const el = document.createElement('span'); el.className = 'pt-actor'; el.shot = typeof shot === 'string' ? () => shot : shot; pose(el, k);
+    el.style.cssText = 'z-index:1300;width:' + size + 'px;height:' + size + 'px;margin:' + -size * .96 + 'px 0 0 ' + -size / 2 + 'px';
+    $('.pt-tokens').append(el); el.animate([frame([at])], { duration: 1, fill: 'both' }); return el;
   }
+  const turnTo = (el, a, b) => el.classList.toggle('flip', b[0] < a[0]);   // 圖都是朝畫面右邊畫的，往左就翻面
+  // 從 t 出發、往畫面下方走的那條路，臉才看得到；other 是反方向那條
+  function trail(t, other) {
+    const go = f => { const a = [t]; while (a.length < 5) a.push(f(a.at(-1))); return a; }, low = a => M.at[a[2]][0] + M.at[a[2]][1], a = go(x => M.next(x, 0)), b = go(M.prev);
+    return low(a) > low(b) !== !!other ? a : b;
+  }
+  async function dash(el, ts, ms = 300, gone = false, from = floor(ts[0])) {   // 一格一格跑，一步跳一下；gone：最後一格淡掉
+    for (let k = 1; k < ts.length; k++) {
+      const a = k === 1 ? from : floor(ts[k - 1]), b = floor(ts[k]), m = mix(a, b, .5); turnTo(el, a, b); pan(M.at[ts[k]]); dust(M.at[ts[k - 1]], true);
+      await move(el, [[a], [[m[0], m[1] - 24]], [b, 1, 0, gone && k === ts.length - 1 ? 0 : 1]], ms, 'linear');
+    }
+  }
+  const shiver = (el, p, ms) => move(el, Array.from({ length: Math.round(ms / 48) }, (_, k) => [[p[0] + (k % 2 ? 5 : -5), p[1]]]), ms, 'linear');
+  async function fall(el, a, b, k) {   // 飛出去，摔平，彈一下
+    const m = mix(a, b, .5); turnTo(el, a, b); await move(el, [[a], [[m[0], m[1] - 136], 1.08], [b]], 480, 'ease-in');
+    pose(el, k); sfx('hit'); shake(); await move(el, [[b], [[b[0], b[1] - 24]], [b]], 200); await wait(560);
+  }
+  // 壞人挨揍：飛出去摔平，坐起來嚇得發抖，連滾帶爬逃個幾格，不見了。他站在 ts[0]
+  async function routed(el, ts) {
+    const a = floor(ts[0]), b = mix(a, floor(ts[1]), .64); pose(el, 3); await fall(el, a, b, 4);
+    pose(el, 5); await shiver(el, b, 800); pose(el, 6); await move(el, [[b], [b]], 240);
+    const stop = loop(el, [7, 8], 120); sfx('whoosh'); await dash(el, ts.slice(0, 4), 340, true, b); stop(); el.remove();
+  }
+  // 玩家挨揍：飛到隔壁那格摔平，嚇到發抖，再邊叫邊跑回自己的位置
+  async function floored(i, ts) {
+    const a = floor(ts[0]), b = floor(ts[1]), el = cast(star(i, 'hit'), 0, a); man(i)?.classList.add('away'); turnTo(el, a, b);
+    await fall(el, a, b, 1); pose(el, 2); await shiver(el, b, 720); pose(el, 3); await wait(200);
+    const stop = loop(el, [4, 5], 120); await dash(el, [ts[1], ts[0]], 480); stop(); el.remove(); man(i)?.classList.remove('away');
+  }
+  // 牛牛揍人：助跑、拳頭往後拉到底、一拳轟出去，收拳再吹一口氣。at 是挨揍的人站的地方，d 是他要往哪邊飛
+  async function slug(at, d, shot, hit) {
+    const x = n => [at[0] - d * n * 1.16, at[1] - n * .28], el = cast(shot, 0, x(376)); el.classList.toggle('flip', d < 0); sfx('whoosh');
+    await move(el, [[x(376), 1, 0, 0], [up1(x(304), 24)], [x(240)], [up1(x(176), 24)], [x(120)]], 480, 'linear');
+    pose(el, 1); await move(el, [[x(120)], [x(152)], [x(160)], [x(160)]], 440, 'ease-out');
+    pose(el, 2); await move(el, [[x(160)], [x(112)]], 80, 'linear');
+    pose(el, 3); sfx('wreck'); shake(); flash(); const done = hit(); await move(el, [[x(96), 1.08], [x(80)], [x(80)]], 360, 'ease-out');
+    pose(el, 4); await move(el, [[x(80)], [x(72)]], 240, 'ease-out');
+    pose(el, 5); await wait(1100); await move(el, [[x(72)], [x(72), .9, 0, 0]], 160); el.remove(); await done;
+  }
+  const up1 = ([x, y], n) => [x, y - n], toward = (t, to) => floor(to)[0] < floor(t)[0] ? -1 : 1;
+  let lead = null;   // 正在演的那個人，跟對手一起放大一點
+  // 一段戲：鏡頭先過去，演完再回來。走到一半碰上的，走路的鏡頭先放手
+  async function scene(i, t, play) { await gaze(t); say(said[0], said[1]); cam.held = true; lead = i; tokens(); await play(trail(t)); cam.held = false; lead = null; tokens(); look(t); }
+  async function crash(e) {
+    const t = spotOf(e.i), ult = e.why === 'ram', p = view.players[e.to]; mood[e.to] = POSE.joy; mood[e.i] = POSE.cry; tokens(); say(ult ? name(e.to) + '一拳揍飛' + name(e.i) : '牛牛一拳揍飛' + name(e.i), e.i);
+    await scene(e.i, t, async ts => {
+      if (ult) man(e.to)?.classList.add('away');   // 大招是本人揍的，動手的時候站到前面來
+      await slug(floor(t), toward(t, ts[1]), ult && (style(p) || p.ink) ? k => '<span class="pt-reel"><i>' + body(e.to, '', k > 4 ? POSE.joy : POSE.mad) + '</i></span>' : k => reel('niu', k), () => floored(e.i, ts));
+      man(e.to)?.classList.remove('away');
+    });
+  }
+  // 狗咬人：退兩步助跑，一口咬住腿，一路拖過三格，丟下他叼著褲管跑掉。騎車的先被扯下車。人就躺在被拖到的地方等救護車
+  async function mauled(e, ts) {
+    const q = view.players[e.i], moto = q.ride === 'scooter' && !q.slow, a = floor(ts[0]), near = mix(a, floor(ts[1]), .5), el = cast(k => reel('dog', k), 0, a);
+    let stop = loop(el, [0, 1], 110); sfx('dog'); await dash(el, [ts[0], ts[1]], 360); await dash(el, [ts[1], ts[0]], 200); stop(); el.remove();
+    const bit = cast(star(e.i, 'bite'), moto ? 4 : 0, near); turnTo(bit, a, near); man(e.i)?.classList.add('away'); sfx('hit'); shake(); sfx('dog'); await shiver(bit, near, moto ? 720 : 960);
+    if (moto) { pose(bit, 5); sfx('wreck'); await move(bit, [[near], [up1(near, 64)], [near]], 440); shake(); const m = cast(sprite('fx-scooter'), 0, a, 128); move(m, [[a, 1, 80], [a, 1, 88], [a, 1, 80], [a, 1, 80, 0]], 1600).then(() => m.remove()); }
+    stop = loop(bit, [1, 2, 3], 170); for (let k = 0; k < 3; k++) setTimeout(() => sfx('dog', 1 + k * .08), hurry ? 0 : k * 620); await dash(bit, ts.slice(0, 4), 620, false, near); stop();
+    Object.assign(q, { ride: null, pos: ts[3] }); mood[e.i] = POSE.cry; man(e.i)?.classList.remove('away'); tokens(); bit.remove();
+    const away = cast(k => reel('dog', k), 2, floor(ts[3])); await dash(away, ts.slice(3), 440, true); away.remove(); await wait(320);
+  }
+  // 路人使壞、挨揍，全部在他站的那一格開演
+  const FOES = {
+    bite: mauled,
+    async punch(e, ts, foe) { await dash(foe, ts.slice(0, 2), 320); foe.classList.toggle('flip'); await slug(floor(ts[1]), toward(ts[0], ts[1]), k => reel('niu', k), () => routed(foe, ts.slice(1))); },
+    async kick(e, ts, foe) {
+      await dash(foe, ts.slice(0, 2), 320); foe.classList.toggle('flip'); const a = floor(ts[0]), b = floor(ts[1]), d = toward(ts[0], ts[1]), el = cast(idol({ k: 'prince' }, true), 0, a, 128); sfx('whoosh');
+      await move(el, [[up1(a, 96), .8], [up1(a, 200), 1.2, -d * 40], [up1(mix(a, b, .72), 48), 1.2, d * 40]], 520, 'ease-in'); boom(onTile(ts[1]), 1); sfx('wreck');
+      await Promise.all([move(el, [[up1(mix(a, b, .72), 48), 1.2, d * 40], [up1(a, 160), 1.2, -d * 360], [up1(a, 96), .8, -d * 360, 0]], 720).then(() => el.remove()), routed(foe, ts.slice(1))]);
+    },
+    async hit(e, ts, foe) {   // 野豬、跑車、工程車直接撞過去
+      await dash(foe, ts.slice(0, 2), 320); foe.classList.toggle('flip'); const v = mix(floor(ts[0]), floor(ts[1]), .64).map((n, k) => n - floor(ts[0])[k]), go = (n, r = 0) => ({ transform: 'translate(' + v[0] * n + 'px,' + v[1] * n + 'px) rotate(' + r + 'deg)' }); sfx(ENGINE[view.players[e.i].ride] || 'dozer');
+      jolt(e.i, [go(0), go(-.32, -8), go(-.32, -8), go(1), go(.8), go(0)], 1200); await wait(560); boom(onTile(ts[1]), 1); sfx('wreck'); await routed(foe, ts.slice(1));
+    },
+    async brawl(e, ts, foe) {   // 指著鼻子罵，再推一把，拍拍屁股走人
+      const a = floor(ts[0]), p = mix(a, floor(ts[1]), .56), q = mix(a, floor(ts[1]), .4), d = toward(ts[0], ts[1]), step = n => ({ transform: 'translateX(' + -d * n + 'px)' }); await dash(foe, ts.slice(0, 2), 280); foe.classList.toggle('flip'); mood[e.i] = POSE.mad; tokens();
+      for (let k = 0; k < 2; k++) {
+        pose(foe, 0); await shiver(foe, p, 640);
+        pose(foe, 1); sfx('hit'); shake(); jolt(e.i, [step(0), step(56), step(40), step(0)], 480); await move(foe, [[p], [q, 1.08], [q], [p]], 480);
+      }
+      pose(foe, 2); sfx('laugh'); await wait(560); await dash(foe, ts.slice(0, 4), 440, true, p);
+    },
+    async steal(e, ts, foe) {   // 踮著腳尖靠近，手一伸，抓著錢包就跑
+      const a = floor(ts[0]), b = floor(ts[1]), x = n => mix(a, b, n); turnTo(foe, a, b);
+      await move(foe, [-.8, -.72, -.6, -.6, -.48, -.4, -.4, -.32].map((n, k) => [up1(x(n), k % 2 * 16), 1, 0, k ? 1 : 0]), 1300);
+      pose(foe, 1); sfx('whoosh'); await move(foe, [[x(-.32)], [x(.08), 1.08], [x(.16)]], 240, 'ease-out'); mood[e.i] = POSE.robbed; tokens(); jolt(e.i, [0, -16, 16, -12, 12, 0].map(r => ({ transform: 'rotate(' + r + 'deg)' })), 640);
+      pose(foe, 2); sfx('laugh'); await wait(320); await dash(foe, ts.slice(0, 4), 360, true, x(.16));
+    },
+    async beg(e, ts, foe) {   // 抱住小腿不放，走一步拖一步
+      const a = floor(ts[0]), b = floor(ts[1]), d = toward(ts[0], ts[1]), x = n => { const p = mix(a, b, n); return [p[0] - d * 48, p[1] + 8]; }, v = b.map((n, k) => (n - a[k]) * .4), go = (n, y = 0) => ({ transform: 'translate(' + v[0] * n + 'px,' + (v[1] * n - y) + 'px)' }); turnTo(foe, a, b);
+      await move(foe, [[x(-.8)], [x(-.2)], [x(0)]], 480, 'ease-in'); sfx('hit'); await shiver(foe, x(0), 480);
+      for (let k = 0; k < 2; k++) { pose(foe, 1); jolt(e.i, [go(0), go(.4, 16), go(.72), go(1, 16), go(1), go(0)], 1000); await move(foe, [[x(0)], [x(.16)], [x(.29)], [x(.4)], [x(.4)], [x(0)]], 1000); pose(foe, 0); sfx('hit'); await wait(160); }
+      pose(foe, 2); sfx('coin'); await move(foe, [[x(0)], [up1(x(0), 40)], [x(0)]], 400); await dash(foe, ts.slice(0, 4), 400, true, x(0));
+    },
+    async ticket(e, ts, foe) {   // 吹哨子攔車，罰單一巴掌貼在臉上
+      const a = floor(ts[0]), b = floor(ts[1]), p = mix(a, b, .8), q = mix(a, b, .48); turnTo(foe, b, a); await move(foe, [[p, .9, 0, 0], [p]], 160); await shiver(foe, p, 720);
+      pose(foe, 1); await move(foe, [[p], [q, 1.08]], 160, 'ease-in'); sfx('stamp'); shake(); const bill = cast(sprite('fx-bill'), 0, up1(a, 48), 72); jolt(e.i, [0, -12, 8, 0].map(r => ({ transform: 'rotate(' + r + 'deg)' })), 400);
+      await move(bill, [[up1(a, 48), 1.6], [up1(a, 48), 1, -8], [up1(a, 48), 1, -8]], 320, 'ease-out'); pose(foe, 0); await wait(900); move(bill, [[up1(a, 48), 1, -8], [up1(a, 0), .8, 24, 0]], 320).then(() => bill.remove()); await move(foe, [[p], [p, .9, 0, 0]], 200);
+    },
+    async jack(e, ts, foe) {   // 從後面衝上來推下車，自己跳上去
+      const a = floor(ts[0]), b = floor(ts[1]), q = view.players[e.i], back = mix(a, b, -.4); turnTo(foe, a, b); pose(foe, 0); await move(foe, [[mix(a, b, -1.6), 1, 0, 0], [mix(a, b, -1)], [back]], 480, 'linear');
+      pose(foe, 1); sfx('hit'); shake(); move(foe, [[back], [mix(a, b, -.24), 1.08], [back]], 240); const bike = cast(sprite('fx-scooter'), 0, a, 144); q.ride = null; tokens(); const fell = floored(e.i, ts);
+      await wait(400); await move(foe, [[back], [up1(a, 120)], [up1(a, 24)]], 400); foe.remove(); bike.remove(); punk = { t: e.t, ms: 200, up: false, flip: false }; tokens(); sfx('scooter'); await fell;
+    },
+  };
+  const TWISTER = '<svg class="pt-twister" viewBox="0 0 100 100" aria-hidden="true">' + [46, 39, 32, 26, 20, 15, 10, 6].map((r, k) => '<ellipse cx="50" cy="' + (12 + k * 11) + '" rx="' + r + '" ry="' + (r * .24 + 2) + '" style="--k:' + k + '"/>').join('') + '</svg>';
+  // 龍捲風從右邊掃到左邊，把路上的人都捲起來轉
+  async function twister() {
+    const { W, H, S } = front(), all = view.players.filter(q => !q.stay), y = H * .44; sky('typhoon'); say(''); sfx('storm'); all.forEach(q => man(q.i)?.classList.add('away'));
+    const gale = toss(TWISTER, S * 1.6, [[[W + S, y]], [[-S, y]]], 2800, 'linear');
+    all.forEach((q, k) => toss(body(q.i, '', POSE.cry), S * .48, Array.from({ length: 17 }, (_, n) => [[W + S - (W + S * 2) * n / 16 + Math.sin(n * 1.6 + k) * S * .48, y + (k % 3 - 1) * S * .28 + Math.cos(n * 1.6 + k) * S * .12], 1 + Math.cos(n * 1.6 + k) * .24, n * 120]), 2800, 'linear'));
+    await gale; sky(); all.forEach(q => man(q.i)?.classList.remove('away'));
+  }
+  // 中大獎的消息傳開，親友從兩邊衝過來把人圍住
+  async function mob(i) {
+    const { at: c, S, W } = front(), all = [i, ...view.players.filter(q => q.i !== i).map(q => q.i)]; say(''); sfx('cheer');
+    await Promise.all(all.map((n, k) => { const side = k % 2 ? -1 : 1, row = k + 1 >> 1, at = k ? [c[0] + side * S * (.24 + row * .14), c[1] + S * (.16 - row * .08)] : c;
+      return toss(body(n, '', k ? POSE.joy : POSE.cry), S * .64, k ? [[[side < 0 ? -S : W + S, at[1]]], [at, 1, side * -12], [at, 1.08, side * 8], [at, 1, side * -12], [at, 1.08, side * 8], [at, 1, side * -12], [at, 1, 0, 0]] : [[c, .4], [c], [c, 1, -6], [c, 1, 6], [c, 1, -6], [c, 1, 6], [c, .8, 0, 0]], 2400); }));
+  }
+  const pass = async (html, sound) => { const { W, S, at: c } = front(); say(''); sfx(sound); await toss(html, S, Array.from({ length: 9 }, (_, k) => [[W + S - (W + S * 2) * k / 8, c[1] - k % 2 * 24], 1, k % 2 ? 4 : -4]), 2400, 'linear'); };   // 一搖一晃從右邊走到左邊
+  // 機會命運翻開以後當場演一段；沒寫的，後面的事件自己會演
+  const ACTS = {
+    闖紅燈被拍: e => scene(e.i, spotOf(e.i), async ts => {   // 閃光燈一亮，嚇到跳起來
+      const a = floor(ts[0]), p = up1(mix(a, floor(ts[1]), .72), 24), el = cast(sprite('fx-camera'), 0, p, 112); el.classList.toggle('flip', toward(ts[0], ts[1]) > 0); await move(el, [[p, .2], [p, 1.2], [p]], 280); mood[e.i] = POSE.robbed; tokens();
+      for (let k = 0; k < 2; k++) { sfx('camera'); flash(); jolt(e.i, [0, -72, 0].map(y => ({ transform: 'translateY(' + y + 'px)' })), 320); await move(el, [[p, 1.24, -8], [p]], 360); } await wait(320); el.remove();
+    }),
+    打麻將被抓: e => scene(e.i, spotOf(e.i), async ts => {   // 警察飛撲，把人壓在地上
+      const a = floor(ts[0]), b = floor(ts[1]), low = mix(a, b, .3), cop = cast(k => reel('cop', k), 2, mix(a, b, -2)); turnTo(cop, a, b); sfx('police'); say('警察來了，' + name(e.i) + '別跑！', e.i);
+      await move(cop, [[mix(a, b, -2), 1, 0, 0], [up1(mix(a, b, -1), 120)], [up1(mix(a, b, -.2), 24)]], 560, 'ease-in'); const el = cast(star(e.i, 'hit'), 0, a); turnTo(el, a, b); man(e.i)?.classList.add('away'); sfx('hit'); shake();
+      move(cop, [[up1(mix(a, b, -.2), 24)], [up1(low, 72)], [up1(low, 40)]], 320); await move(el, [[a], [up1(low, 24)], [low]], 320); pose(el, 1); shake(); sfx('cuffs'); await shiver(cop, up1(low, 40), 1100); cop.remove(); el.remove(); man(e.i)?.classList.remove('away');
+    }),
+    吃壞肚子: e => scene(e.i, spotOf(e.i), async ts => {   // 抱著肚子來回衝，找不到廁所，倒地
+      const a = floor(ts[0]), el = cast(star(e.i, 'hit'), 2, a); man(e.i)?.classList.add('away'); sfx('gas'); say(name(e.i) + '：廁所在哪裡！', e.i); await shiver(el, a, 800);
+      const stop = loop(el, [4, 5], 100); for (const r of [[0, 1], [1, 0], [0, 1], [1, 0]]) { await dash(el, r.map(k => ts[k]), 300); if (!r[1]) sfx('gas'); } stop(); pose(el, 1); sfx('hit'); shake(); await wait(700); el.remove(); man(e.i)?.classList.remove('away');
+    }),
+    大樂透: e => mob(e.i), 龍捲風過境: twister, 大風吹: twister, 神轎遶境: () => pass(sprite('svc-parade'), 'temple'), 警察臨檢: () => pass(folkArt('cop', true), 'police'),
+    普發現金: () => { sky('rain'); sfx('win'); return wait(900); }, 房屋稅: () => { sky('tax'); sfx('gavel'); return wait(900); },
+  };
+  const overview = async () => { if (full) return; await wait(400); full = tour = true; lens(); };   // 大家都有份的事，暫時切到全圖看，換人就切回來
+  const FALLEN = [{ transform: 'translateY(-480px) rotate(-540deg)' }, { transform: 'none', offset: .64 }, { transform: 'scale(1.24,.7)', offset: .8 }, { transform: 'none' }];   // 從天上掉下來，壓扁一下
+  const SWAY = { quake: TUMBLE, typhoon: [0, -32, -20, -36, 0].map(r => ({ transform: 'translateX(' + r + 'px) rotate(' + r + 'deg)' })), flu: [0, -16, -20, 36, 0].map(r => ({ transform: 'rotate(' + r + 'deg)' })) };   // 天災來的時候，每個人怎麼站不穩
   let punk = null;   // 搶了機車的 8+9：{ t 在哪一格, ms 一格多久, up 背對鏡頭, flip 往左 }
   const thug = (k, cls = '') => '<span class="pt-thug ' + cls + '" style="background-position:' + k % 3 * 50 + '% ' + Math.floor(k / 3) * 50 + '%"></span>';   // 九格圖：0～2 正面騎車（狂笑、翹孤輪、壓車）、3～4 背面、5 撞飛、6 伸手搶、7 站著笑、8 飛在半空中
   const SHOW = {
@@ -553,7 +696,7 @@
       if (e.i === ME) { count = 0; sfx('shop'); speak('say-turn'); }
       say(e.i === ME ? '輪到你了' : '輪到' + name(e.i)); await wait(e.i === ME ? 640 : 480);
     },
-    async dice(e) { played = null; set(e); paint(); const n = e.d.reduce((a, b) => a + b, 0); await throwDice(e.d, e.slow ? '走 1 步' : e.plus ? n + '＋' + e.plus + '＝' + (n + e.plus) : n, e.i); if (view.players[e.i].ride) sfx(ENGINE[view.players[e.i].ride]); },
+    async dice(e) { played = null; set(e); paint(); await throwDice(e.d, e.slow ? '走 1 步' : e.d.reduce((a, b) => a + b, 0), e.i); if (view.players[e.i].ride) sfx(ENGINE[view.players[e.i].ride]); },
     async step(e, more, next) {   // next：緊接著要走的下一格，沒有就是停在這格
       if (e.how === 'truck') {   // 窮神毀滅號載著人暴衝。圖是朝畫面左邊開的，往右就翻過來
         const [c, r] = M.at[spotOf(e.i)], [x, y] = M.at[e.t]; if (!rig) { cam.held = false; sfx('dozer'); }
@@ -577,13 +720,19 @@
     // ----- 錢 -----
     async gain(e) {
       set(e); mood[e.i] = POSE.joy; float(e.i, e.amt); coins(up(onMan(e.i), 160), onMan(e.i), Math.min(10, 2 + Math.floor(e.amt / 200))); hud(); sfx('coin');
-      const text = { salary: '回公司領薪水 ', bet: '押中了，拿 ', fence: '賣掉一張卡，拿 ', rain: '撿到紅包 ', fish: '收網，賣金魚賺 ' }[e.why];
+      const text = { salary: '回公司領薪水 ', bet: '押中了，拿 ', fence: '賣掉一張卡，拿 ', rain: '撿到紅包 ', fish: '收網，賣金魚賺 ', extra: '的搭檔多給 ' }[e.why];
       if (['rain', 'salary', 'bet'].includes(e.why)) { say(name(e.i) + text + money(e.amt), e.i); await wait(e.i === ME ? 960 : 720); } else if (text) await tell(name(e.i) + text + money(e.amt), e.i); else await wait(700);
     },
     async pay(e) {
       if (played === 'treat' && e.why === 'toll') { played = null; await gaze(spotOf(view.turn)); const a = onMan(view.turn); sfx('whoosh'); await toss(sprite('fx-bill'), 144 * Z, [[a, .4], [arc(a, onMan(e.i)), 1.2, 180], [onMan(e.i), .8, 360]], 900); }
       if (e.why === 'tax') { await gaze(spotOf(e.i)); const p = onMan(e.i); sfx('win'); await toss(sprite('fx-bill'), 176 * Z, [[up(p, 400), 2, -24, 0], [p, 1, 8], [p, 1.08, 8], [p, 1, 8]], 560, 'ease-in'); shake(); }
-      if (e.why === 'alien') { say(name(e.i) + '的口袋被外星人倒過來抖', e.i); await gaze(spotOf(e.i)); }
+      if (e.why === 'alien' && played !== 'alien') {   // 倒吊起來抖一抖，錢從口袋掉滿地
+        played = 'alien'; await gaze(spotOf(e.i)); const p = onMan(e.i), q = up(p, 88), h = up(p, 232), on = man(e.i); say(name(e.i) + '的口袋被外星人倒過來抖', e.i); on?.classList.add('away');
+        const ship = add(sprite('fx-alien'), 176 * Z), it = add(body(e.i, '', POSE.cry), 104 * Z); sfx('ufo');
+        await Promise.all([move(ship, [[up(h, 480)], [h]], 560, 'ease-out'), move(it, [[p], [p], [q, 1, 180]], 720)]);
+        for (let k = 0; k < 3; k++) { coins(q, null, 6); sfx('coin'); await move(it, [180, 156, 204, 156, 204, 180].map(r => [q, 1, r]), 400); }
+        await Promise.all([move(it, [[q, 1, 180], [p, 1, 360]], 360, 'ease-in'), move(ship, [[h], [up(h, 480)]], 480, 'ease-in')]); ship.remove(); it.remove(); on?.classList.remove('away'); shake(); sfx('hit');
+      }
       if (e.why === 'photo') { const p = onMan(e.i), q = [p[0] + 72 * Z, p[1] - 48 * Z]; toss(sprite('fx-camera'), 96 * Z, [[q, .4], [q, 1.1], [q, 1], [q, 1, 0, 0]], 900); await wait(240); sfx('camera'); flash(); }
       if (e.why === 'ram' || e.why === 'bump') await crash(e);
       const before = X.rank(view).findIndex(r => r.i === ME);
@@ -592,6 +741,7 @@
       float(e.i, -e.amt); if (e.to != null) float(e.to, e.amt); coins(onMan(e.i), e.to != null ? onMan(e.to) : null, Math.min(12, 3 + Math.floor(e.amt / 150))); hud();
       sfx(big && e.amt >= 1000 ? 'broke' : 'pay');
       const text = { tax: () => name(e.i) + '被查稅，課走 ' + money(e.amt), purse: () => name(e.to) + '套走' + name(e.i) + '的錢包 ' + money(e.amt), incense: () => name(e.i) + '包紅包給' + name(e.to), water: () => name(e.i) + '繳水費 ' + money(e.amt) + ' 給' + name(e.to), tiger: () => '虎爺咬走' + name(e.i) + ' ' + money(e.amt) + '，叼給' + name(e.to), alms: () => '濟公從' + name(e.i) + '口袋摸走 ' + money(e.amt) + '，塞給' + name(e.to),
+        bump: () => name(e.i) + '被牛牛揍飛，賠' + name(e.to) + ' ' + money(e.amt), ram: () => name(e.i) + '被' + name(e.to) + '揍飛，賠 ' + money(e.amt),
         alias: () => name(e.i) + '付 ' + money(e.amt) + ' 改名費', rob: () => '強盜搶走' + name(e.i) + ' ' + money(e.amt) + '，全給' + name(e.to),
         photo: () => name(e.to) + '拍到' + name(e.i) + '的' + X.LOOKS[s.players[e.i].c][view.players[e.i].dress?.k ?? 0][0] + '造型，收封口費 ' + money(e.amt) }[e.why];
       if (text) return tell(text(), e.i);
@@ -683,15 +833,31 @@
     },
     async dump(e) { await gaze(e.t); sfx('cash'); set(e); board(); pop(e.t); float(e.i, e.amt); hud(); await tell(T[e.t].name + '三折賣掉，' + name(e.i) + '只拿回 ' + money(e.amt), e.i); },
     async bye(e) { const mate = view.players[e.i].god, g = X.god(mate), p = onMan(e.i); set(e); paint(); toss(idol(mate), 72 * Z, [[up(p, 32), 1], [up(p, 240), .8, 0, 0]], 900); say(g.n + (mate.k === 'poor' && !mate.left ? '鬧夠了，' : '') + '離開' + name(e.i) + '了', e.i); await wait(900); },
-    async gods(e) { set(e); tokens(); await wait(200); },
+    async gods(e) {
+      const gone = e.at.length ? [] : view.gods; set(e); tokens(); if (!gone.length) return wait(200);
+      sfx('bless'); await Promise.all(gone.map(g => { const p = onTile(g.t); return toss(idol(g, true), 104 * Z, [[p], [up(p, 48), 1.1, -8], [up(p, 800), .6, 8, 0]], 1200, 'ease-in'); }));
+    },
     async perk(e) {
-      sfx('up'); say('');
+      say('');
+      if (e.c === 'niu') return;   // 接下來就演她揮拳，看 crash
+      if (e.c === 'wen') {   // 雯雯從背後推一把，人往前踉蹌
+        await gaze(spotOf(e.i)); const p = onMan(e.i), el = add(doll('wen', '', POSE.joy) + '<b>' + e.n + '</b>', 104 * Z, 'cheer'), x = n => [p[0] - n * Z, p[1]]; sfx('whoosh');
+        await move(el, [[x(240)], [x(120)], [x(136), 1, -16], [x(64), 1.08, 20]], 480); sfx('hit'); move(el, [[x(64), 1.08, 20], [x(88)], [up(x(88), 32)], [x(88), 1, 0, 0]], 640).then(() => el.remove());
+        return jolt(e.i, [[0, 0], [64, 32], [40, -16], [16, 8], [0, 0]].map(([m, r]) => ({ transform: 'translateX(' + m + 'px) rotate(' + r + 'deg)' })), 560);
+      }
+      sfx({ xin: 'shield', jing: 'stamp', kai: 'crackers', geng: 'card', qi: 'laugh' }[e.c] || 'up');
       if (e.r) { jolt(e.i, [0, -72, 0, -24, 0].map(y => ({ transform: 'translateY(' + y + 'px)' })), 800); return cheer(e.i, '', e.n); }   // 騎著的時候是人和坐騎一起跳
       await cheer(e.i, e.g ? idol(view.players[e.i].god || { k: e.g }, true) : hatch(e.c), e.g ? e.n : who(e.c) + '：' + e.n);
     },
     async bad(e) {   // 虎姑婆咬不到搭檔也咬不到卡片，就咬人
-      mood[e.i] = POSE.cry; hud(); await gaze(spotOf(e.i)); const p = onMan(e.i);
-      await visit({ a: idol({ k: e.g }), b: idol({ k: e.g }, true), from: p, to: p, title: '虎姑婆咬了' + name(e.i) + '一口', tone: 'bad', sound: 'ghost', clip: 'god-aunt', hit: shake });
+      mood[e.i] = POSE.cry; hud(); await gaze(spotOf(e.i));
+say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
+      await scene(e.i, spotOf(e.i), async ts => {
+        const a = floor(ts[0]), b = floor(ts[1]), aunt = cast(idol({ k: e.g }), 0, a, 152), el = cast(star(e.i, 'hit'), 2, a), over = up1(a, 72); turnTo(el, a, b); man(e.i)?.classList.add('away'); sfx('ghost');
+        await move(aunt, [[mix(a, b, -1.4), 1, 0, 0], [up1(mix(a, b, -.6), 160), 1, -24], [over, 1.1, 16]], 520, 'ease-in'); aunt.innerHTML = idol({ k: e.g }, true); sfx('hit'); shake();
+        await Promise.all([shiver(el, a, 1000), move(aunt, [0, 1, 0, 1, 0, 1, 0].map(k => [up1(over, k * 24), 1.1, k ? -12 : 20]), 1000)]); move(aunt, [[over, 1.1, 20], [mix(a, b, -1.4), .9, -16, 0]], 480, 'ease-in').then(() => aunt.remove());
+        const stop = loop(el, [4, 5], 100); await dash(el, [ts[0], ts[1]], 360); await dash(el, [ts[1], ts[0]], 360); stop(); el.remove(); man(e.i)?.classList.remove('away');
+      });
     },
     async snatch(e) {
       await gaze(spotOf(e.i)); const p = onMan(e.i); mood[e.i] = POSE.cry; set(e); paint();
@@ -701,12 +867,13 @@
     // ----- 路人、惡人、醫院、二林監獄 -----
     async folk(e) { set(e); tokens(); await wait(200); },
     async npc(e) {
-      const f = X.FOLKS[e.what], p = onTile(e.t), good = ['hit', 'kick', 'meet'].includes(e.how), me = name(e.i), jack = e.how === 'jack';
-      set(e); tokens(); mood[e.i] = good ? POSE.joy : POSE.cry; say('');
-      if (e.how === 'hit' || e.how === 'kick') { boom(p, .6); say(e.how === 'kick' ? '三太子把' + f.n + '踢飛了' : me + '的' + (X.RIDES[view.players[e.i].ride]?.n || '工程車') + '把野狗撞飛了', e.i); await toss(folkArt(e.what, true), 104 * Z, [[p, 1], [[p[0] + 240 * Z, p[1] - 400 * Z], 1.2, 900, 0]], 1000, 'ease-out'); return wait(500); }
-      const [title, text] = { bite: ['野狗咬了' + me, '送醫院'], ticket: ['警察攔下' + me, '罰款，車子拖吊'], beg: ['乞丐纏上' + me, '不給不讓走'], jack: ['8+9 搶了' + me + '的機車', '騎去撞人'], brawl: ['8+9 找' + me + '吵架', '氣到怒氣 +1'], steal: ['扒手摸了' + me, ''], meet: [me + '遇到' + f.n, { seer: '找一個人來算命', stylist: '找一個人來改造', dealer: '看看他大衣裡有什麼' }[e.what]] }[e.how];
-      await visit({ a: folkArt(e.what), b: jack ? thug(6, 'still') : folkArt(e.what, true), from: p, title, text, quote: e.how === 'brawl' ? f.no : f.q, tone: good ? 'good' : 'bad', sound: { dog: 'dog', cop: 'police', dealer: 'door' }[e.what] || (good ? 'up' : 'evil'), clip: { dog: '', dealer: 'spot-shop' }[e.what] ?? 'npc-' + e.what + (e.how === 'brawl' ? '-no' : ''), hit: e.how === 'bite' ? shake : undefined, ms: e.i === ME ? undefined : 1600 });
-      if (jack) punk = { t: e.t, ms: 200, up: false, flip: false };
+      const f = X.FOLKS[e.what], p = onTile(e.t), me = name(e.i), q = view.players[e.i], one = folkArt(e.what), two = folkArt(e.what, true);
+      set(e); tokens(); mood[e.i] = ['hit', 'kick', 'punch', 'meet'].includes(e.how) ? POSE.joy : POSE.cry; hud();
+      if (e.how === 'meet') return visit({ a: one, b: two, from: p, title: me + '遇到' + f.n, text: { seer: '找一個人來算命', stylist: '找一個人來改造', dealer: '看看他大衣裡有什麼' }[e.what], quote: f.q, tone: 'good', sound: e.what === 'dealer' ? 'door' : 'up', clip: e.what === 'dealer' ? 'spot-shop' : 'npc-' + e.what, ms: e.i === ME ? undefined : 1600 });
+      const [words, clip] = { bite: ['野狗咬住' + me + '的腿不放'], ticket: ['警察攔下' + me + '，罰款拖吊', 'npc-cop'], beg: ['乞丐抱住' + me + '的腿，不給不讓走', 'npc-beggar'], brawl: ['8+9 找' + me + '吵架，怒氣 +1', 'npc-punk-no'], steal: ['扒手摸走' + me + '的東西', 'npc-thief'], jack: ['8+9 搶了' + me + '的機車', 'npc-punk'],
+        hit: [me + '的' + (X.RIDES[q.ride]?.n || '工程車') + '把野狗撞飛了'], kick: ['三太子把' + f.n + '踢飛了'], punch: ['牛牛幫' + me + '一拳揍飛' + f.n] }[e.how];
+      say(words, e.i); if (clip) speak(clip); else if (e.how !== 'bite') sfx('evil'); const tok = man('f' + e.what); tok?.classList.add('away');   // 警察開完單還在原地，先藏起來，換會動的上場
+      await scene(e.i, e.t, async ts => { const foe = e.how === 'bite' ? null : cast(k => reel(e.what, k), 0, floor(e.t)); await FOES[e.how](e, ts, foe); foe?.remove(); }); tok?.classList.remove('away');
     },
     // 一路沿著格子飆過去，大家都看得到；撞到人，他自己也飛出去。撞不動的（事件的 hard）只有他飛
     async race(e) {
@@ -716,9 +883,11 @@
       const p = onTile(punk.t); punk = null; tokens();
       if (e.to == null) return toss(thug(0), 144 * Z, [[p, 1], [[p[0] + 480 * Z, p[1] + 300 * Z], 1, 0, 0]], 640, 'ease-in');
       boom(p, 1.4); sfx('wreck'); mood[e.to] = e.hard ? POSE.joy : POSE.cry; tokens(); hud();
-      if (!e.hard) jolt(e.to, TUMBLE, 1000);
-      await toss(thug(5, 'still'), 208 * Z, [[p, .8], [[p[0], p[1] - 72 * Z], 1.2, -8], [[p[0], p[1] - 56 * Z], 1.1, 0]], 480, 'ease-out');
-      await toss(thug(8, 'still'), 176 * Z, [[[p[0], p[1] - 56 * Z], 1], [[p[0] - 320 * Z, p[1] - 440 * Z], 1.2, -720, 0]], 640, 'ease-out');
+      await scene(e.to, spotOf(e.to), async ts => {   // 被撞的人往下面飛，8+9 往上面飛，摔平了才知道怕，爬起來就跑
+        const back = trail(ts[0], true), fell = e.hard ? 0 : floored(e.to, ts);
+        await toss(thug(5, 'still'), 208 * Z, [[p, .8], [[p[0], p[1] - 72 * Z], 1.2, -8], [[p[0], p[1] - 56 * Z], 1.1, 0]], 400, 'ease-out');
+        const foe = cast(k => reel('punk', k), 3, floor(ts[0])); await Promise.all([fell, routed(foe, back)]);
+      });
       if (!e.hard) await tell(name(e.to) + '被撞飛了', e.to);
     },
     async hire(e) {
@@ -727,7 +896,7 @@
     },
     async detain(e) {
       const jail = e.where === 'jail'; mood[e.i] = POSE.cry; sfx(jail ? 'police' : 'ambulance'); say(name(e.i) + (jail ? '被抓進二林監獄' : '被送到' + T[e.t].name), e.i);
-      await whisk({ i: e.i, t: e.t, rig: jail ? 'fx-van' : 'fx-ambulance' }); set(e); paint(); sfx(jail ? 'cell' : 'monitor'); shake();
+      await whisk({ i: e.i, t: e.t, rig: jail ? 'fx-van' : 'fx-ambulance' }); set(e); paint(); puff(onMan(e.i)); sfx(jail ? 'cell' : 'monitor'); shake();
       await tell(name(e.i) + (jail ? '要蹲 ' : '住院，要躺 ') + e.left + ' 回合', e.i);
     },
     async stay(e) {
@@ -816,7 +985,12 @@
       if (e.i !== ME && e.j !== ME) return tell(text, e.i);
       say(''); await cut({ art: e.j === ME ? hurt(ME) : cool(ME), title: e.j === ME ? '搭檔被帶走了' : '搭檔搶到手', text, ...line(s.players[e.i].c, true), tone: e.j === ME ? 'bad' : 'good' });
     },
-    async shuffle(e) { set(e); paint(); await wait(900); },
+    async shuffle(e) {   // 搭檔自己跳起來，一路跑去找下一位
+      await overview(); const run = e.at.flatMap((list, to) => list.map(c => [c, view.players.findIndex(q => q.allies.includes(c)), to])).filter(([, a, b]) => a >= 0 && a !== b), z = Math.max(104 * Z, 64);
+      view.players.forEach(q => { q.allies = []; }); tokens(); sfx('shuffle');
+      await Promise.all(run.map(([c, a, b]) => { const [p, q] = [onMan(a), onMan(b)]; return toss(doll(c, '', POSE.joy), z, Array.from({ length: 9 }, (_, k) => [p.map((v, n) => v + (q[n] - v) * k / 8 - n * k % 2 * z * .4), 1, k % 2 ? 12 : -12]), 1800, 'linear'); }));
+      set(e); paint(); run.forEach(([, , b]) => puff(onMan(b))); await tell('搭檔全部跳槽了', null);
+    },
     async roam(e) { set(e); tokens(); await wait(200); },
 
     // ----- 房子 -----
@@ -968,12 +1142,17 @@
     },
     async trap(e) {
       mood[e.i] = POSE.cry; hud(); sfx({ pit: 'fall', bowl: 'slip', mine: 'mine' }[e.what] || 'hit'); look(e.t);
+      if (e.what === 'bowl') {   // 腳一滑整個人翻過去，豆花飛上天，再倒扣在頭上
+        set(e); board(); const p = onMan(e.i), h = up(p, 56); setTimeout(() => { if (root.isConnected) { shake(); sfx('hit'); } }, hurry ? 0 : 640);
+        toss(sprite('bowl'), 72 * Z, [[p], [up(p, 320), 1.2, 400], [h, 1, 900], [h, 1.08, 908], [h, 1, 900], [h, 1, 900], [h, 1, 900, 0]], 1900);
+      }
       const text = name(e.i) + { pit: '掉進' + name(e.by) + '挖的坑', bowl: '踩到' + name(e.by) + '的豆花滑倒', cone: '撞上' + name(e.by) + '的路障，停下來', mine: '踩到' + name(e.by) + '埋的地雷' }[e.what];
-      say(text, e.i);
+      say(text, e.i); if (e.what === 'mine') boom(onTile(e.t), 1.4);
       await jolt(e.i, e.what === 'pit' ? [{}, { transform: 'translateY(-32px)' }, { transform: 'translateY(56px) scale(.6)', opacity: 0 }, { transform: 'translateY(56px) scale(.6)', opacity: 0 }, { transform: 'translateY(-16px)' }, {}]
-        : e.what === 'bowl' ? [{}, { transform: 'translateY(-40px) rotate(180deg)' }, { transform: 'translateY(8px) rotate(400deg)' }, { transform: 'rotate(360deg)' }]
+        : e.what === 'bowl' ? [{}, { transform: 'translateY(-104px) rotate(-120deg)' }, { transform: 'translateY(-112px) rotate(-240deg)' }, { transform: 'translateY(16px) rotate(-360deg) scale(1.24,.68)' }, { transform: 'rotate(-360deg)' }]
+        : e.what === 'mine' ? TUMBLE
         : [{}, { transform: 'translateX(24px) rotate(16deg)' }, { transform: 'translateX(-8px) rotate(-8deg)' }, {}], 900);
-      if (e.what === 'mine') { boom(onTile(e.t), 1.2); man(e.i)?.classList.add('burnt'); }
+      if (e.what === 'mine') man(e.i)?.classList.add('burnt');
       if (e.what === 'cone') { const q = onTile(e.t); toss(sprite('fx-cone'), 72 * Z, [[q, 1], [[q[0] + 200, q[1] - 200], 1.4, 720, 0]], 700); }
       set(e); board(); await wait(read(text) - 500);
     },
@@ -1031,17 +1210,20 @@
       for (const el of [fish, net]) el.animate({ translate: (el === net ? to : '0 0') .split(' ')[0] + ' -' + (el === net ? 240 - parseFloat(to.split(' ')[1]) : 240) + 'px' }, { duration: 560, easing: 'ease-out', fill: 'forwards' });
       await wait(320); sfx('coin'); await tell(name(e.i) + '撈到第 ' + e.n + ' 條，總共 ' + money(e.pot), e.i);
     },
-    async event(e) { sfx('poof'); say(name(e.i) + '翻到', e.i); await cut({ look: 'news', head: e.type === 'fate' ? '命運籤' : '機會券', art: img('rich/ev-' + e.type + X.EVENTS[e.type].findIndex(x => x[0] === e.n) + '.webp'), title: e.n, text: e.d, tone: e.type }, read(e.n + e.d, 2600)); },
+    async event(e) { sfx('poof'); say(name(e.i) + '翻到「' + e.n + '」', e.i); await cut({ look: 'news', head: e.type === 'fate' ? '命運籤' : '機會券', art: img('rich/ev-' + e.type + X.EVENTS[e.type].findIndex(x => x[0] === e.n) + '.webp'), title: e.n, text: e.d, tone: e.type }, read(e.n + e.d, 2600)); await ACTS[e.n]?.(e); },
     // 突發新聞：先播報，蓋著的時候把地圖換成全圖，再看哪裡遭殃
     async news(e) {
       if (e.round !== view.round) await newRound(e.round);
       say(''); sfx('gong');
       const card = cut({ look: 'news', head: '突發新聞', art: img('rich/ev-' + e.id + '.webp'), title: e.n, text: e.d, tone: 'live', clip: 'news-' + e.id }, read(e.n + e.d, 2600));
-      if (!full && ['quake', 'crowd'].includes(e.id)) { await wait(400); full = tour = true; lens(); }
-      await card; set(e); sky(e.id); sfx(SKY[e.id]); paint();
+      if (['quake', 'crowd'].includes(e.id)) await overview();
+      await card; set(e); sky(e.id); sfx(SKY[e.id]); paint(); if (SWAY[e.id]) view.players.forEach(q => jolt(q.i, SWAY[e.id], 1100));
       if (e.id === 'crowd') { const { W, H, S } = front(); sfx('car'); await toss(sprite('fx-bus'), S, [[[W + S, H * .56]], [[-S, H * .56]]], 2400, 'linear'); } else await wait(1200);
     },
-    async swap(e) { set(e); tokens(); look(spotOf(view.turn)); await tell('大家換位置', null); },
+    async swap(e) {
+      const all = view.players.filter(q => e.at[q.i] !== q.pos).map(q => q.i); sky(); set(e); tokens(); look(spotOf(view.turn)); sfx('fall');
+      all.forEach(i => jolt(i, FALLEN, 800)); await wait(520); shake(); sfx('hit'); await tell('大家換位置', null);
+    },
     async ult(e) { const c = s.players[e.i].c, k = Q.KPOWERS[c]; played = 'ult'; set(e); hud(); sfx('win'); say(''); await cut({ art: img('kart/powers/' + c + '.webp', 'pt-power') + body(e.i, 'pt-face', POSE.mad), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' }, 2800); },
     async duel(e) { sfx('gong'); speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
     async bet() { },
@@ -1167,13 +1349,13 @@
   const SPOTS = [[], [[0, 0]], [[-72, 0], [72, 0]], [[0, -64], [-88, 16], [88, 16]], [[0, -72], [-112, -8], [112, -8], [0, 56]], ...[[0], [-40, 40], [-80, 80, 0], [-120, 120, -40, 40]].map(row => [[-120, -60], [120, -60], [-40, -68], [40, -68], ...row.map(x => [x, 52])])];
   const wide = p => p.stay || p.ride || p.seal === 'sleep';
   const mates = p => view.players.filter(q => q === p || jet?.i !== p.i && q.pos === p.pos && jet?.i !== q.i).sort((a, b) => (a.i === view.turn) - (b.i === view.turn));   // 跟他站同一格的人（含他自己）
-  const placeOf = p => { const all = mates(p); return trek?.i === p.i && trek.on ? [0, 0] : SPOTS[all.length][all.indexOf(p)]; };   // 他離格子中央多遠；走路時走在路中間，停下來才讓位
+  const placeOf = p => { const all = mates(p), [x, y] = trek?.i === p.i && trek.on ? [0, 0] : SPOTS[all.length][all.indexOf(p)]; return p.stay?.k === 'hospital' ? [x + 184, y - 24] : [x, y]; };   // 他離格子中央多遠；走路時走在路中間，停下來才讓位。住院的躺到醫院那邊，躺在路上會疊到大佛身上
   function tokens() {
     const layer = $('.pt-tokens'); if (!layer) return;
     const put = (id, cls, t, html, [x, y], color) => {
       let el = layer.querySelector('[data-id="' + id + '"]');
       if (!el) { el = document.createElement('span'); el.dataset.id = id; layer.append(el); }
-      el.className = cls; el.dataset.t = t; el.style.cssText = spot(t, y) + 'margin-left:' + x + 'px;margin-top:' + y + 'px;--player:' + color;
+      el.className = cls + (el.classList.contains('away') ? ' away' : ''); el.dataset.t = t; el.style.cssText = spot(t, y) + 'margin-left:' + x + 'px;margin-top:' + y + 'px;--player:' + color;
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
     };
     const tag = n => '<b class="pt-tag">' + n + '</b>';
@@ -1183,7 +1365,7 @@
       const walk = gait?.i === p.i ? gait : null, up = !!walk?.cls.includes('back'), nap = !p.stay && p.seal === 'sleep', truck = rig?.i === p.i, digs = !truck && view.crush && p.i === view.turn && !p.stay && !nap, sits = digs || !nap && p.ride && !p.slow && !(p.ride === 'ball' && style(p));
       const god = p.god && X.god(p.god), gear = [god && !truck && idol(p.god), p.poop && !truck && sprite('fx-poop', 'pt-turd'), p.slow && !air && sprite('fx-turtle', 'pt-turtle'), p.ride === 'ball' && !p.slow && !digs && !nap && !truck && !air && sprite('fx-ball', 'pt-ride'),
         p.seal === 'sleep' && '<i class="pt-zzz">Zzz</i>', p.seal === 'seal' && sprite('fx-seal', 'pt-seal'), p.bomb != null && '<span class="pt-bomb">' + sprite('fx-bomb') + '<b>' + p.bomb + '</b></span>', p.dream && sprite('fx-moon', 'pt-moon'), p.dream && '<i class="pt-zzz">Zzz</i>', p.flip && sprite('fx-uturn', 'pt-flip')];
-      put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (aim?.who.includes(p.i) ? ' aim' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
+      put('p' + p.i, 'pt-token' + (p.i === view.turn ? ' on' : '') + (lead === p.i ? ' lead' : '') + (aim?.who.includes(p.i) ? ' aim' : '') + (same.length > 1 ? ' pack' : '') + (same.length > 4 ? ' crowd' : same.length > 2 && same.some(wide) ? ' tight' : '') + (digs || truck ? ' drive on-dozer' : air ? ' drive on-jet' : nap ? '' : p.slow ? ' ride' : p.ride ? ' drive on-' + p.ride : '') + (p.stay ? ' in' : '') + (god && !truck ? god.bad ? ' cursed' : ' blessed' : '') + (p.god?.k === 'poor' && !truck ? ' haunt' : ''), p.pos,
         (truck ? '<span class="pt-doll pt-body sit" role="img" aria-label="窮神毀滅號載著' + nick(p.i) + '" style="background:url(art/rich/god-poor-truck2.webp) 0 0/100% 100%"></span>' : air ? flyer(p, jet.up) : p.stay ? cell(p) : nap ? sleeper(p) : digs ? digger(p) : sits ? rider(p, up) : body(p.i, 'pt-body', (walk ? base(mood[p.i] || 0) : mood[p.i]) || POSE.stand)) + '<span class="pt-tail" style="--n:' + p.allies.length + '">' + p.allies.map(c => pod(c)).join('') + '</span>' + gear.filter(Boolean).join('') + tag(nick(p.i) + offTag(p.i)),
         placeOf(p), colors[p.i]);
       const el = layer.querySelector('[data-id="p' + p.i + '"]'), man = el.querySelector('.pt-body');
@@ -1433,9 +1615,10 @@
       if (d.a !== ME) return '贏了收 ' + money(loss.paid) + (d.stage === 1 ? '，輸了收不到錢' : '，輸了就失去' + lot(d.t));
       return (d.stage === 1 ? '贏了免付' : '贏了就搶到' + lot(d.t)) + '，' + loseText(loss) + saleNote({ sales: [] }, loss);
     };
-    const show = (o, buttons, cls) => { el.innerHTML = ask(o, buttons, cls); };
+    const show = (o, buttons, cls) => { el.innerHTML = ask(o, buttons, cls); }, ends = ts => ts.map((t, k) => T[t].name + (ts.length > 1 ? '（' + M.WAYS[k] + '）' : '')).join('或');
     switch (a.k) {
-      case 'dice': return show({ art: '<span class="pt-npc">' + hatch('ami') + '</span>', title: '會停在' + a.to.map((t, k) => T[t].name + (a.to.length > 1 ? '（' + M.WAYS[k] + '）' : '')).join('或'), text: '阿米幫你看過了，要重擲嗎？' }, row([button('do:again', '重擲'), button('do:keep', '就走這個', 'gold')]));
+      case 'dice': return show({ art: '<span class="pt-npc">' + hatch('ami') + '</span>', title: '會停在' + ends(a.to), text: '阿米幫你看過了，要重擲嗎？' }, row([button('do:again', '重擲'), button('do:keep', '就走這個', 'gold')]));
+      case 'step': return show({ title: '雯雯：要多走 1 步嗎？' }, row(a.to.map((ts, k) => button('do:step:' + k, '<b>走 ' + (a.n + k) + ' 步</b>' + thumb(ts[0]) + '<span>停在' + ends(ts) + '</span>' + (ts.length > 1 ? '' : '<small>' + brief(ts[0]) + '</small>'))), 'pt-ways'));
       case 'way': return show({ title: '往哪邊走？', text: '還有 ' + a.left + ' 步' }, row(a.to.map((t, w) => {
         const far = M.ahead(M.FORK, view.gifts[w]);
         return button('do:way:' + w, '<b>' + '↗↙'[w] + ' ' + M.WAYS[w] + '</b>' + thumb(t) + '<span>停在' + T[t].name + '</span><small>' + brief(t) + '</small><small class="pt-far">' + img('rich/gift.webp') + (far <= a.left ? '拿得到！' : far + ' 格外') + '</small>');
@@ -1567,7 +1750,7 @@
       const more = e.k === 'step' ? events.slice(k + 1).filter(x => x.k === 'step' && x.i === e.i && x.how !== 'truck').length + (s.ask.left && s.ask.i === e.i && s.ask.k !== 'jail' ? s.ask.left : 0) : 0;
       if (e.k === 'turn' || e.k === 'dice') left = null;
       const next = events[k + 1], on = e.k === 'step' && next?.k === 'step' && next.i === e.i ? next.t : null;
-      try { await SHOW[e.k](e, more, on); } catch (err) { console.error('大富翁演出 ' + e.k, err); rig = jet = punk = null; set(e); arena(null); }   // 一段演出壞掉就跳過那一段，不能讓整局卡住
+      try { await SHOW[e.k](e, more, on); } catch (err) { console.error('大富翁演出 ' + e.k, err); rig = jet = punk = lead = null; cam.held = false; document.querySelectorAll('.pt-actor').forEach(x => x.remove()); document.querySelectorAll('.pt-tokens .away').forEach(x => x.classList.remove('away')); set(e); arena(null); }   // 一段演出壞掉就跳過那一段，不能讓整局卡住
     }
   }
   // 同一場對決只開一個收件匣。只有房主看得到未公開的決定，湊齊後才依引擎順序寫入原本的動作清單。
