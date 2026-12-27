@@ -698,7 +698,7 @@ test('大富翁：清單裡的每張圖都在，資料夾也沒有用不到的�
   assert.deepEqual(want.filter(n=>!fs.existsSync(path.join(dir,n+'.webp'))),[]);
   assert.equal(new Set(want).size,want.length);
   // 換下來的舊圖先留著：刪檔要換素材版號，所有人就得重抓整包圖。下次要換版號時一起刪
-  const retired=[...a.first,...a.rest].filter(n=>/niu.*2$/.test(n)).map(n=>n.slice(0,-1)).concat('iso','ui-go','fx-cuffs','god-earth','god-earth2','god-poor-s','god-poor-s2','card-potato','card-robot','fx-potato','fx-robot','card-red','card-black','card-boar','card-ball','card-car','card-ufo','fx-sun','fx-storm','fx-up','fx-down','mode-full','ui-purse','fx-star');
+  const retired=[...a.first,...a.rest].filter(n=>/niu.*2$/.test(n)).map(n=>n.slice(0,-1)).concat('iso','ui-go','fx-cuffs','god-earth','god-earth2','god-poor-s','god-poor-s2','card-potato','card-robot','fx-potato','fx-robot','card-red','card-black','card-boar','card-ball','card-car','card-ufo','fx-sun','fx-storm','fx-up','fx-down','mode-full','ui-purse','fx-star','home1','home2','home3','home1w','home2w','home3w');
   assert.deepEqual(fs.readdirSync(dir).filter(f=>!want.includes(f.replace('.webp',''))&&!retired.includes(f.replace('.webp',''))&&!['cover.webp','cover-s.webp'].includes(f)),[]);
 });
 test('大富翁：連線只傳動作清單，照著重播一定得到同一局',()=>{
