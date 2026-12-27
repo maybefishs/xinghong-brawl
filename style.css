@@ -1462,9 +1462,14 @@ button.backGame { background: linear-gradient(#7fe0a0, #2fa860); color: #0d2a18;
 #title .logo .en { margin-top: var(--s1); }
 #title .logo .stats { justify-content: flex-end; margin-top: var(--s1); }
 #title #btnBack { position: absolute; right: max(var(--s2), env(safe-area-inset-right)); bottom: var(--s2); }
+/* 版本號：左下角，跟左欄對齊；畫面太矮或 LINE 的安裝提示佔住底部時，改站在左欄右邊，不蓋到按鈕 */
+#buildInfo { position: absolute; left: max(var(--s2), env(safe-area-inset-left)); bottom: 4px; line-height: 16px; pointer-events: none; }
+@media (max-height: 359px) { #buildInfo { margin-left: calc(clamp(296px, 38.2vw, 560px) + var(--s2)); } }
+@media (max-height: 480px) { .home:has(.lineOpenHint:not([hidden])) ~ #buildInfo { margin-left: calc(clamp(296px, 38.2vw, 560px) + var(--s2)); } }
 @media (max-height: 480px) { #title .logo h1 .l1 { font-size: 1.953rem; } #title .logo h1 .l2 { font-size: 1.563rem; } #title .logo .en { display: none; } }
 @media (min-height: 600px) and (min-width: 900px) {
   .home { top: var(--s4); bottom: var(--s4); left: max(var(--s4), env(safe-area-inset-left)); gap: var(--s2); }
+  #buildInfo { left: max(var(--s4), env(safe-area-inset-left)); bottom: var(--s2); font-size: 1rem; line-height: 24px; }
   .meCard { min-height: 72px; padding: var(--s1) var(--s2); grid-template-columns: 40px minmax(0, 1fr) 128px; font-size: 1.25rem; }
   .entry { min-height: 96px; padding: var(--s2) var(--s3); } .entry .nm { font-size: 1.563rem; } .entry small { font-size: 1rem; }
   .entry.story { min-height: 152px; } .entry.story .nm { font-size: 2.441rem; }

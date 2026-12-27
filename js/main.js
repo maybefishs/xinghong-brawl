@@ -596,11 +596,11 @@
   document.addEventListener('pointerup', goLandscape, { once: true });
   $('#rotate').addEventListener('click', goLandscape);   // 退出全螢幕後又直拿：點提示再轉一次
 
-  // 設定頁：版本 = 網址上的 ?v=（每次部署都換，CI 檢查）；最後更新 = 首頁檔案的 Last-Modified（GitHub Pages 部署時間），都不用手動維護
+  // 首頁左下角：版本 = 網址上的 ?v=（每次部署都換，CI 檢查）；最後更新 = 首頁檔案的 Last-Modified（GitHub Pages 部署時間），都不用手動維護
   {
     const v = (($('script[src*="js/main.js"]') || {}).src || '').split('?v=')[1], d = new Date(document.lastModified);
     const p2 = (n) => String(n).padStart(2, '0');
-    $('#buildInfo').textContent = `版本 ${v || '—'}　最後更新 ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    $('#buildInfo').textContent = `版本 ${v || '—'}　${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} 更新`;
   }
 
   // ===== 首頁人數：聊天室伺服器即時回報（線上連線數、累計玩過人數）；連不上就整行不顯示，不顯示假數字 =====
