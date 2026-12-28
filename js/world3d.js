@@ -1,15 +1,13 @@
-// world3d.js — 3D 畫面（Three.js）。只讀遊戲 state，不改任何規則數值。
 window.Q = window.Q || {};
 (function (Q) {
   const T = THREE;
   T.ColorManagement.legacyMode = false;
-  const X = (x) => (x - 800) / 100, Y = (y) => (704 - y) / 100;   // 遊戲座標 → 3D（公尺）
-  const Z = (z = Q.ZC) => (Q.ZC - z) / 100;                       // 縱深：遊戲 z 越大越往裡（3D 的 -z）
+  const X = (x) => (x - 800) / 100, Y = (y) => (704 - y) / 100;
+  const Z = (z = Q.ZC) => (Q.ZC - z) / 100;
   const PI = Math.PI, S = Math.sin, Cs = Math.cos;
   const CODE_VERSION = new URL(document.currentScript.src).searchParams.get('v') || '';
   const ART_VERSION = window.Q_ASSET_V || CODE_VERSION;
 
-  // ===== 材質與貼圖 =====
   const mats = {};
   const mat = (color, o) => {
     const k = color + JSON.stringify(o || {});
@@ -28,23 +26,19 @@ window.Q = window.Q || {};
   const mesh = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; if (parent) parent.add(o); return o; };
   const sph = (r, ...a) => new T.SphereGeometry(r, 32, 20, ...a);
 
-  // ===== 角色：使用者提供的角色圖（去背成貼紙）放進 3D 場景 =====
-  // 一般角色：一張全身圖，用位移、傾斜、伸縮、翻面表現動作。
-  // 有完整動作組的角色（Q.POSES[c]，每位都有；沛董另有芭蕾分身）：依狀態切換成對應動作圖。
   const LITE = matchMedia('(pointer: coarse)').matches;
-  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // 系統設定減少動態：不晃鏡頭   // 手機、平板：降低陰影解析度與像素密度，保 60fps
-  const CH = 1.5;                      // 角色身高（公尺）＝ 受擊框 FH 150
+  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CH = 1.5;
   const sprTex = [], sprImg = [], poseTex = {}, faceImg = {};
-  let artN = 0, artDone = 0;   // 載入進度顯示在開機畫面（手機網路第一次載入要幾秒）
+  let artN = 0, artDone = 0;
   const bootEl = document.getElementById('boot');
   const loadImg = (url) => new Promise((ok) => {
     artN++;
     const img = new Image(), end = (v) => { if (bootEl && !bootEl.dataset.err) bootEl.textContent = `載入中… ${Math.round(++artDone / artN * 100)}%`; ok(v); };
-    img.onload = () => end(img); img.onerror = () => end(null); img.crossOrigin = 'anonymous';   // 圖走 CDN（另一個網域）：要 CORS 才能當貼圖
+    img.onload = () => end(img); img.onerror = () => end(null); img.crossOrigin = 'anonymous';
     img.src = ART_VERSION && url.startsWith('art/') ? url + '?v=' + ART_VERSION : url;
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
-  // 首頁和選角只載入待機、揮手、笑臉；其餘動作圖、表情由 Q.charArt(c) 在選到該角色時才下載（每張圖只下載一次）。
   const MENU_POSES = ['idle', 'wave'];
   const once = {}, failed = new Set();   // failed：下載失敗的圖，下次 Q.charArt 再重試（不在每幀重試）
   const loadOnce = (key, url, put) => url ? once[key] || (once[key] = loadImg(url).then((img) => { if (img) put(img); else failed.add(key); return !!img; })) : Promise.resolve(true);
@@ -55,8 +49,6 @@ window.Q = window.Q || {};
     .then(() => (poseTex[c]?.idle && faceImg[c]?.smile) || loadSprite(c))));
   // 地圖背景圖：預設那張跟角色圖一起載完才進標題，其他張選到才下載
   const mapTex = {};
-  // 背景就是場地：把圖中的地面調到畫面下方 1/3（地平線在三分線上），角色直接走在圖裡的地面上。
-  // 地面太少的圖：上方裁掉一點、地面往下拉長補滿（圖檔本身不改）
   const HORIZON = 2 / 3;
   const groundify = (img, g) => {
     const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, x = c.getContext('2d');
@@ -68,7 +60,6 @@ window.Q = window.Q || {};
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
   let belleTex = null;   // 沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
   Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
-  // 一位角色上場要的圖：整組動作、整組表情，加上必殺技借用的圖（雯雯叫出沛董的歡呼圖、沛董佳麗團）
   const charOK = {}, charP = {};
   Q.charArt = (c) => {
     if (!Q.CHARS[c]) return Promise.resolve();
@@ -120,21 +111,18 @@ window.Q = window.Q || {};
     g.font = '120px serif'; g.fillText('☯', 0, 6);
   });
 
-  // 保鮮膜：半透明藍白＋斜向反光
   const filmTex = canvasTex(256, 256, (g) => {
     g.fillStyle = 'rgba(214,236,255,.42)'; g.fillRect(0, 0, 256, 256);
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineCap = 'round';
     for (const [x, w] of [[30, 10], [70, 4], [150, 14], [200, 5]]) { g.lineWidth = w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x - 90, 256); g.stroke(); }
     g.strokeStyle = 'rgba(150,200,240,.6)'; g.lineWidth = 4; for (const y of [24, 96, 168, 236]) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 8); g.stroke(); }
   });
-  // 文字貼圖（數字、標語）
   const textTex = {};
   const txtTex = (ch, color = '#ffd54f') => textTex[ch + color] || (textTex[ch + color] = canvasTex(128, 128, (g) => {
     g.font = '900 96px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 16; g.strokeStyle = '#23222e'; g.strokeText(ch, 64, 68); g.fillStyle = color; g.fillText(ch, 64, 68);
   }));
   const basic = (color, o) => new T.MeshBasicMaterial({ color, ...o });
-  // 膠囊標籤（狀態、技能道具上的字）：256×96，比例 8:3
   const lblCache = {};
   const lblTex = (txt, bg, fg = '#ffffff') => lblCache[txt + bg] || (lblCache[txt + bg] = canvasTex(256, 96, (g) => {
     g.fillStyle = '#23222e'; g.beginPath(); g.roundRect(4, 4, 248, 88, 44); g.fill();
@@ -147,7 +135,6 @@ window.Q = window.Q || {};
     g.font = '900 44px "Microsoft JhengHei", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('星', 64, 42); g.fillText('鴻', 64, 88);
   });
 
-  // 一張圖 → 腳底在原點的平面
   const planeFor = (w, h, foot, mpp) => { const g = new T.PlaneGeometry(w * mpp, h * mpp); g.translate(0, h * mpp / 2 - foot * mpp, 0); return g; };
   const picMat = (tex, o) => new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.02, side: T.DoubleSide, depthWrite: false, ...o });
 
@@ -167,7 +154,6 @@ window.Q = window.Q || {};
     const BAL = ['b0', 'b1', 'b2', 'b3', 'b4'], own = hasPoses(c) && BAL.every((k) => poseTex[c][k]);
     const ALT = { b0: 'sp2', b1: 'attack', b2: 'sp3', b3: 'attack', b4: 'sp1' };   // 沒有芭蕾轉圈圖（凱哥）：用自己的出招圖當分身
     if (hasPoses(c) && Q.CHARS[c].sp === 'ballet' && (own || Object.values(ALT).every((k) => poseTex[c][k]))) {
-      // 芭蕾分身：6 個，共用 5 種角度的圖；借出招圖的染成暗紫（戰勝自己的黑化分身）
       const views = Object.fromEntries(BAL.map((k) => { const { tex, p } = poseTex[c][own ? k : ALT[k]]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
       clones = Array.from({ length: 6 }, () => {
         const m = new T.Mesh(views.b0.geo, picMat(views.b0.tex)); m.visible = false; m.renderOrder = 1; root.add(m);
@@ -179,7 +165,6 @@ window.Q = window.Q || {};
       magic.rotation.x = -PI / 2; magic.visible = false; root.add(magic);
     }
     if (!hasPoses(c)) {
-      // 只有一張全身照：切成 頭／身體／左腿／右腿 四塊（同一張貼圖、不同 UV），各自繞關節轉 → 走路會跨步、出手會前傾
       const s = Q.SPRITES[c], mpp = CH / (s.h - 2 * s.foot), m = picMat(sprTex[c]), OV = 16;
       const [cx, cy] = s.crotch, ny = s.neck;
       const P3 = (px, py) => [(px - s.w / 2) * mpp, (s.h - s.foot - py) * mpp];   // 圖上座標 → 腳底為原點
@@ -195,27 +180,23 @@ window.Q = window.Q || {};
       pic = new T.Group(); body.add(pic);
       const legL = part(pic, 0, cy - OV, cx + 2, s.h, cx * 0.6, cy, 2), legR = part(pic, cx - 2, cy - OV, s.w, s.h, cx + (s.w - cx) * 0.4, cy, 2);
       const torso = part(pic, 0, ny - OV, s.w, cy, cx, cy, 2.1);
-      // 頭掛在身體下面：身體轉，頭跟著轉（位置換成相對身體關節）
       const head = part(pic, 0, 0, s.w, ny + OV, cx, ny, 2.2);
       pic.remove(head); torso.add(head); head.position.sub(torso.position); head.userData.base = head.position.clone();
       pic.userData.joints = { legL, legR, torso, head }; pic.userData.mat = m;
     }
-    // 必殺技氣場：由下往上漸淡的光柱
     const aura = new T.Mesh(new T.CylinderGeometry(0.62, 0.7, 2.1, 32, 1, true, PI / 2, PI), new T.MeshBasicMaterial({ map: auraTex, color: CH_COL[c], side: T.DoubleSide, ...add }));
     aura.position.set(0, 1.05, 0); aura.visible = false; aura.renderOrder = 1; root.add(aura);
-    // 腳下圓影（貼在下方平台上）
     const blob = new T.Mesh(new T.PlaneGeometry(0.9, 0.36), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
     blob.rotation.x = -PI / 2; root.add(blob);
     const film = { map: filmTex, transparent: true, depthWrite: false, side: T.DoubleSide };
     const fx = {
       shield: mesh(sph(0.95), new T.MeshStandardMaterial({ color: '#64b5f6', transparent: true, opacity: 0.3, roughness: 0.2, depthWrite: false }), root, 0, 0.8),
-      swoosh: mesh(new T.TorusGeometry(0.55, 0.07, 6, 32, 2.4), basic(CH_COL[c], add), root, 0, 0.7, 0.3),   // 揮擊光弧（角色主色）
-      wrapped: mesh(new T.CylinderGeometry(0.52, 0.48, 1.7, 24, 1, true), basic('#ffffff', film), root, 0, 0.82, 0.15),   // 被小昕包住
+      swoosh: mesh(new T.TorusGeometry(0.55, 0.07, 6, 32, 2.4), basic(CH_COL[c], add), root, 0, 0.7, 0.3),
+      wrapped: mesh(new T.CylinderGeometry(0.52, 0.48, 1.7, 24, 1, true), basic('#ffffff', film), root, 0, 0.82, 0.15),
       stamp: mesh(new T.PlaneGeometry(0.36, 0.36), basic('#ffffff', { map: stampTex, transparent: true, depthWrite: false }), root, 0, 0.75, 0.3),
     };
-    fx.stamp.renderOrder = 3;   // 蓋在角色圖上面
+    fx.stamp.renderOrder = 3;
     const icons = Array.from({ length: 3 }, () => { const m = mesh(new T.PlaneGeometry(0.8, 0.3), basic('#ffffff', { transparent: true, depthWrite: false }), root); m.renderOrder = 4; return m; });
-    // 各角色必殺技的道具（只建自己會用到的）
     const kind = Q.CHARS[c].sp, P = {};
     if (kind === 'wrap') { P.film = mesh(new T.PlaneGeometry(1, 1.7), basic('#ffffff', film), root, 0, 0.85, 0.3); }
     if (kind === 'iching') P.digits = Array.from({ length: 7 }, (_, i) => mesh(new T.PlaneGeometry(0.5, 0.5), basic('#ffffff', { map: txtTex(String(i + 2), '#ffe082'), transparent: true, depthWrite: false }), root));
@@ -254,7 +235,6 @@ window.Q = window.Q || {};
     return { root, body, pic, poses, clones, magic, belles, blob, fx, P, icons, aura, c, squash: 0, wasGround: true, slide: false };
   }
 
-  // 有動作組的角色：依狀態挑動作圖
   function poseName(r, f, t) {
     if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
     if (f.sofa > 0 && r.poses && r.poses.sit) return 'sit';   // 最終魔王：從容不迫
@@ -272,7 +252,6 @@ window.Q = window.Q || {};
     return 'idle';
   }
 
-  // 動作：f = 戰鬥中的角色狀態；null = 選單待機
   function animate(r, f, t, dt) {
     const d = f ? f.face : 1, kind = Q.CHARS[r.c].sp;
     let bob = 0, lean = 0, sx = 1, sy = 1, ox = 0, red = 0, swoosh = -1, shrink = 1, lift = 0, nap = 0;
@@ -336,12 +315,10 @@ window.Q = window.Q || {};
     (r.pic.userData.mat || r.pic.material).color.setRGB(wash * (dk ? dk[0] : 1), wash * (1 - red) * (dk ? dk[1] : 1), wash * (1 - red) * (dk ? dk[2] : 1));
     const sw = r.fx.swoosh; sw.visible = swoosh >= 0;
     if (swoosh >= 0) { sw.position.x = d * (0.35 + ox); sw.rotation.set(0, d > 0 ? 0 : PI, -1.2 + swoosh * 2.6); sw.material.opacity = 1 - swoosh; }
-    // 被小昕包住：保鮮膜圓筒，會抖動
     const wr = r.fx.wrapped; wr.visible = !!f && f.wrap > 0;
     if (wr.visible) { wr.rotation.y = t * 0.6; wr.scale.set(1 + S(t * 30) * 0.03, Math.min(1, (1.5 - f.wrap) * 8), 1); }
     props(r, f, t, d);
     status(r, f, t);
-    // 沛董：沛董佳麗團，五位女神繞著他轉（出現、消失時縮放）
     if (r.belles) {
       const show = Q.kitOf(r.c).s1.belle.show, k = f && f.belle > 0 ? Math.min(1, (show - f.belle) * 6, f.belle * 4) : 0;
       r.belles.forEach((m, i) => {
@@ -352,7 +329,6 @@ window.Q = window.Q || {};
         m.scale.setScalar(k);
       });
     }
-    // 沛董：芭蕾分身繞圈＋羅盤法陣
     if (r.clones) {
       const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
       const m0 = cast - Q.SP.ballet.ph[2];   // 法陣在第 3 格（施法）開始出現
@@ -370,7 +346,6 @@ window.Q = window.Q || {};
       });
     }
   }
-  // 四塊式角色的關節角度（面向右的座標；左右翻面交給外層 scale）。正值＝腳往前踢／身體往後仰
   function limbs(r, J, f, t, dt, kind) {
     let lL = 0, lR = 0, tz = 0, hz = S(t * 2.1) * 0.03, tuck = 0;
     if (!f) { hz = S(t * 2.1) * 0.05; }
@@ -402,7 +377,6 @@ window.Q = window.Q || {};
     J.torso.position.y = J.torso.userData.base.y * (1 - a.tuck);
   }
 
-  // 身上的狀態：右側一欄標籤（最多 3 個）＋公司章
   const STATUS = [
     ['nap', 'Zzz', '#7e57c2'], ['tough', '聽不到', '#43a047'], ['mute', '禁技', '#757575'],
     ['charm', '♥ 暈', '#ec407a'], ['stick', '貼紙暈', '#ff7043'], ['slow', '減速', '#5e35b1'], ['weak', '嗆到', '#78909c'], ['stamp', '星鴻', '#e53935'], ['cimm', '免控', '#26a69a'], ['pose', '定格', '#ec407a'], ['peid', '沛董', '#ab47bc'],
@@ -419,7 +393,6 @@ window.Q = window.Q || {};
     if (r.fx.stamp.visible) r.fx.stamp.rotation.z = -0.25;
     auras(r, f, t);
   }
-  // 持續狀態的造型（跟著角色）：聽不到＝頭上戴大耳罩、音符飛過來被彈開；午休＝頭上一個個 Z 往上飄
   function auras(r, f, t) {
     const A = r.stFx || (r.stFx = (() => {   // r.aura 已被必殺氣場用掉
       const muff = new T.Group(), cup = basic('#e53935'), band = basic('#37474f');
@@ -451,7 +424,6 @@ window.Q = window.Q || {};
     });
   }
 
-  // 必殺技道具動畫（位置都相對於角色腳底）
   function props(r, f, t, d) {
     const P = r.P, kind = Q.CHARS[r.c].sp, s = Q.SP[kind], on = !!f && f.sp > 0, el = on ? s.t - f.sp : 0;
     for (const o of Object.values(P).flat()) o.visible = false;
@@ -490,7 +462,6 @@ window.Q = window.Q || {};
     }
   }
 
-  // ===== 技能的投射物與場地區域（每種一個物件池，只讀 st.projs / st.zones）=====
   const BEAN = ['#8e2430', '#b39ddb', '#7cb342'];            // 紅豆、芋圓、綠豆
   const flat = (geo) => { geo.rotateX(-PI / 2); return geo; };
   const MAKE = {
@@ -554,7 +525,6 @@ window.Q = window.Q || {};
   }
   function placeBoss(o, it, t) {   // 金幣、門（座標是遊戲座標）
     if (it.k === 'coin') {
-      // 12/10：原本浮在 0.45 公尺高、又往鏡頭挪 0.2，低角度鏡頭看起來像在後面兩公尺的地上 → 走過去撿不到。改成貼地：腳下光圈＝撿取範圍
       const k = t * 4 + it.x, hop = Math.max(0, S(k)) * 0.12;   // 一蹦一蹦
       o.position.set(X(it.x), Y(Q.GY), Z(it.z)); o.rotation.set(0, 0, 0);
       const c = o.getObjectByName('c'), s = o.getObjectByName('s'), ring = o.getObjectByName('ring');
@@ -645,20 +615,17 @@ window.Q = window.Q || {};
     b.position.set(0, gy - y3 + 0.025, 0.1); b.scale.set(k, k, 1); b.material.opacity = k;
   }
 
-  // ===== 場景 =====
   let renderer, scene, camera, cv;
   let viewWidth = 1, viewHeight = 1;
   const camPos = new T.Vector3(0, 3, 15), camLook = new T.Vector3(0, 1.4, 0);
   let shake = 0;
 
-  // 地圖背景：整張圖當畫面背景（像格鬥遊戲的背景板），放大 1/0.88 倍後跟著鏡頭小幅平移，有一點景深感
   let bgTex = null, mapWant = -1;
   Q.setMap = (i) => {
     if (!Q.okMap(i) || i === mapWant) return;
     mapWant = i;
     mapLoad(i).then((tex) => { if (mapWant === i && tex && scene) { bgTex = tex; scene.background = tex; } });
   };
-  // 背景固定不動：等同 CSS object-fit: cover，對齊畫面底部（地面不會被裁掉）
   function fitBg() {
     if (!bgTex) return;
     const A = viewWidth / viewHeight, a = bgTex.image.width / bgTex.image.height;
@@ -677,11 +644,9 @@ window.Q = window.Q || {};
     scene.add(sun);
     const recv = (o) => { o.receiveShadow = true; o.castShadow = false; return o; };
     scene.background = new T.Color('#dfe6ee');   // 背景圖下載中的底色
-    // 不另外蓋地板：場地就是背景圖裡的地面，這裡只放一張看不見、只接影子的平面
     scene.add(recv(new T.Mesh(new T.PlaneGeometry(40, 20).rotateX(-PI / 2), new T.ShadowMaterial({ opacity: 0.22 }))));
   }
 
-  // 粒子
   let parts = [], rings = [];
   const partGeo = new T.OctahedronGeometry(0.07), paperGeo = new T.PlaneGeometry(0.26, 0.34), ashGeo = new T.IcosahedronGeometry(0.06), dropGeo = new T.SphereGeometry(0.06, 8, 6);
   const paperMat = basic('#ffffff', { side: T.DoubleSide, map: canvasTex(64, 84, (g) => {
@@ -699,7 +664,6 @@ window.Q = window.Q || {};
       parts.push(m);
     }
   }
-  // ===== 發光特效：加亮混色的光點、十字閃光、衝擊波環、殘影 =====
   const glowTex = radial([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.75)'], [0.6, 'rgba(255,255,255,.18)'], [1, 'rgba(255,255,255,0)']]);
   const starTex = canvasTex(256, 256, (g) => {   // 四芒星閃光
     g.translate(128, 128); g.fillStyle = '#fff';
@@ -719,7 +683,6 @@ window.Q = window.Q || {};
     const k = tex.uuid + color + additive;
     return sprMats[k] || (sprMats[k] = new T.SpriteMaterial({ map: tex, color, ...(additive ? add : { transparent: true, depthWrite: false }) }));
   };
-  // 每個角色的招式主色（光暈、殘影、必殺氣場）
   const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65', '#9c4dcc'];
   Q.CH_COL = CH_COL;   // 手機按鍵底色也用這組（main.js）
   const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a', makeup: '#ff4081' };
@@ -743,7 +706,6 @@ window.Q = window.Q || {};
     m.position.copy(p); if (flat) m.rotation.x = -PI / 2; m.renderOrder = 5; scene.add(m);
     m.userData = { l: life, l0: life, s: size, mat: true }; rings.push(m);
   }
-  // 殘影：把角色現在的樣子複製一份，用角色主色慢慢淡出
   let ghosts = [];
   function ghost(r) {
     const g = r.pic.clone(true), m = new T.MeshBasicMaterial({ map: (r.pic.userData.mat || r.pic.material).map, color: CH_COL[r.c], transparent: true, opacity: 0.55, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
@@ -757,7 +719,6 @@ window.Q = window.Q || {};
     return best;
   }
   let punch = 0;   // 重擊時鏡頭往前頓一下
-  // 必殺技過場（遊戲同時全場靜止 Q.SUPER 秒）：全螢幕暗下＋集中線，角色蓄力圖衝進來 → 換出招圖，招式名蓋章
   let cutEl = null;
   function cutIn(c) {
     if (cutEl && cutEl.isConnected) return;   // 同一格多人放必殺只播一個（規則也只停一次）
@@ -772,8 +733,6 @@ window.Q = window.Q || {};
     document.getElementById('fxLayer').append(box); cutEl = box;   // 跟著規則的靜止時間收掉（render3d），不另外計時：卡頓、線上延遲時也對得上
   }
 
-  // 凱哥每招在這場第一次出現的特寫（規則同時全場靜止 Q.BOSS.cut 秒，收掉跟必殺過場共用 cutEl）：
-  // 左 61.8% 出招圖（凱哥站畫面左三分線）、右 38.2% 招名＋台詞＋提示（＋效果）。文字一律 textContent
   function kaiCutIn(k) {
     const K = Q.KAI_CUT[k];
     if (!K || (cutEl && cutEl.isConnected)) return;
@@ -788,12 +747,9 @@ window.Q = window.Q || {};
     if (Q.sfx) Q.sfx('line');
   }
 
-  // 技能、必殺技的特效（光點、閃光、衝擊波、跳字）停留時間倍率；一般攻擊、跳躍等基本動作維持短促
   const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff', 'slide', 'dodge']);
   let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
   const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
-  // 必殺命中動畫（遊戲同時全場靜止 CINE 秒）：整個畫面只剩必殺技的演出。
-  // 角色有素材（data.js 的 Q.CINE）就全螢幕播影片／圖；沒有就用暫用版：左 1/3 出招立繪、右 1/3 被打的人、爆光與招式名
   let cineEl = null; const cineMedia = {};
   const cineAsset = (id) => {   // 素材先建好元素：影片提早下載，命中當下不會卡
     const A = Q.CINE && Q.CINE[id]; if (!A) return null;
@@ -823,8 +779,6 @@ window.Q = window.Q || {};
     box.append(txt);
     document.getElementById('fxLayer').append(box); cineEl = box;   // 規則的靜止時間結束才收（render3d）
   }
-  // ===== 造型特效：一次性的立體道具（大印章、黑板、拍立得、光柱、準星…），各自一支動畫函式 =====
-  // anim(物件, 秒數, upd(物件, 進度 0→1, dt), 延遲秒數)；結束自動移除並釋放幾何與材質（貼圖是共用快取，不釋放）
   let anims = [];
   function anim(o, life, upd, delay = 0) {
     o.traverse((m) => { m.castShadow = false; m.renderOrder = 6; });
@@ -834,7 +788,6 @@ window.Q = window.Q || {};
   const fade = (o, a) => o.traverse((m) => { if (m.material) m.material.opacity = a; });
   const ease = (q) => 1 - (1 - q) ** 3;
   const pop = (q, a = 0.18) => (q < a ? ease(q / a) * 1.15 : q < a * 1.6 ? 1.15 - 0.15 * (q - a) / (a * 0.6) : 1);   // 彈出：0 → 1.15 → 1
-  // 偷補一槍：準星從大鎖到小、轉半圈，鎖定後閃一下
   function reticle(p, col) {
     const g = new T.Group(), m = addMat(col);
     g.add(new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), m), new T.Mesh(new T.RingGeometry(0.08, 0.13, 20), m));
@@ -842,7 +795,6 @@ window.Q = window.Q || {};
     g.position.copy(p);
     anim(g, 0.55, (o, q) => { const k = Math.min(1, q / 0.5); o.scale.setScalar(2.4 - 1.6 * ease(k)); o.rotation.z = (1 - ease(k)) * PI; m.opacity = q < 0.7 ? 1 : (1 - q) / 0.3; });
   }
-  // 命盤法陣：圈上一根根紫色光柱往上長，再慢慢淡掉
   function pillars(g0, col, r, n) {
     for (let i = 0; i < n; i++) {
       const a = i / n * PI * 2, m = new T.Mesh(new T.PlaneGeometry(0.32, 3.2).translate(0, 1.6, 0), addMat(col, { map: auraTex }));
@@ -850,7 +802,6 @@ window.Q = window.Q || {};
       anim(m, 1.4, (o, q) => { o.scale.set(1 - q * 0.5, ease(Math.min(1, q * 4)), 1); o.material.opacity = q < 0.5 ? 0.9 : 0.9 * (1 - q) / 0.5; }, i * 0.04);
     }
   }
-  // 公司章：一顆大印章從天上砸下來（落地壓扁、地震），地上留下紅色「星鴻」印
   function bigStamp(g0) {
     const g = new T.Group(), red = new T.MeshStandardMaterial({ color: '#c62828', roughness: 0.5, transparent: true }), wood = new T.MeshStandardMaterial({ color: '#6d4c41', roughness: 0.7, transparent: true });
     mesh(new T.BoxGeometry(0.96, 0.24, 0.64), red, g, 0, 0.12); mesh(new T.CylinderGeometry(0.12, 0.17, 0.56, 16), wood, g, 0, 0.52); mesh(new T.SphereGeometry(0.2, 16, 12), wood, g, 0, 0.88);
@@ -866,7 +817,6 @@ window.Q = window.Q || {};
     ink.position.set(g0.x, g0.y + 0.02, g0.z);
     anim(ink, 1.8, (o, q) => { o.scale.setScalar(q < 0.06 ? 1.3 - q * 5 : 1); o.material.opacity = q < 0.6 ? 1 : (1 - q) / 0.4; }, 0.22);
   }
-  // 教學：前方「啪」一聲彈出一塊黑板，寫著上課規矩，最後粉筆灰散掉
   const boardTex = canvasTex(320, 200, (g) => {
     g.fillStyle = '#8d6e63'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#2e5d3a'; g.fillRect(12, 12, 296, 176);
     g.fillStyle = '#ffffff'; g.font = '900 52px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -882,7 +832,6 @@ window.Q = window.Q || {};
       if (q > 0.75 && !o.userData.dust) { o.userData.dust = 1; glow(o.position, 14, '#ffffff', 3, 0.6, 0.4, -1, puffTex, false, 0.3); }
     });
   }
-  // 網紅 Pose：拍立得照片從閃光裡跳出來，轉一點角度往上飄
   const photoTex = canvasTex(200, 240, (g) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 200, 240); g.clearRect(16, 16, 168, 168);
     g.fillStyle = '#ec407a'; g.font = '900 34px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥ 讚 ♥', 100, 214);
@@ -892,23 +841,18 @@ window.Q = window.Q || {};
     m.position.copy(p);
     anim(m, 1.5, (o, q) => { o.scale.setScalar(q < 0.12 ? 1.6 - q * 5 : 1); o.rotation.z = -0.18 * ease(Math.min(1, q * 3)); o.position.y = p.y + ease(q) * 0.9; o.material.opacity = q < 0.7 ? 1 : (1 - q) / 0.3; });
   }
-  // 聽大於說擋下、反彈：紫色六角盾一閃
   function hexFlash(p, col) {
     const m = new T.Mesh(new T.RingGeometry(0.7, 1, 6), addMat(col)); m.position.copy(p);
     anim(m, 0.4, (o, q) => { o.scale.setScalar(0.5 + ease(q) * 1.2); o.rotation.z = q * 0.8; o.material.opacity = 1 - q; });
   }
-  // 慢半拍爆炸：往上冒的火柱＋地上一圈焦黑
   function blast(p, g0) {
     glow(p, 14, '#ff7043', 1.6, 0.9, 0.8, -5, puffTex, false, 1.4); glow(p, 10, '#ffd54f', 2, 0.5, 0.5, -3);
     const m = new T.Mesh(new T.CircleGeometry(1, 32).rotateX(-PI / 2), new T.MeshBasicMaterial({ color: '#3e2723', transparent: true, depthWrite: false }));
     m.position.set(g0.x, g0.y + 0.015, g0.z); m.scale.set(1.3, 1, 0.65);
     anim(m, 2.2, (o, q) => { o.material.opacity = 0.55 * (q < 0.1 ? q * 10 : (1 - q) / 0.9); });
   }
-  // 浮起來的小圖示（愛心、音符）：非加亮，看得到原色
   const icons = (p, n, ch, col, speed, life, size) => glow(p, n, '#ffffff', speed, life, size, -1, txtTex(ch, col), false, 1);
 
-  // 各技能出手的招牌特效（疊在共同的角色色閃光上）：at(前方距離, 高度) = 施放者前方某點、g = 腳下貼地
-  // 有持續狀態的招（聽不到、午休、聽大於說）主要造型在角色身上一直跟著（auras、MAKE.listen）
   const SK_FX = {
     xin1: (at) => reticle(at(0), '#4fc3f7'),                                                                                       // 偷補一槍：先在自己身上亮準星（瞬移到對手背後再鎖一次）
     xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 12, paperGeo, '#ffee58', 7, 0.5, 8); },                  // 貼紙機吐紙
@@ -1032,7 +976,6 @@ window.Q = window.Q || {};
     if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
     if (e.k === 'peiname') popText('沛董', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
-    // ===== 最終魔王、寶物 =====
     if (e.k === 'line') bossLine(Q.STORY[e.n]);
     if (e.k === 'sofa') { popText('從容不迫', e.x, e.y - 80, 'stamp', e.z); glow(p, 12, '#ce93d8', 4, 0.5, 0.36, 0, puffTex, false); }
     if (e.k === 'wave') { shock(new T.Vector3(p.x, Y(Q.GY) + 0.05, z0 + 0.2), '#ce93d8', Q.BOSS.sofa.r / 100, 0.45, true); flash(p, '#e1bee7', 1.6, 0.12); }
@@ -1081,8 +1024,6 @@ window.Q = window.Q || {};
     return el;
   }
 
-  // ===== 打擊感（12/11）：四人混戰也看得出「誰打中誰」 =====
-  // 自己打中：攻擊者色的斜斬光、大的傷害數字（玩家色，跟名牌同色）、畫面頓一下；別人打中：特效縮小、數字小而淡
   let fxMe = [], stopT = 0;   // fxMe：這台裝置操作的 slot（render3d 帶進來）；stopT：頓格剩幾秒（只停畫面，規則照跑）
   const slashTex = canvasTex(256, 64, (g) => {
     const gr = g.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1105,7 +1046,6 @@ window.Q = window.Q || {};
     if (CALM || !cv) return;
     cv.classList.add('impact'); setTimeout(() => cv.classList.remove('impact'), 70);
   }
-  // 招式範圍提示：出招瞬間地上亮出判定形狀（圓 = 身邊範圍、方 = 前方判定），0.5 秒淡掉
   const ringTex = radial([[0, 'rgba(255,255,255,.12)'], [0.8, 'rgba(255,255,255,.3)'], [0.92, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
   const rectTex = canvasTex(128, 128, (g) => { g.fillStyle = 'rgba(255,255,255,.24)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeRect(6, 6, 116, 116); });
   function decal(x, z, w, d, col, round) {
@@ -1113,7 +1053,6 @@ window.Q = window.Q || {};
     m.rotation.x = -PI / 2; m.position.set(x, 0.03, z);
     anim(m, 0.5, (o, q) => { const s = 0.85 + 0.15 * ease(Math.min(1, q * 4)); o.scale.set(w * s, d * s, 1); o.material.opacity = q < 0.15 ? q / 0.15 : (1 - q) / 0.85; });
   }
-  // 被必殺鎖定：腳下一圈攻擊者顏色的光環（這段時間只有他打得到，別人的攻擊會穿過去）
   const lockGeo = new T.RingGeometry(0.7, 0.86, 48).rotateX(-PI / 2);
   function lockRing(r, f, x3, st) {
     const on = f.spLock > 0 && !f.out;
@@ -1125,8 +1064,6 @@ window.Q = window.Q || {};
     r.lock.material.opacity = Math.min(1, f.spLock * 3) * 0.9;
   }
 
-  // ===== 連擊數：跟著規則狀態畫（被打的人身上的 cb／cbBy），線上客戶端看到的一樣 =====
-  // 放在打的人那一側的上三分線；段數越多評語越高；斷掉時（cbend）停 1.6 秒顯示總段數與總傷害
   const CB_TIER = [[12, '神乎其技！'], [9, '超猛！'], [6, '漂亮！'], [4, '不錯！']];
   const cbTier = (n) => (CB_TIER.find(([k]) => n >= k) || [0, ''])[1];
   const comboEls = new Map();
@@ -1160,7 +1097,6 @@ window.Q = window.Q || {};
     const el = comboEl(n.o, lastSt); comboSet(el, n.n, n.d);
     el._t = setTimeout(() => { el.remove(); if (comboEls.get(n.o) === el) comboEls.delete(n.o); }, 1600);
   }
-  // 必殺施放中：整個畫面壓暗、四周暈出角色色、集中線對準出招的人（舞台暗下來，只突顯必殺）
   let spfxEl = null;
   function spfx(st) {
     const f = !(st.frz > 0) && st.fighters.find((x) => x.sp > 0 && !x.out);
@@ -1176,8 +1112,6 @@ window.Q = window.Q || {};
     document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), 400);
   }
 
-  // ===== 初始化 =====
-  // 畫質等級：main.js 偵測到連續掉幀就 Q.gfx++（只降不升），3D 和爆爆樂畫布都乘上這個解析度倍率
   Q.gfx = 0; Q.GFX = [1, .8, .66, .55];
   const pixelRatio = () => Math.min(devicePixelRatio, LITE ? 1.25 : 1.75) * Q.GFX[Q.gfx];
   Q.init3D = (canvas) => {
@@ -1207,25 +1141,22 @@ window.Q = window.Q || {};
     fit();
   };
 
-  // ===== 角色同步 =====
-  const rigs = new Map(); Q._rigs = rigs; Q._cam = () => camera; // 測試用
-  // 角色模型快取：每個「位置＋角色」只建一次，用不到就藏起來（最多 7 + 4×7 組），
-  // 不再「移除 → 重建」，切換選單／對戰不會一直吃掉顯示記憶體
-  let artOK = false; Q.artReady.then(() => { artOK = true; });   // 選單用圖到齊才建選單角色
+  const rigs = new Map(); Q._rigs = rigs; Q._cam = () => camera;
+  let artOK = false; Q.artReady.then(() => { artOK = true; });
   function rigFor(key, c) {
-    if (!artOK || !(sprTex[c] || hasPoses(c))) return null;   // 有動作組就不需要單張全身照（琪琪只有動作組）
-    if (!key.startsWith('menu') && !charOK[c]) { Q.charArt(c); return null; }   // 對戰角色要整組動作圖到齊才建（建好就快取、不會再補圖）；沒先載到的角色（加入別人房間）晚一點出現
+    if (!artOK || !(sprTex[c] || hasPoses(c))) return null;
+    if (!key.startsWith('menu') && !charOK[c]) { Q.charArt(c); return null; }
     const id = key + ':' + c;
     let r = rigs.get(id);
     if (!r) { r = buildChar(c); rigs.set(id, r); scene.add(r.root); }
     r.used = true; return r;
   }
-  function dropRigs(c) {   // 丟掉這個角色的對戰 rig，下一格用補齊的圖重建（選單 rig 只用待機／揮手，不動）
-    for (const [id, r] of rigs) if (r.c === c && !id.startsWith('menu')) { scene.remove(r.root); if (r.lock) scene.remove(r.lock); rigs.delete(id); }
+  function dropRigs(c) {
+    for (const [id, r] of rigs) if (r.c === c && !id.startsWith('menu') && !id.startsWith('mdoll:')) { scene.remove(r.root); if (r.lock) scene.remove(r.lock); rigs.delete(id); }
   }
   const sweep = () => { for (const r of rigs.values()) { if (!r.used) { r.root.visible = false; if (r.lock) r.lock.visible = false; } r.used = false; } };
-  const tmpV = new T.Vector3();   // 每格重複使用，不在迴圈裡 new
-  function moveCam(px, py, dist, dt) {   // 選單用：鏡頭緩緩移動
+  const tmpV = new T.Vector3();
+  function moveCam(px, py, dist, dt) {
     camPos.lerp(tmpV.set(px, py + 1.9, dist - punch), Math.min(1, dt * 3)); punch = Math.max(0, punch - dt * 4);
     camLook.lerp(tmpV.set(px, py, 0), Math.min(1, dt * 3));
     camera.position.copy(camPos);
@@ -1262,7 +1193,6 @@ window.Q = window.Q || {};
     });
   }
 
-  // 離開對戰／新的一局開始：清掉還在飄的特效、跳字與鏡頭震動
   Q.clearFx = () => {
     if (cineEl) { cineEl.remove(); cineEl = null; }
     comboEls.clear(); spfxEl = null;
@@ -1272,8 +1202,6 @@ window.Q = window.Q || {};
     document.getElementById('fxLayer').replaceChildren();
   };
 
-  // 對戰鏡頭固定不動（只有角色在動）：依畫面比例算一次，讓整個場地剛好落在背景圖的地面上——
-  // 最裡面那條線在地平線下一點（畫面高 70%）、最外面在畫面底（96%），左右整個場地都看得到
   const FOV = 38, BACK = 0.70, FRONT = 0.96;
   let camAspect = 0; const bPos = new T.Vector3(), bLook = new T.Vector3();
   const camSolve = () => {
@@ -1293,7 +1221,6 @@ window.Q = window.Q || {};
   function fixedCam(dt) {
     camSolve();
     camera.position.copy(bPos); camera.lookAt(bLook); fitBg();
-    // 震動、重擊頓一下：整個畫面（背景＋角色）一起動，背景與場地不會錯開
     if (CALM) shake = punch = 0;
     let tf = '';
     if (dt > 0 && (shake > 0 || punch > 0)) {
@@ -1302,7 +1229,6 @@ window.Q = window.Q || {};
     }
     if (cv.style.transform !== tf) cv.style.transform = tf;
   }
-  // 跑步揚塵、高速殘影、必殺技氣場
   function trails(r, f, x3, y3, dt) {
     const fast = Math.abs(f.vx) > 520 || (f.atk > 0 && r.slide) || (f.sp > 0 && Math.abs(f.vx) > 300);
     r.gT = (r.gT || 0) - dt;
@@ -1319,31 +1245,232 @@ window.Q = window.Q || {};
     }
   }
 
-  // 選單背景：七個人站在擂台上，輪流蹦跳
-  // 選單角色排在左側選單右邊的空位：每格量選單右緣，換算成角色那排深度上的 3D x；空位太窄就整排縮小
   const rayV = new T.Vector3(), MENU_Z = 0.93;
-  const screenX = (px) => {
+  const screenX = (px, z = MENU_Z) => {
     rayV.set(px / viewWidth * 2 - 1, -0.35, 0.5).unproject(camera).sub(camera.position);
-    return camera.position.x + rayV.x * (MENU_Z - camera.position.z) / rayV.z;
+    return camera.position.x + rayV.x * (z - camera.position.z) / rayV.z;
   };
+  const menuDoll = {}, bubCache = {}, menuActors = [];
+  Q._menuActors = menuActors;
+  const ARGUES = [
+    ['又修圖！', '哪有！'], ['豆花翻了！', '賠我！'], ['別搶鏡頭！', '我最紅！'],
+    ['補件重寫！', '不要啊！'], ['再喝一杯！', '會醉啦！'], ['算命不準！', '明明超準！'],
+    ['少偷懶！', '我打醬油！'], ['給我包膜！', '別黏我！'], ['💢吵屁！', '⚡單挑啊！'],
+  ];
+  const QUIPS = {
+    idle: ['好無聊～', '今天開局？', '喝豆花～', '嗨！'],
+    run: ['衝啊！', '讓開！', '咻～'],
+    jump: ['耶！', '看我！', '起飛！'],
+  };
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const rr = (a, b) => a + Math.random() * (b - a);
+  const bubTex = (txt, ac = '#ff5252') => {
+    const k = txt + ac;
+    return bubCache[k] || (bubCache[k] = canvasTex(256, 96, (g) => {
+      g.fillStyle = '#fff'; g.strokeStyle = '#23222e'; g.lineWidth = 7;
+      g.beginPath(); g.roundRect(10, 6, 236, 68, 22); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(114, 72); g.lineTo(128, 92); g.lineTo(142, 72); g.fill();
+      g.beginPath(); g.moveTo(112, 71); g.lineTo(128, 92); g.lineTo(144, 71); g.stroke();
+      g.fillStyle = ac; g.fillRect(22, 6, 212, 6);
+      g.font = '900 32px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#23222e'; g.fillText(txt, 128, 42, 214);
+    }));
+  };
+  const dollCell = (col, row, mpp, tex) => {
+    const g = planeFor(256, 256, 10, mpp), uv = g.attributes.uv;
+    const u0 = col / 3 + 0.002, u1 = (col + 1) / 3 - 0.002;
+    const v0 = (2 - row) / 3 + 0.002, v1 = (3 - row) / 3 - 0.002;
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) < 0.5 ? u0 : u1, uv.getY(j) < 0.5 ? v0 : v1);
+    const m = new T.Mesh(g, picMat(tex)); m.renderOrder = 2; m.visible = false; return m;
+  };
+  function menuDollRig(c) {
+    const id = Q.CHARS[c].id, key = 'mdoll:' + c, st = menuDoll[id];
+    if (!st) {
+      menuDoll[id] = { s: 0 };
+      loadOnce(key, 'art/rich/doll-' + (id === 'niu' ? 'niu2' : id) + '.webp', (img) => { menuDoll[id] = { s: 1, tex: toTex(img) }; })
+        .then((ok) => { if (!ok) menuDoll[id] = { s: -1 }; });
+      return null;
+    }
+    if (!st.s) return null;
+    if (st.s < 0) return rigFor('menu' + c, c);
+    let r = rigs.get(key);
+    if (!r) {
+      const root = new T.Group(), body = new T.Group(); root.add(body);
+      const mpp = CH * 0.84 / 220;
+      const poses = {
+        stand: dollCell(0, 0, mpp, st.tex), joy: dollCell(1, 0, mpp, st.tex), cry: dollCell(2, 0, mpp, st.tex),
+        wf0: dollCell(0, 1, mpp, st.tex), wf1: dollCell(1, 1, mpp, st.tex), wf2: dollCell(2, 1, mpp, st.tex),
+        wb0: dollCell(0, 2, mpp, st.tex), wb1: dollCell(1, 2, mpp, st.tex), wb2: dollCell(2, 2, mpp, st.tex),
+      };
+      poses.idle = poses.stand;
+      body.add(...Object.values(poses));
+      const blob = new T.Mesh(new T.PlaneGeometry(0.75, 0.3), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+      blob.rotation.x = -PI / 2; root.add(blob);
+      const bub = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+      bub.position.set(0, CH * 0.98, 0.12); bub.scale.set(1.18, 0.44, 1); bub.renderOrder = 30; bub.visible = false;
+      body.add(bub);
+      r = { root, body, pic: poses.stand, poses, blob, bub, fx: {}, c, doll: true };
+      rigs.set(key, r); scene.add(root);
+    }
+    r.used = true; return r;
+  }
+  let argueCd = 0.65;
+  const setSay = (a, txt, ac, dur) => { a.say = txt; a.sayC = ac; a.sayT = dur; };
+  function initMenuActors(L, left, right) {
+    menuActors.length = 0;
+    const x0 = screenX(left, MENU_Z), x1 = screenX(right, MENU_Z), n = L.length;
+    for (let i = 0; i < n; i++) {
+      menuActors.push({
+        c: L[i], x: x0 + (x1 - x0) * (i + 0.5) / n, z: i % 2 ? 0.45 : 1.25,
+        vx: 0, vz: 0, y: 0, vy: 0, face: i % 2 ? -1 : 1, st: 'idle', tm: rr(0.3, 1.1),
+        tx: 0, tz: 0, who: -1, say: '', sayC: '#26a69a', sayT: 0, step: rr(0, 6), sq: 0, ph: i,
+        pair: ['', ''], pIdx: 0,
+      });
+    }
+  }
+  function stepMenuActors(dt, L, left, right) {
+    if (!menuActors.length) initMenuActors(L, left, right);
+    const Z0 = 0.05, Z1 = 1.65, safe = (a) => [screenX(left, a.z), screenX(right, a.z)];
+    if (!CALM) {
+      argueCd -= dt;
+      if (argueCd <= 0) {
+        const free = menuActors.filter((a) => a.st === 'idle' || a.st === 'walk');
+        if (free.length >= 2) {
+          const a = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+          const b = free[Math.floor(Math.random() * free.length)];
+          const pair = pick(ARGUES), mz = Math.max(Z0 + 0.1, Math.min(Z1 - 0.1, (a.z + b.z) / 2));
+          const [xl, xr] = safe({ z: mz }), sp = Math.min(0.42, Math.max(0.15, (xr - xl) * 0.3));
+          const mx = Math.max(xl + sp, Math.min(xr - sp, (a.x + b.x) / 2));
+          a.st = b.st = 'argue'; a.who = b.c; b.who = a.c; a.tm = b.tm = rr(2.5, 3.4);
+          a.tx = mx - sp; b.tx = mx + sp; a.tz = b.tz = mz;
+          a.pair = pair; b.pair = [pair[1], pair[0]]; a.pIdx = 0; b.pIdx = 1;
+          a.sayT = 0; b.sayT = 0;
+        }
+        argueCd = rr(2.5, 4.5);
+      }
+    }
+    for (const a of menuActors) {
+      a.tm -= dt; a.sayT = Math.max(0, a.sayT - dt); a.sq = Math.max(0, a.sq - dt * 5);
+      const [xl, xr] = safe(a), pickDst = () => { a.tz = rr(Z0, Z1); const [l, r] = safe({ z: a.tz }); a.tx = rr(l, r); };
+      if (a.st === 'argue') {
+        const o = menuActors.find((x) => x.c === a.who);
+        const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+        if (d > 0.08) { const sp = 1.65; a.vx = dx / d * sp; a.vz = dz / d * sp; a.face = dx < 0 ? -1 : 1; a.step += dt * 11; }
+        else {
+          a.vx = a.vz = 0;
+          if (o) a.face = o.x < a.x ? -1 : 1;
+          const beat = Math.floor(a.tm * 2.4) % 2;
+          if (a.y <= 0 && beat === a.pIdx && Math.random() < dt * 2.2) a.vy = 2.0;
+          if (a.sayT <= 0 && beat === a.pIdx) setSay(a, a.pair[0], a.pIdx ? '#ff9800' : '#ff5252', 0.9);
+        }
+        if (a.tm <= 0) {
+          if (o && a.pIdx === 0 && Math.random() < 0.6 && !CALM) {
+            a.st = 'chase'; o.st = 'flee'; a.tm = o.tm = rr(1.9, 2.6);
+            setSay(a, '💢別跑！', '#ff5252', 1.4); setSay(o, '💦救命！', '#42a5f5', 1.4);
+          } else { a.st = 'idle'; a.who = -1; a.tm = rr(1.2, 2.2); }
+        }
+      } else if (a.st === 'chase' || a.st === 'flee') {
+        const o = menuActors.find((x) => x.c === a.who);
+        if (!o || a.tm <= 0 || CALM) { a.st = 'idle'; a.who = -1; a.tm = rr(1.0, 2.0); }
+        else if (a.st === 'chase') {
+          const dx = o.x - a.x, dz = o.z - a.z, d = Math.hypot(dx, dz) || 1;
+          a.vx = dx / d * 2.25; a.vz = dz / d * 2.25; a.face = a.vx < 0 ? -1 : 1; a.step += dt * 13;
+        } else {
+          let dx = a.x - o.x, dz = a.z - o.z;
+          if (Math.hypot(dx, dz) < 0.01) dx = 1;
+          const d = Math.hypot(dx, dz); dx /= d; dz /= d;
+          if (a.x < xl + 0.35) dx = Math.abs(dx) + 0.8;
+          if (a.x > xr - 0.35) dx = -Math.abs(dx) - 0.8;
+          if (a.z < Z0 + 0.2) dz = Math.abs(dz) + 0.6;
+          if (a.z > Z1 - 0.2) dz = -Math.abs(dz) - 0.6;
+          const n2 = Math.hypot(dx, dz) || 1;
+          a.vx = dx / n2 * 2.4; a.vz = dz / n2 * 2.4; a.face = a.vx < 0 ? -1 : 1; a.step += dt * 14;
+          if (a.y <= 0 && Math.random() < dt * 1.4) a.vy = 2.8;
+        }
+      } else if (a.st === 'walk' || a.st === 'run') {
+        const sp = a.st === 'run' ? 2.1 : 0.95, dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+        if (d < 0.1 || a.tm <= 0) { a.st = 'idle'; a.vx = a.vz = 0; a.tm = rr(1.2, 2.6); }
+        else { a.vx = dx / d * sp; a.vz = dz / d * sp; a.face = dx < 0 ? -1 : 1; a.step += dt * (a.st === 'run' ? 13 : 7); }
+      } else if (a.st === 'jump') {
+        a.vx *= 0.88; a.vz *= 0.88;
+        if (a.y <= 0 && a.tm > 0.25) a.vy = 3.2;
+        if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.tm = rr(1.1, 2.4); }
+      } else {
+        a.vx = a.vz = 0;
+        if (a.tm <= 0) {
+          const r = Math.random();
+          if (CALM) { a.st = 'idle'; a.tm = rr(2, 4); if (r < 0.25) a.vy = 1.6; }
+          else if (r < 0.42) { a.st = 'walk'; a.tm = rr(1.6, 3.1); pickDst(); }
+          else if (r < 0.67) { a.st = 'run'; a.tm = rr(1.1, 2.0); pickDst(); if (Math.random() < 0.45) setSay(a, pick(QUIPS.run), '#29b6f6', 1.1); }
+          else if (r < 0.88) { a.st = 'jump'; a.tm = rr(0.9, 1.4); a.vy = 3.2; if (Math.random() < 0.5) setSay(a, pick(QUIPS.jump), '#66bb6a', 1.1); }
+          else { a.st = 'idle'; a.tm = rr(1.4, 2.6); if (Math.random() < 0.6) setSay(a, pick(QUIPS.idle), '#ab47bc', 1.3); }
+        }
+      }
+      a.x += a.vx * dt; a.z += a.vz * dt;
+      a.vy -= 12.5 * dt; a.y += a.vy * dt;
+      if (a.y < 0) { if (a.vy < -1.5) a.sq = 1; a.y = 0; a.vy = 0; }
+      a.z = Math.max(Z0, Math.min(Z1, a.z));
+      const [cl, cr] = safe(a);
+      if (cl < cr) a.x = Math.max(cl, Math.min(cr, a.x));
+    }
+    for (let i = 0; i < menuActors.length; i++) for (let j = i + 1; j < menuActors.length; j++) {
+      const a = menuActors[i], b = menuActors[j];
+      if (a.st === 'argue' && a.who === b.c) continue;
+      const dx = b.x - a.x, dz = (b.z - a.z) * 1.3, d = Math.hypot(dx, dz);
+      if (d > 0.001 && d < 0.52) {
+        const push = (0.52 - d) * 1.4 * dt, nx = dx / d, nz = dz / d;
+        a.x -= nx * push; b.x += nx * push; a.z = Math.max(Z0, Math.min(Z1, a.z - nz * push * 0.4)); b.z = Math.max(Z0, Math.min(Z1, b.z + nz * push * 0.4));
+      }
+    }
+    for (const a of menuActors) { const [cl, cr] = safe(a); if (cl < cr) a.x = Math.max(cl, Math.min(cr, a.x)); }
+  }
   Q.renderMenu = (t, dt) => {
     if (!renderer) return;
-    if (cv.style.transform) cv.style.transform = '';   // 對戰中途離開時可能還在震
-    const wide = viewWidth / viewHeight > 1.2;
-    moveCam(wide ? 1.3 + S(t * 0.2) * 0.2 : 3, 1.1, wide ? 8.6 : 11, dt);
+    if (cv.style.transform) cv.style.transform = '';
+    const wide = viewWidth / viewHeight > 1.2, cdt = Math.min(0.05, dt || 0.016);
+    moveCam(wide ? 1.3 + S(t * 0.2) * 0.14 : 3, 1.1, wide ? 8.6 : 11, cdt);
     camera.updateMatrixWorld();
-    const box = document.querySelector('.screen:not([hidden]) :is(.home, .panel, .selPage)');   // 首頁的左側選單、其他畫面的面板或選角畫面（佔滿寬，角色排排站就不出場）
-    const left = box ? box.getBoundingClientRect().right + 24 : viewWidth * 0.382, room = viewWidth - 24 - left;
-    const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(viewWidth - 24) - x0) / n, k = Math.min(1.25, 1.25 * w / 0.6);   // 隱藏角色不站出來
+    const box = document.querySelector('.screen:not([hidden]) :is(.home, .panel, .selPage)');
+    const left = box ? box.getBoundingClientRect().right + 44 : viewWidth * 0.382, right = viewWidth - 48, room = right - left;
+    const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(right) - x0) / n, k = Math.min(1.18, 1.18 * w / 0.6);
     document.body.classList.remove('bossRage');
-    for (let i = 0; i < n && room >= viewWidth * 0.3; i++) {   // 面板右邊的空位不到畫面 30%（會縮得太小）就整排不出場，不躲在面板後面
-      const c = L[i], r = rigFor('menu' + c, c); if (!r) continue;
-      r.root.position.set(x0 + w * (i + 0.5), 0, 1.1 - (i % 2) * 0.35);   // 前後交錯站
+    if (room >= viewWidth * 0.3) stepMenuActors(cdt, L, left, right);
+    for (let i = 0; i < n && room >= viewWidth * 0.3; i++) {
+      const c = L[i], r = menuDollRig(c), a = menuActors[i]; if (!r || !a) continue;
+      r.root.position.set(a.x, 0, a.z);
       r.root.scale.setScalar(k); r.root.visible = true;
-      animate(r, null, t + c, dt);
-      const hop = Math.max(0, S(t * 1.6 - i * 0.7)) ** 12;
-      r.body.position.y = hop * 0.35;
-      placeBlob(r, 0, 0, 0); r.blob.scale.multiplyScalar(1 - hop * 0.35);
+      if (r.doll) {
+        const mv = Math.hypot(a.vx, a.vz) > 0.25, fast = a.st === 'run' || a.st === 'chase' || a.st === 'flee';
+        let pk = 'stand';
+        if (a.st === 'argue') {
+          const d = Math.hypot(a.tx - a.x, a.tz - a.z);
+          pk = d > 0.1 ? ((a.vz < -0.15 ? 'wb' : 'wf') + Math.floor(a.step) % 3) : ((Math.floor(t * 2.4 + a.pIdx) % 2) ? 'cry' : 'joy');
+        } else if (a.y > 0.04 || a.st === 'jump') pk = a.st === 'flee' ? 'cry' : 'joy';
+        else if (mv) pk = (a.vz < -0.15 ? 'wb' : 'wf') + (Math.floor(a.step) % 3);
+        const want = r.poses[pk] || r.poses.stand;
+        if (want !== r.pic) { r.pic.visible = false; r.pic = want; }
+        r.pic.visible = true;
+        const ord = Math.round(a.z * 10);
+        r.pic.renderOrder = ord;
+        const bounce = mv ? Math.abs(S(a.step * PI * 0.5)) * (fast ? 0.09 : 0.04) : 0;
+        const lean = a.st === 'argue' && !mv ? S(t * 20 + i) * 0.07 : fast ? -0.12 : 0;
+        const sy = (1 + S((t + c) * 3) * 0.015) * (1 - a.sq * 0.14), sx = 1 / sy * (1 + a.sq * 0.1);
+        r.body.position.set(0, a.y + bounce, 0.1);
+        r.body.rotation.set(0, 0, a.face * lean);
+        r.pic.scale.set(a.face * sx, sy, 1);
+        if (a.sayT > 0 && a.say) {
+          const mt = bubTex(a.say, a.sayC);
+          if (r.bub.material.map !== mt) { r.bub.material.map = mt; r.bub.material.needsUpdate = true; }
+          r.bub.visible = true;
+          const sc = Math.min(1, a.sayT * 4), [xl, xr] = [screenX(left, a.z), screenX(right, a.z)];
+          const bx = (a.x > xr - 0.62 ? -0.42 : a.x < xl + 0.62 ? 0.42 : 0) + (a.st === 'argue' ? (a.pIdx ? 0.2 : -0.2) : 0);
+          r.bub.position.set(bx, CH * 0.96 + (a.st === 'argue' && a.pIdx ? 0.26 : 0), 0.12);
+          r.bub.scale.set(1.18 * sc, 0.44 * sc, 1);
+        } else r.bub.visible = false;
+      } else { animate(r, null, t + c, cdt); }
+      placeBlob(r, 0, 0, 0);
+      const bk = Math.max(0.35, 1 - a.y * 0.45);
+      r.blob.scale.set(bk, bk, 1); r.blob.material.opacity = bk;
       for (const o of Object.values(r.fx)) o.visible = false;
     }
     sweep();
@@ -1353,13 +1480,11 @@ window.Q = window.Q || {};
     document.getElementById('tags').replaceChildren();
   };
 
-  // 最終魔王：沙發、反射法陣（場上只有一位魔王）
   let bossFx = null;
   function bossProps(st, t) {
     const B = st.fighters.find((f) => f.boss && !f.out);
     if (!bossFx) {
       bossFx = { sofa: new T.Group(), refl: mesh(new T.IcosahedronGeometry(1, 1), basic('#ce93d8', { wireframe: true, transparent: true, opacity: 0.7, ...add })) };
-      // 沙發整個在凱哥身後（角色圖在前），坐姿時人抬到座墊高度
       mesh(new T.BoxGeometry(1.6, 0.3, 0.6), mat('#4a148c', { roughness: 0.7 }), bossFx.sofa, 0, 0.15, 0);           // 座墊
       mesh(new T.BoxGeometry(1.6, 0.8, 0.16), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, 0, 0.55, -0.32);      // 椅背
       for (const x of [-0.8, 0.8]) mesh(new T.BoxGeometry(0.18, 0.48, 0.6), mat('#6a1b9a', { roughness: 0.7 }), bossFx.sofa, x, 0.24, 0);   // 扶手
@@ -1376,11 +1501,9 @@ window.Q = window.Q || {};
     document.body.classList.toggle('bossRage', !!st.rage);    // 凱哥認真了：換色調
   }
 
-  // 對戰畫面
   const tagEls = new Map();
   let liveT = 0;
   const KO_SHOW = 1.6;
-  // ===== 敲門答對：穿越隧道（同一個 renderer 換一個場景）。從進 kai 那一格開始計時，Q.PZ.kai 秒內越飛越快，CSS 最後閃白接下一章 =====
   let warp = null;
   function warpBuild() {
     const s = new T.Scene(), cam = new T.PerspectiveCamera(70, 16 / 9, 0.05, 80);
@@ -1402,7 +1525,6 @@ window.Q = window.Q || {};
     s.add(glow);
     return { s, cam, curve, tex, glow, t0: -1 };
   }
-  // go = 神秘人講完、玩家點了最後一句：Q.PZ.kai 秒內越飛越快；講話中只在隧道口慢慢轉（等玩家點）
   function warpRender(t, dt, go) {
     const W = warp || (warp = warpBuild()), { cam, curve } = W;
     if (W.t0 < 0) { W.t0 = t; W.tw = -1; }
@@ -1416,8 +1538,6 @@ window.Q = window.Q || {};
     cam.fov = 70 + 45 * k * k * k; cam.aspect = w / h; cam.setViewOffset(w, h * 1.236, 0, h * 0.236, w, h); cam.updateProjectionMatrix();
     renderer.render(W.s, cam);
   }
-  // ===== 第二章：稅務局卡丁車（同一個 renderer 換一個場景，像漩渦那樣）。座標直接用規則的公尺：x、z 平面，h = 車頭方向 =====
-  // 車子是使用者畫的平面圖：依鏡頭看車的角度換 8 方向；右半邊用左半邊的圖左右翻（fl 斜前、l 左側、br 右後）
   const KV = Q.KART.views.map((v) => v[0]), KFLIP = Q.KART.views.map((v) => v[1]);   // 鏡頭在車的 0°、45°…315°（往左為正）
   const KH = { f: 2.3, fl: 2.3, l: 1.9, b: 2.3, br: 2.3 };   // 各角度圖的顯示高度（公尺）：12/11 車圖改成頭大車小（頭佔上半），整張加高，車身才不會縮太小；側面圖比較扁，給矮一點
   const kTex = {};
@@ -1441,7 +1561,6 @@ window.Q = window.Q || {};
         `);
     };
   }
-  // 依 Q.TRACK.crossings 與 Q.TRACK.shortcut 濾除 changhua.bin 對應處護欄／立柱／反光帽／高起路緣三角形（先用材質白名單＋圓形包圍盒快篩，< 3ms 完成）
   function filterRailOpenings(m, pos, idxArr) {
     if (m.view === 'office') return idxArr;
     const r = Math.round(m.color[0] * 255), g = Math.round(m.color[1] * 255), b = Math.round(m.color[2] * 255);
@@ -1458,7 +1577,6 @@ window.Q = window.Q || {};
       { s: sc.s1, side: sc.side1, hw: sc.entryHalf + 2 },
       { s: sc.s2, side: sc.side2, hw: sc.exitHalf + 2 },
     ] : [];
-    // 預先算出每個開口的世界座標圓心與半徑平方，98% 三角形不需呼叫 trackNear
     const zones = [
       ...crossings.map((s) => { const p = Q.trackPt(s, 0); return { s, side: 0, hw: 9.5, x: p.x, z: p.z, r2: 22 * 22 }; }),
       ...scZones.map((zn) => { const p = Q.trackPt(zn.s, zn.side * 8); return { ...zn, x: p.x, z: p.z, r2: (zn.hw + 8) ** 2 }; }),
@@ -1508,7 +1626,6 @@ window.Q = window.Q || {};
       document.body.append(el);
     }
   }
-  // Colab 匯出的場景按材質合併，每個材質只提交一次繪製。
   let trackArt;
   function loadTrackArt() {
     if (!trackArt) trackArt=fetch(`art/kart/scene/changhua.bin?v=${ART_VERSION}`)
@@ -1630,7 +1747,6 @@ window.Q = window.Q || {};
     const signY=Q.TRACK.loop[0][1]+1.4;
     const turnBoard=board('← 回市區',3.7,.92,6.48,signY,2.47);
     const officeBoard=board('↑ 星鴻辦公室',3.7,.92,6.48,signY,2.47,0,'#56683a');
-    // 稅務局、戶政事務所的門面招牌：跟星鴻大樓一樣黑底金字的大招牌，貼在原本小字的位置（往外凸一點蓋住舊字）
     for (const m of Object.values(Q.TRACK.landmarks)) if (m.sign) {
       const [x,y,z,w]=m.sign, W=w*scale, H=W/4, yaw=m.yaw*PI/180;
       const tex=canvasTex(1024,256,(g) => {
@@ -1642,8 +1758,6 @@ window.Q = window.Q || {};
       const board=new T.Mesh(new T.BoxGeometry(W,H,.4),[...Array(4).fill(new T.MeshLambertMaterial({color:'#1f2224'})),new T.MeshBasicMaterial({map:tex}),new T.MeshLambertMaterial({color:'#1f2224'})]);
       board.position.set(x*scale+Math.sin(yaw)*.35,z*scale,-y*scale+Math.cos(yaw)*.35); board.rotation.y=yaw; s.add(board);
     }
-    // 辦公室比例提示：照星鴻辦公室實景擺上放大約 9 倍的家具（天花板 25 公尺 ≈ 實際 2.7 公尺）→ 卡丁車只有約 20 公分，一看就知道縮小了
-    // 位置都在跑道外（Q.officeProps 測試檢查與跑道的距離），只是佈景，不影響行車
     const officeProps=new T.Group(); s.add(officeProps);
     Q.officeProps=[];
     {
@@ -1651,13 +1765,11 @@ window.Q = window.Q || {};
       const end=P.finish-8, lam=(color,o) => new T.MeshLambertMaterial({color,...o});
       const mesh=(geo,mat,x=0,y=0,z=0) => { const m=new T.Mesh(geo,mat); m.position.set(x,y,z); return m; };
       const prop=(name,r,x,z,yaw,...parts) => { const g=new T.Group(); g.add(...parts); g.position.set(x,0,z); g.rotation.y=yaw; officeProps.add(g); Q.officeProps.push({ name, x, z, r }); return g; };
-      // 地上的便利貼（貼在路面上，只是貼圖）
       const notes=['#fff176','#f48fb1','#80deea','#c5e1a5'];
       for (let d=os+10, i=0; d<end; d+=13, i++) {
         const q=Q.trackPt(d,(i%2 ? -1 : 1)*4.2), note=mesh(new T.PlaneGeometry(1.6,1.6).rotateX(-PI/2),lam(notes[i%4]),q.x,q.y+.04+i*.001,q.z);
         note.rotation.y=q.h+(i*37%60-30)*PI/180; officeProps.add(note);
       }
-      // 藍色透明小豬撲滿（進門右前方）
       const piggyBlue=lam('#3b8be0',{transparent:true,opacity:.86}), dark=lam('#1d2b3a');
       const body=mesh(new T.SphereGeometry(1,24,16),piggyBlue,0,1.45,0); body.scale.set(1.25,1.15,1.6);
       const snout=mesh(new T.CylinderGeometry(.5,.55,.5,20).rotateX(PI/2),piggyBlue,0,1.55,1.68);
@@ -1665,22 +1777,18 @@ window.Q = window.Q || {};
       const legs=[[-.7,-.8],[.7,-.8],[-.7,.8],[.7,.8]].map(([x,z]) => mesh(new T.CylinderGeometry(.28,.3,.5,12),piggyBlue,x,.25,z));
       const eyes=[-1,1].map((k) => mesh(new T.SphereGeometry(.1,8,6),dark,k*.45,1.95,1.3));
       prop('撲滿',2.2,9,-12,-.5,body,snout,...ears,...legs,...eyes,mesh(new T.BoxGeometry(.12,.05,.9),dark,0,2.6,-.1));
-      // 飲水機＋藍色大水桶（左轉後的牆邊）
       const cream=lam('#eeebe2'), lilac=lam('#8c87c9'), bottle=lam('#3f7fc8',{transparent:true,opacity:.72});
       prop('飲水機',2.6,-33,-8,PI/2,
         mesh(new T.BoxGeometry(3.4,8,3.2),cream,0,4,0), mesh(new T.BoxGeometry(3.42,1.6,1.2),lilac,0,6.2,1.1),
         mesh(new T.BoxGeometry(2.2,1.4,.1),lam('#4fc3f7'),0,3.4,1.62),
         ...[-.8,0,.8].map((x) => mesh(new T.CylinderGeometry(.12,.12,.5,8),lam('#e0e0e0'),x,5.1,1.65)),
         mesh(new T.CylinderGeometry(1.5,1.5,3.8,24),bottle,0,10.3,0), mesh(new T.CylinderGeometry(.5,.6,.5,16),bottle,0,8.2,0));
-      // 藍色垃圾桶
       prop('垃圾桶',2.4,-34,-19,PI/2,mesh(new T.BoxGeometry(4,4.6,3.4),lam('#2f5fa8'),0,2.3,0),mesh(new T.BoxGeometry(4.2,.6,3.6),lam('#c8ccd0'),0,4.9,0));
-      // 橘色沙發（終點直線左側，靠牆）
       const orange=lam('#e08a2e'), orangeD=lam('#c9741f');
       prop('沙發',4.6,-38.5,-88,PI/2,
         mesh(new T.BoxGeometry(19,2.4,7.4),orangeD,0,1.6,0), mesh(new T.BoxGeometry(18.6,1.3,6.6),orange,0,3.4,.4),
         mesh(new T.BoxGeometry(19,6,2),orange,0,5,-2.9), mesh(new T.BoxGeometry(1.8,4.2,7.4),orange,-9.3,3.5,0), mesh(new T.BoxGeometry(1.8,4.2,7.4),orange,9.3,3.5,0),
         mesh(new T.BoxGeometry(3.6,3.2,1.2),lam('#f5f0e6'),-5,5.4,-1.4));
-      // 白色鬱金香圓桌＋黃色、灰綠色圓背椅（終點直線右側）
       const white=lam('#f7f7f5'), black=lam('#222');
       const table=(x,z) => prop('圓桌',3.7,x,z,0,mesh(new T.CylinderGeometry(2.4,2.6,.5,32),white,0,.25,0),mesh(new T.CylinderGeometry(.35,.8,6.4,20),white,0,3.4,0),mesh(new T.CylinderGeometry(3.7,3.7,.35,40),white,0,6.8,0));
       const chair=(x,z,yaw,seat) => {
@@ -1691,11 +1799,9 @@ window.Q = window.Q || {};
       };
       table(-9,-87); chair(-14,-82,2.4,'#e3b23c'); chair(-4,-92,-.8,'#e3b23c');
       table(4,-97); chair(8,-92,-.6,'#9aa99a');
-      // 大型盆栽
       const leaf=lam('#4f8f3a',{side:T.DoubleSide});
       const leaves=Array.from({length:9},(_,i) => { const a=i*2.4, l=mesh(new T.SphereGeometry(1,12,8),leaf,Math.sin(a)*1.6,7+i%4*2,Math.cos(a)*1.6); l.scale.set(.5,3.2,1.6); l.rotation.set(Math.cos(a)*.5,a,-Math.sin(a)*.5); return l; });
       prop('盆栽',2.4,-8,-102,0,mesh(new T.CylinderGeometry(2.2,1.7,3.6,24),white,0,1.8,0),mesh(new T.CylinderGeometry(.18,.25,8,8),lam('#3d6b2c'),0,6,0),...leaves);
-      // 終點後方的 SKY FUN 綠牆（實景入口的招牌牆）
       const logo=canvasTex(1024,512,(g) => {
         g.fillStyle='#6d8768'; g.fillRect(0,0,1024,512);
         g.fillStyle='#e2c37a'; g.textAlign='center'; g.textBaseline='middle';
@@ -1738,7 +1844,6 @@ window.Q = window.Q || {};
       const q=Q.trackPt(d), line=new T.Mesh(new T.PlaneGeometry(Q.TRACK.w*.93,1.15).rotateX(-PI/2),new T.MeshBasicMaterial({map:checkTex}));
       line.position.set(q.x,q.y+.06,q.z); line.rotation.y=q.h; s.add(line);
     }
-    // 加速板（12/11 重畫）：路面上凸起一塊深色亮面板，兩側霓虹邊條，中間粉橘黃漸層箭頭一路往前流（kartRender 捲動 arrowTex）
     const arrowTex=canvasTex(128,256,(g) => {
       const gr=g.createLinearGradient(0,0,0,256); gr.addColorStop(0,'#ffe600'); gr.addColorStop(.5,'#ff9100'); gr.addColorStop(1,'#ff2d95');
       g.fillStyle='#1d2548'; g.fillRect(0,0,128,256);
@@ -1766,7 +1871,6 @@ window.Q = window.Q || {};
       pts.forEach((p,i) => {
         const v = i / (pts.length - 1);
         uv.push(0,v,1,v);
-        // 沿同一組頂點封住左右及跳台末端，避免從側面看到懸空薄片。
         const wall = (a,b) => {
           const edge = j => [pos.getX(j),pos.getY(j),pos.getZ(j)];
           const A = edge(a), B = edge(b), C = [...A], D = [...B];
@@ -1783,7 +1887,6 @@ window.Q = window.Q || {};
       s.add(deck,new T.Mesh(g,new T.MeshBasicMaterial({color:'#9b2b20',side:T.DoubleSide})));
     }
     const glowT = radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]);
-    // 道具箱（12/11 重畫）：圓角的彩虹半透明方塊＋裡面一顆浮著的白色問號＋外圈光暈（規則位置 Q.kartBoxes），被吃掉時藏起來
     const boxTex = canvasTex(128, 128, (g) => {
       const gr = g.createLinearGradient(0, 0, 128, 128);
       ['#ff5fa2', '#ffd54f', '#69f0ae', '#40c4ff', '#b388ff'].forEach((c, i) => gr.addColorStop(i / 4, c));
@@ -1816,8 +1919,6 @@ window.Q = window.Q || {};
     });
     return track;
   }
-  // 分岔口：模型路面按材質合併、拆不開，改在上面補草皮＋路緣護欄（碰撞本來就照這樣算，這裡只管畫面）。
-  // coverA（第 1、2 圈）：蓋掉直行支線 → 只看到左彎、右邊柵欄連續；coverB（第 3 圈）：蓋掉左彎 → 只看到直直往前，左邊柵欄連續
   function splitCovers(track,model) {
     const E=Q.TRACK.roadEdge*Q.TRACK.scale, pad=1.6, lift=.1, split=Q.kartUnder.split, P=Q.trackPath;
     model.updateMatrixWorld(true);
@@ -1844,7 +1945,6 @@ window.Q = window.Q || {};
       for (let i=0; i<pts.length; i+=5) { const m=new T.Mesh(postG,postM); m.position.set(pts[i].x,pts[i].y+.5,pts[i].z); g.add(m); }
       return g;
     };
-    // A：左彎的外側邊線（第一圈）；直行支線在這條線外面的部分鋪草，一路鋪到原本的鐵門
     const outer=[]; for (let v=0; v<=80; v+=.5) { const q=Q.trackPt(split+v,-E); outer.push(q); if (q.x<-E-3) break; }
     const xOuter=(z) => {
       for (let i=1; i<outer.length; i++) { const a=outer[i-1], b=outer[i]; if (a.z!==b.z && (a.z-z)*(b.z-z)<=0) return a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z); }
@@ -1852,12 +1952,9 @@ window.Q = window.Q || {};
     };
     const z0=Q.trackPt(split).z, zEnd=-Q.TRACK.shutter.y*Q.TRACK.scale-1.4, rowsA=[];
     for (let z=z0; z>=zEnd; z-=.5) rowsA.push([[Math.min(E+pad,Math.max(-E-pad,xOuter(z))),lift,z],[E+pad,lift,z]]);
-    // 直行支線的中線虛線有一段畫在左彎路面上：鋪一條柏油蓋掉（z 20.2 以上離左彎自己的中線太近，不蓋）
     const dashA=[]; for (let z=20.2; z>=xToZ(.9); z-=.5) dashA.push([[-.9,lift,z],[.9,lift,z]]);
     function xToZ(x) { let z=z0; while (z>-5 && xOuter(z)>x) z-=.25; return z; }
     const coverA=new T.Group(); coverA.add(sheet(rowsA),sheet(dashA,tar),fence(outer));
-    // B：第三圈直行路的左邊線以外，把左彎路面鋪草到 x < -36，盡頭種一排矮樹擋住後面的路。
-    // 左彎內側的路緣石凸出地面：那一段地皮拱起來蓋過去（K：橫向位置、高度）
     const K=[[-E-pad,lift],[E-1.4,lift],[E-.6,.45],[E+.8,.45],[E+2.4,lift]];
     const yAt=(lat) => { for (let i=1; i<K.length; i++) if (lat<=K[i][0]) return K[i-1][1]+(K[i][1]-K[i-1][1])*(lat-K[i-1][0])/(K[i][0]-K[i-1][0]); return lift; };
     const rowsB=[], dashB=[]; let last=null;
@@ -1882,7 +1979,6 @@ window.Q = window.Q || {};
     const sh = new T.Mesh(new T.PlaneGeometry(2.6, 1.8).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); sh.position.y = 0.06; g.add(sh);
     const fire = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, color: '#ff9100', blending: T.AdditiveBlending, depthWrite: false })), spark = new T.Sprite(new T.SpriteMaterial({ map: K3.glowT, blending: T.AdditiveBlending, depthWrite: false }));
     const shd = new T.Sprite(new T.SpriteMaterial({ map: K3.bubble, transparent: true, depthWrite: false })); shd.scale.setScalar(3.6);   // 護身公文：罩住車子的泡泡
-    // 12/11 加速噴射：車尾左右兩管火焰（外橘、內白黃核心，往後拉長的圓錐），jet 群組每格轉到車頭方向
     if (!K3.jetG) {
       K3.jetG = new T.ConeGeometry(1, 1, 12, 1, true).translate(0, 0.5, 0).rotateX(-PI / 2);   // 底在原點、尖端朝 -z（車尾後方）
       const jm = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
@@ -1894,11 +1990,8 @@ window.Q = window.Q || {};
     g.add(jet, spark, shd); K3.s.add(g);
     return { c, g, spr, sh, fire, jet, spark, shd, h0: null, tilt: 0, bst: 0 };
   }
-  // 076：只在混亂版讀圖，缺檔時沿用原車或提示圖。跨網域貼圖必須能讀回透明度。
   const cxImages = new Map(), cxRides = new Map(), cxSigns = new Map();
   const cxRoot = 'art/kart/chaos/';
-  // 坐騎步態：fr 一個步伐週期的幀（檔名後綴），len 週期長度（公尺，照行進距離換幀，停下就停在第一幀），bob 每步跳多高，sway 左右搖（神轎），h 顯示高度倍率
-  // seat 角色上半身最高幾 px；back 哪些角度角色畫在坐騎後面（山豬正面鬃毛遮腰、神轎背面椅背遮身體）
   const CXGAIT = {
     walker: { fr: ['', '-3', '-2', '-4'], len: 5.2, bob: 0.1, sway: 0, h: 1, seat: 220, back: [] },
     boar: { fr: ['', '-2', '-3', '-4'], len: 4.4, bob: 0.13, sway: 0, h: 1, seat: 220, back: ['f', 'fl'] },
@@ -1923,7 +2016,6 @@ window.Q = window.Q || {};
       .then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
       .then(data => { cxSeats = data; })
       .catch(() => { cxSeats = {}; });
-    // 先只載每個坐騎每個角度的第一幀；其他步態幀等有人騎上那種坐騎、畫到那一幀才載（cxRide 沒載到會先用第一幀）
     for (const angle of new Set(KV)) for (const car of Object.keys(CXGAIT)) cxImage(cxRoot + car + '-' + angle + '.webp');
     for (const role of ['rider', 'ped']) for (let i = 0; i < 6; i++) cxImage(cxRoot + role + i + '.webp');
     for (const key of [ 'warn','truck','police','sign-limit','meat','badge-boar','badge-walker','badge-jiao','pray','gang','gang-2'])

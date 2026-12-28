@@ -314,29 +314,37 @@
     const flip = () => { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); };
     box.addEventListener('click', e => {
       const k = e.target.closest('[data-talk]')?.dataset.talk;
-      if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) { panel.classList.remove('typing'); input.blur(); } else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
+      if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) { panel.classList.remove('typing', 'tight'); input.blur(); } else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
       if (k === 'table' || k === 'hall') { tab = k; peek = ''; copy(); }
       if (k === 'who' || k === 'vol') { peek = peek === k ? '' : k; if (peek === 'vol') knobs.innerHTML = ui.knobs(); }
       if (k === 'mic') flip();
       if (k) { show(); if ((k === 'chat' || k === 'table' || k === 'hall') && !panel.hidden && !peek) scrollEnd(tab === 'hall' ? hall : mine); }
     });
+    let pvv = null; try { if (W.parent && W.parent !== W) pvv = W.parent.visualViewport || null; } catch {}
     const vv = W.visualViewport || (typeof visualViewport !== 'undefined' ? visualViewport : null);
+    const viewVv = pvv || vv, vk = (typeof navigator !== 'undefined' ? navigator.virtualKeyboard : null);
     const fitKb = () => {
-      const h = vv?.height || innerHeight, off = vv?.offsetTop || 0;
+      const typing = panel.classList.contains('typing'), ih = innerHeight;
+      let h = viewVv?.height || ih, off = viewVv?.offsetTop || 0;
+      if (vv && vv.height < h) { h = vv.height; off = vv.offsetTop || 0; }
+      const vkH = vk?.boundingRect?.height || 0;
+      if (vkH > 0 && h >= ih - 2) h = ih - vkH;
+      if (typing && matchMedia('(pointer:coarse)').matches && h >= ih - 40) h = Math.round(ih * (ih < 500 ? .36 : .48));
       box.style.setProperty('--kbOff', off + 'px');
       box.style.setProperty('--kbH', h + 'px');
-      if (panel.classList.contains('typing')) scrollEnd(tab === 'hall' ? hall : mine);
+      panel.classList.toggle('tight', typing && h < 210);
+      if (typing) scrollEnd(tab === 'hall' ? hall : mine);
     };
-    vv?.addEventListener('resize', fitKb);
-    vv?.addEventListener('scroll', fitKb);
+    const bumpKb = () => { fitKb(); requestAnimationFrame(() => { fitKb(); scrollEnd(tab === 'hall' ? hall : mine); }); setTimeout(() => { fitKb(); scrollEnd(tab === 'hall' ? hall : mine); }, 160); setTimeout(() => { fitKb(); scrollEnd(tab === 'hall' ? hall : mine); }, 320); };
+    pvv?.addEventListener('resize', fitKb); pvv?.addEventListener('scroll', fitKb);
+    if (vv && vv !== pvv) { vv.addEventListener('resize', fitKb); vv.addEventListener('scroll', fitKb); }
+    vk?.addEventListener('geometrychange', fitKb); addEventListener('resize', fitKb);
     $('form button').addEventListener('pointerdown', e => e.preventDefault());
     input.addEventListener('focus', () => {
-      fitKb();
-      if (matchMedia('(pointer:coarse)').matches || (vv && vv.height < innerHeight * .85)) panel.classList.add('typing');
-      scrollEnd(tab === 'hall' ? hall : mine);
-      setTimeout(() => { fitKb(); scrollEnd(tab === 'hall' ? hall : mine); }, 160);
+      if (matchMedia('(pointer:coarse)').matches || (viewVv && viewVv.height < innerHeight * .85)) panel.classList.add('typing');
+      bumpKb();
     });
-    input.addEventListener('blur', () => panel.classList.remove('typing'));
+    input.addEventListener('blur', () => panel.classList.remove('typing', 'tight'));
     $('form').addEventListener('submit', e => {
       e.preventDefault(); const s = input.value.trim(); if (!s) return;
       peek = '';
@@ -344,7 +352,7 @@
       if (Date.now() - (last.me || 0) < 700) return;   // 太快就先留著字
       const at = Date.now(); last.me = at; input.value = ''; line(ME, s.slice(0, 80), at); tell({ s });
     });
-    input.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; panel.classList.remove('typing'); input.blur(); show(); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; panel.classList.remove('typing', 'tight'); input.blur(); show(); } });
     if (HALL) { const eye = new MutationObserver(() => { if (!panel.hidden) { copy(); show(); } }); eye.observe(HALL, { childList: true }); addEventListener('pagehide', () => eye.disconnect()); }
     // 有人上線下線：開著聊天室就跟著更新。大廳的人數也是同一份
     const offStat = W.Q?.chat?.onStat?.(() => { if (!panel.hidden) show(); });
@@ -352,7 +360,7 @@
     for (const k of TOUCH) addEventListener(k, wake, true); document.addEventListener('visibilitychange', seeing);
     // 選角進遊戲、斷線接回來、再來一局會換一個新畫面：30 秒內還是同一間房，麥克風就接著開。自己按離開會先關掉（party-ui.js、main.js 的 leaveRoom），不會接
     const table = H.code, was = W.Q?.richMic;
-    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); vv?.removeEventListener('resize', fitKb); vv?.removeEventListener('scroll', fitKb); for (const k of TOUCH) removeEventListener(k, wake, true); document.removeEventListener('visibilitychange', seeing); removeEventListener('pagehide', close); }
+    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); pvv?.removeEventListener('resize', fitKb); pvv?.removeEventListener('scroll', fitKb); if (vv && vv !== pvv) { vv.removeEventListener('resize', fitKb); vv.removeEventListener('scroll', fitKb); } vk?.removeEventListener('geometrychange', fitKb); removeEventListener('resize', fitKb); for (const k of TOUCH) removeEventListener(k, wake, true); document.removeEventListener('visibilitychange', seeing); removeEventListener('pagehide', close); }
     addEventListener('pagehide', close);
     // 選角大廳會有人進出：走掉的人，那條線和標誌一起收掉
     function sit(list) { real.forEach((old, i) => { real[i] = !!list[i].n && i !== ME; if (old && !real[i]) { lines[i]?.pc?.close(); delete lines[i]; hang(i); mark(live, i, 0); mark(open, i, 0); } }); }

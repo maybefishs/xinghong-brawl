@@ -1636,4 +1636,13 @@ test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤�
   // 確認 party-talk 房主強制蓋章時間、客端保留房主時間而不洗掉
   assert.match(talkJs,/if \(x\.s\) x\.at = Date\.now\(\);/);
   assert.match(talkJs,/if \(x\?\.s && Number\.isFinite\(m\.at\)\) x\.at = m\.at;/);
+  // 確認 Android 軟鍵盤修正與首頁大富翁 8 角色（牛牛去紅鼻 niu2）
+  const worldJs=fs.readFileSync(root+'js/world3d.js','utf8');
+  assert.match(html,/interactive-widget=resizes-visual/);
+  assert.match(chatJs,/virtualKeyboard/);
+  assert.match(chatJs,/chatTight/);
+  assert.match(talkJs,/W\.parent\.visualViewport/);
+  assert.match(talkJs,/'tight'/);
+  assert.match(worldJs,/id === 'niu' \? 'niu2' : id/);
+  assert.match(worldJs,/function stepMenuActors\(/);
 });

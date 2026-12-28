@@ -53,7 +53,7 @@ window.Q = window.Q || {};
   function open(v) {
     $('#chatPanel').hidden = !v; $('#chatBtn').setAttribute('aria-expanded', v);
     if (v) { unread = 0; badge(); scrollEnd(); if (!Q.isTouch) $('#chatInput').focus({ preventScroll: true }); }
-    else { document.body.classList.remove('chatTyping'); $('#chatInput').blur(); }
+    else { document.body.classList.remove('chatTyping', 'chatTight'); $('#chatInput').blur(); }
   }
   $('#chatBtn').onclick = () => open($('#chatPanel').hidden);
   $('#chatOn').onclick = () => $('#chatOn').setAttribute('aria-expanded', !$('#chatWho').toggleAttribute('hidden'));
@@ -63,20 +63,28 @@ window.Q = window.Q || {};
   }
   $('#chatForm button').addEventListener('pointerdown', e => e.preventDefault());
   $('#chatForm').onsubmit = e => { e.preventDefault(); const inp = $('#chatInput'), v = inp.value.trim(); if (v && say(v)) inp.value = ''; scrollEnd(); };
-  const vv = visualViewport;
+  const vv = visualViewport, vk = navigator.virtualKeyboard, body = document.body;
   const fitKeyboard = () => {
-    const h = vv?.height || innerHeight, off = vv?.offsetTop || 0, r = document.documentElement.style;
+    const typing = body.classList.contains('chatTyping'), ih = innerHeight;
+    let h = vv?.height || ih, off = vv?.offsetTop || 0;
+    const vkH = vk?.boundingRect?.height || 0;
+    if (vkH > 0 && h >= ih - 2) h = ih - vkH;
+    if (typing && Q.isTouch && h >= ih - 40) h = Math.round(ih * (ih < 500 ? .36 : .48));
+    const r = document.documentElement.style;
     r.setProperty('--kbOff', off + 'px'); r.setProperty('--kbH', h + 'px'); r.setProperty('--kbTop', (off + h) + 'px');
-    if (document.body.classList.contains('chatTyping')) scrollEnd();
+    body.classList.toggle('chatTight', typing && h < 210);
+    if (typing) scrollEnd();
   };
+  const bumpKb = () => { fitKeyboard(); requestAnimationFrame(() => { fitKeyboard(); scrollEnd(); }); setTimeout(() => { fitKeyboard(); scrollEnd(); }, 160); setTimeout(() => { fitKeyboard(); scrollEnd(); }, 320); };
   vv?.addEventListener('resize', fitKeyboard); vv?.addEventListener('scroll', fitKeyboard);
-  addEventListener('pagehide', () => { vv?.removeEventListener('resize', fitKeyboard); vv?.removeEventListener('scroll', fitKeyboard); });
+  vk?.addEventListener('geometrychange', fitKeyboard); addEventListener('resize', fitKeyboard);
+  addEventListener('pagehide', () => { vv?.removeEventListener('resize', fitKeyboard); vv?.removeEventListener('scroll', fitKeyboard); vk?.removeEventListener('geometrychange', fitKeyboard); removeEventListener('resize', fitKeyboard); });
   $('#chatInput').addEventListener('focus', () => {
-    Q.resetTouch(); fitKeyboard();
-    if (Q.isTouch || (vv && vv.height < innerHeight * .85)) document.body.classList.add('chatTyping');
-    scrollEnd(); setTimeout(() => { fitKeyboard(); scrollEnd(); }, 160);
+    Q.resetTouch();
+    if (Q.isTouch || (vv && vv.height < innerHeight * .85)) body.classList.add('chatTyping');
+    bumpKb();
   });
-  $('#chatInput').addEventListener('blur', () => document.body.classList.remove('chatTyping'));
+  $('#chatInput').addEventListener('blur', () => body.classList.remove('chatTyping', 'chatTight'));
   $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });
   Q.chat = {
     say, onStat(cb) { statCbs.add(cb); cb(last); return () => statCbs.delete(cb); }, played: sendPlayed,
