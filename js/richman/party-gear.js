@@ -327,8 +327,8 @@
   const cache = new Map();
   let serial = 0;
   Q.PartyGear = (p, pens, mounted = false) => {
-    const m = p.medals;
-    if (!m || mounted && !m.jail && !m.hospital && !(m.clinic >= 2)) return '';
+    const m = p.medals, X = Q.Party, h = X.level(p, 'hospital'), a = X.level(p, 'clinic'), j = X.level(p, 'jail');
+    if (!m || !(h || a || j) || mounted && !j && !h && a < 2) return '';
     const key = [p.c,mounted,...Object.keys(Q.Party.HONORS).map(k => Q.Party.level(p,k)),m.color,m.tattoo,m.clinicPrint,m.jailPrint].join('|');
     if (!cache.has(key)) {
       const cls = 'pt-gear-' + serial++;

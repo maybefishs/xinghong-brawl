@@ -420,7 +420,8 @@
       [['阿尼基', '阿涅基'], '開車遇到警察直接放行。花臂可以塗鴉。'],
     ],
   };
-  const level = (p, place) => Math.min(HONORS[place].length, p.medals?.[place] ?? 0);
+  const TIERS = [3, 5, 7];
+  const level = (p, place) => TIERS.filter(n => (p.medals?.[place] ?? 0) >= n).length;
   const honor = (p, place, n = level(p, place)) => {
     if (!n) return null;
     const [label, d] = HONORS[place][n - 1];
@@ -441,10 +442,13 @@
     }
     const spots = k === 'jail' ? JAILS : HOSPITALS, t = spots.find(x => side(x) === side(p.pos)) ?? spots[0];
     const place = T[t].id;
+    let up = false;
     if (forced) {
+      const prev = level(p, place);
       p.medals ||= {};
       p.medals[place] = (p.medals[place] || 0) + 1;
-      p.medals.last = place;
+      up = level(p, place) > prev;
+      if (up) p.medals.last = place;
     }
     const less = !!level(p, 'hospital') || level(p, 'clinic') === 3;
     const left = k === 'jail' ? JAIL : Math.max(1, SICK - Number(less));
@@ -453,7 +457,7 @@
     p.pos = t;
     if (forced) {
       if (immune(p, p.god?.k)) leave(s, p);
-      badge(s, p, 'visit', { place });
+      badge(s, p, 'visit', { place, up });
     }
   }
   function dress(s, p, k, by = null) { k %= LOOKS[p.c].length; p.dress = { k, left: STAY }; p.hair = null; ev(s, 'dress', { i: p.i, look: k, by }); rage(s, p.i); }
@@ -1832,5 +1836,5 @@
   }
 
   Q.Party = { MODES, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
-    HONORS, level, honor, PRINT_MS, PRINT_MAX, HOSPITALS, BOWL, buildRefund, exchangeValue, art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
+    HONORS, TIERS, level, honor, PRINT_MS, PRINT_MAX, HOSPITALS, BOWL, buildRefund, exchangeValue, art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
 })(window.Q);
