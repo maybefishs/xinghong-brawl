@@ -1660,6 +1660,8 @@ test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤�
   assert.match(worldJs,/referenceFrame:\s*'screen'/);
   assert.match(worldJs,/Math\.hypot\(ax,\s*ay,\s*az\)\s*>\s*2\.5/);
   assert.match(worldJs,/Q\._sensorDiag/);
+  assert.match(worldJs,/fullscreenchange/);
+  assert.match(worldJs,/startGravStage/);
   assert.match(worldJs,/piv\.rotation\.set/);
   // 驗證四方向加速度重力投影 (gR, gUp) 座標轉換：任一角度正拿皆 gUp=+9.8、向右傾皆 gR=+9.8、倒拿皆 gUp=-9.8
   const mapSrc = worldJs.match(/const mapMotionG = (\([^}]+\});/)?.[1];

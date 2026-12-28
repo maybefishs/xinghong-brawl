@@ -1285,10 +1285,10 @@ window.Q = window.Q || {};
  };
  let prevAng = getAng(), prevWide = innerWidth > innerHeight, shakeCd = 0, rrCd = 0, lastAcc = null;
  let lastGenAt = -9999, lastDmAt = -9999, lastGyroAt = -9999, lastAbsDoAt = -9999, lastOriA = null, lastOriT = 0;
- let permDone = false, permBusy = false, rebound = false, genTried = false, genGravRun = false, genGyroRun = false;
- let tiltArmed = true, upsideArmed = true, diagOn = false, diagT = 0, biBase = '';
+ let permDone = false, permBusy = false, genGravRun = false, genGyroRun = false, genEpoch = 0, gravTimer = 0, wakeTimer = 0;
+ let lastKickAt = -9999, lastWakeAt = -9999, kicks = 0, tiltArmed = true, upsideArmed = true, diagOn = false, diagT = 0, biBase = '';
  const genSensors = [];
- const sDiag = { src: '', perm: '', err: '', gR: 0, gUp: 0, n: 0, gs: 0, ac: 0, gy: 0, dm: 0, do_: 0 };
+ const sDiag = { src: '', perm: '', err: '', gR: 0, gUp: 0, n: 0, gs: 0, ac: 0, gy: 0, dm: 0, do_: 0, rDm: 0, rDo: 0, rGs: 0, act: '' };
  const mapMotionG = (ax, ay, ang, sgn = gSign) => {
   const sx = sgn * ax, sy = sgn * ay;
   return ang === 90 ? [sy, sx] : ang === 270 ? [-sy, -sx] : ang === 180 ? [sx, -sy] : [-sx, sy];
@@ -1331,8 +1331,10 @@ window.Q = window.Q || {};
   const b = el || document.getElementById('buildInfo');
   if (!b) return;
   if (!biBase) biBase = b.textContent;
-  const p = sDiag.perm ? ` p:${sDiag.perm}` : '', er = sDiag.err && !sDiag.n ? ` ${sDiag.err}` : '';
-  b.textContent = `${biBase.split('　')[0]}｜${sDiag.src || '無訊號'} g=${sDiag.gR}/${sDiag.gUp} a=${getAng()} n=${sDiag.n}${p}${er}`;
+  const ver = biBase.split('　')[0], p = sDiag.perm ? ` p:${sDiag.perm}` : '', er = sDiag.err && !sDiag.n ? ` ${sDiag.err}` : '';
+  b.textContent = sDiag.n
+   ? `${ver}｜${sDiag.src} g=${sDiag.gR}/${sDiag.gUp} a=${getAng()} n=${sDiag.n}${p}`
+   : `${ver}｜無訊號 a=${getAng()}${p} r:${sDiag.rDm}/${sDiag.rDo}/${sDiag.rGs} act:${sDiag.act || 0} f:${document.hasFocus() ? 1 : 0}${er}`;
  };
  const onOri = () => {
   const ang = getAng(), wide = innerWidth > innerHeight;
@@ -1342,6 +1344,7 @@ window.Q = window.Q || {};
   if ((da || flip) && rrCd <= 0) { rrCd = 0.9; flingAll(da >= 0 ? 1 : -1, QUIPS.flip); }
  };
  const onTilt = (e) => {
+  sDiag.rDo++;
   const now = performance.now();
   if (now - lastGenAt < 1500 || now - lastDmAt < 1500) return;
   if (!menuVis() || e.gamma == null || e.beta == null) { tiltG.x = tiltG.z = 0; return; }
@@ -1360,6 +1363,7 @@ window.Q = window.Q || {};
   }
  };
  const onMotion = (e) => {
+  sDiag.rDm++;
   if (!menuVis()) { lastAcc = null; tiltG.x = tiltG.z = 0; return; }
   const now = performance.now(), ang = getAng();
   const la = e.acceleration, ag = e.accelerationIncludingGravity, rrR = e.rotationRate;
@@ -1386,48 +1390,71 @@ window.Q = window.Q || {};
   if (hit) { shakeCd = 1.2; flingAll(0, QUIPS.shake, true); }
  };
  const stopGenSensors = () => {
+  genEpoch++; clearTimeout(gravTimer); gravTimer = 0;
   for (const s of genSensors) { try { s.stop(); } catch {} }
-  genSensors.length = 0; genGravRun = false; genGyroRun = false;
+  genSensors.length = 0; genGravRun = false; genGyroRun = false; sDiag.act = '';
  };
- const startGravSensor = (Ctor, tag, fallback) => {
-  if (typeof Ctor !== 'function') { if (fallback) fallback(); return; }
-  let s;
-  try { s = new Ctor({ frequency: 60, referenceFrame: 'screen' }); }
-  catch (err) { sDiag.err = err?.name || 'ctor'; if (fallback) fallback(); return; }
-  genGravRun = true; genSensors.push(s);
+ const startGravStage = (stage, epoch) => {
+  if (epoch !== genEpoch) return;
+  const specs = [
+   [window.GravitySensor, { frequency: 60, referenceFrame: 'screen' }, 'GS', true],
+   [window.Accelerometer, { frequency: 60, referenceFrame: 'screen' }, 'AC', true],
+   [window.Accelerometer, { frequency: 60 }, 'AD', false],
+  ];
+  if (stage >= specs.length) { genGravRun = false; return; }
+  const [Ctor, opts, tag, scr] = specs[stage];
+  if (typeof Ctor !== 'function') return startGravStage(stage + 1, epoch);
+  let s, got = false, done = false;
+  try { s = new Ctor(opts); }
+  catch (err) { sDiag.err = err?.name || 'ctor'; return startGravStage(stage + 1, epoch); }
+  const advance = () => {
+   if (done || epoch !== genEpoch) return;
+   done = true; clearTimeout(gravTimer); gravTimer = 0;
+   try { s.stop(); } catch {}
+   const idx = genSensors.indexOf(s); if (idx >= 0) genSensors.splice(idx, 1);
+   genGravRun = false;
+   startGravStage(stage + 1, epoch);
+  };
+  s.addEventListener('activate', () => { if (!done && epoch === genEpoch) sDiag.act = tag; });
   s.addEventListener('reading', () => {
-   if (!menuVis()) { tiltG.x = tiltG.z = 0; return; }
+   if (done || epoch !== genEpoch) return;
+   sDiag.rGs++;
    const x = s.x, y = s.y, z = s.z || 0;
    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
    const mag = Math.hypot(x, y, z);
    if (mag < 2.5) return;
+   if (!got) { got = true; clearTimeout(gravTimer); gravTimer = 0; }
+   if (!menuVis()) { tiltG.x = tiltG.z = 0; return; }
    lastGenAt = performance.now();
    if (tag === 'GS') sDiag.gs++; else sDiag.ac++;
-   applyG(-x, y, tag);
-   if (tag === 'AC' && shakeCd <= 0 && Math.abs(mag - 9.81) > 12) { shakeCd = 1.2; flingAll(0, QUIPS.shake, true); }
+   const [gR, gUp] = scr ? [-x, y] : mapMotionG(x, y, getAng(), 1);
+   applyG(gR, gUp, tag);
+   if (tag !== 'GS' && shakeCd <= 0 && Math.abs(mag - 9.81) > 12) { shakeCd = 1.2; flingAll(0, QUIPS.shake, true); }
   });
   s.addEventListener('error', (ev) => {
+   if (done || epoch !== genEpoch) return;
    sDiag.err = ev?.error?.name || 'err';
-   try { s.stop(); } catch {}
-   const idx = genSensors.indexOf(s); if (idx >= 0) genSensors.splice(idx, 1);
-   genGravRun = false;
-   if (fallback) fallback();
+   advance();
   });
-  try { s.start(); } catch (err) {
+  try {
+   s.start();
+   genGravRun = true; genSensors.push(s);
+   clearTimeout(gravTimer); gravTimer = 0;
+   if (stage + 1 < specs.length) gravTimer = setTimeout(() => { if (!got && !done && epoch === genEpoch) advance(); }, 900);
+  } catch (err) {
    sDiag.err = err?.name || 'start';
-   const idx = genSensors.indexOf(s); if (idx >= 0) genSensors.splice(idx, 1);
-   genGravRun = false;
-   if (fallback) fallback();
+   advance();
   }
  };
  const startGenSensors = () => {
-  if (!genGravRun) startGravSensor(window.GravitySensor, 'GS', () => startGravSensor(window.Accelerometer, 'AC', null));
+  const epoch = genEpoch;
+  if (!genGravRun) startGravStage(0, epoch);
   if (!genGyroRun && typeof window.Gyroscope === 'function') {
    let g;
    try {
     g = new window.Gyroscope({ frequency: 60, referenceFrame: 'screen' });
     g.addEventListener('reading', () => {
-     if (!menuVis()) return;
+     if (epoch !== genEpoch || !menuVis()) return;
      if (!Number.isFinite(g.x) || !Number.isFinite(g.y) || !Number.isFinite(g.z)) return;
      const gz = g.z, gx = g.x, gy = g.y;
      lastGyroAt = performance.now(); sDiag.gy++;
@@ -1436,6 +1463,7 @@ window.Q = window.Q || {};
      else if (Math.hypot(gx, gy) > 2.6) { rrCd = 0.75; flingAll(gz <= 0 ? 1 : -1, QUIPS.flip, true); }
     });
     g.addEventListener('error', () => {
+     if (epoch !== genEpoch) return;
      try { g.stop(); } catch {}
      const idx = genSensors.indexOf(g); if (idx >= 0) genSensors.splice(idx, 1);
      genGyroRun = false;
@@ -1456,16 +1484,32 @@ window.Q = window.Q || {};
   addEventListener('deviceorientationabsolute', onTilt);
   addEventListener('devicemotion', onMotion);
  };
- const hasGenGrav = () => typeof window.GravitySensor === 'function' || typeof window.Accelerometer === 'function';
+ const kickSensors = (force = false, bypass = false) => {
+  if (sDiag.n > 0) return;
+  const now = performance.now();
+  if (!bypass) {
+   if (force) { if (now - lastWakeAt < 400 || kicks >= 12) return; lastWakeAt = now; }
+   else { if (now - lastKickAt < 3200 || kicks >= 6) return; lastKickAt = now; }
+  } else lastWakeAt = now;
+  kicks++;
+  stopGenSensors();
+  bindLegacySensors();
+  startGenSensors();
+ };
+ const onWake = () => {
+  if (sDiag.n > 0 || kicks >= 12) return;
+  clearTimeout(wakeTimer);
+  wakeTimer = setTimeout(() => { if (document.visibilityState !== 'hidden') kickSensors(true); }, 250);
+ };
+ const onVis = () => { if (document.visibilityState === 'visible') onWake(); };
  const maybeDetachUnlock = () => {
-  if (permDone && (sDiag.n > 0 || rebound) && (genGravRun || !hasGenGrav() || genTried)) {
+  if (permDone && (sDiag.n > 0 || kicks >= 6)) {
    removeEventListener('pointerdown', unlockSensors, true);
    removeEventListener('touchend', unlockSensors, true);
    removeEventListener('click', unlockSensors, true);
   }
  };
  const unlockSensors = (e) => {
-  if (!genTried && (!genGravRun || !genGyroRun)) { genTried = true; startGenSensors(); }
   const needDmP = typeof DeviceMotionEvent?.requestPermission === 'function';
   const needDoP = typeof DeviceOrientationEvent?.requestPermission === 'function';
   if (!permDone && !permBusy && (needDmP || needDoP)) {
@@ -1477,13 +1521,13 @@ window.Q = window.Q || {};
      permBusy = true;
      Promise.allSettled(ps).then((rs) => {
       permBusy = false; permDone = true;
-      if (rs.some((r) => r.status === 'fulfilled' && r.value === 'granted')) bindLegacySensors();
+      if (rs.some((r) => r.status === 'fulfilled' && r.value === 'granted')) kickSensors(true, true);
       maybeDetachUnlock();
      });
     }
    }
   } else if (!needDmP && !needDoP) permDone = true;
-  if (sDiag.n === 0 && !rebound) { rebound = true; bindLegacySensors(); }
+  if (permDone && sDiag.n === 0) kickSensors();
   maybeDetachUnlock();
  };
  const pokeActor = (a, px, xMid) => {
@@ -1554,6 +1598,9 @@ window.Q = window.Q || {};
   screen.orientation?.addEventListener('change', onOri);
   addEventListener('orientationchange', onOri);
   addEventListener('resize', onOri);
+  document.addEventListener('fullscreenchange', onWake);
+  document.addEventListener('visibilitychange', onVis);
+  addEventListener('focus', onWake);
   bindLegacySensors();
   addEventListener('pointerdown', onMenuTap);
   addEventListener('pointerdown', unlockSensors, { capture: true, passive: true });
@@ -1562,13 +1609,16 @@ window.Q = window.Q || {};
   startGenSensors();
  };
  bindAllSensors();
- addEventListener('pageshow', (e) => { if (e.persisted) bindAllSensors(); });
+ addEventListener('pageshow', (e) => { if (e.persisted) { kicks = 0; lastKickAt = lastWakeAt = -9999; bindAllSensors(); } });
  addEventListener('pagehide', () => {
-  stopGenSensors();
+  stopGenSensors(); clearTimeout(wakeTimer); wakeTimer = 0;
   tiltG.x = tiltG.z = 0; lastAcc = null; lastOriA = null; tiltArmed = true; upsideArmed = true;
   screen.orientation?.removeEventListener('change', onOri);
   removeEventListener('orientationchange', onOri);
   removeEventListener('resize', onOri);
+  document.removeEventListener('fullscreenchange', onWake);
+  document.removeEventListener('visibilitychange', onVis);
+  removeEventListener('focus', onWake);
   removeEventListener('deviceorientation', onTilt);
   removeEventListener('deviceorientationabsolute', onTilt);
   removeEventListener('devicemotion', onMotion);
