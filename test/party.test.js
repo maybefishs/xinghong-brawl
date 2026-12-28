@@ -1583,3 +1583,23 @@ test('法院：上訴成功分級賠償、平手重審限 1 次、第 2 次平�
   const c2=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:2,hospital:2,clinic:2};});
   assert.equal(X.cpu(c2),'court:acquit:1');
 });
+
+test('法庭六案各有一格同框指控、完整角色與遊戲音效',()=>{
+  const fs=require('node:fs'),root=require('node:path').dirname(__dirname)+'/';
+  assert(X.art(ALL).rest.some(x=>x.includes('court-acts')));
+  const ui=fs.readFileSync(root+'js/richman/party-ui.js','utf8');
+  const acts=require('node:vm').runInNewContext('('+ui.split('const COURT_ACTS = ')[1].split('\n  };')[0]+'})');
+  assert.deepEqual(Object.keys(acts).sort(),Object.values(X.COURT_CASES).flatMap(Object.keys).sort());
+  assert.deepEqual(Object.values(acts).map(x=>x.cell).sort(),[0,1,2,3,4,5]);
+  for(const {sound} of Object.values(acts))assert(fs.existsSync(root+'bgm/rich/'+sound+'.mp3'),sound);
+  const pleas=require('node:vm').runInNewContext('('+ui.split('const COURT_PLEAS = ')[1].split('\n  };')[0]+'})');
+  const judges=Object.keys(pleas);
+  assert.deepEqual(Object.values(acts).map(x=>x.reaction).sort((a,b)=>a-b),[6,7,8,9,10,11]);
+  assert.equal(new Set(Object.values(pleas).flat()).size,ALL.length*Object.keys(acts).length);
+  for(const a of Object.values(pleas))assert.equal(a.length,Object.keys(acts).length);
+  assert.deepEqual(judges.sort(),[...ALL].sort());
+  for(const path of ['art/rich/court-acts',...['sets',...ALL].map(n=>'cine/court-'+n)]){
+    const buf=fs.readFileSync(root+path+'.webp');
+    assert.equal(buf.toString('ascii',8,12),'WEBP',path);
+  }
+});

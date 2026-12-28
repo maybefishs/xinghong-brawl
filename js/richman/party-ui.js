@@ -32,7 +32,7 @@
   };
   // 本機直接開這一頁：自己跟三台電腦玩，測試用。?c=niu,kai,ami,wen 指定角色、?seed=1 固定亂數，重新整理接著玩
   function solo() {
-    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228g', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228h', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
     const game = old || { chars: (q.get('c') || 'ami,geng,wen,niu').split(','), seed: +(q.get('seed') || Math.random() * 4294967296) >>> 0, log: [] };
     return { game, me: 0, seats: game.seats || game.chars.map(() => ({})), host: true, drives: i => i !== 0, put(id) { game.log.push(id); sessionStorage.setItem(KEY, JSON.stringify(game)); }, done() { sessionStorage.removeItem(KEY); location.reload(); } };
   }
@@ -131,6 +131,80 @@
   // 會用到的聲音，照重要的先抓
   const judgeArt = (i, lost = false, cls = '') => '<span class="pt-judge-art' + (lost ? ' lost' : '') + (cls ? ' ' + cls : '') + '" role="img" aria-label="' + who(view.players[i].c) + (lost ? '假髮飛走' : '審判長') + '" style="background-image:' + pic('judge-' + view.players[i].c) + '"></span>';
   const COURT_DESTS = { jail: '二林監獄', hospital: '彰基醫院', clinic: '員基醫院' };
+  // 一人一張圖集。前六格是指控，另六格是該案的目擊者或美顏照。
+  const COURT_ACTS = {
+    indecent: { cell: 0, reaction: 7, sound: 'camera' },
+    order:    { cell: 1, reaction: 8, sound: 'laugh' },
+    fraud:    { cell: 2, reaction: 6, sound: 'broke' },
+    dizzy:    { cell: 3, reaction: 9, sound: 'warp' },
+    nervous:  { cell: 4, reaction: 10, sound: 'gas' },
+    mental:   { cell: 5, reaction: 11, sound: 'coin' },
+  };
+  // 法官與場景圖集同序，每人的喊冤台詞按照被告動作格排列。
+  const COURT_PLEAS = {
+    ami:  ['買兩包才送飛吻！','骰子聽不見啊！','約會前我有睡飽啊！','它真的有震動啦！','我在等它骰出六！','它昨天還有一千塊！'],
+    geng: ['這身是神明指定的！','我是叫大家來收驚！','那是我上輩子的頭髮！','飯熟了，運就來了！','我抽到下下籤啦！','牠自己要算雞運的！'],
+    jing: ['每張都有開發票！','我在趕月底結案！','我哪知道印章會沾臉！','誰把熱狗換掉了！','我連上廁所都要補件！','牠藏了那麼多零錢！'],
+    kai:  ['這叫開運紅包場！','我在通知大家搶紅包！','帽子戴好就一樣了！','我在存壓歲錢！','紅包先借我擦一下！','我跟它是真心的！'],
+    niu:  ['比賽又沒說要真肌肉！','我只加了一點重量！','珍珠是後來才黏的！','教練說要多練胸！','我真的有點微冰！','鮮奶茶當然要現擠！'],
+    qi:   ['是紅鶴先穿粉紅的！','安可也是你們喊的！','睫毛掉了也算詐欺？','牠剛剛有跟我合唱！','我跳的是夾腿舞！','鏡子裡那位答應了！'],
+    wen:  ['超人也穿在外面啊！','我是怕團員走丟！','照片是上山前拍的！','這雙走餓了還能吃！','最近的廁所還有幾公里？','它真的燒到冒煙了！'],
+    xian: ['不然兩手怎麼找零！','豆花好了要通知客人！','我拍完才翻車的！','這碗有扣安全帶！','先幫我接一下豆花！','這顆粉圓還有救！'],
+    xin:  ['工地規定要放三角錐！','我有照施工時間啊！','這是水泥，洗了就好！','我在試氣密啊！','我只想拆個膜啊！','雞是易碎品啊！'],
+  };
+  const courtIndex = Object.keys(COURT_PLEAS);
+  const courtReply = e => (COURT_PLEAS[view.players[e.b].c]?.[COURT_ACTS[e.charge].cell] || '冤枉啊！') + '我要上訴！';
+  const courtCell = (i, rows = 4) => i % 3 * 50 + '% ' + Math.floor(i / 3) * 100 / (rows - 1) + '%';
+  const courtFilm = c => 'cine/court-' + c + '.webp';
+  const filmCache = new Map();
+  function prepareCourt(c) {
+    const files = [courtFilm('sets'),'art/rich/court-acts.webp'];
+    if (c) files.push(courtFilm(c));
+    return Promise.all(files.map(file => {
+      if (!filmCache.has(file)) {
+        const im = new Image();
+        im.src = file;
+        filmCache.set(file, im.decode().then(() => true, () => { filmCache.delete(file); return false; }));
+      }
+      return filmCache.get(file);
+    }));
+  }
+  async function courtAct(e) {
+    const el = $('.pt-cut'), act = COURT_ACTS[e.charge];
+    if (!el || !act || hurry) return;
+    const a = view.players[e.a].c, b = view.players[e.b].c, j = courtIndex.indexOf(a), place = courtIndex.indexOf(b);
+    const [scene, bench, lead] = await Promise.race([prepareCourt(b), wait(800).then(() => [])]);
+    if (hurry || !el.isConnected) return;
+    const info = X.COURT_CASES[e.cat][e.charge];
+    const judge = bench && j >= 0 ? '<i class="pt-point" style="background-position:' + courtCell(j,3) + '"></i>' : judgeArt(e.a);
+    const hero = lead ? '<i class="pt-performance" style="background-position:' + courtCell(act.cell) + '"></i>' : doll(b,'',e.charge === 'order' ? POSE.joy : POSE.cry);
+    const extra = {
+      order: '<div class="pt-echo"><i></i><i></i><i></i></div>',
+      fraud: lead ? '<div class="pt-proof"><i style="background-position:' + courtCell(act.reaction) + '"></i></div>' : '',
+      dizzy: '<i class="pt-ring"></i>',
+    };
+    el.innerHTML = '<section class="pt-court-act act-' + e.charge + '" data-accused="' + b + '">' +
+      '<div class="pt-shot-bg"></div>' +
+      '<div class="pt-shot-scene">' +
+        (lead && e.charge !== 'fraud' ? '<i class="pt-witness" style="background-position:' + courtCell(act.reaction) + '"></i>' : '') +
+        '<div class="pt-star">' + hero + '</div>' + (extra[e.charge] || '') +
+        '<div class="pt-preside">' + judge + '</div>' +
+      '</div>' +
+      '<strong>' + info.n + '</strong>' +
+      '<footer><b>' + nick(e.a) + '</b><em>指控</em><b>' + nick(e.b) + '</b></footer></section>';
+    const stage = el.firstElementChild;
+    const url = c => 'url("' + new URL(courtFilm(c),document.baseURI).href + '")';
+    if (scene && place >= 0) stage.style.setProperty('--scene', url('sets') + ' ' + courtCell(place,3) + '/300% 300%');
+    if (lead) stage.style.setProperty('--actor',url(b));
+    el.className = 'pt-cut on court-act';
+    try {
+      sfx(act.sound);
+      await wait(3600);
+    } finally {
+      el.classList.remove('on','court-act');
+      stage.remove();
+    }
+  }
   const nearTier = (p, dest) => X.TIERS.includes((p.medals?.[dest] ?? 0) + 1);
   const courtCounts = p => '監獄 ' + (p.medals?.jail || 0) + '｜彰基 ' + (p.medals?.hospital || 0) + '｜員基 ' + (p.medals?.clinic || 0);
   const courtWarn = (p, dest) => (dest ? nearTier(p, dest) : Object.keys(COURT_DESTS).some(k => nearTier(p, k))) ? '<em class="pt-warn-tier">⚠️ 再 1 次升階！</em>' : '';
@@ -1276,8 +1350,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     // 進店：自己進去就直接看到老闆（panel 的 room），別人進去看一眼他走進哪裡
     async spot(e) {
       if (e.id === 'court') {
+        prepareCourt();
         sfx('gavel'); say('');
-        await cut({ art: '<span class="pt-judge-cut">' + judgeArt(e.i, false, 'pt-face pt-judge-enter') + sprite('fx-gavel', 'pt-court-gavel') + '</span>', title: name(e.i) + '換上法袍開庭！', quote: '開庭！今天誰要當被告？', tone: 'spot' }, 1500);
+        await cut({ art: '<span class="pt-judge-cut">' + judgeArt(e.i, false, 'pt-face pt-judge-enter') + sprite('fx-gavel', 'pt-court-gavel') + '</span>', title: name(e.i) + '換上法袍開庭！', quote: '開庭！今天誰要當被告？', tone: 'spot' }, 2200);
         return;
       }
       const x = X.SPOTS[e.id], mine = e.i === ME && s.ask.k === 'spot' && s.ask.i === ME; sfx(e.id === 'mazu' ? 'temple' : e.id === 'hsr' ? 'train' : 'door'); say('');
@@ -1328,35 +1403,40 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     async duel(e) { sfx('gong'); speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
     async trial(e) {
       sfx('gavel'); say('');
+      await courtAct(e);
       const info = X.COURT_CASES[e.cat][e.charge];
-      arena({ a: e.a, b: e.b, court: e, title: '開庭審判！', text: '【' + info.n + '】→ ' + COURT_DESTS[e.dest] + '（上訴賠 ' + money(e.fee) + '）', shout: '大人冤枉啊！我不服！我要上訴！' });
-      await wait(1600);
+      arena({ a: e.a, b: e.b, court: e, title: '開庭審判！', text: '【' + info.n + '】→ ' + COURT_DESTS[e.dest] + '（上訴賠 ' + money(e.fee) + '）', shout: courtReply(e) });
+      await wait(1900);
     },
     async verdict(e) {
       say('');
       if (e.outcome === 'acquit') {
         sfx('gavel');
         const foe = e.to != null ? '<span class="pt-acquit-foe">' + chest(e.to, 'pt-face', POSE.stand) + '<b class="pt-huh">？？？</b></span>' : '';
-        await cut({ art: '<span class="pt-judge-cut">' + judgeArt(e.i, false, 'pt-face') + sprite('fx-gavel', 'pt-court-gavel') + foe + '</span>', title: '無罪釋放！退庭！', quote: '本庭宣布……你長得太無辜，無罪釋放！退庭！', text: '過足法官癮，領出席費 ' + money(X.COURT_FUN), tone: 'good' }, 900);
+        await cut({ art: '<span class="pt-judge-cut">' + judgeArt(e.i, false, 'pt-face') + sprite('fx-gavel', 'pt-court-gavel') + foe + '</span>', title: '無罪釋放！退庭！', quote: '本庭宣布……你長得太無辜，無罪釋放！退庭！', text: '過足法官癮，領出席費 ' + money(X.COURT_FUN), tone: 'good' }, 2400);
         return;
       }
-      if (e.outcome === 'blocked') { sfx('shield'); await tell(name(e.to) + (e.by === 'pardon' ? '亮出免罪卡，當庭釋放！' : '有媽祖保佑，當庭釋放！'), e.to); return; }
+      if (e.outcome === 'blocked') { sfx('shield'); say(name(e.to) + (e.by === 'pardon' ? '亮出免罪卡，當庭釋放！' : '有媽祖保佑，當庭釋放！'), e.to); await wait(2200); return; }
       if (e.outcome === 'appeal') {
         sfx('win');
         arena({ a: e.i, b: e.to, court: e, win: e.to, wigFly: true, title: '上訴成功！無罪釋放！', text: name(e.i) + '假髮飛走，賠 ' + money(e.fee) + ' 訴訟費！' });
-        await wait(1600); return;
+        await wait(2600); return;
       }
-      sfx('gavel'); shake();
+      sfx(e.dest === 'jail' ? 'police' : 'ambulance'); shake();
       const extra = e.charge === 'order' ? '，沒收一張隨機道具卡！' : e.charge === 'fraud' ? '，並罰款 ' + money(X.COURT_FINE) + ' 充公！' : e.charge === 'nervous' ? '，住院期間收租減半！' : e.charge === 'mental' ? '，住院期間無法收租！' : '！';
       arena({ a: e.i, b: e.to, court: e, win: e.i, title: '駁回！上訴無效！押下去！', text: '押送' + COURT_DESTS[e.dest] + extra });
-      await wait(1300);
+      await wait(2200);
     },
     async bet() { },
     async rps(e) {
       sfx('scissors'); say('');
       if (e.court) {
         arena({ a: e.a, b: e.b, x: e.x, y: e.y, win: e.win, court: e.court, wigFly: e.win === e.b, title: e.win == null ? '平手！發回更審（再猜最後 1 次）' : e.rehearFail ? '再平手！上訴駁回！' : e.charm ? '琪琪：平手算' + name(e.win) + '贏！' : e.win === e.b ? '上訴成功！' : '上訴駁回！', charm: e.charm });
-        await wait(1200); return;
+        if (e.win != null) {
+          react(e.win, true, $('.pt-arena .won .pt-bust,.pt-arena .won .pt-judge-art'));
+          react(e.win === e.a ? e.b : e.a, false, $('.pt-arena .lost .pt-bust,.pt-arena .lost .pt-judge-art'));
+        }
+        await wait(e.win == null ? 1800 : 2100); return;
       }
       arena({ a: e.a, b: e.b, x: e.x, y: e.y, win: e.win, title: e.win == null ? '平手，再來' : e.charm ? '琪琪：平手算' + name(e.win) + '贏！' : name(e.win) + '贏了', charm: e.charm });
       if (e.win != null) {
@@ -1828,7 +1908,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     }
     const q = view.players[aim.courtTo], dest = aim.courtDest || 'jail', cat = dest === 'jail' ? 'jail' : 'hospital';
     const destBtns = Object.entries(COURT_DESTS).map(([k, n]) => button('courtDest:' + k, '<b>' + n + '</b>' + (nearTier(q, k) ? '<em class="pt-warn-tier">⚠️ 再 1 次升階！</em>' : ''), k === dest ? 'gold' : ''));
-    const cases = Object.entries(X.COURT_CASES[cat]).map(([ck, cv]) => button('do:court:' + dest + ':' + q.i + ':' + ck, '<span><b>【' + cv.n + '】</b><small>' + cv.q + ' ' + cv.d + '</small></span><em>上訴賠 ' + money(cv.fee) + '</em>'));
+    const cases = Object.entries(X.COURT_CASES[cat]).map(([ck, cv]) => button('do:court:' + dest + ':' + q.i + ':' + ck, '<span><b>【' + cv.n + '】</b><small>' + cv.d + '</small></span><em>上訴賠 ' + money(cv.fee) + '</em>'));
     return host + '<div class="pt-panel pt-court-menu"><h2>審判' + nick(q.i) + '<small>' + courtCounts(q) + '</small></h2><div class="pt-court-dests">' + destBtns.join('') + '</div><div class="pt-goods pt-court-cases">' + cases.join('') + '</div>' +
       row([button('back', '換被告'), button('do:court:acquit:' + q.i, '純過法官癮<small>無罪・領 ' + money(X.COURT_FUN) + '</small>')]) + '</div>';
   }
@@ -1901,7 +1981,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
           row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳<small>贏了免付，' + loseText(loss) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
       }
       case 'bet': arena({ a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) }, row([d.a, d.b].map(i => face(i, 'do:bet:' + i))));
-      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '發回更審！最後 1 次猜拳！' : '上訴極速猜拳！', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】5 秒內出拳，逾時系統代出', shout: d.ties ? '再來一次！' : '大人冤枉啊！我要上訴！' } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')), 'pt-fists'));
+      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '發回更審！最後 1 次猜拳！' : '上訴極速猜拳！', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】5 秒內出拳，逾時系統代出', shout: d.ties ? '再來一次！' : courtReply({ b: d.b, charge: d.court.charge }) } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')), 'pt-fists'));
       case 'greed': {
         const loss = X.quote(s, ME, a.fee * 2);
         return show({ art: npc(ME, POSE.joy) + thumb(a.t), title: '贏了，免付！', text: '再贏一次，' + lot(a.t) + '就歸你。' + saleNote({ sales: [] }, loss) },
@@ -2326,7 +2406,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         if (aim.card === 'warp') { aim = { ...aim, id: 'card:warp:' + arg, who: [], tip: '要把' + name(+arg) + '送去哪裡？點地圖換一格', tiles: spotsOf('card:warp:' + arg) }; return pick(); }   // 傳送機：先選人再選格子
         return panel();
       case 'deal': case 'prank': aim = { tiles: [], who: [], [verb]: arg }; return panel();
-      case 'courtTo': aim = { tiles: [], who: [], courtTo: +arg, courtDest: 'jail' }; return panel();
+      case 'courtTo': prepareCourt(view.players[+arg].c); aim = { tiles: [], who: [], courtTo: +arg, courtDest: 'jail' }; return panel();
       case 'courtDest': if (aim) aim = { ...aim, courtDest: arg }; return panel();
       case 'ink': if (arg === 'done') return run(penned()); if (arg === 'wipe') return sketch(''); if (arg === 'undo') return sketch(aim.ink.replace(/\.?[^.]*$/, '')); brush[arg[0]] = +arg[1]; SOUND.play('pick'); return dip();
       case 'fare': { const x = X.picks(s.ask).find(y => y.k === arg); aim = { id: 'buy:' + arg, tip: x.n + ' ' + money(x.fee) + '，點地圖換一格', tiles: spotsOf('buy:' + arg), who: [] }; return pick(); }
