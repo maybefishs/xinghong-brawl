@@ -55,7 +55,6 @@
   const kind = t => T[t].kind;
   const LOTS = T.flatMap((x, t) => x.kind === 'lot' ? [t] : []);
   const PODS = 4, BALLS = 4;   // 搭檔球有幾種顏色、路上同時有幾顆
-  const FANS = 2;   // 猜拳對決最多問幾個旁觀的人押注，人多才不會等太久
   const HANDS = ['石頭', '布', '剪刀'];   // 後一個贏前一個，石頭贏剪刀
   const HOUSE = ['空地', '透天', '大樓', '豪宅'];
   const COLLEAGUES = ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'qi', 'kai'];   // 球裡可能是誰：九位都抽得到，跟場上的角色同一個人也沒關係
@@ -979,6 +978,7 @@
       const c = d.court;
       ev(s, 'rps', { a: d.a, b: d.b, x, y, win, stage: 1, charm, rehearFail, court: c });
       if (has(s.players[win], 'qi')) { perk(s, win, { c: 'qi' }, '贏了有賞！'); gain(s, win, combo(s.players[win])?.extra ?? EXTRA, 'extra'); }
+      for (const [i, on] of Object.entries(d.bets)) if (on === win) gain(s, +i, BET, 'bet');
       s.duel = null;
       if (win === d.b) {
         ev(s, 'verdict', { i: d.a, to: d.b, outcome: 'appeal', dest: c.dest, cat: c.cat, charge: c.charge, fee: c.fee });
@@ -1566,7 +1566,7 @@
       case 'pick': return ['pick:0', 'pick:1'];
       case 'ring': return Array.from({ length: a.row.length * 2 + 1 }, (_, k) => 'ring:' + k);
       case 'fish': return ['scoop', ...(a.n ? ['net'] : [])];
-      case 'bet': return ['bet:' + s.duel.a, 'bet:' + s.duel.b];
+      case 'bet': return ['bet:' + s.duel.a, 'bet:' + s.duel.b, 'bet:pass'];
       case 'rps': return ['rps:0', 'rps:1', 'rps:2'];
       case 'court': {
         const up = foes(s, a.i).filter(q => !q.stay);
@@ -1654,9 +1654,9 @@
       case 'ult': ult(s, x == null ? null : +x); break;
       case 'pay': charge(s, a.i, a.fee, a.to, 'toll'); rage(s, a.i); finish(s); break;
       case 'treat': { const p = cur(s); p.cards.splice(p.cards.indexOf('treat'), 1); ev(s, 'card', { i: p.i, c: 'treat', to: +x }); aim(s, { c: 'treat', by: p.i, to: +x, toll: a }); } break;
-      case 'duel': s.duel = { a: a.i, b: a.to, t: a.t, fee: a.fee, stage: 1, bets: {}, fans: rank(s).map(r => r.i).filter(i => i !== a.i && i !== a.to).slice(-FANS) };   // 押注讓最窮的先來
+      case 'duel': s.duel = { a: a.i, b: a.to, t: a.t, fee: a.fee, stage: 1, bets: {}, fans: s.players.map(p => p.i).filter(i => i !== a.i && i !== a.to) };   // 所有旁觀者皆可押注（也可不押）
         boast(s); ev(s, 'duel', { a: a.i, b: a.to, t: a.t }); duel(s); break;
-      case 'bet': s.duel.bets[a.i] = +x; ev(s, 'bet', { i: a.i, on: +x }); duel(s); break;
+      case 'bet': { const on = x === 'pass' ? -1 : +x; s.duel.bets[a.i] = on; ev(s, 'bet', { i: a.i, on }); duel(s); break; }
       case 'rps': s.duel.pick[a.i] = +x; duel(s); break;
       case 'court': {
         if (x === 'acquit') {
@@ -1666,7 +1666,7 @@
           break;
         }
         const cat = x === 'jail' ? 'jail' : 'hospital', info = COURT_CASES[cat][z];
-        s.duel = { a: a.i, b: +y, court: { dest: x, cat, charge: z, fee: info.fee }, ties: 0, stage: 1, bets: {}, fans: [] };
+        s.duel = { a: a.i, b: +y, court: { dest: x, cat, charge: z, fee: info.fee }, ties: 0, stage: 1, bets: {}, fans: s.players.map(p => p.i).filter(i => i !== a.i && i !== +y) };
         boast(s);
         ev(s, 'trial', { a: a.i, b: +y, dest: x, cat, charge: z, fee: info.fee });
         duel(s);
@@ -1791,6 +1791,7 @@
         const topW = choices[0].w;
         return any(choices.filter(x => x.w === topW)).id;
       }
+      case 'bet': return chance(.2) ? 'bet:pass' : any(list.slice(0, 2));
       case 'rps': { const say = s.duel.talk[a.i]; return chance(.4) ? 'rps:' + say : any(list); }   // 放話大約六成是真的
       case 'turn': break;
       default: return any(list);

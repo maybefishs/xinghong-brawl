@@ -46,11 +46,17 @@
     // ===== 傳話 =====
     const last = {}, rate = {}, seen = {}, since = {};   // seen：上次聽到他的消息是什麼時候；since：他從什麼時候開始講話
     function hear(from, m) {
-      if (!H.host) return Number.isInteger(m.i) && m.i >= 0 && m.i < seats.length && m.i !== ME && take(m.i, clean(m));
+      if (!H.host) {
+        if (!(Number.isInteger(m.i) && m.i >= 0 && m.i < seats.length && m.i !== ME)) return;
+        const x = clean(m);
+        if (x?.s && Number.isFinite(m.at)) x.at = m.at;
+        return take(m.i, x);
+      }
       const x = clean(m); if (!x || !seats.includes(from)) return;
       const sec = Math.floor(Date.now() / 1000); if (rate[from]?.sec !== sec) rate[from] = { sec, n: 0 }; if (++rate[from].n > 300) return;   // 正常用不到這麼多：八個人同時開麥克風，每人大約 70 則
       if (x.s) { if (Date.now() - (last[from] || 0) < 600) return; last[from] = Date.now(); }   // 洗版就擋掉
       x.i = from;
+      if (x.s) x.at = Date.now();
       const to = m.to == null ? seats : [].concat(m.to);
       for (const j of seats) if (j !== from && to.includes(j) && (real[j] || j === ME)) { if (j === ME) take(from, x); else NET().sendTo(j, x); }
     }
@@ -58,7 +64,7 @@
     function take(i, m) {
       if (!m) return;
       seen[i] = Date.now();
-      if (m.s) return line(i, m.s);
+      if (m.s) return line(i, m.s, m.at);
       if (m.hi) { mark(open, i, m.m); if (m.hi === 1) tell({ hi: 2, m: talks() }, i); if (m.hi === 1 || !lines[i]?.up) call(i); return; }   // 他剛來、剛回來、或說他聽不到我：對他重接
       if (m.m != null) { mark(open, i, m.m); if (!m.m) { mark(live, i, 0); hang(i); } return; }
       if (m.v != null) return mark(live, i, m.v);
@@ -265,7 +271,7 @@
     box.innerHTML = '<div class="pt-talk-keys"><button type="button" data-talk="chat" aria-label="聊天室" aria-expanded="false">' + ui.img('chat') + '<i hidden></i>' + ui.img('mic', 'pt-on-air') + '</button></div>' +
       '<p class="pt-talk-note" aria-live="polite"></p>' +
       '<section class="pt-talk-box" aria-label="聊天室" hidden><header>' + (H.online ? '<button type="button" data-talk="table">這一桌</button><button type="button" data-talk="hall">大廳</button>' : '<b>大廳聊天室</b>') + '<button type="button" data-talk="mic"></button><button type="button" data-talk="who" aria-expanded="false">' + ui.img('people') + '<i></i></button><button type="button" data-talk="vol" aria-label="調整音量">' + ui.img('sound') + '</button><button type="button" data-talk="chat" aria-label="收起聊天室">✕</button></header>' +
-      '<div class="pt-knobs" hidden></div><form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form><ol></ol><ol hidden></ol><ol class="pt-online" aria-label="其他在線玩家" hidden></ol></section>';
+      '<div class="pt-knobs" hidden></div><ol></ol><ol hidden></ol><ol class="pt-online" aria-label="其他在線玩家" hidden></ol><form><input autocomplete="off" enterkeyhint="send" aria-label="聊天訊息"><button>送出</button></form></section>';
     if (!H.lobby) document.body.append(box);
     const $ = q => box.querySelector(q), [mine, hall, crowd] = box.querySelectorAll('ol'), panel = $('section'), knobs = $('.pt-knobs'), input = $('form input'), hint = $('.pt-talk-note'), badge = $('[data-talk=chat] i');
     const HALL = W !== window && W.document.querySelector('#chatList');   // 大廳的訊息以首頁那份為準，這裡只是照著顯示
@@ -273,13 +279,23 @@
     const crew = all => (all?.length ? all : [0]).map(x => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('small'); b.append(x ? W.Q.chat.title(x) : all ? '現在只有你在線上' : '連線中…'); if (x) i.append(W.Q.chat.doing(x)); li.append(b, ...x ? [i] : []); return li; });
     let fade = 0, peek = '';   // peek：先不看聊天，正在看線上名單（who）或調音量（vol）
     function note(s, i) { if (H.lobby) return ui.note(s); clearTimeout(fade); hint.replaceChildren(); if (i != null) { const b = document.createElement('b'); b.textContent = ui.name(i) + '：'; hint.append(b); } hint.append(s); hint.classList.add('on'); fade = setTimeout(() => hint.classList.remove('on'), 4200); }
-    function line(i, s) {
-      const li = document.createElement('li'), b = document.createElement('b'); b.textContent = ui.name(i) + '：'; b.style.color = ui.color(i); li.append(b, s); mine.prepend(li);
-      while (mine.children.length > 60) mine.lastChild.remove();
+    function fmtAt(at) {
+      const d = new Date(Number.isFinite(at) ? at : Date.now()), now = new Date();
+      const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      return d.toDateString() === now.toDateString() ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+    }
+    const scrollEnd = el => { if (el) el.scrollTop = el.scrollHeight; };
+    function line(i, s, at = Date.now()) {
+      const li = document.createElement('li'), b = document.createElement('b'), tm = document.createElement('time');
+      b.textContent = ui.name(i) + '：'; b.style.color = ui.color(i);
+      tm.className = 'pt-chat-at'; tm.dateTime = new Date(Number.isFinite(at) ? at : Date.now()).toISOString(); tm.textContent = fmtAt(at);
+      li.append(b, s, tm); mine.append(li);
+      while (mine.children.length > 60) mine.firstChild.remove();
+      if (!panel.hidden && tab === 'table') scrollEnd(mine);
       ui.bubble(i, s);
       if (i !== ME && (panel.hidden || tab !== 'table')) { unread++; note(s, i); show(); }
     }
-    function copy() { if (HALL) hall.replaceChildren(...[...HALL.children].map(x => document.importNode(x, true))); }
+    function copy() { if (HALL) { hall.replaceChildren(...[...HALL.children].map(x => document.importNode(x, true))); if (!panel.hidden && tab === 'hall') scrollEnd(hall); } }
     function show() {
       const table = tab === 'table', who = $('[data-talk=who]'), all = W.Q?.chat?.others?.(), n = all?.length ?? 0; mine.hidden = !!peek || !table; hall.hidden = !!peek || table; crowd.hidden = peek !== 'who'; knobs.hidden = peek !== 'vol'; $('form').hidden = peek === 'vol';
       if (peek === 'who') crowd.replaceChildren(...crew(all));
@@ -298,20 +314,37 @@
     const flip = () => { if (!H.online) note('現在是一個人玩，沒有人聽。開多人房一起玩，按這支麥克風全桌都聽得到'); else if (mic) { stop(); note('麥克風關了'); } else start(); };
     box.addEventListener('click', e => {
       const k = e.target.closest('[data-talk]')?.dataset.talk;
-      if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) input.blur(); else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
+      if (k === 'chat') { panel.hidden = !panel.hidden; if (panel.hidden) { panel.classList.remove('typing'); input.blur(); } else { hint.classList.remove('on'); copy(); if (matchMedia('(hover:hover)').matches) input.focus({ preventScroll: true }); } }
       if (k === 'table' || k === 'hall') { tab = k; peek = ''; copy(); }
       if (k === 'who' || k === 'vol') { peek = peek === k ? '' : k; if (peek === 'vol') knobs.innerHTML = ui.knobs(); }
       if (k === 'mic') flip();
-      if (k) show();
+      if (k) { show(); if ((k === 'chat' || k === 'table' || k === 'hall') && !panel.hidden && !peek) scrollEnd(tab === 'hall' ? hall : mine); }
     });
+    const vv = W.visualViewport || (typeof visualViewport !== 'undefined' ? visualViewport : null);
+    const fitKb = () => {
+      const h = vv?.height || innerHeight, off = vv?.offsetTop || 0;
+      box.style.setProperty('--kbOff', off + 'px');
+      box.style.setProperty('--kbH', h + 'px');
+      if (panel.classList.contains('typing')) scrollEnd(tab === 'hall' ? hall : mine);
+    };
+    vv?.addEventListener('resize', fitKb);
+    vv?.addEventListener('scroll', fitKb);
+    $('form button').addEventListener('pointerdown', e => e.preventDefault());
+    input.addEventListener('focus', () => {
+      fitKb();
+      if (matchMedia('(pointer:coarse)').matches || (vv && vv.height < innerHeight * .85)) panel.classList.add('typing');
+      scrollEnd(tab === 'hall' ? hall : mine);
+      setTimeout(() => { fitKb(); scrollEnd(tab === 'hall' ? hall : mine); }, 160);
+    });
+    input.addEventListener('blur', () => panel.classList.remove('typing'));
     $('form').addEventListener('submit', e => {
       e.preventDefault(); const s = input.value.trim(); if (!s) return;
       peek = '';
-      if (tab === 'hall') { if (W.Q?.chat?.say?.(s)) input.value = ''; return show(); }
+      if (tab === 'hall') { if (W.Q?.chat?.say?.(s)) input.value = ''; scrollEnd(hall); return show(); }
       if (Date.now() - (last.me || 0) < 700) return;   // 太快就先留著字
-      last.me = Date.now(); input.value = ''; line(ME, s.slice(0, 80)); tell({ s });
+      const at = Date.now(); last.me = at; input.value = ''; line(ME, s.slice(0, 80), at); tell({ s });
     });
-    input.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; input.blur(); show(); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Escape') { panel.hidden = true; panel.classList.remove('typing'); input.blur(); show(); } });
     if (HALL) { const eye = new MutationObserver(() => { if (!panel.hidden) { copy(); show(); } }); eye.observe(HALL, { childList: true }); addEventListener('pagehide', () => eye.disconnect()); }
     // 有人上線下線：開著聊天室就跟著更新。大廳的人數也是同一份
     const offStat = W.Q?.chat?.onStat?.(() => { if (!panel.hidden) show(); });
@@ -319,7 +352,7 @@
     for (const k of TOUCH) addEventListener(k, wake, true); document.addEventListener('visibilitychange', seeing);
     // 選角進遊戲、斷線接回來、再來一局會換一個新畫面：30 秒內還是同一間房，麥克風就接著開。自己按離開會先關掉（party-ui.js、main.js 的 leaveRoom），不會接
     const table = H.code, was = W.Q?.richMic;
-    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); for (const k of TOUCH) removeEventListener(k, wake, true); document.removeEventListener('visibilitychange', seeing); removeEventListener('pagehide', close); }
+    function close() { if (mic && !H.once) W.Q.richMic = { table, at: Date.now() }; stop(); W.Q.duck?.(false); for (const i in ears) hang(i); out?.close(); clearInterval(beat); offStat?.(); vv?.removeEventListener('resize', fitKb); vv?.removeEventListener('scroll', fitKb); for (const k of TOUCH) removeEventListener(k, wake, true); document.removeEventListener('visibilitychange', seeing); removeEventListener('pagehide', close); }
     addEventListener('pagehide', close);
     // 選角大廳會有人進出：走掉的人，那條線和標誌一起收掉
     function sit(list) { real.forEach((old, i) => { real[i] = !!list[i].n && i !== ME; if (old && !real[i]) { lines[i]?.pc?.close(); delete lines[i]; hang(i); mark(live, i, 0); mark(open, i, 0); } }); }

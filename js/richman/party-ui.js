@@ -32,7 +32,7 @@
   };
   // 本機直接開這一頁：自己跟三台電腦玩，測試用。?c=niu,kai,ami,wen 指定角色、?seed=1 固定亂數，重新整理接著玩
   function solo() {
-    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228h', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228i', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
     const game = old || { chars: (q.get('c') || 'ami,geng,wen,niu').split(','), seed: +(q.get('seed') || Math.random() * 4294967296) >>> 0, log: [] };
     return { game, me: 0, seats: game.seats || game.chars.map(() => ({})), host: true, drives: i => i !== 0, put(id) { game.log.push(id); sessionStorage.setItem(KEY, JSON.stringify(game)); }, done() { sessionStorage.removeItem(KEY); location.reload(); } };
   }
@@ -1980,7 +1980,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: where + saleNote(pay, loss) },
           row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳<small>贏了免付，' + loseText(loss) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
       }
-      case 'bet': arena({ a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) }, row([d.a, d.b].map(i => face(i, 'do:bet:' + i))));
+      case 'bet': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: '押誰會贏？', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】5 秒內決定，逾時視為不押注', shout: courtReply({ b: d.b, charge: d.court.charge }) } : { a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) + '，也可不押注' }, row([...[d.a, d.b].map(i => face(i, 'do:bet:' + i)), button('do:bet:pass', '不押注<small>先觀戰</small>')]));
       case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '發回更審！最後 1 次猜拳！' : '上訴極速猜拳！', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】5 秒內出拳，逾時系統代出', shout: d.ties ? '再來一次！' : courtReply({ b: d.b, charge: d.court.charge }) } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')), 'pt-fists'));
       case 'greed': {
         const loss = X.quote(s, ME, a.fee * 2);
@@ -2130,8 +2130,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     clearTimeout(clock);
     let now = s;
     const actions = seats.map(() => {
-      // 代打只看放話與原亂數，不讀先提交的拳或押注。
-      const id = box.ids.get(now.ask.i) ?? X.cpu({ ...now, duel: { ...now.duel, bets: {}, pick: {} } });
+      // 代打只看放話與原亂數，不讀先提交的拳或押注。法院逾時（null）旁觀者預設不押注；電腦或暫離（undefined）仍依 X.cpu 決定。
+      const got = box.ids.get(now.ask.i);
+      const id = got ?? (got === null && s.duel?.court && now.ask.k === 'bet' ? 'bet:pass' : X.cpu({ ...now, duel: { ...now.duel, bets: {}, pick: {} } }));
       now = X.act(now, id);
       return id;
     });
@@ -2140,17 +2141,17 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     pump();
   }
   function waitDuel() {
-    const choosing = decision(s, ME).ask.i === ME && !sent && !resting();
+    const mine = decision(s, ME), choosing = mine.ask.i === ME && !sent && !resting();
     if (!choosing) {
-      arena({ a: s.duel.a, b: s.duel.b, ...(s.duel.court && { court: s.duel.court }), title: sent ? '已鎖定，等大家出拳' : '雙方同時出拳中…' });
+      arena({ a: s.duel.a, b: s.duel.b, ...(s.duel.court && { court: s.duel.court }), title: sent ? '已鎖定，等大家決定' : '大家同時押注與出拳中…' });
       say('');
     }
     if (choosing) {
       const ms = s.duel.court ? X.COURT_RPS_MS : (lazy[ME] ? SLOW : TIME);
       if (s.duel.court) {
-        const no = at;
+        const no = at, fallback = mine.ask.k === 'bet' ? 'bet:pass' : 'rps:' + Math.floor(Math.random() * 3);
         startCourtClock(ms);
-        courtTimer = setTimeout(() => { if (busy || sent || H.end || H.down || at !== no || at !== log.length) return; run('rps:' + Math.floor(Math.random() * 3)); }, ms);
+        courtTimer = setTimeout(() => { if (busy || sent || H.end || H.down || at !== no || at !== log.length) return; run(fallback); }, ms);
       } else { const bar = $('.pt-clock'); bar.style.animationDuration = ms + 'ms'; bar.classList.add('on'); }
     }
     if (H.host) collect();

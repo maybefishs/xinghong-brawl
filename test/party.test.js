@@ -159,9 +159,15 @@ test('猜拳代打不讀對手拳，雙方同一種子三種出法下的代打�
     assert.equal(new Set(answers).size,1);
   }
 });
-test('大富翁：八個人猜拳，只問最窮的兩位押注',()=>{
-  let s=base(ALL.slice(0,8));s.lots[3]={owner:1,lv:1,wrap:null};s.players[4].cash=100;s.players[6].cash=200;s=X.act(step(s,3),'duel');
-  const who=[];while(s.ask.k==='bet'){who.push(s.ask.i);s=X.act(s,X.options(s)[0]);}assert.deepEqual(who,[4,6]);assert.equal(s.ask.k,'rps');
+test('大富翁：八個人猜拳，所有旁觀者都能押注也可不押注',()=>{
+  let s=base(ALL.slice(0,8));s.lots[3]={owner:1,lv:1,wrap:null};s=X.act(step(s,3),'duel');
+  const who=[];while(s.ask.k==='bet'){who.push(s.ask.i);const opts=X.options(s);assert(opts.includes('bet:pass'),'可選不押注');s=X.act(s,s.ask.i===3?'bet:pass':s.ask.i===2?'bet:0':'bet:1');}
+  assert.deepEqual(who,[2,3,4,5,6,7]);assert.equal(s.ask.k,'rps');
+  const before=s.players.map(p=>p.cash);
+  s=X.act(X.act(s,'rps:1'),'rps:0'); // 0 贏 1
+  assert.equal(s.players[2].cash,before[2]+X.BET,'押中者領獎金');
+  assert.equal(s.players[3].cash,before[3],'不押注者現金不變');
+  assert.equal(s.players[4].cash,before[4],'押錯者現金不變');
 });
 test('大富翁：拿到紅包，同一圈馬上再出現一個',()=>{
   let s=base();
@@ -1273,11 +1279,11 @@ test('多人同時押注和出拳：收到最後一份才公開、平手只重�
   assert.equal(last.log.length,2);assert.equal(last.log[1],X.cpu(X.act(more,'rps:0')));
   const timeout=room(s);timeout.collect();assert.match(timeout.late(),/電腦代打/);assert.equal(timeout.log.length,0);
   timeout.late();assert.equal(timeout.log.length,4);assert.doesNotThrow(()=>timeout.log.reduce(X.act,s));
-  // 法院 5 秒極速猜拳逾時：5000ms 代打、不標記 AFK（lazy[0]）、兩方逾時後可正常結算
+  // 法院 5 秒極速猜拳逾時：旁觀者全員可押注或跳過、5000ms 代打、不標記 AFK（lazy[0]）、四人決策送出後可正常結算
   const cs=X.act(visit('court'),'court:jail:1:indecent');
   const court=room(cs);court.collect();assert.equal(court.due(),X.COURT_RPS_MS);
   assert.match(court.late(),/電腦代打/);assert(!court.lazy[0]);assert.equal(court.log.length,0);
-  court.late();assert.equal(court.log.length,2);assert.doesNotThrow(()=>court.log.reduce(X.act,cs));
+  court.late();assert.equal(court.log.length,4);assert.deepEqual(court.log.slice(0,2),['bet:pass','bet:pass']);assert.doesNotThrow(()=>court.log.reduce(X.act,cs));
 });
 
 test('黑市交換卡只換指定兩人的現金或整批房產，擋牌與重播一致',()=>{
@@ -1494,9 +1500,12 @@ test('法院：位置、圖集清單、無罪出席費與全員在押退路',()=
   assert.equal(locked.players[0].cash,before+X.COURT_FUN);
 });
 test('法院：三種監獄罪名、三種醫院病名、租金減半歸零與出院恢復、免罪與媽祖攔截',()=>{
-  const runCourt=(action,aHand,bHand,setup)=>{
+  const clearBets=(s,picks={})=>{while(s.ask.k==='bet'){const id=picks[s.ask.i]??'bet:pass';s=X.act(s,id);}return s;};
+  const runCourt=(action,aHand,bHand,setup,picks)=>{
     let s=visit('court',setup);
     s=X.act(s,action);
+    assert.equal(s.ask.k,'bet');
+    s=clearBets(s,picks);
     assert.equal(s.ask.k,'rps');
     s=X.act(s,'rps:'+aHand);
     s=X.act(s,'rps:'+bHand);
@@ -1532,7 +1541,7 @@ test('法院：三種監獄罪名、三種醫院病名、租金減半歸零與�
     // 驗證 replay 獨立重放保留 stay.rent（不覆寫 v）
     const start=visit('court',r=>{r.lots[lotT]={owner:2,lv:2,wrap:null};r.players[2].medals={hospital:3,ready:0};});
     let real=start, v=structuredClone(start);
-    for(const actId of ['court:'+dest+':2:'+ch,'rps:1','rps:0']){
+    for(const actId of ['court:'+dest+':2:'+ch,'bet:pass','bet:pass','rps:1','rps:0']){
       real=X.act(real,actId);
       for(const e of real.events)X.replay(v,e);
     }
@@ -1549,31 +1558,37 @@ test('法院：三種監獄罪名、三種醫院病名、租金減半歸零與�
   assert.equal(mazu.players[2].medals,undefined);
   assert.equal(mazu.events.find(e=>e.k==='verdict')?.outcome,'blocked');
 });
-test('法院：上訴成功分級賠償、平手重審限 1 次、第 2 次平手審判長勝、琪琪平手破冰與 CPU 逆向避坑',()=>{
+test('法院：上訴成功分級賠償、全員押注與不押注、平手重審限 1 次、第 2 次平手審判長勝、琪琪平手破冰與 CPU 逆向避坑',()=>{
+  const passBets=s=>{while(s.ask.k==='bet')s=X.act(s,'bet:pass');return s;};
   for(const [dest,ch,fee] of [['jail','indecent',200],['jail','order',350],['hospital','nervous',350],['clinic','mental',500]]){
     let s=visit('court');
     s=X.act(s,'court:'+dest+':1:'+ch);
+    const fan2=s.players[2].cash,fan3=s.players[3].cash;
+    s=X.act(s,'bet:1');s=X.act(s,'bet:pass'); // 2 押被告贏、3 不押注
     const a0=s.players[0].cash,b0=s.players[1].cash,r0=s.players[0].rage;
     s=X.act(s,'rps:0');s=X.act(s,'rps:1'); // 被告出布贏石頭
     assert.equal(s.events.find(e=>e.k==='verdict')?.outcome,'appeal');
     assert.equal(s.players[0].cash,a0-fee);
     assert.equal(s.players[1].cash,b0+fee);
+    assert.equal(s.players[2].cash,fan2+X.BET,'法院押中者領獎金');
+    assert.equal(s.players[3].cash,fan3,'法院不押注者現金不變');
     assert.equal(s.players[1].stay,null);
     assert.equal(s.players[0].rage,r0+1);
   }
-  // 平手限重審 1 次，第 2 次平手算審判長勝
+  // 平手限重審 1 次（不重複問押注），第 2 次平手算審判長勝
   let s=visit('court');
-  s=X.act(s,'court:jail:1:indecent');
+  s=passBets(X.act(s,'court:jail:1:indecent'));
   s=X.act(s,'rps:0');s=X.act(s,'rps:0');
   assert.equal(s.events.find(e=>e.k==='rps')?.rehear,true);
   assert.equal(s.duel.ties,1);
+  assert.equal(s.ask.k,'rps','平手重審不重複問押注');
   s=X.act(s,'rps:2');s=X.act(s,'rps:2');
   assert.equal(s.events.find(e=>e.k==='rps')?.rehearFail,true);
   assert.equal(s.events.find(e=>e.k==='verdict')?.outcome,'guilty');
   assert.equal(s.players[1].stay.k,'jail');
   // 琪琪單方持有時平手直接勝出
   let q=visit('court',r=>{r.players[1].allies=['qi'];});
-  q=X.act(q,'court:jail:1:indecent');
+  q=passBets(X.act(q,'court:jail:1:indecent'));
   q=X.act(q,'rps:0');q=X.act(q,'rps:0');
   assert.equal(q.events.find(e=>e.k==='rps')?.charm,true);
   assert.equal(q.events.find(e=>e.k==='verdict')?.outcome,'appeal');
@@ -1602,4 +1617,23 @@ test('法庭六案各有一格同框指控、完整角色與遊戲音效',()=>{
     const buf=fs.readFileSync(root+path+'.webp');
     assert.equal(buf.toString('ascii',8,12),'WEBP',path);
   }
+});
+
+test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤浮動追蹤 visualViewport',()=>{
+  const fs=require('node:fs'),root=require('node:path').dirname(__dirname)+'/';
+  const html=fs.readFileSync(root+'index.html','utf8');
+  const chatJs=fs.readFileSync(root+'js/chat.js','utf8');
+  const talkJs=fs.readFileSync(root+'js/richman/party-talk.js','utf8');
+  assert(html.indexOf('id="chatList"') < html.indexOf('id="chatForm"'),'首頁聊天輸入框要在訊息清單下面');
+  assert(talkJs.indexOf('<ol class="pt-online"') < talkJs.indexOf('<form><input'),'大富翁聊天輸入框要在訊息清單下面');
+  for(const src of [chatJs,talkJs]){
+    assert.match(src,/function fmtAt\(/);
+    assert.match(src,/createElement\('time'\)/);
+    assert.match(src,/visualViewport/);
+    assert.match(src,/--kbH/);
+    assert.match(src,/scrollTop\s*=\s*\w+\.scrollHeight/);
+  }
+  // 確認 party-talk 房主強制蓋章時間、客端保留房主時間而不洗掉
+  assert.match(talkJs,/if \(x\.s\) x\.at = Date\.now\(\);/);
+  assert.match(talkJs,/if \(x\?\.s && Number\.isFinite\(m\.at\)\) x\.at = m\.at;/);
 });

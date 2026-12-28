@@ -1141,17 +1141,22 @@ body:has(.cutin) .chat, body:has(.kaicut) .chat, body:has(.cine) .chat { opacity
 .chatPanel header b { font-size: 1rem; }
 .chatNick { margin-left: auto; min-height: 24px; padding: 0; border: 0; background: none; color: var(--yellow); font-size: .8rem; text-decoration: underline; }
 #chatWho { max-height: 96px; overflow-y: auto; flex: none; line-height: 1.5; overflow-wrap: anywhere; }
-.chatPanel form { display: flex; gap: var(--s1); }
+.chatPanel form { display: flex; flex: none; gap: var(--s1); margin-top: auto; }
 .chatPanel input { min-width: 0; flex: 1; min-height: 40px; padding: 0 var(--s1); font-size: 1rem; border-radius: 8px; }
 .chatPanel form button { min-height: 40px; padding: 0 var(--s2); font-size: 1rem; border-radius: 8px; }
-.chatPanel ol { margin: 0; padding: 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.chatPanel ol { margin: 0; padding: 0; list-style: none; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; line-height: 1.5; overflow-wrap: anywhere; }
 .chatPanel ol b { color: var(--yellow); }
+.chatAt { margin-left: 6px; font-size: .72rem; opacity: .68; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* 對戰觸控：面板開在右手按鈕圈左邊，不壓任何按鈕。圈最外緣距右 = 邊距＋普攻半徑＋外圈半徑＋外圈按鈕半徑（24+56+224+32=336），
    左邊不碰搖桿（右緣 32+160=192，再留 8） */
 body:has(#touch:not([hidden])) .chatPanel { position: fixed; top: 72px; right: 344px; width: min(320px, 38.2vw, 100vw - 544px); }
-/* 手機打字中：聊天室變成鍵盤上方整條寬的面板，不被鍵盤蓋住 */
-html body.chatTyping #chat #chatPanel { position: fixed; top: max(var(--s1), env(safe-area-inset-top)); right: max(var(--s1), env(safe-area-inset-right));
-  left: max(var(--s1), env(safe-area-inset-left)); width: auto; max-height: calc(var(--kbTop, 50vh) - var(--s2)); z-index: 8; background: rgba(35, 34, 46, .94); }
+/* 手機打字中：對話貼上方、輸入框浮動緊貼鍵盤上緣，鍵盤跳出時仍看得到對話內容 */
+html body.chatTyping #chat #chatPanel { position: fixed; top: calc(var(--kbOff, 0px) + max(var(--s1), env(safe-area-inset-top)));
+  right: max(var(--s1), env(safe-area-inset-right)); left: max(var(--s1), env(safe-area-inset-left));
+  width: auto; height: calc(var(--kbH, 50vh) - max(var(--s1), env(safe-area-inset-top)) - var(--s1));
+  max-height: none; z-index: 8; padding: var(--s1); gap: 4px; background: rgba(35, 34, 46, .95); }
+html body.chatTyping #chat #chatPanel header { flex-wrap: nowrap; }
+html body.chatTyping #chat #chatPanel input, html body.chatTyping #chat #chatPanel form button { min-height: 36px; }
 body.chatTyping #touch { visibility: hidden; }
 @media (max-height: 480px) {
   .chat { top: var(--s1); } .chatPanel { padding: var(--s1); }

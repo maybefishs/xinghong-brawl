@@ -470,7 +470,7 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-online li small{flex:none;padding:0 8px;border-radius:8px;background:#ffe2a0;line-height:20px}
 .pt-online li:not(:has(small)){background:none;text-align:center}
 .pt-online li:not(:has(small)):before{display:none}
-.pt-talk-box form{display:flex;gap:8px}
+.pt-talk-box form{display:flex;flex:none;gap:8px;margin-top:auto}
 .pt-talk-box [hidden]{display:none}
 .pt-knobs{overflow:auto;padding:0 8px}
 .pt-knobs .pt-vol{min-height:40px}
@@ -478,6 +478,12 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-talk-box ol{flex:1;min-height:0;margin:0;padding:0 4px;overflow:auto;overscroll-behavior:contain;list-style:none}
 .pt-talk-box li{font-size:16px;line-height:24px;font-weight:500;overflow-wrap:anywhere}
 .pt-talk-box li b{font-weight:800}
+.pt-chat-at,.pt-talk-box .chatAt{margin-left:6px;font-size:12px;opacity:.68;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 手機打字中：對話留在上方、輸入框浮動緊貼鍵盤上緣（visualViewport） */
+.pt-talk-box.typing{position:fixed;z-index:40;left:max(8px,var(--l));right:max(8px,var(--r));top:calc(var(--kbOff,0px) + max(4px,var(--t)));height:calc(var(--kbH,50dvh) - max(8px,var(--t)));max-width:none;padding:6px 8px;gap:4px}
+.pt-on .pt-talk-box.typing header button{min-height:34px;min-width:34px;padding:2px 6px}
+.pt-talk-box.typing form input{height:38px}
+.pt-on .pt-talk-box.typing form button{min-height:38px;padding:2px 12px}
 .pt-voice{position:absolute;z-index:2;left:24px;bottom:-4px;width:20px;height:20px;padding:4px;border-radius:50%;background:#0d7a43;box-shadow:0 0 0 1px #fff}
 .pt-voice img{display:block;width:100%;height:100%;object-fit:contain}
 .pt-voice.live{animation:pt-live .5s ease-in-out infinite alternate}
