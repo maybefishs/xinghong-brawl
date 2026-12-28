@@ -1255,12 +1255,12 @@ test('多人同時押注和出拳：收到最後一份才公開、平手只重�
   const code=section('const joint = st','const auto = ()')+section('H.ask = (i, m) =>','function popup(');
   function room(st){
     let now=0, timer, label='';
-    const log=[],off=new Set(), H={host:true,online:true,drives:i=>off.has(i),put:id=>log.push(id)};
-    const env={X,s:st,H,at:0,ME:0,log,busy:false,lazy:{},TIME:40000,SLOW:8000,clock:0,sent:false,
+    const log=[],off=new Set(),lazy={}, H={host:true,online:true,drives:i=>off.has(i),put:id=>log.push(id)};
+    const env={X,s:st,H,at:0,ME:0,log,busy:false,lazy,TIME:40000,SLOW:8000,clock:0,sent:false,
       Date:{now:()=>now},setTimeout(fn,ms){timer={fn,due:now+ms}},clearTimeout(){timer=null},
-      pump(){},panel(){},arena(o){label=o.title},$:()=>({classList:{remove(){}}})};
+      pump(){},panel(){},arena(o){label=o.title},stopCourtClock(){},startCourtClock(){},courtTimer:0,$:()=>({classList:{remove(){}}})};
     require('node:vm').runInNewContext(code,env);
-    return {log,H,off,send:(i,id,n=0)=>H.ask(i,{id,n}),collect:env.collect,late(){now=timer.due;timer.fn();return label}};
+    return {log,H,off,lazy,send:(i,id,n=0)=>H.ask(i,{id,n}),collect:env.collect,late(){now=timer.due;timer.fn();return label},due:()=>timer?.due-now};
   }
   let s=base();s.lots[3]={owner:1,lv:1,wrap:null};s=X.act(step(s,3),'duel');
   const r=room(s);r.collect();r.send(1,'rps:2');r.send(1,'rps:0');r.send(0,'rps:2');r.send(3,'bet:1');
@@ -1273,6 +1273,11 @@ test('多人同時押注和出拳：收到最後一份才公開、平手只重�
   assert.equal(last.log.length,2);assert.equal(last.log[1],X.cpu(X.act(more,'rps:0')));
   const timeout=room(s);timeout.collect();assert.match(timeout.late(),/電腦代打/);assert.equal(timeout.log.length,0);
   timeout.late();assert.equal(timeout.log.length,4);assert.doesNotThrow(()=>timeout.log.reduce(X.act,s));
+  // 法院 5 秒極速猜拳逾時：5000ms 代打、不標記 AFK（lazy[0]）、兩方逾時後可正常結算
+  const cs=X.act(visit('court'),'court:jail:1:indecent');
+  const court=room(cs);court.collect();assert.equal(court.due(),X.COURT_RPS_MS);
+  assert.match(court.late(),/電腦代打/);assert(!court.lazy[0]);assert.equal(court.log.length,0);
+  court.late();assert.equal(court.log.length,2);assert.doesNotThrow(()=>court.log.reduce(X.act,cs));
 });
 
 test('黑市交換卡只換指定兩人的現金或整批房產，擋牌與重播一致',()=>{

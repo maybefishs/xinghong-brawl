@@ -32,7 +32,7 @@
   };
   // 本機直接開這一頁：自己跟三台電腦玩，測試用。?c=niu,kai,ami,wen 指定角色、?seed=1 固定亂數，重新整理接著玩
   function solo() {
-    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228e', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1228f', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
     const game = old || { chars: (q.get('c') || 'ami,geng,wen,niu').split(','), seed: +(q.get('seed') || Math.random() * 4294967296) >>> 0, log: [] };
     return { game, me: 0, seats: game.seats || game.chars.map(() => ({})), host: true, drives: i => i !== 0, put(id) { game.log.push(id); sessionStorage.setItem(KEY, JSON.stringify(game)); }, done() { sessionStorage.removeItem(KEY); location.reload(); } };
   }
@@ -2039,7 +2039,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         const late = pending.filter(i => due(i) <= Date.now());
         for (const i of late) { box.ids.set(i, null); if (!isCourt) lazy[i] = true; }
         if (late.includes(ME)) {
-          sent = true; panel(); stopCourtClock(); $('.pt-clock').classList.remove('on');
+          sent = true; panel(); if (isCourt) stopCourtClock(); $('.pt-clock').classList.remove('on');
           arena({ a: s.duel.a, b: s.duel.b, ...(isCourt && { court: s.duel.court }), title: '時間到，這次由電腦代打' });
         }
         if (!isCourt) for (const i of late) { lazy[i] = true; H.nap?.(i, true); }
