@@ -1654,5 +1654,33 @@ test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤�
   assert.match(worldJs,/accelerationIncludingGravity/);
   assert.match(worldJs,/rotationRate/);
   assert.match(worldJs,/deviceorientationabsolute/);
+  assert.match(worldJs,/GravitySensor/);
+  assert.match(worldJs,/Accelerometer/);
+  assert.match(worldJs,/Gyroscope/);
+  assert.match(worldJs,/referenceFrame:\s*'screen'/);
+  assert.match(worldJs,/Math\.hypot\(ax,\s*ay,\s*az\)\s*>\s*2\.5/);
+  assert.match(worldJs,/Q\._sensorDiag/);
   assert.match(worldJs,/piv\.rotation\.set/);
+  // 驗證四方向加速度重力投影 (gR, gUp) 座標轉換：任一角度正拿皆 gUp=+9.8、向右傾皆 gR=+9.8、倒拿皆 gUp=-9.8
+  const mapSrc = worldJs.match(/const mapMotionG = (\([^}]+\});/)?.[1];
+  assert(mapSrc, '找不到 mapMotionG');
+  const mapG = require('node:vm').runInNewContext(mapSrc.replace('sgn = gSign', 'sgn = 1'));
+  const norm = ([a, b]) => [a || 0, b || 0];
+  // 0° 豎屏正拿 (0, 9.8)、右傾 (-9.8, 0)、倒拿 (0, -9.8)
+  assert.deepEqual(norm(mapG(0, 9.8, 0, 1)), [0, 9.8]);
+  assert.deepEqual(norm(mapG(-9.8, 0, 0, 1)), [9.8, 0]);
+  assert.deepEqual(norm(mapG(0, -9.8, 0, 1)), [0, -9.8]);
+  // 90° 橫屏（左聽筒）正拿 (+9.8, 0)、右傾 (0, +9.8)、倒拿 (-9.8, 0)
+  assert.deepEqual(norm(mapG(9.8, 0, 90, 1)), [0, 9.8]);
+  assert.deepEqual(norm(mapG(0, 9.8, 90, 1)), [9.8, 0]);
+  assert.deepEqual(norm(mapG(-9.8, 0, 90, 1)), [0, -9.8]);
+  // 270° 橫屏（右聽筒）正拿 (-9.8, 0)、右傾 (0, -9.8)、倒拿 (+9.8, 0)
+  assert.deepEqual(norm(mapG(-9.8, 0, 270, 1)), [0, 9.8]);
+  assert.deepEqual(norm(mapG(0, -9.8, 270, 1)), [9.8, 0]);
+  assert.deepEqual(norm(mapG(9.8, 0, 270, 1)), [0, -9.8]);
+  // 180° 倒豎屏正拿 (0, -9.8)、右傾 (+9.8, 0)
+  assert.deepEqual(norm(mapG(0, -9.8, 180, 1)), [0, 9.8]);
+  assert.deepEqual(norm(mapG(9.8, 0, 180, 1)), [9.8, 0]);
+  // iOS（sgn = -1）90° 橫屏正拿 raw=(-9.8, 0) → gUp=+9.8
+  assert.deepEqual(norm(mapG(-9.8, 0, 90, -1)), [0, 9.8]);
 });
