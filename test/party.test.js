@@ -1651,4 +1651,8 @@ test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤�
   assert.match(worldJs,/tumble/);
   assert.match(worldJs,/免費幫你包膜！/);
   assert.match(worldJs,/別吵我在打醬油～/);
+  assert.match(worldJs,/accelerationIncludingGravity/);
+  assert.match(worldJs,/rotationRate/);
+  assert.match(worldJs,/deviceorientationabsolute/);
+  assert.match(worldJs,/piv\.rotation\.set/);
 });

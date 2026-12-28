@@ -1275,19 +1275,27 @@ window.Q = window.Q || {};
     ami: '別吵我在打醬油～', xian: '來碗手工豆花！', wen: '活動王登場！', qi: '記得開美顏拍我！',
   };
   const tiltG = { x: 0, z: 0 }, menuBox = { left: 320, right: 800, k: 1 };
-  let prevAng = screen.orientation?.angle ?? window.orientation ?? 0, shakeCd = 0, permAsked = false, lastAcc = null;
+  const IOS_DEV = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const gSign = IOS_DEV ? -1 : 1;
+  let prevAng = screen.orientation?.angle ?? window.orientation ?? 0, shakeCd = 0, rrCd = 0, permAsked = false, lastAcc = null, hasMotionG = false;
   const menuVis = () => { const el = document.getElementById('title'); return el && !el.hidden && menuActors.length > 0; };
-  const applyTiltDeg = (gx, gz = 0) => {
-    const dz = (v, lim) => Math.abs(v) > 16 ? Math.max(-lim, Math.min(lim, Math.sign(v) * (Math.abs(v) - 16) / 30)) : 0;
-    tiltG.x = dz(gx || 0, 1.8); tiltG.z = dz(gz || 0, 0.8);
+  const applyTiltDeg = (gx) => {
+    const v = gx || 0;
+    tiltG.x = Math.abs(v) > 12 ? Math.max(-1.8, Math.min(1.8, Math.sign(v) * (Math.abs(v) - 12) / 26)) : 0;
+    tiltG.z = 0;
   };
-  Q._menuTilt = (deg, z = 0) => applyTiltDeg(deg, z);
+  const applyMotionG = (ag, ang) => {
+    const gR = ang === 90 ? gSign * (ag.y || 0) : (ang === 270 || ang === -90) ? gSign * -(ag.y || 0) : ang === 180 ? gSign * (ag.x || 0) : gSign * -(ag.x || 0);
+    tiltG.x = Math.abs(gR) > 1.8 ? Math.max(-1.8, Math.min(1.8, Math.sign(gR) * (Math.abs(gR) - 1.8) / 4.5)) : 0;
+    tiltG.z = 0;
+  };
+  Q._menuTilt = (deg) => applyTiltDeg(deg);
   const flingAll = (dir, lines, jump = false) => {
-    if (CALM || !menuVis()) return;
+    if (!menuVis()) return;
     for (const a of menuActors) {
       a.st = 'tumble'; a.who = -1; a.tm = rr(0.9, 1.4);
       a.vx = jump ? rr(-2.2, 2.2) : dir * rr(5.2, 8.0);
-      a.vz = jump ? rr(-1.0, 1.0) : rr(-0.8, 0.8);
+      a.vz = jump ? rr(-0.8, 0.8) : rr(-0.6, 0.6);
       a.vy = jump ? rr(3.6, 5.2) : rr(2.0, 3.6);
       a.vrot = -(a.vx >= 0 ? 1 : -1) * rr(7, 12);
       if (Math.random() < 0.72) setSay(a, pick(lines), '#ff5252', 1.35);
@@ -1297,17 +1305,25 @@ window.Q = window.Q || {};
     const ang = screen.orientation?.angle ?? window.orientation ?? 0;
     const da = ((ang - prevAng + 540) % 360) - 180;
     prevAng = ang;
-    if (da) flingAll(da > 0 ? 1 : -1, QUIPS.flip);
+    if (da && rrCd <= 0) { rrCd = 0.9; flingAll(da > 0 ? 1 : -1, QUIPS.flip); }
   };
   const onTilt = (e) => {
-    if (CALM || !menuVis() || e.gamma == null || e.beta == null) { tiltG.x = tiltG.z = 0; return; }
+    if (hasMotionG) return;
+    if (!menuVis() || e.gamma == null || e.beta == null) { tiltG.x = tiltG.z = 0; return; }
     const ang = screen.orientation?.angle ?? window.orientation ?? 0;
     const gx = ang === 90 ? e.beta : (ang === 270 || ang === -90) ? -e.beta : ang === 180 ? -e.gamma : e.gamma;
-    applyTiltDeg(gx, 0);
+    applyTiltDeg(gx);
   };
   const onMotion = (e) => {
-    if (CALM || !menuVis() || shakeCd > 0) { if (!menuVis()) lastAcc = null; return; }
-    const la = e.acceleration, ag = e.accelerationIncludingGravity;
+    if (!menuVis()) { lastAcc = null; tiltG.x = tiltG.z = 0; return; }
+    const ang = screen.orientation?.angle ?? window.orientation ?? 0;
+    const la = e.acceleration, ag = e.accelerationIncludingGravity, rrA = e.rotationRate?.alpha || 0;
+    if (ag && (ag.x != null || ag.y != null)) {
+      hasMotionG = true;
+      applyMotionG(ag, ang);
+    }
+    if (rrCd <= 0 && Math.abs(rrA) > 130) { rrCd = 0.9; flingAll(rrA > 0 ? 1 : -1, QUIPS.flip); return; }
+    if (shakeCd > 0) return;
     let hit = false;
     if (la && la.x != null) hit = Math.hypot(la.x, la.y || 0, la.z || 0) > 16;
     else if (ag && ag.x != null) {
@@ -1333,7 +1349,7 @@ window.Q = window.Q || {};
     lifeK = 1;
     glow(new T.Vector3(a.x, (a.y + 0.65) * menuBox.k, a.z + 0.25), 10, CH_COL[a.c] || '#ffd54f', 4, 0.55, 0.28, 3, starTex);
     if (kind === 'spin') {
-      a.st = 'spin'; a.tm = 0.85; a.vy = 4.1; a.vx = 0; a.vz = 0; a.rot = 0; a.vrot = a.face * 10.5;
+      a.st = 'spin'; a.tm = 0.35; a.vy = 4.6; a.vx = 0; a.vz = 0; a.rot = 0; a.vrot = a.face * (2 * PI / 0.68);
       setSay(a, SIGN_LINES[cid] || '耶！', CH_COL[a.c] || '#ffca28', 1.45);
     } else if (kind === 'scare') {
       a.st = 'scare'; a.tm = 0.9; a.vy = 4.6; a.vx = rr(-0.8, 0.8); a.vz = 0; a.rot = 0; a.vrot = 0;
@@ -1356,7 +1372,7 @@ window.Q = window.Q || {};
         a.pair = ['是你戳我吧！💢', '才不是我！']; o.pair = ['才不是我！', '是你戳我吧！💢']; a.pIdx = 0; o.pIdx = 1;
         a.rot = o.rot = 0; a.vrot = o.vrot = 0;
         setSay(a, '是你戳我吧！💢', '#ff5252', 1.15); o.sayT = 0;
-      } else { a.st = 'spin'; a.tm = 0.85; a.vx = 0; a.vz = 0; a.rot = 0; a.vy = 4.1; a.vrot = a.face * 10.5; setSay(a, SIGN_LINES[cid] || '耶！', '#ffca28', 1.35); }
+      } else { a.st = 'spin'; a.tm = 0.35; a.vx = 0; a.vz = 0; a.rot = 0; a.vy = 4.6; a.vrot = a.face * (2 * PI / 0.68); setSay(a, SIGN_LINES[cid] || '耶！', '#ffca28', 1.35); }
     } else {
       a.st = 'rage'; a.tm = 1.5; a.vy = 3.2; a.vx = 0; a.vz = 0; a.rot = 0; a.vrot = 0;
       setSay(a, pick(QUIPS.rage), '#e53935', 1.5);
@@ -1376,13 +1392,17 @@ window.Q = window.Q || {};
   };
   screen.orientation?.addEventListener('change', onOri);
   addEventListener('orientationchange', onOri);
+  addEventListener('resize', onOri);
   addEventListener('deviceorientation', onTilt);
+  addEventListener('deviceorientationabsolute', onTilt);
   addEventListener('devicemotion', onMotion);
   addEventListener('pointerdown', onMenuTap);
   addEventListener('pagehide', () => {
     screen.orientation?.removeEventListener('change', onOri);
     removeEventListener('orientationchange', onOri);
+    removeEventListener('resize', onOri);
     removeEventListener('deviceorientation', onTilt);
+    removeEventListener('deviceorientationabsolute', onTilt);
     removeEventListener('devicemotion', onMotion);
     removeEventListener('pointerdown', onMenuTap);
   });
@@ -1419,7 +1439,8 @@ window.Q = window.Q || {};
     if (st.s < 0) return rigFor('menu' + c, c);
     let r = rigs.get(key);
     if (!r) {
-      const root = new T.Group(), body = new T.Group(); root.add(body);
+      const root = new T.Group(), body = new T.Group(), midY = CH * 0.42, piv = new T.Group();
+      piv.position.set(0, midY, 0); body.add(piv); root.add(body);
       const mpp = CH * 0.84 / 220;
       const poses = {
         stand: dollCell(0, 0, mpp, st.tex), joy: dollCell(1, 0, mpp, st.tex), cry: dollCell(2, 0, mpp, st.tex),
@@ -1427,13 +1448,13 @@ window.Q = window.Q || {};
         wb0: dollCell(0, 2, mpp, st.tex), wb1: dollCell(1, 2, mpp, st.tex), wb2: dollCell(2, 2, mpp, st.tex),
       };
       poses.idle = poses.stand;
-      body.add(...Object.values(poses));
+      for (const m of new Set(Object.values(poses))) { m.position.y = -midY; piv.add(m); }
       const blob = new T.Mesh(new T.PlaneGeometry(0.75, 0.3), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
       blob.rotation.x = -PI / 2; root.add(blob);
       const bub = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
       bub.position.set(0, CH * 0.98, 0.12); bub.scale.set(1.18, 0.44, 1); bub.renderOrder = 30; bub.visible = false;
       body.add(bub);
-      r = { root, body, pic: poses.stand, poses, blob, bub, fx: {}, c, doll: true };
+      r = { root, body, piv, pic: poses.stand, poses, blob, bub, fx: {}, c, doll: true };
       rigs.set(key, r); scene.add(root);
     }
     r.used = true; return r;
@@ -1454,9 +1475,9 @@ window.Q = window.Q || {};
   }
   function stepMenuActors(dt, L, left, right) {
     if (!menuActors.length) initMenuActors(L, left, right);
-    shakeCd = Math.max(0, shakeCd - dt);
-    const Z0 = 0.05, Z1 = 1.65, safe = (a) => [screenX(left, a.z), screenX(right, a.z)];
-    const tilting = !CALM && (Math.abs(tiltG.x) > 0.05 || Math.abs(tiltG.z) > 0.05);
+    shakeCd = Math.max(0, shakeCd - dt); rrCd = Math.max(0, rrCd - dt);
+    const Z0 = 0.15, Z1 = 1.42, safe = (a) => [screenX(left, a.z), screenX(right, a.z)];
+    const tilting = Math.abs(tiltG.x) > 0.05;
     if (!CALM && !tilting) {
       argueCd -= dt;
       if (argueCd <= 0) {
@@ -1485,18 +1506,25 @@ window.Q = window.Q || {};
       }
       if (a.st === 'tumble') {
         if (tilting) {
-          a.vx += tiltG.x * 11 * dt; a.vz += tiltG.z * 3.5 * dt;
+          a.vx += tiltG.x * 13 * dt;
           a.vx = Math.max(-7.5, Math.min(7.5, a.vx));
-          a.vrot = -(a.vx >= 0 ? 1 : -1) * Math.min(11, Math.max(3, Math.abs(a.vx) * 2.2));
           if (a.sayT <= 0 && Math.random() < dt * 0.8) setSay(a, pick(QUIPS.tilt), '#ff7043', 1.1);
         } else {
-          a.vx *= Math.pow(0.28, dt); a.vz *= Math.pow(0.28, dt); a.vrot *= Math.pow(0.35, dt);
+          a.vx *= Math.pow(0.26, dt); a.vz *= Math.pow(0.26, dt);
         }
-        a.rot += a.vrot * dt;
-        if (!tilting && a.tm <= 0 && Math.abs(a.vx) < 0.45 && a.y <= 0) { a.st = 'idle'; a.rot = 0; a.vrot = 0; a.vx = a.vz = 0; a.tm = rr(0.9, 1.8); }
+        if (Math.abs(a.vx) > 0.55 || a.y > 0.06) {
+          a.vrot = -a.vx * 2.1; a.rot += a.vrot * dt;
+        } else if (!tilting) {
+          a.rot = ((a.rot + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
+          a.rot *= Math.pow(0.008, dt); a.vrot = 0;
+        } else { a.rot += a.vrot * dt * 0.5; }
+        if (!tilting && a.tm <= 0 && Math.abs(a.vx) <= 0.55 && Math.abs(a.rot) < 0.08 && a.y <= 0) {
+          a.st = 'idle'; a.rot = 0; a.vrot = 0; a.vx = a.vz = 0; a.tm = rr(0.9, 1.8);
+        }
       } else if (a.st === 'spin') {
-        a.rot += a.vrot * dt;
-        if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.rot = 0; a.vrot = 0; a.tm = rr(0.8, 1.6); }
+        if (a.y > 0.06) { a.rot += a.vrot * dt; a.tm = 0.35; }
+        else if (a.vy > 0) { a.tm = 0.35; }
+        else { if (a.vrot) { a.rot = 0; a.vrot = 0; a.sq = 1; } if (a.tm <= 0) { a.st = 'idle'; a.tm = rr(0.8, 1.6); } }
       } else if (a.st === 'scare') {
         a.vx *= Math.pow(0.4, dt);
         if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.vx = 0; a.tm = rr(0.8, 1.6); }
@@ -1624,11 +1652,12 @@ window.Q = window.Q || {};
         r.pic.renderOrder = ord;
         const spin = a.st === 'tumble' || a.st === 'spin';
         const bounce = !spin && mv ? Math.abs(S(a.step * PI * 0.5)) * (fast ? 0.09 : 0.04) : 0;
-        const lift = a.st === 'tumble' ? 0.25 * Math.abs(S(a.rot)) : 0;
         const lean = a.st === 'rage' || (a.st === 'argue' && !mv) ? S(t * (a.st === 'rage' ? 28 : 20) + i) * (a.st === 'rage' ? 0.11 : 0.07) : fast ? -0.12 : 0;
         const sy = (1 + S((t + c) * 3) * 0.015) * (1 - a.sq * 0.14), sx = 1 / sy * (1 + a.sq * 0.1);
+        const lift = a.st === 'tumble' ? 0.08 * Math.abs(S(a.rot * 2)) : 0;
         r.body.position.set(0, a.y + bounce + lift, 0.1);
-        r.body.rotation.set(0, 0, spin ? a.rot : a.face * lean);
+        r.body.rotation.set(0, 0, 0);
+        r.piv.rotation.set(0, 0, spin ? a.rot : a.face * lean);
         r.pic.scale.set(a.face * sx, sy, 1);
         if (a.sayT > 0 && a.say) {
           const mt = bubTex(a.say, a.sayC);
