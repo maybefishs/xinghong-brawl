@@ -240,7 +240,7 @@ test('大富翁：畫面照著 events 演，結果跟真正的狀態一樣',()=>
       const v=structuredClone(s), list=X.options(s), id=g%2?list[(g*31+steps*17)%list.length]:X.cpu(s);
       s=X.act(s,id);
       for(const e of s.events)X.replay(v,e);
-      const pic=z=>({p:z.players.map(q=>[q.cash,q.pos,q.rage,[...q.allies].sort(),q.god?.k??null,q.god?.big??null,q.slow,q.bomb,q.seal,q.stay,q.ride,q.boost,q.flip,q.dream,q.pal,q.dress?.k??null,q.god?.f??null,q.god?.n??null,q.god?.k==='poor'?q.god.left:null,q.alias,q.hair?.k??null,q.poop,q.ink,q.bloom,q.free,[...q.cards].sort()]),l:z.lots.map(l=>[l.owner,l.lv,l.wrap?.by??null,l.mart??null,l.shut??null,l.wet??null]),gods:z.gods,folk:z.folk,roam:[...z.roam].sort((a,b)=>a.c<b.c?-1:1),drops:z.drops,gifts:z.gifts,hot:z.hot,hunt:z.hunt});
+      const pic=z=>({p:z.players.map(q=>[q.cash,q.pos,q.rage,[...q.allies].sort(),q.god?.k??null,q.god?.big??null,q.slow,q.bomb,q.seal,q.stay,q.ride,q.boost,q.flip,q.dream,q.pal,q.dress?.k??null,q.god?.f??null,q.god?.n??null,q.god?.k==='poor'?q.god.left:null,q.alias,q.hair?.k??null,q.poop,q.ink,q.bloom,q.free,q.medals,[...q.cards].sort()]),l:z.lots.map(l=>[l.owner,l.lv,l.wrap?.by??null,l.mart??null,l.shut??null,l.wet??null]),gods:z.gods,folk:z.folk,roam:[...z.roam].sort((a,b)=>a.c<b.c?-1:1),drops:z.drops,gifts:z.gifts,hot:z.hot,hunt:z.hunt});
       assert.deepEqual(pic(v),pic(s),'第 '+steps+' 步「'+id+'」：'+s.events.map(e=>e.k).join(' '));
     }
   }
@@ -1366,4 +1366,74 @@ test('買房及兩次加蓋都能顯示按鈕，預覽餘額與小昕退款結�
     assert(info.text.includes('$'+built.players[0].cash+' 現金'));
     assert.equal(X.act(s,'skip').lots[t].lv,lv);
   }
+});
+
+test('稱號：路過不算，遭送醫各院獨立，自己放的地雷連帶炸到本人不計',()=>{
+  let s=base();s.players[0].pos=9;s.players[1].pos=10;s.drops[10]={k:'mine',by:1};
+  s=ask(s,12);
+  assert.equal(s.players[0].medals.hospital,1);
+  assert.equal(s.players[1].medals,undefined);
+  assert(s.events.some(e=>e.k==='detain'&&e.i===1));
+  for(const id of ['hospital','clinic']){
+    const t=at(id);
+    s=base();s.players[0].pos=M.prev(t);s=ask(s,t);
+    assert.equal(s.players[0].medals,undefined);
+    s=play('card:missile:1',r=>{r.players[1].pos=t;r.players[0].pos=M.prev(t);});
+    assert.equal(s.players[1].medals[id],1);assert.equal(s.players[0].medals,undefined);
+  }
+  s=play('card:frame:1',r=>{r.players[1].cards=['pardon'];});
+  assert.equal(s.players[1].medals,undefined);
+});
+test('稱號：彰基避免大小衰神與死神、急救三輪冷卻不保房產、整人卡機率',()=>{
+  for(const k of ['jinx','death'])for(const big of [false,true]){
+    const s=base();s.players[0].pos=9;s.players[0].medals={hospital:k==='death'?3:2};s.gods=[{k,t:12,big}];
+    const z=ask(s,12);assert(!z.players[0].god);assert(z.events.some(e=>e.k==='badge'&&e.how===k));
+  }
+  for(const round of [1,2,3,4]){
+    const t=at('hemei'),s=play('card:missile:1',r=>{r.round=round;r.players[1].pos=t;r.players[1].medals={hospital:3,ready:round===1?0:4};own([t,1,2])(r);});
+    assert.equal(s.lots[t].lv,1);
+    assert.equal(!!s.players[1].stay,round===2||round===3);
+    assert.equal(s.players[1].medals.ready,round===4?7:4);
+  }
+  let blocks=0;
+  for(let rng=1;rng<=256;rng++){
+    const s=play('card:frame:1',r=>{r.rng=rng;r.players[1].medals={hospital:3};});
+    if(!s.players[1].stay)blocks++;
+  }
+  assert(blocks>96&&blocks<160,'整人卡應約一半失效 '+blocks);
+});
+test('稱號：員基助跑三回合、路障穿越、車子彈回，傳送不開店',()=>{
+  let s=base();s.players[0].pos=9;
+  const a=s.players[1];a.pos=at('clinic');a.medals={hospital:1,clinic:3};a.stay={k:'hospital',left:1};a.ride=null;
+  s=step(s,11);assert.equal(s.ask.k,'outfit');
+  assert.equal(s.players[1].medals.run,3);assert.equal(s.players[1].cash,a.cash+100);
+  s=X.act(s,'outfit:pink');assert.equal(s.ask.k,'imprint');
+  s=X.act(s,'imprint:~02aaBB.62Xx88~♥');assert.equal(s.ask.k,'portal');
+  s=X.act(s,'portal:'+at('hospital'));assert.equal(s.players[1].pos,at('hospital'));assert.equal(s.turn,2);
+  assert(!s.events.some(e=>e.k==='deal'));
+  s=base();s.players[0].pos=9;s.players[1].medals={clinic:1,run:3};
+  s=step(s,11);assert(s.assist);assert.equal(s.players[1].medals.run,2);
+  s.players[1].pos=9;s.players[1].allies=['wen'];s.drops[10]={k:'cone',by:2};
+  s=X.act(s,'roll');assert.equal(s.ask.n,s.dice.reduce((n,k)=>n+k,1));
+  s=X.act(s,'step:0');assert(s.events.some(e=>e.k==='badge'&&e.how==='cone'));assert(s.drops[10]);
+  for(const ride of ['scooter','car','dozer']){
+    s=base();s.players[0].pos=9;s.players[0].ride=ride==='dozer'?null:ride;s.crush=ride==='dozer';
+    s.players[1].pos=11;s.players[1].medals={clinic:2};s=ask(s,12);
+    assert.equal(s.players[0].pos,10);assert.equal(s.players[1].stay,null);assert(s.events.some(e=>e.how==='armor'));
+  }
+});
+test('稱號：坐牢或保釋同樣可印花，動作驗證限制畫筆、標籤、長度，路人退開',()=>{
+  for(const leave of ['bail','sit']){
+    let s=base(),p=s.players[0];p.medals={jail:3,last:'jail'};p.stay={k:'jail',left:1};p.pos=at('jail');s.ask={i:0,k:'jail',fee:500,left:1};
+    s=X.act(s,leave);assert.equal(s.ask.k,'outfit');s=X.act(s,'outfit:cat');
+    for(const id of ['imprint:~72aa~','imprint:~02a~','imprint:~~<b>','imprint:~~12345','imprint:~02'+'x'.repeat(800)+'~','imprint:~02aa.~','roll'])assert(!X.can(s,id),id);
+    for(const id of X.options(s))assert(X.can(s,id));
+    const next=X.act(s,'imprint:~02abAc~讚');
+    assert.equal(next.players[0].medals.jailPrint,'~02abAc~讚');assert.equal(next.turn,leave==='bail'?0:1);
+  }
+  for(const [idx,k] of ['dog','punk','cop'].entries()){
+    let s=base();s.players[0].pos=9;s.players[0].medals={jail:idx+1};s.folk=[{k,t:12}];s=ask(s,12);
+    assert.equal(s.players[0].ride,'scooter');assert(!s.players[0].stay);assert(s.events.some(e=>e.k==='badge'&&e.how===k));
+  }
+  for(const c of ALL)assert.equal(X.honor({c},'jail',3).n,['ami','kai','geng'].includes(c)?'阿尼基':'阿涅基');
 });
