@@ -246,9 +246,9 @@ test('大富翁：畫面照著 events 演，結果跟真正的狀態一樣',()=>
   }
 });
 
-test('大富翁地圖：56 格、26 鄉鎮、18 棟特殊建築，走法跟距離對得上',()=>{
+test('大富翁地圖：56 格、26 鄉鎮、19 棟特殊建築，走法跟距離對得上',()=>{
   const count=k=>M.tiles.filter(t=>t.kind===k).length, N=M.tiles.length;
-  assert.deepEqual([N,count('lot'),count('spot'),count('chance'),count('fate'),count('card'),count('start')],[56,26,18,4,3,4,1]);
+  assert.deepEqual([N,count('lot'),count('spot'),count('chance'),count('fate'),count('card'),count('start')],[56,26,19,4,2,4,1]);
   assert.equal(M.at.length,N);assert.equal(new Set(M.at.map(String)).size,N,'格位重疊');
   assert.deepEqual(M.tiles.filter(t=>t.kind==='spot').map(t=>t.id).concat('shop').sort(),Object.keys(X.SPOTS).sort(),'黑市沒有店面，是在路上走的商人');
   assert.deepEqual([M.side(at('cards')),M.side(at('tools'))],[0,1],'卡片店在北圈、道具店在南圈');assert.equal(M.side(at('garage')),null,'載具店在中央大街，每圈都會經過');
@@ -319,7 +319,7 @@ test('大富翁：精誠夜市，套圈圈丟到哪裡就拿什麼，撈金魚�
 const visit=(id,set)=>{const s=base();s.players[0].pos=M.prev(at(id));set?.(s);return step(s,at(id));};
 test('大富翁：特殊建築有老闆接待，每個選項各自的效果',()=>{
   const cash=s=>s.players.map(p=>p.cash), can=s=>X.options(s);
-  for(const [id,x] of Object.entries(X.SPOTS)){assert(x.host&&x.q&&x.d,id);if(!X.stock.length||!['cards','tools'].includes(id))assert(x.picks.length>0,id);}
+  for(const [id,x] of Object.entries(X.SPOTS)){assert(x.host&&x.q&&x.d,id);if(!X.stock.length||!['cards','tools','court'].includes(id))assert(x.picks.length>0,id);}
   let s=visit('sugar',s=>s.players.forEach(p=>{p.rage=2;}));assert.deepEqual([s.ask.k,s.ask.id,can(s)],['spot','sugar',['leave','buy:ice','buy:chili']]);
   assert.deepEqual(X.act(s,'buy:ice').players.map(p=>p.rage),[2,0,0,0]);
   assert.deepEqual(X.act(s,'buy:chili').players.map(p=>[p.rage,p.cash]),[[3,1700],[2,2000],[2,2000],[2,2000]]);
@@ -417,7 +417,7 @@ test('大富翁：走的步數跟骰子點數一樣；搭檔雯雯擲完才問�
 });
 test('大富翁地圖：每棟建築有自己的位置，不會蓋在路上，也不會互相疊住',()=>{
   const road=new Set(M.at.map(String)), spots=M.tiles.map((x,t)=>x.art?M.plot[t]:null).filter(Boolean);
-  assert.equal(spots.length,45);
+  assert.equal(spots.length,46);
   spots.forEach((p,i)=>{
     assert.ok(!road.has(String(p)),'蓋在路上：'+p);
     spots.slice(i+1).forEach(q=>assert.ok(Math.max(Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))>=.7,'疊在一起：'+p+' '+q));
@@ -1468,4 +1468,113 @@ test('稱號：坐牢或保釋同樣可印花，動作驗證限制畫筆、標�
     assert.equal(s.players[0].ride,'scooter');assert(!s.players[0].stay);assert(s.events.some(e=>e.k==='badge'&&e.how===k));
   }
   for(const c of ALL)assert.equal(X.honor({c},'jail',3).n,['ami','kai','geng'].includes(c)?'阿尼基':'阿涅基');
+});
+test('法院：位置、圖集清單、無罪出席費與全員在押退路',()=>{
+  assert.equal(M.tiles[8].id,'court');
+  assert.deepEqual(M.at[8],[10,7]);
+  assert(!M.land.some(([n,p])=>n==='grape'&&p[0]===11.2&&p[1]===6.8),'葡萄田已挪開避免重疊');
+  const arts=X.art(['ami','niu']).rest;
+  for(const k of ['court','room-court','judge-ami','judge-niu'])assert(arts.includes(k),k);
+  let s=visit('court');
+  assert.equal(s.ask.k,'court');
+  const before=s.players[0].cash;
+  const acq=X.act(s,'court:acquit:1');
+  assert.equal(acq.players[0].cash,before+X.COURT_FUN);
+  assert.equal(acq.events.find(e=>e.k==='verdict')?.outcome,'acquit');
+  assert.equal(acq.players[1].medals,undefined);
+  // 全員在押或住院時只剩純過法官癮
+  let locked=visit('court',r=>{for(const q of r.players.slice(1))q.stay={k:'jail',left:1};});
+  assert.deepEqual(X.options(locked),['court:acquit']);
+  locked=X.act(locked,'court:acquit');
+  assert.equal(locked.players[0].cash,before+X.COURT_FUN);
+});
+test('法院：三種監獄罪名、三種醫院病名、租金減半歸零與出院恢復、免罪與媽祖攔截',()=>{
+  const runCourt=(action,aHand,bHand,setup)=>{
+    let s=visit('court',setup);
+    s=X.act(s,action);
+    assert.equal(s.ask.k,'rps');
+    s=X.act(s,'rps:'+aHand);
+    s=X.act(s,'rps:'+bHand);
+    return s;
+  };
+  // 審判長出布(1)勝被告石頭(0)
+  for(const ch of ['indecent','order','fraud']){
+    const s=runCourt('court:jail:1:'+ch,1,0,r=>{r.players[1].cards=['wreck','tax'];r.players[1].cash=2000;});
+    assert.equal(s.events.find(e=>e.k==='verdict')?.outcome,'guilty');
+    assert.equal(s.players[1].pos,at('jail'));
+    assert.equal(s.players[1].stay.k,'jail');
+    assert.equal(s.players[1].medals.jail,1);
+    if(ch==='indecent'){assert.equal(s.players[1].cash,2000);assert.equal(s.players[1].cards.length,2);}
+    if(ch==='order'){assert.equal(s.players[1].cash,2000);assert.equal(s.players[1].cards.length,1);}
+    if(ch==='fraud'){assert.equal(s.players[1].cash,2000-X.COURT_FINE);assert.equal(s.players[1].cards.length,2);}
+  }
+  // 免罪卡攔截法院坐牢，不累計次數
+  const pardoned=runCourt('court:jail:1:fraud',1,0,r=>{r.players[1].cards=['pardon'];});
+  assert.equal(pardoned.players[1].stay,null);
+  assert.equal(pardoned.players[1].medals,undefined);
+  assert.equal(pardoned.events.find(e=>e.k==='verdict')?.outcome,'blocked');
+  // 醫院三病名 × 彰基／員基（使用被告非下一順位者 p=2，避免 finish() 立刻換到被告回合將 SICK=1 結算出院）
+  const lotT=at('lukang');
+  for(const dest of ['hospital','clinic'])for(const [ch,mod] of [['dizzy',1],['nervous',.5],['mental',0]]){
+    const s=runCourt('court:'+dest+':2:'+ch,1,0,r=>{r.lots[lotT]={owner:2,lv:2,wrap:null};r.players[2].medals={hospital:3,ready:0};});
+    assert.equal(s.players[2].pos,at(dest));
+    assert.equal(s.players[2].stay.k,'hospital');
+    assert.equal(s.players[2].medals.ready,0,'法院送醫不得消耗地獄歸來者急救冷卻');
+    const due=X.toll(s,s.players[3],lotT);
+    const fullFee=Math.round(X.rent(s,lotT)/10)*10;
+    if(mod===0)assert.equal(due,null);
+    else assert.equal(due.fee,Math.round(fullFee*mod/10)*10);
+    // 驗證 replay 獨立重放保留 stay.rent（不覆寫 v）
+    const start=visit('court',r=>{r.lots[lotT]={owner:2,lv:2,wrap:null};r.players[2].medals={hospital:3,ready:0};});
+    let real=start, v=structuredClone(start);
+    for(const actId of ['court:'+dest+':2:'+ch,'rps:1','rps:0']){
+      real=X.act(real,actId);
+      for(const e of real.events)X.replay(v,e);
+    }
+    assert.equal(v.players[2].stay.rent,mod===1?undefined:mod);
+    assert.equal(v.players[2].stay.left,real.players[2].stay.left);
+    // 出院後租金恢復正常
+    let out=structuredClone(s);out.turn=2;out.ask={i:2,k:'turn'};
+    out=X.act(out,'roll');
+    if(out.players[2].stay==null)assert.equal(X.toll(out,out.players[3],lotT).fee,fullFee);
+  }
+  // 媽祖攔截法院住院，不累計次數
+  const mazu=runCourt('court:hospital:2:mental',1,0,r=>{r.players[2].god={k:'mazu',big:false,left:3};});
+  assert.equal(mazu.players[2].stay,null);
+  assert.equal(mazu.players[2].medals,undefined);
+  assert.equal(mazu.events.find(e=>e.k==='verdict')?.outcome,'blocked');
+});
+test('法院：上訴成功分級賠償、平手重審限 1 次、第 2 次平手審判長勝、琪琪平手破冰與 CPU 逆向避坑',()=>{
+  for(const [dest,ch,fee] of [['jail','indecent',200],['jail','order',350],['hospital','nervous',350],['clinic','mental',500]]){
+    let s=visit('court');
+    s=X.act(s,'court:'+dest+':1:'+ch);
+    const a0=s.players[0].cash,b0=s.players[1].cash,r0=s.players[0].rage;
+    s=X.act(s,'rps:0');s=X.act(s,'rps:1'); // 被告出布贏石頭
+    assert.equal(s.events.find(e=>e.k==='verdict')?.outcome,'appeal');
+    assert.equal(s.players[0].cash,a0-fee);
+    assert.equal(s.players[1].cash,b0+fee);
+    assert.equal(s.players[1].stay,null);
+    assert.equal(s.players[0].rage,r0+1);
+  }
+  // 平手限重審 1 次，第 2 次平手算審判長勝
+  let s=visit('court');
+  s=X.act(s,'court:jail:1:indecent');
+  s=X.act(s,'rps:0');s=X.act(s,'rps:0');
+  assert.equal(s.events.find(e=>e.k==='rps')?.rehear,true);
+  assert.equal(s.duel.ties,1);
+  s=X.act(s,'rps:2');s=X.act(s,'rps:2');
+  assert.equal(s.events.find(e=>e.k==='rps')?.rehearFail,true);
+  assert.equal(s.events.find(e=>e.k==='verdict')?.outcome,'guilty');
+  assert.equal(s.players[1].stay.k,'jail');
+  // 琪琪單方持有時平手直接勝出
+  let q=visit('court',r=>{r.players[1].allies=['qi'];});
+  q=X.act(q,'court:jail:1:indecent');
+  q=X.act(q,'rps:0');q=X.act(q,'rps:0');
+  assert.equal(q.events.find(e=>e.k==='rps')?.charm,true);
+  assert.equal(q.events.find(e=>e.k==='verdict')?.outcome,'appeal');
+  // CPU 逆向心理戰：對手監獄 2 次時避開監獄，三棟都差 1 次升階時判無罪
+  const c1=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:2};});
+  for(let k=0;k<20;k++){const id=X.cpu({...c1,rng:k*7919+13});assert(!id.startsWith('court:jail:'),id);}
+  const c2=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:2,hospital:2,clinic:2};});
+  assert.equal(X.cpu(c2),'court:acquit:1');
 });

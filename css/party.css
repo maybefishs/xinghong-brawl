@@ -1230,3 +1230,50 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-on .pt-stamps button,.pt-on .pt-brush button{padding:4px;min-width:0;min-height:40px;font-size:16px}
 .pt-brush i{display:inline-block;width:12px;height:12px;border-radius:50%;outline:solid thin #734424}
 @media(prefers-reduced-motion:reduce){.pt-unlock .pt-band .pt-face{animation:none}}
+
+/* ===== 彰化地方法院：量身訂做角色法官圖、審判選單、5 秒極速猜拳 ===== */
+.pt-judge-art{display:block;flex-shrink:0;aspect-ratio:1;background-repeat:no-repeat;background-size:200% 100%;background-position:0 0}
+.pt-judge-art.lost{background-position:100% 0;animation:pt-judge-jolt .36s ease-out}
+.pt-judge-cut{position:relative;display:flex;align-items:end;flex:none;gap:8px}
+.pt-judge-enter{width:176px;filter:drop-shadow(0 8px 8px #0007)}
+.pt-court-gavel{position:absolute;left:-20px;bottom:-4px;width:72px;height:72px;object-fit:contain;transform-origin:80% 80%;animation:pt-judge-jolt .42s ease-out}
+.pt-acquit-foe{position:relative;display:block;width:112px}
+.pt-acquit-foe .pt-face{width:100%}
+.pt-huh{--o:#5c0a12;position:absolute;left:50%;top:-20px;translate:-50%;font-size:28px;line-height:32px;color:#fff34d;text-shadow:0 2px var(--o),0 -2px var(--o),2px 0 var(--o),-2px 0 var(--o);white-space:nowrap;animation:pt-huh-pop .32s var(--ease)}
+@keyframes pt-judge-jolt{0%{transform:translateY(-10px) rotate(-10deg)}45%{transform:translateY(4px) rotate(6deg)}100%{transform:none}}
+@keyframes pt-huh-pop{0%{transform:scale(0) rotate(-12deg)}70%{transform:scale(1.2) rotate(6deg)}100%{transform:none}}
+
+.pt-room[data-room=court]{--at:22%;background-position:left center;background-size:cover}
+.pt-court-host{left:6%;right:auto;top:auto;bottom:var(--b);display:grid;justify-items:center;gap:4px;max-width:44%}
+.pt-judge-host{width:min(168px,32vw);filter:drop-shadow(0 8px 10px #0009)}
+.pt-court-host q{font-size:16px;line-height:22px;padding:8px 12px}
+.pt-court-host q:after{display:none}
+.pt-court-menu .pt-court-foes{margin:4px 0 8px;padding-top:20px}
+.pt-court-dests{display:flex;gap:6px;margin:8px 0 4px}
+.pt-on .pt-court-dests button{flex:1 1 0;min-width:0;min-height:44px;padding:4px 6px;font-size:14px;line-height:18px;display:grid;justify-items:center;align-content:center;gap:2px}
+.pt-warn-tier{display:block;font-style:normal;font-size:11px;line-height:15px;padding:1px 6px;border-radius:8px;background:#b5151f;color:#fff34d;margin-top:2px;white-space:nowrap}
+.pt-court-cases button em{white-space:nowrap;font-size:13px}
+.pt-court-menu .pt-who small{font-size:11px;line-height:14px;white-space:normal}
+
+.pt-arena.court{background:linear-gradient(#17110d88,#17110dcc),url('../art/rich/room-court.webp') center/cover}
+.pt-arena.court .pt-judge-art{width:100%;filter:drop-shadow(0 8px 8px #0009)}
+.pt-arena.court .pt-gavel-win{position:absolute;right:-16%;bottom:6%;width:44%;object-fit:contain;animation:pt-judge-jolt .36s ease-out}
+.pt-role-tag{position:absolute;left:50%;top:-26px;translate:-50%;z-index:3;padding:2px 12px;border-radius:12px;font-style:normal;font-size:14px;line-height:20px;background:#1d3557;color:#fff34d;box-shadow:0 0 0 2px #fff;white-space:nowrap}
+.pt-role-tag.foe{background:#b5151f;color:#fff}
+.pt-court-cd{display:inline-block;margin-top:4px;padding:2px 14px;border-radius:16px;font-style:normal;font-size:20px;line-height:26px;background:#5c0a12;color:#fff34d;box-shadow:0 0 0 2px var(--gold);font-variant-numeric:tabular-nums}
+.pt-court-cd.hot{background:#d90429;color:#fff;animation:pt-beat .32s ease-in-out infinite alternate}
+
+@media(min-aspect-ratio:1/1){
+.pt-court-host{left:6%;bottom:16%;max-width:34%}
+.pt-judge-host{width:min(220px,24vw)}
+}
+@media(min-aspect-ratio:1/1) and (max-height:560px){
+.pt-court-host{left:4%;bottom:10%;max-width:32%}
+.pt-judge-host{width:136px}
+.pt-court-menu{max-height:calc(100% - 12px)}
+.pt-on .pt-court-cases button{min-height:48px;padding:4px 10px}
+.pt-court-dests{margin:4px 0}
+.pt-on .pt-court-dests button{min-height:38px;padding:2px 4px;font-size:13px}
+.pt-judge-enter{width:144px}
+}
+@media(prefers-reduced-motion:reduce){.pt-judge-art.lost,.pt-court-gavel,.pt-huh,.pt-court-cd.hot,.pt-arena.court .pt-gavel-win{animation:none!important}}
