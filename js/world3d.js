@@ -40,7 +40,7 @@ window.Q = window.Q || {};
   });
   const toTex = (img) => { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
   const MENU_POSES = ['idle', 'wave'];
-  const once = {}, failed = new Set();   // failed：下載失敗的圖，下次 Q.charArt 再重試（不在每幀重試）
+  const once = {}, failed = new Set();
   const loadOnce = (key, url, put) => url ? once[key] || (once[key] = loadImg(url).then((img) => { if (img) put(img); else failed.add(key); return !!img; })) : Promise.resolve(true);
   const loadPose = (c, k) => { const p = k !== 'stand' && Q.POSES?.[c]?.[k]; return loadOnce(`p${c}.${k}`, p && p.url, (img) => { (poseTex[c] = poseTex[c] || {})[k] = { tex: toTex(img), img, p }; }); };
   const loadFace = (c, k) => loadOnce(`f${c}.${k}`, Q.FACESET?.[c]?.[k], (img) => { (faceImg[c] = faceImg[c] || {})[k] = img; });
@@ -53,19 +53,19 @@ window.Q = window.Q || {};
   const groundify = (img, g) => {
     const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, x = c.getContext('2d');
     const gy = Math.round(g * h), top = Math.max(0, gy - Math.round(HORIZON * h)), dy = gy - top;
-    x.drawImage(img, 0, top, w, dy, 0, 0, w, dy);                 // 地平線以上：原比例
-    x.drawImage(img, 0, gy, w, h - gy, 0, dy, w, h - dy);         // 地面：拉長到畫面底
+    x.drawImage(img, 0, top, w, dy, 0, 0, w, dy);
+    x.drawImage(img, 0, gy, w, h - gy, 0, dy, w, h - dy);
     return c;
   };
   const mapLoad = (i) => mapTex[i] || (mapTex[i] = loadImg(Q.MAPS[i].url).then((img) => img && toTex(groundify(img, Q.MAPS[i].g))));
-  let belleTex = null;   // 沛董佳麗團：五位女神頭像橫排一張圖（每格 256×256）
+  let belleTex = null;
   Q.artReady = Promise.all([Q.artReady, mapLoad(Q.MAP0)]);
   const charOK = {}, charP = {};
   Q.charArt = (c) => {
     if (!Q.CHARS[c]) return Promise.resolve();
-    cineAsset(Q.CHARS[c].id);   // 必殺命中動畫的影片／圖（有的角色才有）：不等它，命中前下載完就好
+    cineAsset(Q.CHARS[c].id);
     if (charP[c]) return charP[c];
-    for (const k of failed) delete once[k];   // 之前失敗的圖（網路斷一下）這次重抓
+    for (const k of failed) delete once[k];
     failed.clear();
     return (charP[c] = Q.artReady.then(() => Promise.all([
       ...Object.keys(Q.POSES?.[c] || {}).map((k) => loadPose(c, k)),
@@ -74,19 +74,19 @@ window.Q = window.Q || {};
       !Q.kitOf(c).s1.belle || loadOnce('belles', 'art/belles.webp', (img) => { belleTex = toTex(img); }),
     ])).then((ok) => {
       const bad = ok.includes(false);
-      if (charOK[c] && !bad) dropRigs(c);   // 上次缺圖、這次補齊：對戰角色重建（rig 建好就不會再補圖）
-      charOK[c] = true;                     // 缺圖也照樣開打（缺的動作退回待機圖），不讓玩家卡在載入中
-      if (bad) delete charP[c];             // 下次選到這個角色再試
+      if (charOK[c] && !bad) dropRigs(c);
+      charOK[c] = true;
+      if (bad) delete charP[c];
     }));
   };
-  const who = (cs) => cs.some((c) => !Q.CHARS[c]) ? Q.CHARS.map((C, i) => i) : cs;   // 有人選「？」：開戰才抽，只好全部先載
+  const who = (cs) => cs.some((c) => !Q.CHARS[c]) ? Q.CHARS.map((C, i) => i) : cs;
   Q.artFor = (cs) => Promise.all(who(cs).map(Q.charArt));
   Q.artOK = (cs) => who(cs).every((c) => charOK[c]);
-  const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);   // 缺 idle（圖載入失敗）就退回單張全身圖
+  const hasPoses = (c) => !!(poseTex[c] && poseTex[c].idle);
   const DARK_TINT = [0.42, 0.28, 0.58], SOFA_SEAT = 0.26;
-  const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];   // 正→側→背→側：原地轉圈
+  const BALLET = ['b0', 'b1', 'b2', 'b3', 'b4', 'b3', 'b2', 'b1'];
   const BALLET_FLIP = [1, 1, 1, 1, 1, -1, -1, -1];
-  const coinTex = canvasTex(256, 256, (g) => {   // 自我感動的金幣：圓滾滾笑臉（大眼、腮紅、小嘴）
+  const coinTex = canvasTex(256, 256, (g) => {
     g.translate(128, 128);
     const gr = g.createRadialGradient(-32, -40, 8, 0, 0, 120); gr.addColorStop(0, '#fff6c2'); gr.addColorStop(0.45, '#ffd54f'); gr.addColorStop(1, '#ffa000');
     g.fillStyle = gr; g.strokeStyle = '#a65f00'; g.lineWidth = 12; g.beginPath(); g.arc(0, 0, 112, 0, 7); g.fill(); g.stroke();
@@ -98,9 +98,9 @@ window.Q = window.Q || {};
     g.fillStyle = 'rgba(255,112,150,.6)';
     for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 60, 24, 18, 10, 0, 0, 7); g.fill(); }
     g.strokeStyle = '#3e2400'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(0, 20, 16, PI * 0.15, PI * 0.85); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-56, -60, 24, 12, -PI / 4, 0, 7); g.fill();   // 反光
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-56, -60, 24, 12, -PI / 4, 0, 7); g.fill();
   });
-  const magicTex = canvasTex(512, 512, (g) => {   // 沛董必殺技腳下的羅盤法陣
+  const magicTex = canvasTex(512, 512, (g) => {
     g.translate(256, 256);
     const gr = g.createRadialGradient(0, 0, 40, 0, 0, 256); gr.addColorStop(0, 'rgba(255,236,150,.55)'); gr.addColorStop(0.7, 'rgba(176,120,255,.35)'); gr.addColorStop(1, 'rgba(176,120,255,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 256, 0, 7); g.fill();
@@ -130,7 +130,7 @@ window.Q = window.Q || {};
     g.font = '900 56px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = fg; g.fillText(txt, 128, 52, 216);
   }));
-  const stampTex = canvasTex(128, 128, (g) => {     // 靖雯的「星鴻」公司章
+  const stampTex = canvasTex(128, 128, (g) => {
     g.strokeStyle = g.fillStyle = '#d32f2f'; g.lineWidth = 10; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke();
     g.font = '900 44px "Microsoft JhengHei", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('星', 64, 42); g.fillText('鴻', 64, 88);
   });
@@ -145,14 +145,14 @@ window.Q = window.Q || {};
       const mpp = CH / Q.POSES[c].stand;
       poses = {};
       for (const [k, { tex, p }] of Object.entries(poseTex[c])) {
-        if (/^b\d$/.test(k)) continue;         // b0~b4 是芭蕾分身，另外處理
+        if (/^b\d$/.test(k)) continue;
         const m = new T.Mesh(planeFor(p.w, p.h, p.foot, mpp), picMat(tex)); m.renderOrder = 2; m.visible = false; m.userData.face = p.face;
         body.add(m); poses[k] = m;
       }
       pic = poses.idle; geo = pic.geometry;
     }
     const BAL = ['b0', 'b1', 'b2', 'b3', 'b4'], own = hasPoses(c) && BAL.every((k) => poseTex[c][k]);
-    const ALT = { b0: 'sp2', b1: 'attack', b2: 'sp3', b3: 'attack', b4: 'sp1' };   // 沒有芭蕾轉圈圖（凱哥）：用自己的出招圖當分身
+    const ALT = { b0: 'sp2', b1: 'attack', b2: 'sp3', b3: 'attack', b4: 'sp1' };
     if (hasPoses(c) && Q.CHARS[c].sp === 'ballet' && (own || Object.values(ALT).every((k) => poseTex[c][k]))) {
       const views = Object.fromEntries(BAL.map((k) => { const { tex, p } = poseTex[c][own ? k : ALT[k]]; return [k, { geo: planeFor(p.w, p.h, p.foot, CH / Q.POSES[c].stand * 0.85), tex }]; }));
       clones = Array.from({ length: 6 }, () => {
@@ -167,7 +167,7 @@ window.Q = window.Q || {};
     if (!hasPoses(c)) {
       const s = Q.SPRITES[c], mpp = CH / (s.h - 2 * s.foot), m = picMat(sprTex[c]), OV = 16;
       const [cx, cy] = s.crotch, ny = s.neck;
-      const P3 = (px, py) => [(px - s.w / 2) * mpp, (s.h - s.foot - py) * mpp];   // 圖上座標 → 腳底為原點
+      const P3 = (px, py) => [(px - s.w / 2) * mpp, (s.h - s.foot - py) * mpp];
       const part = (parent, x0, y0, x1, y1, pvx, pvy, ord) => {
         const g = new T.PlaneGeometry((x1 - x0) * mpp, (y1 - y0) * mpp), uv = g.attributes.uv;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) ? x1 : x0) / s.w, 1 - (uv.getY(i) ? y0 : y1) / s.h);
@@ -210,7 +210,7 @@ window.Q = window.Q || {};
     if (kind === 'pei') {
       const horn = P.horn = mesh(new T.ConeGeometry(0.2, 0.46, 20, 1, true), mat('#ffca28', { side: T.DoubleSide }), root);
       mesh(new T.TorusGeometry(0.2, 0.025, 6, 24), mat('#e53935'), horn, 0, -0.23).rotation.x = PI / 2;
-      const P2 = Q.POSES && Q.POSES[2], who = P2 && poseTex[2] && poseTex[2].cheer;   // 冒出來的沛董
+      const P2 = Q.POSES && Q.POSES[2], who = P2 && poseTex[2] && poseTex[2].cheer;
       P.pei = who ? new T.Mesh(planeFor(who.p.w, who.p.h, who.p.foot, CH / P2.stand), picMat(who.tex))
         : new T.Mesh(planeFor(Q.SPRITES[2].w, Q.SPRITES[2].h, Q.SPRITES[2].foot, CH / (Q.SPRITES[2].h - 2 * Q.SPRITES[2].foot)), picMat(sprTex[2]));
       P.pei.renderOrder = 3; root.add(P.pei);
@@ -227,7 +227,7 @@ window.Q = window.Q || {};
       for (const x of [-0.07, 0, 0.07]) { mesh(new T.CylinderGeometry(0.008, 0.008, 0.36), mat('#8d4b2a'), pot, x, 0.26); mesh(sph(0.018), basic('#ff7043'), pot, x, 0.44); }
     }
     for (const o of [...Object.values(fx), ...Object.values(P).flat(), ...icons]) { o.castShadow = false; o.visible = false; }
-    const belles = Q.kitOf(c).s1.belle && belleTex ? Array.from({ length: 5 }, (_, i) => {   // 五位女神：同一張圖，各取一格
+    const belles = Q.kitOf(c).s1.belle && belleTex ? Array.from({ length: 5 }, (_, i) => {
       const g = new T.PlaneGeometry(0.8, 0.8), uv = g.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setX(j, (i + uv.getX(j)) / 5);
       const m = new T.Mesh(g, picMat(belleTex)); m.renderOrder = 3; m.visible = false; root.add(m); return m;
@@ -237,14 +237,14 @@ window.Q = window.Q || {};
 
   function poseName(r, f, t) {
     if (!f) return (t % 7) > 5.6 ? 'wave' : 'idle';
-    if (f.sofa > 0 && r.poses && r.poses.sit) return 'sit';   // 最終魔王：從容不迫
+    if (f.sofa > 0 && r.poses && r.poses.sit) return 'sit';
     if (f.stun > 0 || f.out || f.down > 0) return 'hurt';
     if (f.sp > 0) {
       const s = Q.SP[Q.CHARS[r.c].sp];
-      return 'sp' + Q.spPhase(s, s.t - f.sp);   // 分鏡 4 格：準備 → 蓄力 → 生效瞬間出手 → 收招（各格長度由規則 SP.ph 決定）
+      return 'sp' + Q.spPhase(s, s.t - f.sp);
     }
     if (f.sk > 0) return f.sk === 1 ? 'block' : 'charge';
-    if (f.slide > 0) return 'slide';           // 滑鏟閃避
+    if (f.slide > 0) return 'slide';
     if (f.atk > 0) return r.slide ? 'slide' : 'attack';
     if (f.block) return 'block';
     if (!f.ground) return 'jump';
@@ -258,7 +258,7 @@ window.Q = window.Q || {};
     const breathe = () => { sy = 1 + S(t * 3) * 0.015; sx = 1 / sy; };
     if (f) {
       if (f.ground && !r.wasGround) r.squash = 1; r.wasGround = f.ground;
-      if (f.atk > 0 && !r.atkOn) r.slide = Math.abs(f.vx) > 260;   // 跑步中出手 → 滑鏟
+      if (f.atk > 0 && !r.atkOn) r.slide = Math.abs(f.vx) > 260;
       r.atkOn = f.atk > 0;
     }
     r.squash = Math.max(0, r.squash - dt * 6);
@@ -267,20 +267,20 @@ window.Q = window.Q || {};
       lean = -0.3 + S(t * 40) * 0.08; red = Math.floor(t * 20) % 2 ? 0.55 : 0.2; sy = 0.96;
     } else if (f.sp > 0) {
       const s = Q.SP[kind], el = s.t - f.sp, pre = s.fire ? Math.min(1, el / s.fire) : 1;
-      if (el < (s.fire || s.cast)) { sy = 1 - 0.06 * pre; sx = 1 + 0.04 * pre; lean = -0.12 * pre; }   // 蓄力
-      else { sy = 1.06 - Math.min(0.06, (el - (s.fire || s.cast)) * 0.3); lean = 0.15; }                // 出招
+      if (el < (s.fire || s.cast)) { sy = 1 - 0.06 * pre; sx = 1 + 0.04 * pre; lean = -0.12 * pre; }
+      else { sy = 1.06 - Math.min(0.06, (el - (s.fire || s.cast)) * 0.3); lean = 0.15; }
       if (kind === 'ballet' && el > s.cast) { sy = 1 + S(t * 14) * 0.03; lean = 0; }
       if (kind === 'iching') { bob = 0.08 + S(t * 6) * 0.05; }
-      const e3 = el - (s.t - s.ph[3]);   // 第 4 格收招：整個人放大 1.25 倍（先彈到 1.4），最後 0.2 秒縮回
+      const e3 = el - (s.t - s.ph[3]);
       if (e3 >= 0) { const k = e3 < 0.12 ? e3 / 0.12 * 1.4 : Math.max(1, 1.4 - (e3 - 0.12) * 3); shrink *= 1 + 0.25 * k * Math.min(1, f.sp / 0.2); lean = 0; }
-      if (kind === 'incense' && !r.poses) {   // 變小、爬上供桌（有動作圖時，圖上已畫好）
+      if (kind === 'incense' && !r.poses) {
         shrink = 1 - 0.4 * Math.min(1, el / 0.15); lift = 0.7 * Math.min(1, Math.max(0, (el - 0.15) / 0.3));
         if (el > 0.15 && el < 0.45) { lean = S(t * 30) * 0.12; }
       }
     } else if (f.sk > 0) {
       const s = Q.kitOf(r.c)['s' + f.sk], el = s.t - f.skT;
       if (f.nap > 0) { nap = Math.min(1, el / 0.15); }
-      else if (s.fire === undefined) { const q = S(Math.min(1, el / s.t) * PI); sy = 1 + q * 0.1; sx = 1 - q * 0.05; }   // 自身增益：往上一挺
+      else if (s.fire === undefined) { const q = S(Math.min(1, el / s.t) * PI); sy = 1 + q * 0.1; sx = 1 - q * 0.05; }
       else if (el < s.fire) { const pre = el / s.fire; sy = 1 - 0.06 * pre; sx = 1 + 0.04 * pre; lean = -0.12 * pre; }
       else { sy = 1.04; lean = 0.18; ox = 0.12; }
     } else if (f.atk > 0) {
@@ -293,7 +293,7 @@ window.Q = window.Q || {};
       const ph = Math.abs(S(f.walk * 0.045)); bob = ph * 0.1; lean = 0.1; sy = 0.97 + ph * 0.06; sx = 2 - sy;
     } else breathe();
     let native = 1;
-    if (r.poses) {                         // 動作圖本身已有姿勢：傾斜減弱，不另加揮擊弧線
+    if (r.poses) {
       const want = r.poses[poseName(r, f, t)] || r.poses.idle;
       if (want !== r.pic) { r.pic.visible = false; r.pic = want; }
       r.pic.visible = true; native = want.userData.face || 1;
@@ -303,15 +303,15 @@ window.Q = window.Q || {};
     const J = r.pic.userData.joints;
     if (J) { lean *= 0.5; ox *= 0.6; limbs(r, J, f, t, dt, kind); }
     sy *= 1 - r.squash * 0.16; sx *= 1 + r.squash * 0.12;
-    if (f && f.sofa > 0 && r.poses && r.poses.sit) { lift = SOFA_SEAT; lean = 0; }   // 坐在沙發座墊上
-    if (nap) { lean = -PI / 2 * nap; lift = 0.3 * nap; ox = 0.7 * nap; }   // 午休：往後躺平（整個人移回原位中央）
+    if (f && f.sofa > 0 && r.poses && r.poses.sit) { lift = SOFA_SEAT; lean = 0; }
+    if (nap) { lean = -PI / 2 * nap; lift = 0.3 * nap; ox = 0.7 * nap; }
     r.body.position.set(d * ox, bob + lift, 0.15);
     r.body.rotation.set(0, 0, -d * lean);
     r.body.scale.setScalar(shrink);
     r.pic.scale.set(d * native * sx, sy, 1);
     r.flash = Math.max(0, (r.flash || 0) - dt);
-    const wash = r.flash > 0 ? 3 : 1;             // 被打中的瞬間整個人閃白
-    const dk = f && f.of !== undefined ? DARK_TINT : null;   // 黑化分身：整個人染成暗紫
+    const wash = r.flash > 0 ? 3 : 1;
+    const dk = f && f.of !== undefined ? DARK_TINT : null;
     (r.pic.userData.mat || r.pic.material).color.setRGB(wash * (dk ? dk[0] : 1), wash * (1 - red) * (dk ? dk[1] : 1), wash * (1 - red) * (dk ? dk[2] : 1));
     const sw = r.fx.swoosh; sw.visible = swoosh >= 0;
     if (swoosh >= 0) { sw.position.x = d * (0.35 + ox); sw.rotation.set(0, d > 0 ? 0 : PI, -1.2 + swoosh * 2.6); sw.material.opacity = 1 - swoosh; }
@@ -331,7 +331,7 @@ window.Q = window.Q || {};
     }
     if (r.clones) {
       const on = !!f && f.sp > 0 && kind === 'ballet', el = on ? Q.SP.ballet.t - f.sp : 0, cast = Q.SP.ballet.cast;
-      const m0 = cast - Q.SP.ballet.ph[2];   // 法陣在第 3 格（施法）開始出現
+      const m0 = cast - Q.SP.ballet.ph[2];
       r.magic.visible = on && el > m0;
       if (r.magic.visible) { r.magic.rotation.z = t * 1.5; r.magic.position.set(0, 0.03, 0.1); r.magic.scale.setScalar(Math.min(1, (el - m0) * 5)); }
       const k = on ? Math.min(1, (el - cast) * 6) * Math.min(1, f.sp * 5) : 0;
@@ -353,8 +353,8 @@ window.Q = window.Q || {};
     else if (f.stun > 0) { tz = 0.22 + S(t * 40) * 0.05; hz = 0.25; lL = 0.2; lR = -0.12; }
     else if (f.sp > 0) {
       const s = Q.SP[kind], el = s.t - f.sp, hit = s.fire || s.cast || 0.2;
-      if (el < hit) { const q = el / hit; tz = 0.18 * q; hz = 0.1 * q; lL = -0.3 * q; lR = 0.3 * q; }              // 蓄力：往後仰、馬步
-      else { tz = -0.3; hz = -0.12; lL = -0.45; lR = 0.5; }                                                         // 出招：整個人往前壓
+      if (el < hit) { const q = el / hit; tz = 0.18 * q; hz = 0.1 * q; lL = -0.3 * q; lR = 0.3 * q; }
+      else { tz = -0.3; hz = -0.12; lL = -0.45; lR = 0.5; }
     } else if (f.sk > 0) {
       const s = Q.kitOf(r.c)['s' + f.sk], el = s.t - f.skT;
       if (s.fire === undefined) { tz = 0.1; hz = 0.15; lL = -0.2; lR = 0.2; }
@@ -362,7 +362,7 @@ window.Q = window.Q || {};
       else { tz = -0.28; hz = -0.1; lL = -0.4; lR = 0.45; }
     } else if (f.atk > 0) {
       const at = Q.kitOf(r.c).atk.t, el = at - f.atk, e = el < 0.06 ? el / 0.06 : el < at - 0.1 ? 1 : Math.max(0, (at - el) / 0.1);
-      tz = -0.26 * e; hz = -0.08 * e; lL = -0.35 * e; lR = 0.45 * e;                                                // 弓箭步往前出手
+      tz = -0.26 * e; hz = -0.08 * e; lL = -0.35 * e; lR = 0.45 * e;
     } else if (f.block) { tz = 0.1; hz = 0.12; lL = -0.22; lR = 0.22; tuck = 0.06; }
     else if (!f.ground) { const up = f.vy < 0; lL = up ? 0.5 : 0.15; lR = up ? -0.1 : -0.35; tz = up ? 0.05 : -0.06; tuck = up ? 0.1 : 0; }
     else if (Math.abs(f.vx) > 40) {
@@ -373,7 +373,7 @@ window.Q = window.Q || {};
     for (const [n, v] of Object.entries({ lL, lR, tz, hz, tuck })) a[n] += (v - a[n]) * k;
     J.legL.rotation.z = a.lL; J.legR.rotation.z = a.lR;
     J.torso.rotation.z = a.tz; J.head.rotation.z = a.hz;
-    J.legL.scale.y = J.legR.scale.y = 1 - a.tuck;                     // 跳躍、防禦時腿收短
+    J.legL.scale.y = J.legR.scale.y = 1 - a.tuck;
     J.torso.position.y = J.torso.userData.base.y * (1 - a.tuck);
   }
 
@@ -394,7 +394,7 @@ window.Q = window.Q || {};
     auras(r, f, t);
   }
   function auras(r, f, t) {
-    const A = r.stFx || (r.stFx = (() => {   // r.aura 已被必殺氣場用掉
+    const A = r.stFx || (r.stFx = (() => {
       const muff = new T.Group(), cup = basic('#e53935'), band = basic('#37474f');
       for (const s of [-1, 1]) mesh(new T.CylinderGeometry(0.12, 0.12, 0.08, 24).rotateX(PI / 2), cup, muff, s * 0.21, 0, 0);
       mesh(new T.TorusGeometry(0.21, 0.03, 8, 24, PI), band, muff, 0, 0.02, -0.02);
@@ -405,11 +405,11 @@ window.Q = window.Q || {};
       return { muff, notes, zs };
     })());
     const tough = !!f && f.tough > 0 && !f.out;
-    if (tough && !A.muff.visible) A.on = t;   // 剛戴上：從小彈出來
+    if (tough && !A.muff.visible) A.on = t;
     A.muff.visible = tough;
     if (tough) {
       A.muff.scale.setScalar(pop(Math.min(1, (t - A.on) / 0.5)));
-      A.notes.forEach((m, i) => {   // 音符從兩側飛向耳朵 → 碰到耳罩往外彈、淡掉
+      A.notes.forEach((m, i) => {
         const q = (t * 1.2 + i / 3) % 1, s = i % 2 ? 1 : -1, x = q < 0.5 ? 0.9 - q * 1.2 : 0.3 + (q - 0.5) * 1.4;
         m.position.set(s * x, 0.1 + (q < 0.5 ? 0 : (q - 0.5) * 0.8), 0.05); m.rotation.z = q < 0.5 ? 0 : s * (q - 0.5) * 4;
         m.material.opacity = q < 0.5 ? Math.min(1, q * 6) : 1 - (q - 0.5) * 2;
@@ -428,48 +428,48 @@ window.Q = window.Q || {};
     const P = r.P, kind = Q.CHARS[r.c].sp, s = Q.SP[kind], on = !!f && f.sp > 0, el = on ? s.t - f.sp : 0;
     for (const o of Object.values(P).flat()) o.visible = false;
     if (!on) return;
-    const fire = s.fire || 0, k = Math.min(1, el / Math.max(0.01, fire)), drawn = !!r.poses;   // drawn：酒壺、大聲公、供桌已畫在動作圖裡
-    if (P.film) {                         // 張開大保鮮膜往前罩
+    const fire = s.fire || 0, k = Math.min(1, el / Math.max(0.01, fire)), drawn = !!r.poses;
+    if (P.film) {
       P.film.visible = true;
       P.film.position.set(d * (0.45 + 0.9 * k), 0.85, 0.35); P.film.scale.set(0.3 + 2.4 * k, 0.6 + 0.4 * k, 1);
       P.film.material.opacity = el < fire ? 1 : Math.max(0, 1 - (el - fire) / (s.t - fire));
     }
-    if (P.digits) P.digits.forEach((m, i) => {   // 數字在身邊繞圈，越轉越大
+    if (P.digits) P.digits.forEach((m, i) => {
       const a = i / 7 * PI * 2 + el * 4, rad = 0.6 + Math.min(1, el / 0.5) * 0.9;
       m.visible = true; m.position.set(Cs(a) * rad, 0.9 + S(a * 2 + t * 3) * 0.35, S(a) * rad * 0.5 + 0.2);
       m.scale.setScalar(el > fire ? Math.max(0, 1 - (el - fire) / (s.t - fire)) * 1.3 : 0.6 + k * 0.6);
     });
-    if (P.jug && !drawn) {                          // 酒壺：先舉到嘴邊自己喝，再往前灌
+    if (P.jug && !drawn) {
       const g = P.jug; g.visible = true;
       g.scale.setScalar(0.7 + Math.min(1, el / 0.3) * 0.9);
       if (el < fire * 0.6) { g.position.set(d * 0.25, 1.05, 0.4); g.rotation.z = d * 2.2; }
       else { const q = Math.min(1, (el - fire * 0.6) / (fire * 0.4)); g.position.set(d * (0.25 + 0.4 * q), 1.05 - 0.15 * q, 0.4); g.rotation.z = d * (2.2 - 4.0 * q); }
     }
-    if (P.horn && !drawn) {                         // 大聲公
-      P.horn.visible = true; P.horn.position.set(d * 0.5, 1.12, 0.4); P.horn.rotation.set(0, 0, d > 0 ? PI / 2 : -PI / 2);   // 窄口對嘴、喇叭口朝前
+    if (P.horn && !drawn) {
+      P.horn.visible = true; P.horn.position.set(d * 0.5, 1.12, 0.4); P.horn.rotation.set(0, 0, d > 0 ? PI / 2 : -PI / 2);
       P.horn.scale.setScalar(1 + (el > s.pop ? S(t * 40) * 0.08 : 0));
     }
-    if (P.pei && el >= s.pop && f.px) {   // 沛董從地上冒出來
+    if (P.pei && el >= s.pop && f.px) {
       const u = Math.min(1, (el - s.pop) / 0.15), out = Math.min(1, f.sp * 6);
       P.pei.visible = true;
       P.pei.position.set(X(f.px) - X(f.x), Y(f.py) - Y(f.y) - (1 - u) * 1.2 - (1 - out) * 1.2, Z(f.pz) - Z(f.z) + 0.3);
       P.pei.scale.set(1 + S(t * 25) * 0.04, 1 + S(t * 25 + 1) * 0.06, 1); P.pei.rotation.z = S(t * 18) * 0.08;
     }
-    if (P.table && !drawn) {                        // 供桌＋香爐
+    if (P.table && !drawn) {
       P.table.visible = true; P.table.position.set(d * 0.1, 0, -0.05); P.table.scale.set(1, Math.min(1, el / 0.12), 1);
       P.pot.visible = el > 0.3; const q = Math.max(0, Math.min(1, (el - fire + 0.1) / 0.15));
       P.pot.position.set(d * (0.3 + 0.25 * q), 0.7 + 0.55 + 0.1 * q, 0.35); P.pot.rotation.z = -d * 2.0 * q;
     }
   }
 
-  const BEAN = ['#8e2430', '#b39ddb', '#7cb342'];            // 紅豆、芋圓、綠豆
+  const BEAN = ['#8e2430', '#b39ddb', '#7cb342'];
   const flat = (geo) => { geo.rotateX(-PI / 2); return geo; };
   const MAKE = {
     spray:   () => mesh(sph(0.14), basic('#b3e5fc', { transparent: true, opacity: 0.75 })),
     sticker: () => mesh(new T.PlaneGeometry(0.3, 0.3), basic('#ffffff', { map: txtTex('貼', '#ff7043'), transparent: true, side: T.DoubleSide })),
     card:    () => { const g = new T.Group(); mesh(new T.BoxGeometry(0.24, 0.34, 0.01), mat('#7e57c2'), g); mesh(new T.PlaneGeometry(0.22, 0.22), basic('#ffffff', { map: txtTex('紫', '#ffd76a'), transparent: true }), g, 0, 0, 0.01); return g; },
     glare:   () => mesh(new T.BoxGeometry(0.6, 0.05, 0.05), basic('#ff5252')),
-    bean:    () => mesh(sph(0.09), new T.MeshStandardMaterial({ color: '#8e2430', roughness: 0.4 })),   // 各自的材質：顏色會換
+    bean:    () => mesh(sph(0.09), new T.MeshStandardMaterial({ color: '#8e2430', roughness: 0.4 })),
     heart:   () => mesh(new T.PlaneGeometry(0.44, 0.44), basic('#ffffff', { map: txtTex('♥', '#ff4f8b'), transparent: true, side: T.DoubleSide })),
     taunt:   () => mesh(new T.PlaneGeometry(0.8, 0.3), basic('#ffffff', { map: lblTex('略略略', '#ffca28', '#23222e'), transparent: true })),
     ziwei:   () => mesh(flat(new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: magicTex, transparent: true, depthWrite: false })),
@@ -481,12 +481,12 @@ window.Q = window.Q || {};
     },
     smoke:   () => { const g = new T.Group(); for (let i = 0; i < 6; i++) mesh(sph(0.5), basic('#90a4ae', { transparent: true, opacity: 0.55, depthWrite: false }), g); return g; },
     qmark:   () => mesh(new T.PlaneGeometry(0.42, 0.42), basic('#ffffff', { map: txtTex('？', '#26a69a'), transparent: true, side: T.DoubleSide })),
-    makeup:  () => { const g = new T.Group(); mesh(new T.CylinderGeometry(0.06, 0.06, 0.2, 12), mat('#d4a537', { metalness: 0.6, roughness: 0.3 }), g, 0, -0.06); mesh(new T.CylinderGeometry(0.045, 0.05, 0.14, 12), mat('#e91e63'), g, 0, 0.1); return g; },   // 琪琪的口紅
-    late:    () => { const g = new T.Group();   // 小闲慢半拍：地上的預警圈（越接近爆炸閃越快），中間一圈慢慢長滿
+    makeup:  () => { const g = new T.Group(); mesh(new T.CylinderGeometry(0.06, 0.06, 0.2, 12), mat('#d4a537', { metalness: 0.6, roughness: 0.3 }), g, 0, -0.06); mesh(new T.CylinderGeometry(0.045, 0.05, 0.14, 12), mat('#e91e63'), g, 0, 0.1); return g; },
+    late:    () => { const g = new T.Group();
       mesh(flat(new T.RingGeometry(0.9, 1, 48)), basic('#ff7043', { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
       mesh(flat(new T.CircleGeometry(1, 48)), basic('#ffab40', { transparent: true, opacity: 0.35, depthWrite: false }), g, 0, 0.02);
       const lb = mesh(new T.PlaneGeometry(1.2, 0.42), basic('#ffffff', { map: lblTex('慢半拍', '#8d6e63'), transparent: true, depthWrite: false }), g); lb.name = 'lb'; lb.renderOrder = 4; return g; },
-    coin:    () => { const g = new T.Group();   // 自我感動的解藥：笑臉金幣（只有中招的人撿得到）。站在地上＋腳下光圈＝真正撿得到的位置
+    coin:    () => { const g = new T.Group();
       const A = { transparent: true, depthWrite: false };
       mesh(flat(new T.CircleGeometry(0.3, 32)), basic('#000000', { ...A, opacity: 0.28 }), g, 0, 0.01).name = 'sh';
       mesh(flat(new T.RingGeometry(0.48, 0.56, 48)), basic('#ffd54f', { ...A, opacity: 0.8, side: T.DoubleSide }), g, 0, 0.02).name = 'ring';
@@ -495,16 +495,16 @@ window.Q = window.Q || {};
       return g; },
     gateA:   () => gateMesh('#e53935', 'A 扣 '+Math.round(Q.BOSS.gate.cut*100)+'% 血'),
     gateB:   () => gateMesh('#1e88e5', 'B 封技 '+Q.BOSS.gate.mute+' 秒'),
-    listen:  () => {   // 聽大於說：柔光＋三圈往身上收的聲波（在「聽」）＋兩側聲波弧線流向耳朵＋地上紫圈＋頭上一隻耳朵
+    listen:  () => {
       const g = new T.Group(), A = { transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide };
       const soft = new T.Sprite(sprMat(glowTex, '#9c4dcc')); soft.name = 'soft'; soft.material = soft.material.clone(); g.add(soft);
       for (let i = 0; i < 3; i++) mesh(new T.TorusGeometry(1, 0.03, 6, 64), basic('#ab47bc', { ...A }), g).name = 'w' + i;
-      for (let i = 0; i < 6; i++) { const a = mesh(new T.TorusGeometry(0.22 + (i % 3) * 0.1, 0.028, 6, 20, PI * 0.55).rotateZ(-PI * 0.275), basic('#ce93d8', { ...A }), g); a.name = 'a' + i; }   // 「)))」形
+      for (let i = 0; i < 6; i++) { const a = mesh(new T.TorusGeometry(0.22 + (i % 3) * 0.1, 0.028, 6, 20, PI * 0.55).rotateZ(-PI * 0.275), basic('#ce93d8', { ...A }), g); a.name = 'a' + i; }
       mesh(new T.RingGeometry(0.85, 1, 48).rotateX(-PI / 2), basic('#ce93d8', { ...A, opacity: 0.6 }), g).name = 'base';
       mesh(new T.PlaneGeometry(0.7, 0.7), basic('#ffffff', { map: txtTex('👂', '#ffffff'), transparent: true, depthWrite: false }), g).name = 'ear';
       return g;
     },
-    gateQ:   () => gateMesh('#8e24aa', '？ 選一圈'),   // 玩家凱哥的給你選擇：哪圈扣血要等揭曉
+    gateQ:   () => gateMesh('#8e24aa', '？ 選一圈'),
     ai:      () => {
       const g = new T.Group();
       mesh(new T.BoxGeometry(0.9, 0.62, 0.04), basic('#eceff1'), g);
@@ -515,7 +515,7 @@ window.Q = window.Q || {};
       return g;
     },
   };
-  function gateMesh(col, txt) {   // 給你選擇：站上去的光門（地上一圈＋直立光幕＋說明牌）
+  function gateMesh(col, txt) {
     const g = new T.Group();
     mesh(flat(new T.RingGeometry(0.88, 1, 48)), basic(col, { transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), g, 0, 0.03);
     const wall = mesh(new T.PlaneGeometry(1.9, 2.6), basic(col, { transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), g, 0, 1.3); wall.name = 'wall';
@@ -523,24 +523,24 @@ window.Q = window.Q || {};
     const n = mesh(new T.PlaneGeometry(1.60, 0.60), basic('#ffffff', { transparent: true, depthWrite: false }), g, 0, 3.47); n.name = 'n'; n.renderOrder = 4;
     return g;
   }
-  function placeBoss(o, it, t) {   // 金幣、門（座標是遊戲座標）
+  function placeBoss(o, it, t) {
     if (it.k === 'coin') {
-      const k = t * 4 + it.x, hop = Math.max(0, S(k)) * 0.12;   // 一蹦一蹦
+      const k = t * 4 + it.x, hop = Math.max(0, S(k)) * 0.12;
       o.position.set(X(it.x), Y(Q.GY), Z(it.z)); o.rotation.set(0, 0, 0);
       const c = o.getObjectByName('c'), s = o.getObjectByName('s'), ring = o.getObjectByName('ring');
       c.position.y = 0.3 + hop; c.rotation.set(0, S(t * 2.4 + it.x) * 0.6, S(k + PI / 2) * 0.12);
-      c.scale.set(1 + (hop ? 0 : 0.08), 1 - (hop ? 0 : 0.08), 1);   // 落地壓扁一下
+      c.scale.set(1 + (hop ? 0 : 0.08), 1 - (hop ? 0 : 0.08), 1);
       o.getObjectByName('sh').scale.setScalar(1 - hop * 2);
       ring.scale.setScalar(1 + S(t * 6) * 0.04); ring.material.opacity = 0.55 + 0.3 * Math.abs(S(t * 3));
       s.position.set(0.18, 0.5 + hop, 0.05); s.scale.setScalar(0.22 + 0.16 * Math.max(0, S(t * 5 + it.x)));
-      o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;   // 快消失時閃爍
+      o.visible = it.life > 2 || Math.floor(t * 10) % 2 === 0;
       return;
     }
-    if (it.k === 'listen') {   // 玩家凱哥聽大於說：聲波罩跟著人
+    if (it.k === 'listen') {
       o.position.set(X(it.x), Y(it.y) + CH * 0.55, Z(it.z) + 0.2); o.scale.setScalar(CH * 0.62);
       const soft = o.getObjectByName('soft'); soft.scale.setScalar(2.4 + S(t * 5) * 0.12); soft.material.opacity = 0.35 + 0.1 * S(t * 6);
-      for (let i = 0; i < 3; i++) { const w = o.getObjectByName('w' + i), q = (t * 0.9 + i / 3) % 1; w.scale.setScalar(1.6 - q * 1.1); w.material.opacity = Math.min(1, q * 4) * (1 - q) * 0.9; }   // 由外往內收
-      for (let i = 0; i < 6; i++) {   // 兩側各三道聲波弧從外面流進耳朵：左邊「(((」右邊「)))」
+      for (let i = 0; i < 3; i++) { const w = o.getObjectByName('w' + i), q = (t * 0.9 + i / 3) % 1; w.scale.setScalar(1.6 - q * 1.1); w.material.opacity = Math.min(1, q * 4) * (1 - q) * 0.9; }
+      for (let i = 0; i < 6; i++) {
         const a = o.getObjectByName('a' + i), s = i < 3 ? -1 : 1, q = (t * 1.1 + (i % 3) / 3) % 1;
         a.position.set(s * (1.5 - q * 1.2), 0.45, 0.3); a.rotation.set(0, 0, s > 0 ? 0 : PI); a.material.opacity = Math.min(1, q * 4) * (1 - q);
       }
@@ -570,13 +570,13 @@ window.Q = window.Q || {};
     const dir = Math.sign(p.vx) || 1, col = PROJ_COL[p.k] || '#ffffff';
     if (!o.userData.halo) { const h = o.userData.halo = new T.Sprite(sprMat(glowTex, col)); h.renderOrder = 5; scene.add(h); o.userData.halo = h; }
     const h = o.userData.halo; h.position.copy(o.position); h.scale.setScalar(0.8 + S(t * 25) * 0.08);
-    if (Math.random() < 0.7) glow(o.position, 1, col, 0.4, 0.28, 0.3);   // 拖尾
+    if (Math.random() < 0.7) glow(o.position, 1, col, 0.4, 0.28, 0.3);
     if (p.k === 'spray') o.scale.set(1.6 + S(t * 30) * 0.2, 0.8, 0.8);
-    if (p.k === 'sticker') o.rotation.z = -dir * t * 14;   // 正面朝鏡頭旋轉，不會轉成側面看不到
+    if (p.k === 'sticker') o.rotation.z = -dir * t * 14;
     if (p.k === 'card') { o.rotation.z = -dir * t * 10; o.rotation.y = 0.4; }
     if (p.k === 'bean') o.material.color.set(BEAN[Math.round((Math.abs(p.vx) - 600) / 120) % 3] || BEAN[0]);
     if (p.k === 'heart') o.scale.setScalar(1 + S(t * 16) * 0.12);
-    if (p.k === 'taunt') o.rotation.z = S(t * 20) * 0.12;   // 字不翻面
+    if (p.k === 'taunt') o.rotation.z = S(t * 20) * 0.12;
     if (p.k === 'makeup') o.rotation.z = -dir * t * 12;
     if (p.k === 'qmark') { o.rotation.z = S(t * 18) * 0.3; o.scale.setScalar(1 + S(t * 12) * 0.1); }
   }
@@ -585,8 +585,8 @@ window.Q = window.Q || {};
     o.position.set(x, y + 0.02, zz + 0.1); o.scale.setScalar(1); o.rotation.set(0, 0, 0);
     if (z.k === 'ziwei') { o.scale.set(2 * r, 1, r); o.rotation.y = t * 1.2; o.material.opacity = fade; }
     if (z.k === 'event') {
-      const ring = o.children[0], k = 1 + S(t * 10) * 0.04; ring.scale.set(r * k, 1, r * k / 2);   // 地上的範圍是橢圓（縱深算一半）
-      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.45 + S(t * 6) * 0.05, 0.2); lb.material.opacity = fade;   // 在名牌上方
+      const ring = o.children[0], k = 1 + S(t * 10) * 0.04; ring.scale.set(r * k, 1, r * k / 2);
+      const lb = o.getObjectByName('lb'); lb.position.set(0, 2.45 + S(t * 6) * 0.05, 0.2); lb.material.opacity = fade;
     }
     if (z.k === 'smoke') o.children.forEach((m, i) => {
       const a = i / 6 * PI * 2 + t * 0.6;
@@ -595,14 +595,14 @@ window.Q = window.Q || {};
     });
     if (z.k === 'late') {
       const q = 1 - left, [ring, fill, lb] = o.children;
-      ring.scale.set(r, 1, r / 2); ring.material.opacity = 0.5 + 0.5 * Math.abs(S(t * (8 + q * 24)));   // 地上範圍是橢圓（縱深算一半）
+      ring.scale.set(r, 1, r / 2); ring.material.opacity = 0.5 + 0.5 * Math.abs(S(t * (8 + q * 24)));
       fill.scale.set(r * q, 1, r * q / 2);
       lb.position.set(0, 0.6, 0.2); lb.rotation.z = S(t * 30) * 0.06;
-      const who = lastSt && lastSt.fighters.find((f) => f.slot === z.o), tex = lblTex(who ? Q.kitOf(who.c, who.boss).s2.n || Q.CHARS[who.c].s2.n : '慢半拍', '#8d6e63');   // 誰放的就寫誰的招名（小闲、魔王凱哥共用這種預警圈）
+      const who = lastSt && lastSt.fighters.find((f) => f.slot === z.o), tex = lblTex(who ? Q.kitOf(who.c, who.boss).s2.n || Q.CHARS[who.c].s2.n : '慢半拍', '#8d6e63');
       if (lb.material.map !== tex) { lb.material.map = tex; lb.material.needsUpdate = true; }
     }
-    if (z.k === 'ai') {                     // 視窗浮在目標頭上，最後拖鞋往下打
-      o.position.set(x, y + CH + 1.1, zz + 0.3);   // 在名牌上方
+    if (z.k === 'ai') {
+      o.position.set(x, y + CH + 1.1, zz + 0.3);
       const sl = o.getObjectByName('sl'), q = 1 - left;
       sl.position.set(0.2, -0.32, 0.05); sl.rotation.z = q < 0.7 ? -1.2 * (q / 0.7) : -1.2 + 3.2 * (q - 0.7) / 0.3;
     }
@@ -643,7 +643,7 @@ window.Q = window.Q || {};
     sun.shadow.bias = -0.0008;
     scene.add(sun);
     const recv = (o) => { o.receiveShadow = true; o.castShadow = false; return o; };
-    scene.background = new T.Color('#dfe6ee');   // 背景圖下載中的底色
+    scene.background = new T.Color('#dfe6ee');
     scene.add(recv(new T.Mesh(new T.PlaneGeometry(40, 20).rotateX(-PI / 2), new T.ShadowMaterial({ opacity: 0.22 }))));
   }
 
@@ -653,25 +653,25 @@ window.Q = window.Q || {};
     g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 84); g.fillStyle = '#9e9e9e'; for (let y = 14; y < 70; y += 12) g.fillRect(8, y, 48, 4);
     g.strokeStyle = '#e53935'; g.lineWidth = 4; g.beginPath(); g.arc(44, 64, 12, 0, 7); g.stroke();
   }) });
-  const partMats = {};   // 碎片材質依顏色共用（碎片只縮放、不改透明度）
+  const partMats = {};
   const partMat = (c) => partMats[c] || (partMats[c] = basic(c));
-  const CAP = LITE ? 300 : 600;   // ponytail: 特效粒子上限，超過就每次只補少量，手機不會越堆越卡
+  const CAP = LITE ? 300 : 600;
   function burst(p, n, geo, color, speed, life, grav = 16, spread = 1) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
     for (let i = 0; i < n; i++) {
-      const m = mesh(geo, typeof color === 'string' ? partMat(color) : color, scene, p.x, p.y, p.z); m.castShadow = false;   // 碎片不投影：省一次陰影運算
+      const m = mesh(geo, typeof color === 'string' ? partMat(color) : color, scene, p.x, p.y, p.z); m.castShadow = false;
       m.userData = { v: new T.Vector3((Math.random() - 0.5) * speed * spread, Math.random() * speed * 0.8, (Math.random() - 0.5) * speed * 0.4), l: life, l0: life, g: grav };
       parts.push(m);
     }
   }
   const glowTex = radial([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.75)'], [0.6, 'rgba(255,255,255,.18)'], [1, 'rgba(255,255,255,0)']]);
-  const starTex = canvasTex(256, 256, (g) => {   // 四芒星閃光
+  const starTex = canvasTex(256, 256, (g) => {
     g.translate(128, 128); g.fillStyle = '#fff';
     for (const a of [0, PI / 2]) { g.save(); g.rotate(a); g.beginPath(); g.moveTo(-128, 0); g.quadraticCurveTo(0, -12, 128, 0); g.quadraticCurveTo(0, 12, -128, 0); g.fill(); g.restore(); }
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, 72); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 72, 0, 7); g.fill();
   });
-  const auraTex = canvasTex(64, 256, (g) => {    // 光柱：下亮上透明，帶幾條直紋
+  const auraTex = canvasTex(64, 256, (g) => {
     const gr = g.createLinearGradient(0, 256, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
     g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.45)'; for (const x of [8, 28, 44]) g.fillRect(x, 0, 8, 256);
@@ -684,7 +684,7 @@ window.Q = window.Q || {};
     return sprMats[k] || (sprMats[k] = new T.SpriteMaterial({ map: tex, color, ...(additive ? add : { transparent: true, depthWrite: false }) }));
   };
   const CH_COL = ['#4fc3f7', '#ffb300', '#b388ff', '#ff5252', '#9ccc65', '#ff80ab', '#ffca28', '#ff8a65', '#9c4dcc'];
-  Q.CH_COL = CH_COL;   // 手機按鍵底色也用這組（main.js）
+  Q.CH_COL = CH_COL;
   const PROJ_COL = { spray: '#81d4fa', sticker: '#ffab40', card: '#b388ff', glare: '#ff5252', bean: '#ffe082', heart: '#ff4f8b', taunt: '#ffca28', qmark: '#26a69a', makeup: '#ff4081' };
   function glow(p, n, color, speed, life, size, grav = 0, tex = glowTex, additive = true, rise = 0.8) {
     life = fxLife(life); if (parts.length > CAP) n = Math.min(n, 3);
@@ -700,9 +700,9 @@ window.Q = window.Q || {};
     m.userData = { v: new T.Vector3(), l: life, l0: life, g: 0, s: size, spr: true, grow: true }; parts.push(m);
   }
   const ringGeo = new T.RingGeometry(0.82, 1, 48);
-  function shock(p, color, size, life = 0.3, flat = false) {   // 衝擊波：面向鏡頭的光環（flat = 貼地）
+  function shock(p, color, size, life = 0.3, flat = false) {
     life = fxLife(life);
-    const m = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color, side: T.DoubleSide, ...add }));   // 形狀共用，材質各自（各環透明度不同）
+    const m = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color, side: T.DoubleSide, ...add }));
     m.position.copy(p); if (flat) m.rotation.x = -PI / 2; m.renderOrder = 5; scene.add(m);
     m.userData = { l: life, l0: life, s: size, mat: true }; rings.push(m);
   }
@@ -718,19 +718,19 @@ window.Q = window.Q || {};
     for (const [k, r] of rigs) if (k[0] === 'f' && r.root.visible) { const d = Math.hypot(r.root.position.x - p.x, r.root.position.y + 0.8 - p.y, r.root.position.z - p.z + 0.4); if (d < bd) { bd = d; best = r; } }
     return best;
   }
-  let punch = 0;   // 重擊時鏡頭往前頓一下
+  let punch = 0;
   let cutEl = null;
   function cutIn(c) {
-    if (cutEl && cutEl.isConnected) return;   // 同一格多人放必殺只播一個（規則也只停一次）
+    if (cutEl && cutEl.isConnected) return;
     const C = Q.CHARS[c], box = document.createElement('div'); box.className = 'cutin';
     box.style.setProperty('--cc', CH_COL[c]); box.style.setProperty('--d', Q.SUPER + 's');
     const band = document.createElement('div'); band.className = 'band';
     const w1 = Q.bodyEl(c, 'sp1', 512), w2 = Q.bodyEl(c, 'sp2', 512); w1.classList.add('w1'); w2.classList.add('w2');
     const txt = document.createElement('div'); txt.className = 'cuttxt';
-    const sm = document.createElement('small'), bb = document.createElement('b');   // 名字可由玩家自訂：用 textContent，不插 HTML
+    const sm = document.createElement('small'), bb = document.createElement('b');
     sm.textContent = Q.nameOf(c) + '・必殺技'; bb.textContent = C.spName; txt.append(sm, bb);
     box.append(band, w1, w2, txt);
-    document.getElementById('fxLayer').append(box); cutEl = box;   // 跟著規則的靜止時間收掉（render3d），不另外計時：卡頓、線上延遲時也對得上
+    document.getElementById('fxLayer').append(box); cutEl = box;
   }
 
   function kaiCutIn(k) {
@@ -748,10 +748,10 @@ window.Q = window.Q || {};
   }
 
   const FX_SLOW = 3, FX_ADD = 1, BASIC_FX = new Set(['hit', 'sphit', 'down', 'getup', 'block', 'swing', 'jump', 'land', 'ko', 'leave', 'miss', 'whiff', 'slide', 'dodge']);
-  let lifeK = 1;   // 目前事件是技能／必殺（FX_SLOW）還是基本動作（1）
-  const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;   // 技能、必殺特效：拉長 3 倍再多 1 秒
+  let lifeK = 1;
+  const fxLife = (l) => lifeK > 1 ? l * lifeK + FX_ADD : l;
   let cineEl = null; const cineMedia = {};
-  const cineAsset = (id) => {   // 素材先建好元素：影片提早下載，命中當下不會卡
+  const cineAsset = (id) => {
     const A = Q.CINE && Q.CINE[id]; if (!A) return null;
     if (!cineMedia[id]) {
       const m = document.createElement(A.video ? 'video' : 'img');
@@ -759,7 +759,7 @@ window.Q = window.Q || {};
       m.src = A.video || A.img; m.className = 'cmedia'; cineMedia[id] = m;
     }
     return cineMedia[id];
-  };   // 由 Q.charArt 在角色選到時建立（提早下載）
+  };
   function cine(n) {
     if (!n || (cineEl && cineEl.isConnected)) return;
     const C = Q.CHARS[n.c], A = Q.CINE && Q.CINE[C.id], box = document.createElement('div');
@@ -774,10 +774,10 @@ window.Q = window.Q || {};
       box.append(atk, boom, vic);
     }
     const txt = document.createElement('div'); txt.className = 'ctxt';
-    const bb = document.createElement('b'), sm = document.createElement('small');   // 名字可自訂：只用 textContent
+    const bb = document.createElement('b'), sm = document.createElement('small');
     bb.textContent = C.spName; sm.textContent = '命中！'; txt.append(bb, sm);
     box.append(txt);
-    document.getElementById('fxLayer').append(box); cineEl = box;   // 規則的靜止時間結束才收（render3d）
+    document.getElementById('fxLayer').append(box); cineEl = box;
   }
   let anims = [];
   function anim(o, life, upd, delay = 0) {
@@ -787,7 +787,7 @@ window.Q = window.Q || {};
   const addMat = (color, o) => new T.MeshBasicMaterial({ color, side: T.DoubleSide, ...add, ...o });
   const fade = (o, a) => o.traverse((m) => { if (m.material) m.material.opacity = a; });
   const ease = (q) => 1 - (1 - q) ** 3;
-  const pop = (q, a = 0.18) => (q < a ? ease(q / a) * 1.15 : q < a * 1.6 ? 1.15 - 0.15 * (q - a) / (a * 0.6) : 1);   // 彈出：0 → 1.15 → 1
+  const pop = (q, a = 0.18) => (q < a ? ease(q / a) * 1.15 : q < a * 1.6 ? 1.15 - 0.15 * (q - a) / (a * 0.6) : 1);
   function reticle(p, col) {
     const g = new T.Group(), m = addMat(col);
     g.add(new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), m), new T.Mesh(new T.RingGeometry(0.08, 0.13, 20), m));
@@ -854,32 +854,32 @@ window.Q = window.Q || {};
   const icons = (p, n, ch, col, speed, life, size) => glow(p, n, '#ffffff', speed, life, size, -1, txtTex(ch, col), false, 1);
 
   const SK_FX = {
-    xin1: (at) => reticle(at(0), '#4fc3f7'),                                                                                       // 偷補一槍：先在自己身上亮準星（瞬移到對手背後再鎖一次）
-    xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 12, paperGeo, '#ffee58', 7, 0.5, 8); },                  // 貼紙機吐紙
-    niu1: (at) => { flash(at(0, -40), '#ffd54f', 2, 0.16); icons(at(0, -60), 6, '♪', '#ffd54f', 3, 0.7, 0.4); },                  // 聽不到：戴上耳罩（身上），音符被彈開
-    niu2: (at) => { burst(at(0, -60), 14, dropGeo, '#4fc3f7', 5, 0.6, 14, 1.2); },                                                // 爆哭：先噴淚
-    geng1: (at) => { glow(at(0), 16, '#ff80ab', 4, 0.7, 0.36, -2, starTex); icons(at(0, -40), 5, '♥', '#ff80ab', 3, 0.8, 0.35); },   // 佳麗團：粉色星光＋愛心（女神在身上繞）
-    geng2: (at, g) => { pillars(g(0), '#b388ff', 2.2, 8); glow(g(0), 18, '#d1c4e9', 3, 0.9, 0.3, -2, starTex); },                  // 命盤法陣：八根紫光柱＋星點升起
-    jing1: (at) => { glow(at(0, -40), 12, '#e1f5fe', 2, 1.0, 0.5, -1, puffTex, false, 0.4); },                                    // 午休：睡意煙霧（Zzz 在身上）
-    jing2: (at, g) => bigStamp(g(110)),                                                                                            // 公司章：大印章砸下來
-    ami1: (at) => { flash(at(0, -60), '#4fc3f7', 1.8, 0.16); burst(at(0, -60), 12, partGeo, '#4fc3f7', 6, 0.4, 4); },               // AI 拖鞋：電腦視窗跳出來
-    ami2: (at) => { glow(at(120), 20, '#bdbdbd', 3, 1.1, 0.8, -1, puffTex, false, 0.5); },                                         // 吐菸：前方一團灰煙
-    xian1: (at) => { flash(at(50), '#ff80ab', 1.8, 0.14); icons(at(50), 8, '♥', '#ff4f8b', 4, 0.6, 0.32); },                       // 媚眼：拋出一把愛心
-    xian2: (at, g) => { flash(g(240), '#ffab40', 1.2, 0.16); },                                                                     // 慢半拍：前方地上預警（圈在場地區域）
-    wen1: (at) => blackboard(at(150, -30)),                                                                                        // 教學：黑板彈出來
-    wen2: (at, g) => { shock(g(0), '#ffb74d', 3.6, 0.6, true); for (const c of ['#ef5350', '#ffee58', '#66bb6a', '#42a5f5']) burst(at(0, -80), 5, paperGeo, c, 8, 1, 6); },   // 發起活動：大地圈＋彩帶
-    qi1: (at) => { flash(at(0), '#ffffff', 1.6, 0.1); },                                                                           // 網紅 Pose：補光（拍立得在 pose 事件）
-    kai1: (at) => { glow(at(0, -80), 16, '#ce93d8', 4, 0.6, 0.36, -1, starTex); icons(at(0, -100), 4, '?', '#ce93d8', 3, 0.8, 0.4); },   // 給你選擇：紫光＋問號
-    kai2: (at) => { hexFlash(at(0), '#ce93d8'); },                                                                                  // 聽大於說：張開六角盾（持續的聲波罩在 MAKE.listen）
-    boss1: (at, g) => { shock(g(0), '#ce93d8', 2.8, 0.5, true); glow(g(0), 14, '#d7ccc8', 3, 0.6, 0.5, -1, puffTex, false, 0.2); },   // 從容不迫：蓄力地震
-    boss2: (at, g) => { flash(g(240), '#ce93d8', 1.2, 0.16); },                                                                     // 話中有話：前方預警圈
+    xin1: (at) => reticle(at(0), '#4fc3f7'),
+    xin2: (at) => { flash(at(70), '#ffee58', 1.8, 0.14); burst(at(70), 12, paperGeo, '#ffee58', 7, 0.5, 8); },
+    niu1: (at) => { flash(at(0, -40), '#ffd54f', 2, 0.16); icons(at(0, -60), 6, '♪', '#ffd54f', 3, 0.7, 0.4); },
+    niu2: (at) => { burst(at(0, -60), 14, dropGeo, '#4fc3f7', 5, 0.6, 14, 1.2); },
+    geng1: (at) => { glow(at(0), 16, '#ff80ab', 4, 0.7, 0.36, -2, starTex); icons(at(0, -40), 5, '♥', '#ff80ab', 3, 0.8, 0.35); },
+    geng2: (at, g) => { pillars(g(0), '#b388ff', 2.2, 8); glow(g(0), 18, '#d1c4e9', 3, 0.9, 0.3, -2, starTex); },
+    jing1: (at) => { glow(at(0, -40), 12, '#e1f5fe', 2, 1.0, 0.5, -1, puffTex, false, 0.4); },
+    jing2: (at, g) => bigStamp(g(110)),
+    ami1: (at) => { flash(at(0, -60), '#4fc3f7', 1.8, 0.16); burst(at(0, -60), 12, partGeo, '#4fc3f7', 6, 0.4, 4); },
+    ami2: (at) => { glow(at(120), 20, '#bdbdbd', 3, 1.1, 0.8, -1, puffTex, false, 0.5); },
+    xian1: (at) => { flash(at(50), '#ff80ab', 1.8, 0.14); icons(at(50), 8, '♥', '#ff4f8b', 4, 0.6, 0.32); },
+    xian2: (at, g) => { flash(g(240), '#ffab40', 1.2, 0.16); },
+    wen1: (at) => blackboard(at(150, -30)),
+    wen2: (at, g) => { shock(g(0), '#ffb74d', 3.6, 0.6, true); for (const c of ['#ef5350', '#ffee58', '#66bb6a', '#42a5f5']) burst(at(0, -80), 5, paperGeo, c, 8, 1, 6); },
+    qi1: (at) => { flash(at(0), '#ffffff', 1.6, 0.1); },
+    kai1: (at) => { glow(at(0, -80), 16, '#ce93d8', 4, 0.6, 0.36, -1, starTex); icons(at(0, -100), 4, '?', '#ce93d8', 3, 0.8, 0.4); },
+    kai2: (at) => { hexFlash(at(0), '#ce93d8'); },
+    boss1: (at, g) => { shock(g(0), '#ce93d8', 2.8, 0.5, true); glow(g(0), 14, '#d7ccc8', 3, 0.6, 0.5, -1, puffTex, false, 0.2); },
+    boss2: (at, g) => { flash(g(240), '#ce93d8', 1.2, 0.16); },
   };
   Q.fx = (e) => {
     if (!scene) return;
-    if (KEV.has(e.k) || e.k.startsWith('kp_') || e.k.startsWith('kshop_')) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(KSFX[e.k] || (e.k.startsWith('kp_') || e.k.startsWith('kshop_') ? 'kboost' : e.k), e); return; }   // 卡丁車：只播自己車的音效（6 台一起響太吵）
+    if (KEV.has(e.k) || e.k.startsWith('kp_') || e.k.startsWith('kshop_')) { const mine = kartMe.includes(e.n); Q.kartFx(e, mine); if (mine && Q.sfx) Q.sfx(KSFX[e.k] || (e.k.startsWith('kp_') || e.k.startsWith('kshop_') ? 'kboost' : e.k), e); return; }
     lifeK = BASIC_FX.has(e.k) ? 1 : FX_SLOW;
     const p = new T.Vector3(X(e.x), Y(e.y), Z(e.z) + 0.4), z0 = p.z - 0.4;
-    if (e.k === 'hit') {   // 打中：火花用攻擊者的角色色；自己打中的放大、頓格，別人打中的縮小（看得出誰打中誰）
+    if (e.k === 'hit') {
       const kb = e.n | 0, big = kb > 900, r = nearestRig(p), att = atkOf(e), mine = !!att && fxMe.includes(att.slot), k = !att || mine ? 1 : 0.6, col = att ? CH_COL[att.c] : '#ffcc40';
       if (r) r.flash = 0.09;
       flash(p, '#fff6c8', (big ? 2.4 : 1.6) * k); if (att) flash(p, col, (big ? 2 : 1.3) * k, 0.18);
@@ -897,24 +897,24 @@ window.Q = window.Q || {};
     if (e.k === 'land') { glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 8, '#d7ccc8', 2.2, 0.4, 0.45, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 0.9, 0.25, true); }
     if (e.k === 'sk') {
       const C = e.n && Q.CHARS[e.n.c] ? e.n.c : -1;
-      if (C >= 0) {   // 技能：角色色閃光＋直立與貼地兩層衝擊波＋星光與碎片（招名由規則帶過來：魔王凱哥的招式表名字不同）
+      if (C >= 0) {
         const col = CH_COL[C];
         popText(e.n.s, e.x, e.y - 140, 'skn', e.z);
-        flash(p, col, 2, 0.16); glow(p, 10, col, 3.5, 0.4, 0.3, -2);   // 共同部分只留角色色閃一下；主要造型交給各招 SK_FX（不再每招都一樣的光圈）
+        flash(p, col, 2, 0.16); glow(p, 10, col, 3.5, 0.4, 0.3, -2);
         const F = e.n.f || 1, own = SK_FX[e.n.b ? 'boss' + e.n.k : Q.CHARS[C].id + e.n.k];
-        const s = Q.kitOf(C, !!e.n.b)['s' + e.n.k] || {}, rr = s.ring || (s.belle && s.belle.r);   // 判定範圍提示（ZW = 64：前方判定的縱深半寬，見 game.js）
+        const s = Q.kitOf(C, !!e.n.b)['s' + e.n.k] || {}, rr = s.ring || (s.belle && s.belle.r);
         if (rr) decal(X(e.x), Z(e.z), rr / 100, rr / 200, col, true);
         if (s.box) { const back = -s.box[0], w = s.box[1]; decal(X(e.x + F * (w - back) / 2), Z(e.z), (w + back) / 200, 0.64, col, false); }
         if (own) own((dx, dy = 0) => new T.Vector3(X(e.x + F * dx), Y(e.y + dy), z0 + 0.4), (dx) => new T.Vector3(X(e.x + F * dx), Y(Q.GY) + 0.05, z0 + 0.2));
       }
     }
-    const spC = Q.CHARS[e.n] ? e.n : -1;   // sp／spgo／sp3：n = 施放者的角色（不要用必殺種類反查，會查到別人）
+    const spC = Q.CHARS[e.n] ? e.n : -1;
     if (e.k === 'sp' && spC >= 0) cutIn(spC);
     if (e.k === 'kaicut') kaiCutIn(e.n);
     if (e.k === 'spcine') cine(e.n);
     if (e.k === 'cbend') comboEnd(e.n);
     if (e.k === 'spmiss') popText('miss', e.x, e.y, 'miss', e.z);
-    if (e.k === 'spgo') {     // 過場結束、時間恢復：角色身上爆開
+    if (e.k === 'spgo') {
       const c = spC;
       if (c >= 0) {
         const col = CH_COL[c];
@@ -924,7 +924,7 @@ window.Q = window.Q || {};
         screenFlash(col); shake = Math.max(shake, 0.25); punch = 0.6;
       }
     }
-    if (e.k === 'sp3') {     // 進入第 4 格收招：亮光＋雙層衝擊波＋光點，鏡頭頓一下
+    if (e.k === 'sp3') {
       const c = spC;
       if (c >= 0) {
         flash(p, '#ffffff', 3.6, 0.25); flash(p, CH_COL[c], 2.8, 0.3); shock(p, CH_COL[c], 4, 0.5); shock(p, '#ffffff', 2.6, 0.35);
@@ -933,7 +933,7 @@ window.Q = window.Q || {};
         punch = Math.max(punch, 0.8); shake = Math.max(shake, 0.18);
       }
     }
-    if (e.k === 'sphit') {   // 被必殺打中：攻擊者顏色的大爆光＋雙層衝擊波＋星星碎片，身體閃白
+    if (e.k === 'sphit') {
       const col = CH_COL[e.n] || '#ffd54f', r = nearestRig(p);
       if (r) r.flash = 0.22;
       flash(p, '#ffffff', 2.6, 0.16); flash(p, col, 2.2, 0.24);
@@ -941,10 +941,10 @@ window.Q = window.Q || {};
       glow(p, 26, col, 8, 0.55, 0.38, 3); burst(p, 12, partGeo, '#ffe082', 11, 0.5);
       popText('重擊！', e.x, e.y - 60, 'stamp', e.z);
       shake = Math.max(shake, 0.35); punch = Math.max(punch, 0.8);
-      impact(); stopT = Math.max(stopT, 0.14);   // 衝擊幀＋頓格：必殺命中的那一下最重
+      impact(); stopT = Math.max(stopT, 0.14);
     }
     if (e.k === 'down') { glow(new T.Vector3(p.x, p.y + 0.1, z0 + 0.3), 12, '#d7ccc8', 2.6, 0.5, 0.5, -1, puffTex, false, 0.15); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffffff', 1.4, 0.3, true); shake = Math.max(shake, 0.18); }
-    if (e.k === 'armor') {   // 霸體（魔王、必殺中）：被打中但不中斷；一樣顯示是誰打的、打多少
+    if (e.k === 'armor') {
       const att = atkOf(e), mine = !!att && fxMe.includes(att.slot);
       flash(p, '#ffffff', 1.2, 0.1); shock(p, att ? CH_COL[att.c] : '#ffd54f', mine ? 1.6 : 1.2, 0.2);
       if (att) slash(p, CH_COL[att.c], att.face || 1, mine ? 0.9 : 0.55);
@@ -972,8 +972,8 @@ window.Q = window.Q || {};
     if (e.k === 'slipper') { flash(p, '#ffffff', 2.4, 0.14); flash(p, '#9ccc65', 1.8, 0.2); shock(p, '#9ccc65', 2, 0.3); burst(p, 16, partGeo, '#8d6e63', 9, 0.5); glow(p, 8, '#ffffff', 5, 0.35, 0.3, 0, starTex); popText('啪！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.18); }
     if (e.k === 'tears') { flash(p, '#4fc3f7', 2.2, 0.18); shock(p, '#81d4fa', 2.2, 0.35); shock(new T.Vector3(p.x, p.y - 0.6, z0 + 0.2), '#4fc3f7', 2.4, 0.45, true); burst(p, 44, dropGeo, '#4fc3f7', 10, 0.7, 14, 1.8); glow(p, 12, '#e1f5fe', 5, 0.4, 0.3, 4); shake = Math.max(shake, 0.15); }
     if (e.k === 'boom') { blast(p, new T.Vector3(p.x, Y(Q.GY), z0 + 0.2)); flash(p, '#ffab40', 2.6, 0.2); shock(p, '#ff7043', 2.4, 0.35); glow(p, 22, '#ff7043', 6, 0.5, 0.36, 3); glow(p, 10, '#ffffff', 6, 0.4, 0.36, 0, starTex); burst(p, 14, partGeo, '#ffab40', 10, 0.5); shock(p, '#ffffff', 1.6, 0.25); popText('碰！', e.x, e.y - 40, 'stamp', e.z); shake = Math.max(shake, 0.22); }
-    if (e.k === 'pose') { polaroid(new T.Vector3(p.x, p.y + 0.6, z0 + 0.6)); flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.2, 0.35); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }   // 網紅Pose：相機閃光
-    if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }   // 女神降臨：回血＋周圍減速
+    if (e.k === 'pose') { polaroid(new T.Vector3(p.x, p.y + 0.6, z0 + 0.6)); flash(p, '#ffffff', 3.2, 0.2); shock(p, '#ff80ab', 2.2, 0.35); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); screenFlash('#ffffff'); popText('定格！', e.x, e.y - 100, 'stamp', e.z); }
+    if (e.k === 'belle') { flash(p, '#ff80ab', 2.6, 0.2); shock(p, '#ff80ab', 2.8, 0.45); glow(p, 14, '#ffffff', 5, 0.4, 0.34, 0, starTex); popText('沛董佳麗團！', e.x, e.y - 100, 'stamp', e.z); popText('+20%', e.x, e.y - 20, 'skn', e.z); }
     if (e.k === 'peiname') popText('沛董', e.x, e.y, 'laugh', e.z);
     if (e.k === 'strip') { const C = ['#f48fb1', '#64b5f6', '#ce93d8', '#ffe082', '#ef5350', '#ffffff']; for (const c of C) burst(p, 5, paperGeo, c, 10, 1.1, 6); flash(p, '#ff8a65', 2.6, 0.2); shock(p, '#ff8a65', 2.6, 0.4); glow(p, 12, '#ffffff', 6, 0.4, 0.34, 0, starTex); screenFlash('#ff8a65'); popText('脫掉！', e.x, e.y - 60, 'stamp', e.z); shake = Math.max(shake, 0.2); }
     if (e.k === 'line') bossLine(Q.STORY[e.n]);
@@ -998,7 +998,7 @@ window.Q = window.Q || {};
     if (e.k === 'solved') { popText('破解！', e.x, e.y, 'stamp', e.z); screenFlash('#ffd54f'); burst(p, 20, partGeo, '#ffd54f', 10, 0.6); glow(p, 14, '#ffffff', 6, 0.5, 0.36, 0, starTex); }
     if (e.k === 'reflect') { hexFlash(p, '#ce93d8'); flash(p, '#ce93d8', 1.8, 0.14); popText('反彈', e.x, e.y - 40, 'miss', e.z); }
     if (e.k === 'broke') { flash(p, '#ffffff', 4, 0.25); shock(p, '#ce93d8', 3.2, 0.45); burst(p, 24, partGeo, '#e1bee7', 10, 0.6); screenFlash('#ce93d8'); popText('破陣！', e.x, e.y, 'stamp', e.z); shake = Math.max(shake, 0.25); }
-    if (e.k === 'bossland') { shake = Math.max(shake, 0.5); punch = 0.6; flash(p, '#ffd23c', 3, 0.2); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffd23c', 3.2, 0.5, true); glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 18, '#d7ccc8', 4, 0.6, 0.6, -1, puffTex, false, 0.15); }   // 凱哥落地
+    if (e.k === 'bossland') { shake = Math.max(shake, 0.5); punch = 0.6; flash(p, '#ffd23c', 3, 0.2); shock(new T.Vector3(p.x, p.y + 0.03, z0 + 0.2), '#ffd23c', 3.2, 0.5, true); glow(new T.Vector3(p.x, p.y + 0.08, z0 + 0.3), 18, '#d7ccc8', 4, 0.6, 0.6, -1, puffTex, false, 0.15); }
     if (e.k === 'clone') { glow(p, 20, '#4a148c', 5, 0.6, 0.5, 0, puffTex, false); flash(p, '#6a1b9a', 2.4, 0.2); }
     if (e.k === 'revive') { flash(p, '#fff59d', 3, 0.25); glow(p, 20, '#ffe082', 6, 0.6, 0.36, -2, starTex); popText('復活！', e.x, e.y - 60, 'stamp', e.z); }
     if (e.k === 'feather') { popText('羽毛發動', e.x, e.y, 'skn', e.z); flash(p, '#ffffff', 2, 0.18); glow(p, 14, '#ffffff', 3, 0.8, 0.3, -2, starTex); }
@@ -1009,7 +1009,7 @@ window.Q = window.Q || {};
     Q.sfx && Q.sfx(e.k, e);
   };
   let lineEl = null;
-  function bossLine(s) {   // 魔王台詞：畫面上三分線的橫幅（背景圖不印字）
+  function bossLine(s) {
     if (!s) return;
     if (lineEl) lineEl.remove();
     lineEl = document.createElement('div'); lineEl.className = 'bossLine'; lineEl.textContent = s;
@@ -1024,12 +1024,12 @@ window.Q = window.Q || {};
     return el;
   }
 
-  let fxMe = [], stopT = 0;   // fxMe：這台裝置操作的 slot（render3d 帶進來）；stopT：頓格剩幾秒（只停畫面，規則照跑）
+  let fxMe = [], stopT = 0;
   const slashTex = canvasTex(256, 64, (g) => {
     const gr = g.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.beginPath(); g.moveTo(0, 32); g.quadraticCurveTo(128, 8, 256, 32); g.quadraticCurveTo(128, 56, 0, 32); g.fill();
   });
-  function slash(p, col, dir, k) {   // 交叉兩道斬光，往攻擊方向斜
+  function slash(p, col, dir, k) {
     for (let i = 0; i < 2; i++) {
       const m = new T.Mesh(new T.PlaneGeometry(2.2 * k, 0.48 * k), addMat(col, { map: slashTex }));
       m.position.copy(p); m.rotation.z = i ? -0.55 * dir : 0.4 * dir;
@@ -1042,7 +1042,7 @@ window.Q = window.Q || {};
     const el = popText(String(e.d), e.x + (Math.random() - 0.5) * 64, e.y - 72, 'dmg' + (mine ? ' me' : ''), e.z);
     el.style.setProperty('--pc', att && !att.boss ? Q.PCOLORS[att.slot] : CH_COL[att ? att.c : 0]);
   }
-  function impact() {   // 必殺命中的「衝擊幀」：畫面黑白反相一瞬間（PS5 動作遊戲常見的重擊演出）
+  function impact() {
     if (CALM || !cv) return;
     cv.classList.add('impact'); setTimeout(() => cv.classList.remove('impact'), 70);
   }
@@ -1073,7 +1073,7 @@ window.Q = window.Q || {};
     if (!el || !el.isConnected) {
       const i = st.fighters.findIndex((f) => f.slot === slot), f = st.fighters[i];
       el = document.createElement('div');
-      el.className = 'combo' + ((st.fighters.length <= 2 ? i % 2 === 1 : f && f.x > 800) ? ' R' : '');   // 雙人：跟血條同側；多人：看站哪半邊
+      el.className = 'combo' + ((st.fighters.length <= 2 ? i % 2 === 1 : f && f.x > 800) ? ' R' : '');
       el.style.setProperty('--pc', Q.PCOLORS[slot]);
       el.innerHTML = '<b></b><span>連擊</span><em></em><small></small>';
       document.getElementById('fxLayer').append(el); comboEls.set(slot, el);
@@ -1106,7 +1106,7 @@ window.Q = window.Q || {};
     spfxEl.style.setProperty('--cc', CH_COL[f.c]);
     spfxEl.style.setProperty('--x', ((v.x + 1) * 50).toFixed(1) + '%'); spfxEl.style.setProperty('--y', ((1 - v.y) * 50).toFixed(1) + '%');
   }
-  function screenFlash(color) {   // 全螢幕閃光：必殺出招、收招、招式爆發的瞬間
+  function screenFlash(color) {
     if (CALM) return;
     const el = document.createElement('div'); el.className = 'sflash'; el.style.setProperty('--cc', color);
     document.getElementById('fxLayer').append(el); setTimeout(() => el.remove(), 400);
@@ -1169,7 +1169,7 @@ window.Q = window.Q || {};
     parts = parts.filter((m) => {
       const u = m.userData; u.l -= dt; if (u.l <= 0) { scene.remove(m); if (u.own) m.material.dispose(); return false; }
       const q = u.l / (u.l0 || 0.45);
-      if (u.spr) {                                   // 光點：越來越小；閃光：先放大再消失
+      if (u.spr) {
         u.v.y -= u.g * dt; u.v.multiplyScalar(1 - dt * 3); m.position.addScaledVector(u.v, dt);
         m.scale.setScalar(u.grow ? u.s * (0.4 + 0.6 * Math.sin(q * PI)) : u.s * Math.min(1, q * 1.6));
         if (u.grow) m.material.rotation = q * 0.6;
@@ -1208,7 +1208,7 @@ window.Q = window.Q || {};
     const A = viewWidth / viewHeight; if (A === camAspect) return; camAspect = A;
     const t = Math.tan(FOV / 2 * PI / 180), F = Q.FLOOR, half = (F.x1 - F.x0) / 200 + 0.3, depth = (F.z1 - F.z0) / 100;
     let best = null;
-    for (let deg = 2; deg < 60; deg += 0.25) {       // 往下看的角度：找角色最大、場地又放得下的那一個
+    for (let deg = 2; deg < 60; deg += 0.25) {
       const a = deg * PI / 180, af = a + Math.atan(t * (2 * FRONT - 1)), ab = a + Math.atan(t * (2 * BACK - 1));
       if (ab <= 0) continue;
       const h = depth / (1 / Math.tan(ab) - 1 / Math.tan(af)), df = h / Math.tan(af), d = df * Math.cos(a) + h * Math.sin(a);
@@ -1261,7 +1261,131 @@ window.Q = window.Q || {};
     idle: ['好無聊～', '今天開局？', '喝豆花～', '嗨！'],
     run: ['衝啊！', '讓開！', '咻～'],
     jump: ['耶！', '看我！', '起飛！'],
+    flip: ['誰轉螢幕啦！', '哇啊要摔了！', '飛起來了！', '頭好暈！', '抓緊啊！'],
+    tilt: ['斜掉了啦！', '煞不住！', '要滑下去了！'],
+    shake: ['地震啦！', '別搖我！', '救命啊！'],
+    scare: ['嚇死我了！', '誰戳我！', '哇啊！'],
+    fling: ['別推我啦！', '哎喲摔倒了！'],
+    bump: ['喂撞到我了！', '保齡球喔！'],
+    bolt: ['不要抓我！💦', '快逃啊！'],
+    rage: ['不要一直戳啦！💢', '再點我要告你！'],
   };
+  const SIGN_LINES = {
+    xin: '免費幫你包膜！', niu: '來乾一杯啊！', geng: '紫微說你會贏！', jing: '這個要補件喔！',
+    ami: '別吵我在打醬油～', xian: '來碗手工豆花！', wen: '活動王登場！', qi: '記得開美顏拍我！',
+  };
+  const tiltG = { x: 0, z: 0 }, menuBox = { left: 320, right: 800, k: 1 };
+  let prevAng = screen.orientation?.angle ?? window.orientation ?? 0, shakeCd = 0, permAsked = false, lastAcc = null;
+  const menuVis = () => { const el = document.getElementById('title'); return el && !el.hidden && menuActors.length > 0; };
+  const applyTiltDeg = (gx, gz = 0) => {
+    const dz = (v, lim) => Math.abs(v) > 16 ? Math.max(-lim, Math.min(lim, Math.sign(v) * (Math.abs(v) - 16) / 30)) : 0;
+    tiltG.x = dz(gx || 0, 1.8); tiltG.z = dz(gz || 0, 0.8);
+  };
+  Q._menuTilt = (deg, z = 0) => applyTiltDeg(deg, z);
+  const flingAll = (dir, lines, jump = false) => {
+    if (CALM || !menuVis()) return;
+    for (const a of menuActors) {
+      a.st = 'tumble'; a.who = -1; a.tm = rr(0.9, 1.4);
+      a.vx = jump ? rr(-2.2, 2.2) : dir * rr(5.2, 8.0);
+      a.vz = jump ? rr(-1.0, 1.0) : rr(-0.8, 0.8);
+      a.vy = jump ? rr(3.6, 5.2) : rr(2.0, 3.6);
+      a.vrot = -(a.vx >= 0 ? 1 : -1) * rr(7, 12);
+      if (Math.random() < 0.72) setSay(a, pick(lines), '#ff5252', 1.35);
+    }
+  };
+  const onOri = () => {
+    const ang = screen.orientation?.angle ?? window.orientation ?? 0;
+    const da = ((ang - prevAng + 540) % 360) - 180;
+    prevAng = ang;
+    if (da) flingAll(da > 0 ? 1 : -1, QUIPS.flip);
+  };
+  const onTilt = (e) => {
+    if (CALM || !menuVis() || e.gamma == null || e.beta == null) { tiltG.x = tiltG.z = 0; return; }
+    const ang = screen.orientation?.angle ?? window.orientation ?? 0;
+    const gx = ang === 90 ? e.beta : (ang === 270 || ang === -90) ? -e.beta : ang === 180 ? -e.gamma : e.gamma;
+    applyTiltDeg(gx, 0);
+  };
+  const onMotion = (e) => {
+    if (CALM || !menuVis() || shakeCd > 0) { if (!menuVis()) lastAcc = null; return; }
+    const la = e.acceleration, ag = e.accelerationIncludingGravity;
+    let hit = false;
+    if (la && la.x != null) hit = Math.hypot(la.x, la.y || 0, la.z || 0) > 16;
+    else if (ag && ag.x != null) {
+      if (lastAcc) hit = Math.hypot(ag.x - lastAcc[0], (ag.y || 0) - lastAcc[1], (ag.z || 0) - lastAcc[2]) > 22;
+      lastAcc = [ag.x, ag.y || 0, ag.z || 0];
+    }
+    if (hit) { shakeCd = 1.2; flingAll(0, QUIPS.shake, true); }
+  };
+  const askMotionPerm = () => {
+    if (permAsked) return;
+    permAsked = true;
+    try { if (typeof DeviceOrientationEvent?.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch {}
+    try { if (typeof DeviceMotionEvent?.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch {}
+  };
+  const pokeActor = (a, px, xMid) => {
+    const now = performance.now();
+    a.pokes = now - (a.pokeAt || 0) < 4000 ? (a.pokes || 0) + 1 : 1;
+    a.pokeAt = now;
+    const opts = ['spin', 'scare', 'fling', 'bolt', 'blame'].filter((k) => k !== a.lastReact);
+    const kind = a.pokes >= 3 ? (a.pokes = 0, 'rage') : pick(opts);
+    a.lastReact = kind; a.who = -1;
+    const cid = Q.CHARS[a.c].id;
+    lifeK = 1;
+    glow(new T.Vector3(a.x, (a.y + 0.65) * menuBox.k, a.z + 0.25), 10, CH_COL[a.c] || '#ffd54f', 4, 0.55, 0.28, 3, starTex);
+    if (kind === 'spin') {
+      a.st = 'spin'; a.tm = 0.85; a.vy = 4.1; a.vx = 0; a.vz = 0; a.rot = 0; a.vrot = a.face * 10.5;
+      setSay(a, SIGN_LINES[cid] || '耶！', CH_COL[a.c] || '#ffca28', 1.45);
+    } else if (kind === 'scare') {
+      a.st = 'scare'; a.tm = 0.9; a.vy = 4.6; a.vx = rr(-0.8, 0.8); a.vz = 0; a.rot = 0; a.vrot = 0;
+      setSay(a, pick(QUIPS.scare), '#ff5252', 1.3);
+    } else if (kind === 'fling') {
+      const dir = px < xMid ? 1 : -1;
+      a.st = 'tumble'; a.tm = 1.05; a.vx = dir * rr(4.5, 6.2); a.vz = rr(-0.4, 0.4); a.vy = rr(2.2, 3.2); a.vrot = -dir * rr(8, 12);
+      setSay(a, pick(QUIPS.fling), '#ff7043', 1.35);
+    } else if (kind === 'bolt') {
+      const [xl, xr] = [screenX(menuBox.left, a.z), screenX(menuBox.right, a.z)];
+      a.st = 'run'; a.tm = 1.7; a.tz = rr(0.15, 1.55); a.tx = a.x > (xl + xr) / 2 ? xl + 0.25 : xr - 0.25; a.rot = 0; a.vrot = 0;
+      setSay(a, pick(QUIPS.bolt), '#42a5f5', 1.35);
+    } else if (kind === 'blame') {
+      const o = menuActors.filter((x) => x !== a && x.st !== 'tumble').sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+      if (o) {
+        const mz = Math.max(0.15, Math.min(1.55, (a.z + o.z) / 2)), [xl, xr] = [screenX(menuBox.left, mz), screenX(menuBox.right, mz)];
+        const sp = Math.min(0.42, Math.max(0.15, (xr - xl) * 0.3)), mx = Math.max(xl + sp, Math.min(xr - sp, (a.x + o.x) / 2));
+        a.st = o.st = 'argue'; a.who = o.c; o.who = a.c; a.tm = o.tm = 2.6;
+        a.tx = mx - sp; o.tx = mx + sp; a.tz = o.tz = mz;
+        a.pair = ['是你戳我吧！💢', '才不是我！']; o.pair = ['才不是我！', '是你戳我吧！💢']; a.pIdx = 0; o.pIdx = 1;
+        a.rot = o.rot = 0; a.vrot = o.vrot = 0;
+        setSay(a, '是你戳我吧！💢', '#ff5252', 1.15); o.sayT = 0;
+      } else { a.st = 'spin'; a.tm = 0.85; a.vx = 0; a.vz = 0; a.rot = 0; a.vy = 4.1; a.vrot = a.face * 10.5; setSay(a, SIGN_LINES[cid] || '耶！', '#ffca28', 1.35); }
+    } else {
+      a.st = 'rage'; a.tm = 1.5; a.vy = 3.2; a.vx = 0; a.vz = 0; a.rot = 0; a.vrot = 0;
+      setSay(a, pick(QUIPS.rage), '#e53935', 1.5);
+    }
+  };
+  const onMenuTap = (e) => {
+    if (!menuVis()) return;
+    if (e.target.closest?.('button, a, input, textarea, select, form, .home, .panel, #chat, #chatPanel, #rotate, [role="button"], dialog')) return;
+    askMotionPerm();
+    const hitR = Math.max(42, 34 * menuBox.k), ordered = [...menuActors].sort((p, q) => q.z - p.z);
+    for (const a of ordered) {
+      const v = tmpV.set(a.x, (a.y + CH * 0.42) * menuBox.k, a.z).project(camera);
+      if (v.z > 1) continue;
+      const sx = (v.x * 0.5 + 0.5) * viewWidth, sy = (-v.y * 0.5 + 0.5) * viewHeight;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) <= hitR) { pokeActor(a, e.clientX, sx); return; }
+    }
+  };
+  screen.orientation?.addEventListener('change', onOri);
+  addEventListener('orientationchange', onOri);
+  addEventListener('deviceorientation', onTilt);
+  addEventListener('devicemotion', onMotion);
+  addEventListener('pointerdown', onMenuTap);
+  addEventListener('pagehide', () => {
+    screen.orientation?.removeEventListener('change', onOri);
+    removeEventListener('orientationchange', onOri);
+    removeEventListener('deviceorientation', onTilt);
+    removeEventListener('devicemotion', onMotion);
+    removeEventListener('pointerdown', onMenuTap);
+  });
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const rr = (a, b) => a + Math.random() * (b - a);
   const bubTex = (txt, ac = '#ff5252') => {
@@ -1324,14 +1448,16 @@ window.Q = window.Q || {};
         c: L[i], x: x0 + (x1 - x0) * (i + 0.5) / n, z: i % 2 ? 0.45 : 1.25,
         vx: 0, vz: 0, y: 0, vy: 0, face: i % 2 ? -1 : 1, st: 'idle', tm: rr(0.3, 1.1),
         tx: 0, tz: 0, who: -1, say: '', sayC: '#26a69a', sayT: 0, step: rr(0, 6), sq: 0, ph: i,
-        pair: ['', ''], pIdx: 0,
+        pair: ['', ''], pIdx: 0, rot: 0, vrot: 0, pokes: 0, pokeAt: 0, lastReact: '',
       });
     }
   }
   function stepMenuActors(dt, L, left, right) {
     if (!menuActors.length) initMenuActors(L, left, right);
+    shakeCd = Math.max(0, shakeCd - dt);
     const Z0 = 0.05, Z1 = 1.65, safe = (a) => [screenX(left, a.z), screenX(right, a.z)];
-    if (!CALM) {
+    const tilting = !CALM && (Math.abs(tiltG.x) > 0.05 || Math.abs(tiltG.z) > 0.05);
+    if (!CALM && !tilting) {
       argueCd -= dt;
       if (argueCd <= 0) {
         const free = menuActors.filter((a) => a.st === 'idle' || a.st === 'walk');
@@ -1352,7 +1478,33 @@ window.Q = window.Q || {};
     for (const a of menuActors) {
       a.tm -= dt; a.sayT = Math.max(0, a.sayT - dt); a.sq = Math.max(0, a.sq - dt * 5);
       const [xl, xr] = safe(a), pickDst = () => { a.tz = rr(Z0, Z1); const [l, r] = safe({ z: a.tz }); a.tx = rr(l, r); };
-      if (a.st === 'argue') {
+      if (tilting && a.st !== 'tumble') {
+        a.st = 'tumble'; a.who = -1; a.tm = 0.5;
+        if (a.y <= 0 && Math.random() < 0.5) a.vy = rr(1.0, 2.0);
+        if (a.sayT <= 0 && Math.random() < dt * 2.5) setSay(a, pick(QUIPS.tilt), '#ff7043', 1.15);
+      }
+      if (a.st === 'tumble') {
+        if (tilting) {
+          a.vx += tiltG.x * 11 * dt; a.vz += tiltG.z * 3.5 * dt;
+          a.vx = Math.max(-7.5, Math.min(7.5, a.vx));
+          a.vrot = -(a.vx >= 0 ? 1 : -1) * Math.min(11, Math.max(3, Math.abs(a.vx) * 2.2));
+          if (a.sayT <= 0 && Math.random() < dt * 0.8) setSay(a, pick(QUIPS.tilt), '#ff7043', 1.1);
+        } else {
+          a.vx *= Math.pow(0.28, dt); a.vz *= Math.pow(0.28, dt); a.vrot *= Math.pow(0.35, dt);
+        }
+        a.rot += a.vrot * dt;
+        if (!tilting && a.tm <= 0 && Math.abs(a.vx) < 0.45 && a.y <= 0) { a.st = 'idle'; a.rot = 0; a.vrot = 0; a.vx = a.vz = 0; a.tm = rr(0.9, 1.8); }
+      } else if (a.st === 'spin') {
+        a.rot += a.vrot * dt;
+        if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.rot = 0; a.vrot = 0; a.tm = rr(0.8, 1.6); }
+      } else if (a.st === 'scare') {
+        a.vx *= Math.pow(0.4, dt);
+        if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.vx = 0; a.tm = rr(0.8, 1.6); }
+      } else if (a.st === 'rage') {
+        a.vx = a.vz = 0;
+        if (a.y <= 0 && a.tm > 0.2) a.vy = 2.6;
+        if (a.tm <= 0 && a.y <= 0) { a.st = 'idle'; a.tm = rr(1.0, 1.8); }
+      } else if (a.st === 'argue') {
         const o = menuActors.find((x) => x.c === a.who);
         const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
         if (d > 0.08) { const sp = 1.65; a.vx = dx / d * sp; a.vz = dz / d * sp; a.face = dx < 0 ? -1 : 1; a.step += dt * 11; }
@@ -1411,15 +1563,30 @@ window.Q = window.Q || {};
       if (a.y < 0) { if (a.vy < -1.5) a.sq = 1; a.y = 0; a.vy = 0; }
       a.z = Math.max(Z0, Math.min(Z1, a.z));
       const [cl, cr] = safe(a);
-      if (cl < cr) a.x = Math.max(cl, Math.min(cr, a.x));
+      if (cl < cr) {
+        if (a.x < cl) { a.x = cl; if (a.st === 'tumble' && a.vx < 0) { a.vx = -a.vx * 0.42; a.vrot = -a.vrot * 0.6; a.sq = 1; } }
+        if (a.x > cr) { a.x = cr; if (a.st === 'tumble' && a.vx > 0) { a.vx = -a.vx * 0.42; a.vrot = -a.vrot * 0.6; a.sq = 1; } }
+      }
     }
     for (let i = 0; i < menuActors.length; i++) for (let j = i + 1; j < menuActors.length; j++) {
       const a = menuActors[i], b = menuActors[j];
       if (a.st === 'argue' && a.who === b.c) continue;
       const dx = b.x - a.x, dz = (b.z - a.z) * 1.3, d = Math.hypot(dx, dz);
-      if (d > 0.001 && d < 0.52) {
-        const push = (0.52 - d) * 1.4 * dt, nx = dx / d, nz = dz / d;
-        a.x -= nx * push; b.x += nx * push; a.z = Math.max(Z0, Math.min(Z1, a.z - nz * push * 0.4)); b.z = Math.max(Z0, Math.min(Z1, b.z + nz * push * 0.4));
+      if (d > 0.001 && d < 0.58) {
+        const fastA = a.st === 'tumble' && Math.abs(a.vx) > 2.4, fastB = b.st === 'tumble' && Math.abs(b.vx) > 2.4;
+        if (fastA && b.st !== 'tumble') {
+          const dir = dx >= 0 ? 1 : -1;
+          b.st = 'tumble'; b.who = -1; b.tm = 0.85; b.vx = dir * rr(3.6, 5.2); b.vy = rr(1.8, 2.8); b.vrot = -dir * rr(7, 11);
+          setSay(b, pick(QUIPS.bump), '#ff9800', 1.15);
+        } else if (fastB && a.st !== 'tumble') {
+          const dir = dx <= 0 ? 1 : -1;
+          a.st = 'tumble'; a.who = -1; a.tm = 0.85; a.vx = dir * rr(3.6, 5.2); a.vy = rr(1.8, 2.8); a.vrot = -dir * rr(7, 11);
+          setSay(a, pick(QUIPS.bump), '#ff9800', 1.15);
+        }
+        if (d < 0.52) {
+          const push = (0.52 - d) * 1.4 * dt, nx = dx / d, nz = dz / d;
+          a.x -= nx * push; b.x += nx * push; a.z = Math.max(Z0, Math.min(Z1, a.z - nz * push * 0.4)); b.z = Math.max(Z0, Math.min(Z1, b.z + nz * push * 0.4));
+        }
       }
     }
     for (const a of menuActors) { const [cl, cr] = safe(a); if (cl < cr) a.x = Math.max(cl, Math.min(cr, a.x)); }
@@ -1433,6 +1600,7 @@ window.Q = window.Q || {};
     const box = document.querySelector('.screen:not([hidden]) :is(.home, .panel, .selPage)');
     const left = box ? box.getBoundingClientRect().right + 44 : viewWidth * 0.382, right = viewWidth - 48, room = right - left;
     const L = Q.CAST, n = L.length, x0 = screenX(left), w = (screenX(right) - x0) / n, k = Math.min(1.18, 1.18 * w / 0.6);
+    menuBox.left = left; menuBox.right = right; menuBox.k = k;
     document.body.classList.remove('bossRage');
     if (room >= viewWidth * 0.3) stepMenuActors(cdt, L, left, right);
     for (let i = 0; i < n && room >= viewWidth * 0.3; i++) {
@@ -1442,7 +1610,9 @@ window.Q = window.Q || {};
       if (r.doll) {
         const mv = Math.hypot(a.vx, a.vz) > 0.25, fast = a.st === 'run' || a.st === 'chase' || a.st === 'flee';
         let pk = 'stand';
-        if (a.st === 'argue') {
+        if (a.st === 'tumble' || a.st === 'scare' || a.st === 'rage') pk = 'cry';
+        else if (a.st === 'spin') pk = 'joy';
+        else if (a.st === 'argue') {
           const d = Math.hypot(a.tx - a.x, a.tz - a.z);
           pk = d > 0.1 ? ((a.vz < -0.15 ? 'wb' : 'wf') + Math.floor(a.step) % 3) : ((Math.floor(t * 2.4 + a.pIdx) % 2) ? 'cry' : 'joy');
         } else if (a.y > 0.04 || a.st === 'jump') pk = a.st === 'flee' ? 'cry' : 'joy';
@@ -1452,11 +1622,13 @@ window.Q = window.Q || {};
         r.pic.visible = true;
         const ord = Math.round(a.z * 10);
         r.pic.renderOrder = ord;
-        const bounce = mv ? Math.abs(S(a.step * PI * 0.5)) * (fast ? 0.09 : 0.04) : 0;
-        const lean = a.st === 'argue' && !mv ? S(t * 20 + i) * 0.07 : fast ? -0.12 : 0;
+        const spin = a.st === 'tumble' || a.st === 'spin';
+        const bounce = !spin && mv ? Math.abs(S(a.step * PI * 0.5)) * (fast ? 0.09 : 0.04) : 0;
+        const lift = a.st === 'tumble' ? 0.25 * Math.abs(S(a.rot)) : 0;
+        const lean = a.st === 'rage' || (a.st === 'argue' && !mv) ? S(t * (a.st === 'rage' ? 28 : 20) + i) * (a.st === 'rage' ? 0.11 : 0.07) : fast ? -0.12 : 0;
         const sy = (1 + S((t + c) * 3) * 0.015) * (1 - a.sq * 0.14), sx = 1 / sy * (1 + a.sq * 0.1);
-        r.body.position.set(0, a.y + bounce, 0.1);
-        r.body.rotation.set(0, 0, a.face * lean);
+        r.body.position.set(0, a.y + bounce + lift, 0.1);
+        r.body.rotation.set(0, 0, spin ? a.rot : a.face * lean);
         r.pic.scale.set(a.face * sx, sy, 1);
         if (a.sayT > 0 && a.say) {
           const mt = bubTex(a.say, a.sayC);
@@ -2047,7 +2219,6 @@ window.Q = window.Q || {};
     cxSigns.set(id, tx);
     return tx;
   }
-  // 取四方向行走表中間的站姿，避開每位角色不同的透明邊距。
   const cxTorso = new WeakMap();
   function cxDriver(sheet, view) {
     const row = view === 'b' || view === 'br' ? 1 : view === 'l' ? 2 : 0;
@@ -2083,7 +2254,6 @@ window.Q = window.Q || {};
     if (!base || !sheet || !seat) return null;
     const crop = cxDriver(sheet, view);
     if (!crop) return null;
-    // seats.json：[腰點 x, y]；神轎多四個數 [x0, y0, x1, y1]＝轎窗，只在窗裡畫角色（第五個數＝這個角度角色多高）；空陣列＝這個角度看不到人（背面）
     const [x, y, ...win] = seat, h = Math.min(y - 6, win[4] || G.seat), w = Math.round(crop[2] * h / crop[3]);
     const canvas = document.createElement('canvas');
     canvas.width = base.width; canvas.height = base.height;
@@ -2121,7 +2291,6 @@ window.Q = window.Q || {};
     g.font = `900 ${bg ? 56 : 96}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#23222e'; g.fillText(txt, c.width / 2, 68);
     const tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding; return tx;
   })());
-  // 一個批次繪出三處行穿線，隨道路高度取樣。號誌貼圖只建立紅黃綠三張。
   function streetPaint() {
     const xyz = [];
     for (const s of Q.TRACK.crossings) {
@@ -2163,7 +2332,6 @@ window.Q = window.Q || {};
       let sp = pool[n++];
       if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false })); sp.center.set(0.5, 0); K3.s.add(sp); pool.push(sp); }
       let tex = cxSign(key, limit);
-      // Three 的 Sprite shader 從矩陣取絕對縮放，翻面需翻 UV，不用負寬度。
       if (flip && tex) {
         const id = key + '-mirror';
         if (!cxSigns.has(id)) {
@@ -2195,7 +2363,6 @@ window.Q = window.Q || {};
       }
       for (const e of cx.ev) {
         const E = Q.KEVENTS[e.k], warn = st.t < e.t0;
-        // 2026-12-20 街頭事件放大約 1.3 倍、預警牌更高更大：玩家反映一閃就過看不清楚
         if (warn && blink) put('warn', '⚠️', e.x, e.y + 4.4, e.z, 2.4);
         if (e.k === 'sanbao') {
           const age = st.t - e.fellAt;
@@ -2213,7 +2380,6 @@ window.Q = window.Q || {};
       }
       for (const m of cx.food) put('meat', '🍖', m.x, m.y, m.z, 2.2);
       for (const d of cx.pray || []) if (!(d.t > 0)) put('pray', '🙏', d.x, d.y, d.z, 2.2);   // 路邊膜拜的信徒（神轎到了就起身離開）
-      // 坐騎盲盒：金紫色的圓角方塊（跟道具箱同形狀、大一點）＋裡面輪流亮山豬／步輪車徽章＋紫色光暈；被吃掉時藏起來
       const M = K3.mbM || (K3.mbM = []);
       (cx.mb || []).forEach((b, j) => {
         let m = M[j];
@@ -2253,12 +2419,10 @@ window.Q = window.Q || {};
   }
   function kartRender(st, t, dt, me) {
     const K3 = kart || (kart = kartBuild()), { s, cam } = K3, fs = st.fighters, KC = Q.KART, E = Q.BOSS.entry;
-    // 跟拍自己的車（本機兩人：上下分割畫面）；看不到自己的車（觀戰、斷線）就跟第一名
     const follow = me.map((sl) => fs.find((f) => f.slot === sl)).filter(Boolean).map(f => Q.kartCamera(st, f));
     if (!follow.length) follow.push(fs.find((f) => f.rank === 1) || fs[0]);
     const sw = st.intro > 0 ? Math.min(1, Math.max(0, (st.intro - E.count) / (E.fly + E.wait))) : 0;   // 開場字幕期間鏡頭從車頭繞到車尾
     K3.st = st;
-    // 小粒子（起飛彩帶、落地塵土）、落地衝擊圈
     K3.pp = K3.pp.filter((q) => { q.life -= dt; if (q.life <= 0) { s.remove(q.sp); q.sp.material.dispose(); return false; } q.vy -= 14 * dt; q.sp.position.x += q.vx * dt; q.sp.position.y += q.vy * dt; q.sp.position.z += q.vz * dt; q.sp.material.opacity = Math.min(1, q.life * 2); return true; });
     K3.rings = K3.rings.filter((q) => { q.life -= dt; if (q.life <= 0) { s.remove(q.m); q.m.material.dispose(); return false; } const k = 1 - q.life / 0.6; q.m.scale.setScalar(1 + k * 5); q.m.material.opacity = (1 - k) * 0.8; return true; });
     for (const f of fs) {
@@ -2273,7 +2437,6 @@ window.Q = window.Q || {};
       o.spr.position.y = up + (f.v > 1 ? Math.abs(S(G ? ph : t * 18 + f.slot)) * (G ? G.bob : 0.04) : 0);
       o.hov = (o.hov || 0) + ((f.khov > 0 ? 1.2 + S(t * 5) * 0.15 : 0) - (o.hov || 0)) * Math.min(1, dt * 6);   // 飛天特斯拉：整台車浮起來、上下飄
       o.spr.position.y += o.hov;
-      // 神轎一直左搖右晃、前後晃（停著也晃，走起來跟步伐同步再加一層）；加速、衝信徒、被撞時晃得更誇張
       if (G && G.sway) {   // 不是神轎（含下一場換回卡丁車）就整個歸零，車物件會跨場沿用
         const amp = 1 + ((f.boost > 0 || f.rush) ? 1.5 : 0) + ((f.spin > 0 || f.hold > 0) ? 2.5 : 0);
         o.swA = (o.swA || amp) + (amp - (o.swA || amp)) * Math.min(1, dt * 4);
@@ -2283,7 +2446,6 @@ window.Q = window.Q || {};
         o.spr.position.y += o.pitch * 2;
       } else o.swA = o.sway = o.pitch = 0;
       o.sh.scale.setScalar(Math.max(0.25, 1 - up * 0.15));
-      // 跳台飛行：air 0→1 平滑（鏡頭、拉長用）；sq 彈簧（起飛拉長、落地壓扁）；空中拖一條光尾
       const fly2 = f.fly === 2 && !f.gone;
       o.air = (o.air || 0) + ((fly2 ? 1 : 0) - (o.air || 0)) * Math.min(1, dt * (fly2 ? 6 : 3));
       o.sqv = (o.sqv || 0) + (-(o.sq || 0) * 220 - (o.sqv || 0) * 14) * dt; o.sq = (o.sq || 0) + o.sqv * dt;
@@ -2316,7 +2478,6 @@ window.Q = window.Q || {};
     renderer.setScissorTest(split);
     follow.forEach((F, k) => {
       const o = K3.cars.get(F.slot), fwd = (o.hs = o.hs === undefined ? F.h : o.hs + wrapA(F.h - o.hs) * Math.min(1, dt * 5));   // 鏡頭方向慢一拍跟上車頭
-      // 鏡頭跟著路面高度走，騰空只跟一半；跳台飛行時拉遠、拉高、跟足高度、視角放大 → 有飛起來的感覺
       const zone=Q.kartZone(F.prog), interior=zone!=='street', lap=Q.trackLap(F.prog), last=lap===KC.laps;
       const localDistance=F.prog-(lap-1)*Q.trackPath.L;
       const nearCrest=Math.max(0,1-Math.abs(localDistance-K3.summit+6)/37);
@@ -2358,7 +2519,6 @@ window.Q = window.Q || {};
     });
     if (split) { renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); }
     K3.shake = Math.max(0, K3.shake - dt * 2); K3.kick = Math.max(0, (K3.kick || 0) - dt * 3);
-    // 名牌：單一畫面才畫（分割畫面兩台鏡頭位置不同）；名次＋名字，自己這隊用玩家色
     const layer = document.getElementById('tags'), seen = new Set();
     if (!split) for (const f of fs) {
       if (f.gone || follow.includes(f)) continue;
@@ -2375,7 +2535,6 @@ window.Q = window.Q || {};
   const KEV = new Set(['kdrift', 'kboost', 'kwall', 'kjump', 'kland', 'kfin', 'kitem', 'kuse', 'khit', 'kblock', 'kbump', 'kcop', 'kcop_ok', 'kcam', 'kcam_ok', 'kshortcut', 'kclose', 'keat', 'kbolt', 'kfall', 'ktow', 'kpant', 'kmeat', 'ktame', 'kmount', 'kbless', 'kgang', 'kport', 'kram', 'kslip', 'kstamp', 'kflash', 'kcharm', 'kfate', 'kvote', 'kbao', 'kcrack', 'ktrash', 'kbag', 'kbuddha', 'kice', 'ksplash', 'kthunder', 'kzap', 'kvolt', 'kslipstream']);   // kp_<角色> 另外用前綴判斷
   const KSFX = { kport: 'kboost', kram: 'khit', kslip: 'khit', kstamp: 'kbump', kflash: 'kbump', kcharm: 'kbump', kfate: 'kitem', kvote: 'kboost', kbao: 'kbless', kcrack: 'kboost', ktrash: 'kboost', kbag: 'kbump', kcam: 'kcop', kcam_ok: 'kbless', kshortcut: 'kboost', kbuddha: 'kbless', kcop_ok: 'kbless', kice: 'kdrift', ksplash: 'kfall', kvolt: 'kboost', kzap: 'khit', kslipstream: 'kboost' };   // 個人技、測速照相、真捷徑、街邊活動與天氣音效
   let kartMe = [0];
-  // 跳台飛行：畫面四周的速度線（只看自己的車）
   let windEl = null;
   function kartWind(a) {
     if (!windEl || !windEl.isConnected) { windEl = document.createElement('div'); windEl.className = 'kwind'; document.getElementById('fxLayer').append(windEl); }
@@ -2429,7 +2588,6 @@ window.Q = window.Q || {};
       const V = f && Q.VEHICLES[f.car];
       if (mine && V) { kart.shake = Math.max(kart.shake, 0.2); kpop(f.car === 'kart' ? '坐騎時間到！變回自己的車' : `變身！${V.ic} ${V.n}`); }
     }
-    // 個人技事件：放技能的人跳技能名，受害者頭上冒驚嚇臉＋畫面大字由 HUD 廣播
     if (e.k.startsWith('kp_') && Q.kpow) {
       const id = e.k.slice(3), P = Q.KPOWERS[id], px = (key, dy, size, life, extra) => (kart.pfx = kart.pfx || []).push({ key, slot: e.n, x: e.x, y: e.y, z: e.z, dy, size, life, t1: performance.now() / 1000 + life, ...extra });
       kRing(e.x, e.y, e.z); kBurst(e.x, e.y + 1, e.z, 14, ['#ffd54f', '#fff', Q.CH_COL[Q.CHARS.findIndex((C) => C.id === id)] || '#40c4ff'], 6);
@@ -2456,7 +2614,6 @@ window.Q = window.Q || {};
     if (warp) warp.t0 = -1;
     fxMe = me;
     if (st.frz > 0) { t = liveT; dt = 0; } else if (stopT > 0) { stopT -= dt; t = liveT; dt = 0; } else liveT = t;   // 頓格：只停畫面，規則照跑
-    // 過場跟著規則的靜止狀態收掉（不另外計時：卡頓、線上延遲時也對得上）
     if (cutEl && !(st.frz > 0 && st.frzK !== 'hit')) { cutEl.remove(); cutEl = null; }
     if (cineEl && !(st.frz > 0 && st.frzK === 'hit')) { const v = cineEl.querySelector('video'); if (v) v.pause(); cineEl.remove(); cineEl = null; }
     lastSt = st; combos(st); spfx(st);   // 必殺過場：畫面整個停格（動作、特效、鏡頭都不動）
@@ -2471,7 +2628,6 @@ window.Q = window.Q || {};
       if (!show) continue;
       r.body.visible = !((f.inv > 0 || ko > KO_SHOW - 0.5) && Math.floor(t * 16) % 2);
       const x3 = X(f.x), y3 = Y(f.y);
-      // 倒地角度：KO 躺著不起來；被必殺打飛時在空中往後仰，落地躺平，最後 0.2 秒爬起來
       const fall = f.out ? Math.min(1, ko * 5) : f.down > 0 ? Math.min(1, (Q.DOWN - f.down) * 8, f.down * 5) : f.kd ? 0.45 : 0;
       r.root.position.set(x3, y3 + fall * 0.25, Z(f.z));       // 躺下時抬高一點，身體不會陷進地板
       r.root.scale.setScalar(f.boss ? Q.BOSS.scale : 1);         // 魔王放大
@@ -2495,7 +2651,6 @@ window.Q = window.Q || {};
     tickFx(dt);
     fixedCam(dt);
     renderer.render(scene, camera);
-    // 名牌
     const layer = document.getElementById('tags'), seen = new Set();
     for (const f of alive) {
       const key = f.slot + ':' + f.c; seen.add(key);
@@ -2508,8 +2663,6 @@ window.Q = window.Q || {};
     for (const [k, el] of tagEls) if (!seen.has(k)) { el.remove(); tagEls.delete(k); }
   };
 
-  // ===== 大頭像（選單卡片、血量面板、結算）=====
-  // 有表情組的角色（沛董）用表情圖，並依戰況換表情；其他角色從全身圖裁頭部
   const drawHead = (el, c, key) => {
     const g = el.getContext('2d'), n = el.width, F = faceImg[c], k = key || 'smile', pic = F && (F[k] || F.smile);
     g.clearRect(0, 0, n, n);
@@ -2530,7 +2683,6 @@ window.Q = window.Q || {};
     Q.artReady.then(() => loadFace(c, key || 'smile')).then(() => drawHead(el, c, key));
     return el;
   };
-  // 戰況 → 表情（只有有表情組的角色會變）
   Q.faceKey = (f, st) => {
     if (st.over && st.winner === f.slot) return 'laugh';
     if (f.out || f.down > 0) return 'cry';
@@ -2544,7 +2696,6 @@ window.Q = window.Q || {};
     return 'smile';
   };
   Q.setFace = (el, c, key) => { if (faceImg[c] && el.dataset.face !== key) drawHead(el, c, key); };
-  // 全身圖：選角卡用待機、結算畫面用歡呼（待機／揮手首頁就有，其他動作用到才下載那一張）
   Q.bodyEl = (c, pose, h) => {
     const el = document.createElement('canvas'); el.className = 'body';
     Q.artReady.then(() => loadPose(c, pose)).then(() => poseTex[c]?.[pose] || loadSprite(c)).then(() => {
