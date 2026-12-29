@@ -117,7 +117,7 @@ test('客端漏掉末筆會主動補齊，同步不會重開出拳、重設倒�
   const chunk = (s,a,b) => s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
   const g = {seed:7, log:[]}, calls=[], H={online:true,host:false,game:g,send:id=>calls.push(id)};
   let interval, resume, pumps=0;
-  const env={g,H,online:true,host:false,log:g.log,at:0,s:{},sent:true,outgoing:{n:0,id:'rps:2'},
+  const env={g,H,guide:null,online:true,host:false,log:g.log,at:0,s:{},sent:true,outgoing:{n:0,id:'rps:2'},
     joint:()=>true,seatsFor:()=>[0,1],pump(){pumps++},Q:{rich:H,net:{send:m=>calls.push(m)}},
     setInterval(cb,ms){interval=cb;assert(ms>0&&ms<=5000)},document:{hidden:false,addEventListener(k,cb){assert.equal(k,'visibilitychange');resume=cb}}};
   H.sync=vm.runInNewContext('({'+chunk(main,'sync() { if (Q.rich === H','music: (fast)')+'}).sync',env);

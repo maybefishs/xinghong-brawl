@@ -29,3 +29,11 @@
   #select.rich-pick .kSkillInfo .skIc { width: 24px; height: 24px; }
   #select.rich-pick #mapPreviewName { padding-inline: 4px; left: 0; max-width: 100%; }
 }
+
+.rich-guide:not([hidden]){width:48px;min-width:0;height:48px;min-height:0;flex:none;padding:0;background:#075452 url('../art/rich/ui-book.webp') center/contain no-repeat;border-radius:50%;border:0;box-shadow:0 0 0 2px #e5b24e,0 4px 8px #28110388}
+#lobby .actions>.rich-guide:not([hidden]){flex:none;width:48px}   /* 小手機的按鈕會平分寬度，圖示不要跟著拉長 */
+#richGuide{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;margin:0;border:none;background:#093637cc}
+#richGuide::backdrop{background:#0a211966}
+#richGuide iframe{width:100%;height:100%;border:0;display:block}
+#richGuide>button{position:absolute;top:16px;right:16px}
+@media(max-width:480px){#select.rich-pick .rich-guide{width:40px;height:40px}}

@@ -749,6 +749,7 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-place{width:152px;height:152px;object-fit:contain;margin:-24px 0;filter:drop-shadow(0 0 16px #fff6c8)}
 .spot .pt-band{flex-wrap:wrap}
 .spot .pt-words{flex:1 0 100%;max-width:none;text-align:center}
+.spot .pt-words q{width:fit-content;margin-inline:auto}
 .pt-power{width:96px;height:96px;object-fit:contain}
 .pt-band .pt-power{position:absolute;right:16px;top:-56px}
 
@@ -1430,3 +1431,115 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
   .pt-star{bottom:12%}
 }
 @media(prefers-reduced-motion:reduce){.pt-court-act *{animation:none!important}}
+
+/* 四個景點（雙心池塘、甘露泉、十八層地獄、普天宮）：左邊場景和人、右邊說明和按鈕，兩邊照 61.8 比 38.2 分。手機橫的也放得下 */
+.pt-guide main[hidden]{display:none}
+.pt-guide.pt-on{background:transparent}
+.pt-stand.pt-night,.pt-stand.pt-shrine-lot{pointer-events:auto;cursor:pointer}
+.pt-stand.pt-night .pt-build{width:272px}
+.pt-stand.pt-shrine-lot .pt-build{width:240px}
+.pt-shrine-lot>b{position:absolute;bottom:0;left:50%;transform:translateX(-50%);padding:4px 16px;border-radius:16px;background:#0a514c;color:#fff2bb;font-size:24px;white-space:nowrap;box-shadow:0 0 0 4px #ffcc71}
+.pt .tile.pt-night:before{background:#893033;border:8px solid #f7bf64}
+.pt-panel .pt-quota{font-size:16px;line-height:24px;margin:0;color:#863013}
+.pt-shrine{position:absolute;inset:0;z-index:11}
+.pt-shrine:empty{display:none}
+.pt-game>.pt-shrine:not(:empty)~.pt-brb{display:none}
+.pt-cut.pt-oracle{display:block;transition:none;background:#17110d}
+.pt-rite{--side:clamp(264px,38.2%,480px);position:absolute;inset:0;overflow:hidden;background:#17110d 0 60%/cover no-repeat}
+.pt-rite:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#17110d00 48%,#17110dcc)}
+.pt-tableau{position:absolute;inset:var(--t) calc(var(--side) + var(--r) + 24px) var(--b) var(--l);display:flex;align-items:end;justify-content:center;gap:8px}
+.pt-choices{position:absolute;right:var(--r);top:0;bottom:0;width:var(--side);height:fit-content;max-height:calc(100% - 32px);overflow:auto;scrollbar-width:none;margin:auto 0;padding:16px;border-radius:24px;border:4px solid #e8a448;box-shadow:0 0 0 4px #93291a,0 8px 24px #0006;background:linear-gradient(#fff8e6,#ffe3b2);color:#562316;text-align:left}
+.pt-choices h2{margin:0;font-size:24px;line-height:32px;font-weight:900;letter-spacing:0;color:#a51a1d}
+.pt-choices p{margin:4px 0 0;font-size:16px;line-height:24px}
+.pt-choices>.gold{width:100%;min-height:56px;margin-top:16px;font-size:24px;line-height:32px}
+.pt-fates{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:4px;font-size:16px;line-height:24px}
+.pt-fates li{padding-left:12px;border-left:8px solid #b42a3c}
+.pt-fates li:nth-child(2){border-color:#156465}
+.pt-fates li:nth-child(3){border-color:#6a3d7d}
+.pt-fates b{display:block}
+.pt-oath{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px;margin-top:32px}
+.pt-oath .pt-who{min-width:0}
+.pt-pilgrim{position:relative;flex:0 1 min(56dvh,360px);min-width:0;display:grid;justify-items:center}
+.pt-pilgrim>span{display:block;width:100%;aspect-ratio:1;filter:drop-shadow(0 8px 8px #0006)}
+.pt-pilgrim>span>*{width:100%;height:100%}
+.pt-pilgrim>b{position:relative;max-width:100%;padding:0 16px;border-radius:16px;background:var(--player);color:#fff;box-shadow:0 0 0 2px #ffdc95;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:24px}
+.pt-pilgrim>.pt-ghost{position:absolute;inset:0 0 auto;z-index:2}
+.pt-ghost.pale{filter:grayscale(1) brightness(1.4) sepia(.4) hue-rotate(160deg);opacity:.8}
+.pt-pilgrim:is([data-act=win],[data-act=glad])>span{animation:pt-hop2 .32s ease-in-out infinite alternate}
+.pt-pilgrim>.pt-alms{position:absolute;left:50%;top:40%;width:48px;margin-left:-24px;opacity:0;z-index:3}
+.pt-knot{flex:0 1 256px;min-width:96px;align-self:end;margin:0 -64px min(20dvh,128px);z-index:1;animation:pt-beat .64s infinite alternate;filter:drop-shadow(0 4px 8px #0008)}
+.pt-dial{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(100%,100dvh - var(--t) - var(--b) - 24px,560px);aspect-ratio:1;filter:drop-shadow(0 8px 24px #000a)}
+.pt-dial:after{content:"";position:absolute;left:50%;top:-8px;transform:translateX(-50%);border:20px solid transparent;border-top:40px solid #ffe092;filter:drop-shadow(0 4px 4px #39070c)}
+.pt-disc{position:absolute;inset:0}
+.pt-disc>img{width:100%;height:100%}
+.pt-shrine .pt-disc{animation:pt-fate-spin 1.6s linear infinite}
+.pt-disc b{position:absolute;inset:0;padding-top:8.8%;text-align:center;transform:rotate(var(--turn));color:#fff4cf;font-size:clamp(16px,4.8dvh,32px);line-height:1;text-shadow:0 0 4px #351120,0 0 8px #351120}
+.pt-disc b.hit{color:#ffef7a;animation:pt-verdict .32s ease-in-out infinite alternate}
+.pt-dial>.pt-yama{position:absolute;left:35%;top:37%;width:30%}
+/* 管理人：站在旁邊招呼，或在後面看好戲。沒有管理人的是木匾和石碑 */
+.pt-keeper{position:relative;flex:0 1 min(56dvh,360px);min-width:0}
+.pt-keeper>span{display:block;width:100%;aspect-ratio:1;filter:drop-shadow(0 8px 8px #0006)}
+.pt-keeper>span>*{width:100%;height:100%}
+.pt-keeper.back{position:absolute;left:50%;top:0;width:min(44%,40dvh);translate:-50%}
+.pt-keeper q{position:absolute;left:0;bottom:calc(100% - 8px);width:max-content;max-width:min(320px,200%);quotes:none;padding:8px 16px;border-radius:16px;background:#fff;color:var(--brown);box-shadow:0 0 0 4px var(--brown);font-size:16px;line-height:24px}
+.pt-keeper q:after{content:"";position:absolute;left:40px;top:100%;border:8px solid #0000;border-top-color:var(--brown)}
+.pt-verse{position:absolute;margin:0;display:grid;place-content:center;background:0 0/100% 100% no-repeat;container-type:size;font:900 20px/24px "Kaiti TC","BiauKai","DFKai-SB","STKaiti",serif;letter-spacing:.08em;white-space:nowrap}
+.pt-verse.pond{--ink:12cqw;position:relative;flex:0 1 min(60dvh,400px);min-width:0;aspect-ratio:1.293;padding-bottom:18%;background-image:url(../art/rich/fx-boulder.webp);color:#4a2f22;text-shadow:0 1px 0 #fff8}
+.pt-verse span{font-size:var(--ink);line-height:1.2}
+.pt-verse.merit{--ink:11cqw;right:0;top:0;width:44%;aspect-ratio:1.624;padding-bottom:6%;background-image:url(../art/rich/fx-plaque.webp);color:#ffd972;text-shadow:0 0 4px #7a4a00}
+.pt-verse.spring{--ink:18cqw;left:0;bottom:0;width:22%;aspect-ratio:.452;padding-bottom:4%;background-image:url(../art/rich/fx-stele.webp);color:#33403a;text-shadow:0 1px 0 #fff8;writing-mode:vertical-rl}
+.wheel .pt-fates~.gold{margin-top:8px}
+.wheel .pt-dial+.pt-pilgrim{position:absolute;left:0;bottom:0;width:min(40dvh,40%)}
+@keyframes pt-fate-spin{to{transform:rotate(360deg)}}
+@keyframes pt-verdict{to{scale:1.08}}
+.pt-flips{position:absolute;left:0;right:0;top:12%;display:flex;justify-content:center;gap:8px;perspective:640px}
+.pt-flips i{flex:0 1 min(24dvh,160px);aspect-ratio:1;position:relative;transform-style:preserve-3d;filter:none}
+.pt-flips img{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden}
+.pt-flips img+img{transform:rotateX(180deg)}
+.pt-flips.hit{animation:pt-hop2 .32s ease-in-out infinite alternate}
+.spring .pt-pilgrim{flex-basis:min(52dvh,360px)}
+.pt-parade{--god:min(28dvh,240px);--man:min(40dvh,320px);align-self:center;width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.many .pt-parade{--god:min(14dvh,160px);--man:min(17dvh,200px)}
+.pt-parade>div{display:grid;justify-items:center;min-width:0}
+.pt-parade .pt-idol{width:100%;height:var(--god);object-fit:contain;animation:pt-descent .72s ease-out both}
+.pt-parade>div:nth-child(2n) .pt-idol{animation-delay:.24s}
+.pt-parade>div:nth-child(3n) .pt-idol{animation-delay:.48s}
+.pt-parade .pt-pilgrim{width:min(100%,var(--man))}
+.pt-parade .pt-pilgrim>b{font-size:12px;line-height:20px;padding:0 8px}
+.pt-parade strong{margin-top:4px;color:#ffdf71;font-size:16px;line-height:24px;text-shadow:0 4px 4px #481510}
+@keyframes pt-descent{from{transform:translateY(-120px) rotate(-24deg);opacity:0}to{transform:none;opacity:1}}
+.pt-offer{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:16px}
+.pt-offer>.gold{min-width:0;min-height:64px;padding:8px 4px;font-size:20px;line-height:24px}
+.pt-offer small{display:block;font-size:12px;line-height:16px}
+.pt-choices>.pt-pass-by{width:100%;min-height:48px;margin-top:8px}
+.pt-pilgrim.lit>span{filter:drop-shadow(0 0 8px #fff3a6) drop-shadow(0 0 24px #ffc93c)}
+/* 神明顯靈：壞事在左邊逼近，媽祖從天上下來，壞事逃走或失靈 */
+.pt-omen{position:absolute;left:0;bottom:8%;width:38.2%;aspect-ratio:1;animation:pt-loom .32s ease-in-out infinite alternate}
+.pt-omen>img{width:100%;height:100%;object-fit:contain;position:static}
+:is(.grace,.merit) .pt-tableau{justify-content:flex-end}
+.merit .pt-pilgrim{margin-right:-40px}
+.pt-savior{position:absolute;left:8%;top:0;width:61.8%;height:80%;object-fit:contain;opacity:0;translate:0 -100%;transition:translate .64s cubic-bezier(.16,1,.3,1),opacity .32s;filter:drop-shadow(0 0 24px #ffe48a)}
+.saved .pt-savior{opacity:1;translate:none}
+.saved .pt-omen{animation:none;transition:translate .8s ease-in,rotate .8s ease-in;translate:-160% 24%;rotate:-48deg}
+.saved .pt-omen:is(.blast,.jail,.toll){animation:pt-hop2 .16s ease-in-out 2 alternate;translate:none;rotate:none}
+@keyframes pt-loom{to{transform:translateX(16px) scale(1.08)}}
+/* 有功德的人：頭上一圈淡淡的光，名牌的臉也微微發亮，點數越多越亮 */
+.pt-token>.pt-halo{position:absolute;left:50%;top:-16px;width:56px;height:16px;margin-left:-28px;border:4px solid #fff3a6;border-radius:50%;box-shadow:0 0 12px 4px #ffd23c99,inset 0 0 8px #ffd23c;opacity:calc(.48 + var(--m)*.52)}
+.pt-plate>.pt-aura{position:absolute;left:0;bottom:0;width:40px;height:100%;border-radius:12px;background:radial-gradient(#fff3a6,#ffd23c80 48%,#ffd23c00 72%);opacity:calc(.48 + var(--m)*.52)}
+@media(min-width:900px) and (min-height:600px){   /* 平板、電腦：字跟著放大一級 */
+.pt-offer>.gold{min-height:80px;font-size:24px;line-height:32px}
+.pt-offer small{font-size:16px;line-height:24px}
+.pt-choices{padding:24px}
+.pt-choices h2{font-size:32px;line-height:40px}
+.pt-choices p,.pt-fates{font-size:20px;line-height:28px}
+.pt-fates{gap:16px;margin-top:16px}
+.pt-pilgrim>b{font-size:20px;line-height:32px}
+.pt-parade .pt-pilgrim>b{font-size:16px;line-height:24px}
+.pt-parade strong{font-size:20px;line-height:28px}
+}
+@media(max-aspect-ratio:1/1){   /* 直的（電腦窄視窗）：場景在上、說明在下 */
+.pt-tableau{inset:var(--t) var(--r) 40% var(--l)}
+.pt-choices{left:var(--r);right:var(--r);top:auto;bottom:var(--b);width:auto;max-height:36%;margin:0}
+.pt-dial{width:min(100%,52dvh)}
+}
+@media(prefers-reduced-motion:reduce){.pt-shrine .pt-disc,.pt-disc b.hit,.pt-knot,.pt-flips.hit,.pt-pilgrim>span,.pt-parade .pt-idol,.pt-omen{animation:none!important}.pt-savior,.saved .pt-omen{transition:none}}

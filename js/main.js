@@ -17,7 +17,7 @@
   const popCompat = () => !room?.host || room.players.every((p) => !p.slot || p.cpu || p.popReady && (room.game !== 'rich' || p.rich === RULES) || room.game === 'rich' && p.away) && (!chaosRoom() || Q.chaos.ok(room.players));
   const popUpdateText = () => (room?.game === 'rich' ? '大家的遊戲版本不一樣。請都重新整理，再從大廳開局。' : chaosRoom() ? '有隊友的版本太舊，星鴻狂飆要大家同一版。請他重新整理遊戲，再從大廳開局。'
     : '有隊友仍在使用舊版。請一起重新整理遊戲，再從大廳開局。');
-  // 首頁五種玩法：story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車；pop = 爆爆樂；rich = 大富翁。side：不是大亂鬥（線上要同一版、房間寫最多幾人）；玩法全開，劇情通關只解鎖凱哥
+  // 首頁五種玩法。story = 大亂鬥打完接劇情章節；brawl = 只打大亂鬥；kart = 只跑第一章卡丁車。side：不是大亂鬥（線上要同一版、房間寫最多幾人）。玩法全開，劇情通關只解鎖凱哥
   const MODES = {
     story: { name: '劇情模式', cover: 'art/story/ch1.webp' },
     brawl: { name: '星鴻快打', cover: 'art/brawl/cover.webp' },
@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = '18960ae5';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
+  const RULES = '46912e33';   // 大富翁規則的指紋，test/rich-rejoin.test.js 會算給你看：一樣才接得回同一局
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
@@ -64,6 +64,7 @@
       $('#btnBack').hidden = !ticket();
     }
     if (id !== screen && screen === 'rich') { $('#rich').replaceChildren(); Q.rich = null; tab('richIn', ''); awake?.release().catch(() => {}); awake = null; }   // 整頁拿掉：圖、計時器、聲音一起收乾淨
+    if (id !== screen) $('#richGuide')?.remove();
     if (id !== screen && screen === 'select') renderFighterStage($('#selectFighter'), -1);
     if (id !== screen && screen === 'lobby') { renderFighterStage($('#lobbyFighter'), -1); Q.LobbyTalk?.(); }
     if (id !== screen) Q.duck(false);
@@ -397,6 +398,7 @@
     $('#btnFight').textContent = rich ? '開始！' : '開戰！';
     if (rich) richPickStyle();
     $('#select').classList.toggle('rich-pick', rich);
+    $('#select .rich-guide').hidden = !rich;
     $('#selHint').textContent = rich && !act ? '選你的角色・點電腦的卡片可以指定對手' : `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => {   // 選完輪到下一位，畫面仍展示剛選的角色
       if (rich) { if (claim(list, cur, i)) picks = list.map((p) => p.c); }   // 大富翁的對手預設隨機，不用一個一個選
@@ -454,7 +456,7 @@
   const noArt = (k) => sideGame(k);   // 卡丁車、爆爆樂、大富翁有自己的圖，不用角色對戰圖
 
   // ===== 星鴻大富翁 =====
-  // 規則和畫面在 js/richman/（party-map.js 地圖、party.js 規則、party-ui.js 畫面），整頁放在 iframe：樣式不會打架，離開時記憶體整塊還回去。
+  // 規則和畫面在 js/richman/，整頁放 iframe：樣式不會打架，離開時記憶體整塊還回去
   // 這邊管選角、房間和動作清單，用 Q.rich 跟那頁溝通（欄位說明在 party-ui.js 開頭）。
   // 同一個開局照順序套同樣的動作，每台算出來都一樣，所以連線只傳動作（ra）；接回來的人拿整份清單補到最新。
   const richMap = lazyJs('js/richman/party-map.js', 'PartyMap'), richRules = lazyJs('js/richman/party.js', 'Party');
@@ -463,6 +465,14 @@
   let richPage = null, richQueue = null, richLanes = 0;
   const richHtml = () => richPage || (richPage = fetch('js/richman/index.html?v=' + VER).then((r) => { if (!r.ok) throw new Error('rich'); return r.text(); }).catch((e) => { richPage = null; throw e; }));
   // 選單、選角、大廳就先下載進場要用的圖，一次三張；離開大富翁就停
+  // 選角與房間直接開同一份說明，不開局
+  document.querySelectorAll('.rich-guide').forEach((btn) => btn.onclick = async () => {
+    const d = document.createElement('dialog'), close = () => { d.remove(); btn.focus(); };
+    d.id = 'richGuide'; d.innerHTML = '<button>返回選角</button><iframe title="大富翁玩法說明"></iframe>';
+    const [exit, frame] = d.children; d.oncancel = exit.onclick = close; document.body.append(d); d.showModal();
+    frame.guide = { v: VER, online: !!room, c: Q.CHARS[room ? room.players.find((p) => p.slot === room.you)?.c : picks[0]]?.id, close, ready() { exit.hidden = true; frame.focus(); } };
+    try { const html = await richHtml(); if (d.isConnected) frame.srcdoc = html; } catch { close(); msg('說明載入失敗，請再試一次'); }
+  });
   function richPickStyle() {
     if ($('#richPickStyle')) return;
     const link = document.createElement('link');
@@ -508,7 +518,7 @@
   const stayOn = () => { if (screen === 'rich' && !document.hidden) navigator.wakeLock?.request('screen').then((w) => { if (screen !== 'rich') return w.release(); awake?.release().catch(() => {}); awake = w; }).catch(() => {}); };
   document.addEventListener('visibilitychange', stayOn);
   const tab = (k, v) => { try { const old = sessionStorage.getItem(k); if (v) sessionStorage.setItem(k, v); else if (v === '') sessionStorage.removeItem(k); return old; } catch (e) { return null; } };   // 只跟著這個分頁的小記號
-  // 誰的位子現在不是本人在玩（房主說了算，廣播給大家）：lost 剛斷線，先等他 HOLD 毫秒（暫離中的本來就是電腦在玩，不用等，照樣標暫離）；net 還沒回來、left 自己離開，由電腦接管；rest 自己按暫離、idle 放著沒動，人還連著，由電腦代打。p.idle：1 沒動、2 暫離
+  // 誰的位子現在不是本人在玩（房主說了算）：lost 剛斷線，先等 HOLD 毫秒（暫離中的不用等）；net 還沒回來、left 離開，電腦接管；rest 按暫離、idle 沒動，電腦代打。p.idle：1 沒動、2 暫離
   const HOLD = 8000;
   let seatT = null;
   const seatOff = (p) => p.cpu ? '' : p.away ? p.away === 1 ? 'left' : Date.now() - p.away < HOLD ? p.idle === 2 ? 'rest' : 'lost' : 'net' : p.idle ? p.idle === 2 ? 'rest' : 'idle' : '';
@@ -627,7 +637,7 @@
   });
 
   // ===== 線上：房主 =====
-  // 回到遊戲：房主保留斷線的人的位子 GRACE 毫秒（不動、不輸入）；房主自己當掉 → 首頁「回到遊戲」用原房號、原密語重開，大家自動接回
+  // 回到遊戲：房主保留斷線的人的位子 GRACE 毫秒；房主自己當掉 → 首頁「回到遊戲」用原房號、原密語重開，大家自動接回
   // 大富翁一局很久，整局都留著位子（RICH_KEEP），電腦先代打
   const GRACE = 180000, RICH_KEEP = 7200000;
   const TICKET = 'qsj.back';   // 回到遊戲的憑證：房主／客戶端／本機劇情章節，5 秒更新一次
@@ -922,6 +932,8 @@
     const pop = room.game === 'pop', rich = room.game === 'rich', side = sideGame(room.game), needUpdate = (side || room.recruit) && !popCompat();
     $('#lobby').classList.toggle('pop-lobby', pop);
     $('#lobby').classList.toggle('rich-lobby', rich);
+    $('#lobby .rich-guide').hidden = !rich;
+    if (rich) richPickStyle();
     $('#roomMode').textContent = room.recruit ? '找真人隊友：一起闖神秘關卡（最多 4 人）' :
       `${MODES[room.game].name}（${room.max === 2 && !side ? '1v1' : `最多 ${room.max} 人`}）`;
     $('#btnShare').hidden = !room.host || !location.protocol.startsWith('http');
@@ -1122,9 +1134,9 @@
   function pushLoot() { if (mode === 'host' && room) Q.net.broadcast({ t: 'loot', loot }); }
 
   // ===== 劇情過場（只在劇情模式）：Q.STORY.kart 紅門／stage 魔王宣戰／end 結局三幕 =====
-  // 全螢幕 16:9 圖＋下方對話框逐字顯示。房主／本機推進：點一下＝還在打字就整句出來、打完就下一句；不自動往下講（每段配樂一直放到玩家點）；可跳過。
+  // 全螢幕 16:9 圖＋下方對話框逐字顯示。房主／本機推進：點一下＝還在打字就整句出來、打完就下一句；不自動往下講；可跳過
   // 房主廣播 {t:'ks', s, k, i, n} 給客戶端照播，客戶端點一下只把自己畫面的字打完（進度跟房主走）。
-  // 演完：kart → 第二章、stage → 紅光 → 魔王戰、end → 定格＋To Be Continued → 房主／本機按「繼續」→ 通關結算（廣播 done）
+  // 演完：kart → 第二章、stage → 魔王戰、end → 定格 → 房主／本機按「繼續」→ 通關結算（廣播 done）
   const SC = Q.STORY, ksSeen = new WeakMap();   // st → 這場演過的過場（同一場只演一次；重試是新的一場）
   const ksLead = () => mode !== 'client';
   const ksSend = (k, x = {}) => { if (mode === 'host') Q.net.broadcast({ t: 'ks', s: ks.s, k, ...x }); };
@@ -1420,7 +1432,7 @@
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const setVar = (e, k, v) => { if (e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty('--' + k, v); } };
   const setTxt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
-  // ===== 邀請在線玩家：房主在大廳第一屏看在線名單（聊天室連線回報的暱稱與狀態），點名字或「全部邀請」送邀請；收到邀請的人最上層跳出「加入」 =====
+  // ===== 邀請在線玩家 =====
   const invSent = {};
   let invAllTimer = null, invAllLeft = [];
   function sendInvOne(id) {
@@ -1542,7 +1554,7 @@
   $('#btnQuit').addEventListener('pointerdown', () => { quitPressedWithKeys = $('#keysBox').matches(':popover-open'); });
   // 鏡頭跟誰：線上 = 自己；本機兩人（沒有電腦對手）= P1、P2 上下分割；其他 = P1
   const meSlots = (s) => (mode === 'client' ? [room ? room.you : 0] : mode === 'local' && !cfg.vsCpu ? s.fighters.filter((f) => !f.cpu && f.slot < 2 && (s.pop || f.team === 0)).map((f) => f.slot) : [0]);
-  // ===== 卡丁車 HUD：左上即時名次、右上自己的名次＋圈數、小地圖、上方中間道具格＋加速格；開場顯示操作說明 =====
+  // ===== 卡丁車 HUD =====
   const assetVersion = ASSET_VER ? '?v=' + ASSET_VER : new URL(document.currentScript.src).search;
   let kMap = null, kSay = null;   // kSay：狀態廣播（上一格的狀態、目前喊的那句、喊到什麼時候）
   // 只在這台裝置記錄每個分割視窗的跟拍對象。輸入、獎勵與排名仍然屬於原玩家。

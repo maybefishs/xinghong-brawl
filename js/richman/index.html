@@ -10,7 +10,7 @@
 <script>
 // 大亂鬥首頁把這一頁塞進 iframe（main.js 的 richOpen）：檔案位置、版號都跟外面那頁一樣。單獨開會回首頁，只有本機能直接開來測試
 (function () {
-  var inside = window.parent !== window && parent.Q && parent.Q.rich, v = '';
+  var inside = window.parent !== window && (window.frameElement?.guide || parent.Q?.rich), v = '';
   if (!inside && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return location.replace(new URL('../../index.html', location.href));
   if (inside) { document.querySelector('base').href = parent.document.baseURI; v = inside.v; }
   window.need = function (tag, path) {
