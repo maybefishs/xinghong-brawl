@@ -1905,3 +1905,43 @@ test('法院：慢押送不擋指控，壞圖可重試，遲到的圖不寫回�
   pending.get('court-ami.webp').resolve();await new Promise(setImmediate);
   assert.equal(backup.style.backgroundImage,'url("https://game.test/cine/court-ami.webp")');
 });
+test('九角一般與組合大招皆保留讀招時間，招式、文字跟著實際搭檔切換',async()=>{
+  const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
+  require('../js/kart-powers.js');
+  const slice=(a,b)=>ui.slice(ui.indexOf(a),ui.indexOf(b,ui.indexOf(a)));
+  const code=slice('const showcase =','let beat =')+slice('async function duo(','const spotOf =')+
+    slice('const skillOf =','const powerIcon =')+'({'+slice('async ult(e)','async duel(e)')+'}).ult';
+  const noop=()=>'',calls=[],view=X.create(ALL.slice(0,2),5);
+  const ult=require('node:vm').runInNewContext(code,{X,Q:window.Q,view,POSE:{},set:noop,hud:noop,body:noop,
+    doll:noop,powerIcon:noop,spotlight:noop,sfx:noop,say:noop,cut:(o,ms)=>calls.push({o,ms})});
+  for(const c of ALL)for(const ally of [false,true]){
+    const p=view.players[0];p.c=c;p.allies=ally?[c]:[];
+    await ult({i:0});assert.equal(calls.length,1);
+    const {o,ms}=calls.pop();
+    assert.equal(o.text,X.role(p).ult);
+    assert.equal(o.title,ally?X.COMBOS[c].n:(X.ROLES[c].power||window.Q.KPOWERS[c]).n);
+    assert.ok(ms>=4400&&ms<=5600,c+' '+ms);
+  }
+});
+
+test('選格圖示、座號與提示一致，屋主和代收人分開，零號與空地不混淆',()=>{
+  const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
+  const slice=(a,b)=>ui.slice(ui.indexOf(a),ui.indexOf(b,ui.indexOf(a)));
+  const view=X.create(ALL.slice(0,4),5),T=M.tiles,aim={at:3,tiles:[3,4]};
+  const code=slice('const dropNames =','function stand(')+slice('function landmarks(','function arrangePins(')+
+    slice('function brief(','// 選人時')+'({sign,brief,contents})';
+  const art=()=>'<img>';
+  const {sign,brief,contents}=require('node:vm').runInNewContext(code,{view,aim,T,X,M,ME:0,name:i=>'玩家'+i,flat:a=>a,
+    paintOf:()=>'',money:n=>'$'+n,GIFT:'禮',img:art,idol:art,pod:art,folkArt:art,closed:()=> '查封中'});
+  view.roam=[];view.folk=[];view.gods=[];view.gifts=[3,null];view.lots[3]={owner:0,lv:1,wrap:{by:1,left:2}};
+  assert.match(sign(3),/<b>1<\/b><span>玩家0/);assert.match(sign(3),/class="gift"/);
+  assert.match(brief(3,2),new RegExp('大紅包 .'+X.GIFT+'。玩家0的.+付玩家1 '));
+  assert.match(brief(3,1),/玩家0的.+玩家1代收/);
+  view.gifts=[4,null];assert.doesNotMatch(sign(3),/class="gift"/);assert.match(sign(4),/class="gift"/);
+  view.lots[3]={owner:null,lv:0};assert.doesNotMatch(sign(3),/owned/);
+  for(const [k,n] of Object.entries({cone:'路障',mine:'地雷',pit:'坑',bowl:'豆花×2'})){
+    view.drops[3]={k,count:k==='bowl'?2:1};assert.equal(contents(3),n);assert.ok(sign(3).includes(n));
+  }
+  view.drops[3]=null;view.roam=[{t:3,c:'xin'}];assert.match(sign(3),/搭檔球/);
+  aim.tiles=[];assert.doesNotMatch(sign(3),/pt-pin/);
+});

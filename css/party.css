@@ -150,13 +150,41 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .full .pt-names{--x0:592;--y0:544;overflow:visible}
 .far .pt-chip,.far .pt-tag{display:none}
 @media(min-width:700px) and (min-height:561px){.pt-view:not(.tiny) .pt-names>b{padding:0 8px;border-radius:8px;font-size:16px;line-height:20px}}
-/* 選格子：不能選的變淡、地名收起來，能選的發亮，指到的那一格插一面大牌子 */
-.picking .pt-names>b:not(.aim){display:none}
-.picking .pt-names>.aim{background:#fff34d;color:#5c1a08;box-shadow:0 0 0 2px #5c1a08}
-.picking .pt-names>.now{z-index:1;margin-top:-40px;padding:4px 12px;border-radius:12px;background:#ff5a1f;color:#fff;box-shadow:0 0 0 2px #fff,0 4px 8px #0008;font-size:20px;line-height:24px;animation:pt-hop-mid .4s ease-in-out infinite alternate}
-.pt-names>.now:after{content:"";position:absolute;left:50%;top:calc(100% + 2px);margin-left:-8px;border:8px solid #0000;border-top:12px solid #ff5a1f}
-@keyframes pt-hop-mid{to{transform:translate(-50%,-50%) translateY(-4px)}}
-.picking :is(.pt-stand:not(.aim),.pt-land,.pt-prop,.pt-roam){opacity:.32}
+/* 選格：黃框標出可以落腳的路面，屋主沿用上方座號與底色，物件不受地圖縮放影響。 */
+.pt-address,.pt-roadmark{position:absolute;left:calc((var(--x) - var(--x0))*var(--z)*1px);top:calc((var(--y) - var(--y0))*var(--z)*1px);transform:translate(-50%,-50%);display:flex;align-items:center;white-space:nowrap;font-size:12px;line-height:16px;pointer-events:auto;cursor:pointer}
+.pt-address:before,.pt-roadmark:before{content:"";position:absolute;pointer-events:none;top:50%;left:50%;height:2px;width:var(--line,0);transform-origin:left;rotate:var(--angle);background:#fff;box-shadow:0 1px 2px #381904;z-index:-1}
+.pt-address{border-radius:12px;box-shadow:0 0 0 1px #fff,0 2px 4px #28160799;background:var(--player);color:#fff}
+.pt-address b{background:var(--player);display:grid;place-items:center;width:16px;height:16px;border-radius:50%}
+.pt-address span{max-width:48px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
+.pt-address.vacant{padding:0 4px;background:#fff4a2;color:#5c1a08;box-shadow:0 0 0 1px #5c1a08}
+.pt-roadmark{z-index:1;justify-content:center;min-width:16px;min-height:16px}
+.pt-roadmark i{display:flex;align-items:center;border-radius:16px;font-style:normal;font-weight:900;color:#fff;background:#065d70;box-shadow:0 0 0 1px #fff,0 2px 4px #28160799}
+.pt-roadmark i.gift{background:#c41420;box-shadow:0 0 0 2px #ffe063,0 2px 4px #6f1006}
+.pt-roadmark i.trap{background:#9e3605}
+.pt-roadmark i.bad{background:#5d2393}
+.pt-roadmark i.good{background:#925000}
+.pt-roadmark img{display:block;width:24px;height:24px;object-fit:contain}
+.pt-roadmark span{padding-right:4px}
+.pt-pin.now .pt-roadmark{z-index:2;border-radius:16px;outline:2px solid #ff5018;box-shadow:0 0 0 4px #fff}
+.pt-pin.now .pt-roadmark:after{content:"";position:absolute;bottom:calc(100% + 4px);left:50%;margin-left:-8px;border:8px solid transparent;border-top:12px solid #ff5018;border-bottom:0;filter:drop-shadow(0 0 2px white) drop-shadow(0 2px 2px #672005)}
+.pt-pin.now .pt-address{box-shadow:0 0 0 2px #fff,0 0 0 4px #ff5018}
+.far .pt-roadmark span,.tiny .pt-address span,.tiny .pt-address.vacant{display:none}
+.tiny .pt-pin.now .pt-roadmark:after{display:none}
+.tiny .pt-pin.now .pt-roadmark{outline:2px solid #fff;box-shadow:0 0 0 4px #ff5018,0 0 0 6px #692513}
+.pt-map-key{display:none}
+.picking.full .keyed .pt-map-key{display:block}
+.pt-map-key>div{position:absolute;width:100%;left:0;bottom:calc(100% + 24px);display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font-weight:900;white-space:nowrap;font-size:16px}
+.pt-map-key span{background:var(--player);border-radius:8px;padding:4px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 1px #ffe796}
+.many .pt-map-key>div:first-child{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:4px;bottom:calc(100% + 16px);font-size:12px;line-height:16px}
+.many .pt-map-key span:nth-child(5){grid-column:2}
+.pt-map-key>div+div{top:calc(100% + 16px);bottom:auto;gap:16px}
+.pt-map-key .pt-jump{display:flex;align-items:center;gap:4px;min-height:40px;padding:4px 12px;border-radius:24px;background:#a91720;color:#fff5bf;box-shadow:0 0 0 2px #ffd96b,0 4px 0 #681800;font-size:16px}
+.pt-jump .pt-gift{width:24px;height:32px;object-fit:contain}
+.pt-map-key .pt-jump[aria-pressed=true]{background:#ffd558;color:#7e1507;box-shadow:0 0 0 2px #fff}
+.tiny .pt-roadmark img{width:16px;height:16px}
+.tiny .pt-roadmark i.gift img{width:20px;height:20px}
+.picking :is(.pt-stand:not(.aim),.pt-land){opacity:.48}
+.picking :is(.pt-prop,.pt-roam,.pt-hunter){visibility:hidden}
 .picking .pt-chip:not(.aim){opacity:0}
 .picking .pt-stand,.picking .tile{cursor:pointer}
 .far .tile:is(.aim,.picked):before{inset:0;outline-width:20px}
@@ -589,6 +617,13 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-pick .pt-row>*{flex:0 0 48px}
 .pt-pick .pt-row>:first-child{flex-basis:64px}
 .pt-pick .pt-row>.gold{flex:1 1 0}
+@media(max-width:359px){
+.pt-pick .pt-row{gap:4px}
+.pt-pick .pt-row>:first-child{flex-basis:48px}
+.pt-pick .pt-row>button{padding:0;font-size:16px}
+.pt-panel.pt-pick>.pt-card-face.mid,.pt-panel.pt-pick>.pt-thumb{width:48px;margin:0 8px 0 0}
+.pt-pick .pt-info p{line-height:20px;text-wrap:wrap}
+}
 .pt-panel.has-npc .pt-info{margin-left:112px;min-height:64px}
 .pt-npc{position:absolute;left:-24px;top:-56px;width:128px;height:128px;object-fit:contain;z-index:1;filter:drop-shadow(0 4px 4px #0006)}
 .pt-panel:not(.has-npc) .pt-npc{position:static;float:left;width:80px;margin:-16px 8px 0 0}
