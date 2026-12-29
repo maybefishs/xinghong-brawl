@@ -223,7 +223,7 @@ test('大富翁：想得美擋下整人卡，卡片用掉',()=>{
 test('大富翁：包膜的租金改付給小昕，屋主自己踩到也要付',()=>{
   const s=base(['xin','niu','qi','geng']);
   s.lots[19]={owner:1,lv:2,wrap:null};s.players[0].rage=X.RAGE;
-  const w=X.act(s,'ult');
+  const w=X.act(s,'ult:19');
   assert.equal(X.toll(w,w.players[1],19).to,0);
   assert.equal(X.toll(w,w.players[2],19).to,0);
   assert.equal(X.toll(w,w.players[0],19),null);
@@ -295,14 +295,14 @@ test('大富翁：走到路口要選邊，選了才繼續走',()=>{
     assert.equal(steps[left-1].t,to[w]);assert.equal(M.side(steps[0].t),w);
   }
 });
-test('大富翁：隔壁也是自己的就連線，過路費雙倍，花季再雙倍；隔一塊、隔著公司、別人的都不算',()=>{
+test('大富翁：隔壁也是自己的就連線，過路費雙倍，花季再加一份基本租金；隔一塊、隔著公司、別人的都不算',()=>{
   const s=base(),t=at('lukang'),put=(id,owner)=>{s.lots[at(id)]={owner,lv:1,wrap:null};},near=id=>M.beside(at(id)).map(x=>M.tiles[x].id).sort();
   assert.deepEqual([near('yuanlin'),near('lukang'),near('puyan'),near('erlin'),near('xihu')],[['dacun','puxin','yongjing'],['fuxing','xianxi'],['xiushui'],['fangyuan'],['puxin']],'員林在路口有三個隔壁，過公司就斷開');
   assert(M.links.every(l=>l.slice(1,-1).every(x=>M.tiles[x].kind!=='lot')&&l.every((x,k)=>!k||M.far(l[k-1],x)===1)),'中間只能是店，格子一格接一格');
   put('lukang',1);const one=X.rent(s,t);
   put('xiushui',1);assert.equal(X.rent(s,t),one,'同一個商圈但隔了一塊，不算');put('fuxing',2);assert.equal(X.rent(s,t),one,'隔壁是別人的');
   s.lots[at('fuxing')].owner=1;assert.equal(X.rent(s,t),one*2);assert.deepEqual(X.linked(s,at('fuxing')).map(x=>M.tiles[x].id).sort(),['lukang','xiushui']);
-  s.players[1].bloom=true;assert.equal(X.rent(s,t),one*4);
+  s.players[1].bloom=true;assert.equal(X.rent(s,t),one*3);
   let n=base();n.lots[at('dacun')]={owner:0,lv:1,wrap:null};n.players[0].pos=at('dacun');n=step(n,at('huatan'));assert.deepEqual(n.events.filter(e=>e.k==='link'),[{k:'link',i:0,t:at('huatan'),to:[at('dacun')]}],'買到隔壁當場宣布');
 });
 test('大富翁：窮神五種樣子都變過才會重複，換下一輪也不會連兩次一樣；沒錢的人優先碰上大窮神',()=>{
@@ -532,7 +532,7 @@ test('大富翁：算命師，擲骰或塞紅包，當場應驗一次，之後�
   s=X.act(meet(),'bribe:0:0');assert.equal(s.players[0].cash,2000-X.SEER+1500);
   s=meet();s.players[0].cash=100;assert.equal(X.options(s).length,4,'塞不起紅包就只能擲骰');
   // 直接飛到算命師那格也要問
-  s=base(['wen','niu','qi','geng']);s.players[0].rage=X.RAGE;s.folk=[{k:'seer',t:11}];s=X.act(s,'ult:11');assert.equal(s.events.find(e=>e.k==='fly').how,'tesla','雯雯是開飛天車過去的');assert.equal(s.ask.k,'seer');s=X.act(X.act(s,'cast:2'),'build');assert.deepEqual([s.turn,s.ask.k,s.lots[11].owner],[0,'turn',0]);
+  s=base(['wen','niu','qi','geng']);s.players[0].rage=X.RAGE;s.folk=[{k:'seer',t:11}];s=X.act(s,'ult:11');assert.equal(s.events.find(e=>e.k==='fly').how,'stage','雯雯到場開趴');assert.equal(s.ask.k,'seer');s=X.act(X.act(s,'cast:2'),'build');assert.deepEqual([s.turn,s.ask.k,s.lots[11].owner],[0,'turn',0]);
 });
 test('大富翁：打完十回合，冠軍幫最後一名挑造型才公布結果',()=>{
   let s=X.create(['jing','niu','qi','geng'],9);while(s.ask.k!=='crown')s=X.act(s,X.cpu(s));
@@ -596,7 +596,7 @@ test('大富翁：坐騎決定骰子數，也決定怕不怕野狗、警察、�
   const as=(ride,set)=>{const s=base();s.players[0].ride=ride;s.players[0].pos=9;set?.(s);return s;};
   for(const [ride,n] of [[null,1],['scooter',2],['boar',2],['ball',2],['car',3],['ufo',3],['pink',3]]) assert.equal(X.act(as(ride),'roll').events.find(e=>e.k==='dice').d.length,n,ride+' 骰子數');
   // 陷阱：貢丸彈過去、飛碟飛過去，坑還留在原地
-  for(const [ride,fall] of [['boar',true],['ball',false],['ufo',false],['pink',false]]){const s=step(as(ride,s=>{s.drops[10]={k:'pit',by:1};}),12);assert.equal(s.players[0].pos,fall?10:12,ride);assert.equal(s.drops[10]===null,fall,ride+' 的坑');}
+  for(const [ride,fall] of [['scooter',true],['boar',false],['ball',false],['ufo',false],['pink',false]]){const s=step(as(ride,s=>{s.drops[10]={k:'pit',by:1};}),12);assert.equal(s.players[0].pos,fall?10:12,ride);assert.equal(s.drops[10]===null,fall||ride==='boar',ride+' 的坑');}
   // 野狗：機車和貢丸會被咬，其他撞飛；被咬就住院，坐騎也沒了
   for(const [ride,bite] of [[null,true],['scooter',true],['ball',true],['boar',false],['car',false],['ufo',false],['pink',false]]){const s=step(as(ride,s=>{s.folk=[{k:'dog',t:12}];}),12);assert.equal(!!s.players[0].stay,bite,ride+' 遇野狗');assert.equal(s.players[0].ride,bite?null:ride);}
   // 警察只攔有車牌的
@@ -604,11 +604,11 @@ test('大富翁：坐騎決定骰子數，也決定怕不怕野狗、警察、�
   // 公司不送坐騎
   const home=as(null,s=>{s.players[0].pos=M.tiles.length-1;});assert.equal(step(home,3).players[0].ride,null);
 });
-test('大富翁：粉紅超跑最貴，壞人和陷阱都沒用，警察照開單',()=>{
+test('大富翁：粉紅超跑最貴，防壞人和豆花以外的陷阱，警察照開單',()=>{
   const R=X.RIDES,{pink}=R;assert(Object.values(R).every(r=>r===pink||r.fee<pink.fee),'金額最貴');assert.equal(pink.dice,3);
   const as=set=>{const s=base();s.players[0].ride='pink';s.players[0].pos=9;set?.(s);return s;};
   for(const k of ['dog','beggar','thief','punk']){const s=step(as(s=>{s.folk=[{k,t:12}];}),12),p=s.players[0];assert.deepEqual([p.ride,p.stay,p.cash,p.cards.length,p.rage],['pink',null,2000,0,0],k+' 近不了身');assert.deepEqual(s.folk,[{k,t:12}],k+' 還留在那裡');}
-  for(const k of ['pit','cone','mine','bowl']){const s=step(as(s=>{s.drops[10]={k,by:1};}),12);assert.deepEqual([s.players[0].pos,s.players[0].cash,s.players[0].stay],[12,2000,null],k);assert(s.drops[10],k+' 還在');}
+  for(const k of ['pit','cone','mine','bowl']){const s=step(as(s=>{s.drops[10]={k,by:1};}),12);assert.deepEqual([s.players[0].pos,s.players[0].cash,s.players[0].stay],k==='bowl'?[13,1900,null]:[12,2000,null],k);assert.equal(!!s.drops[10],k!=='bowl',k);}
   const m=step(as(s=>{s.players[0].ride=null;Object.assign(s.players[2],{ride:'pink',pos:10});s.drops[10]={k:'mine',by:1};}),10);assert.deepEqual([m.players[2].stay,m.players[2].ride,m.players[0].stay?.k],[null,'pink','hospital'],'別人踩爆同一格的地雷，也炸不到轎子');
   const s=step(as(s=>{s.folk=[{k:'cop',t:12}];}),12);assert.deepEqual([s.players[0].ride,s.players[0].cash],[null,1500],'罰款加拖吊');
   // 二林監獄請來的惡人不能找坐轎子的人，醫院的救護車可以
@@ -659,7 +659,7 @@ test('大富翁：媽祖接住整人卡丟回去，歪神和山芋近不了身',
 });
 test('大富翁：媽祖連陷阱也接，挖坑的人自己賠',()=>{
   for(const [k,amt] of [['pit',300],['bowl',100],['cone',0]]){const s0=base();s0.players[0].god={k:'mazu',left:3};s0.players[0].ride=null;s0.players[0].pos=9;s0.drops[10]={k,by:1};
-    const s=step(s0,12);assert.deepEqual([s.players[0].pos,s.players[0].cash,s.players[1].cash,s.drops[10]],[12,2000+amt,2000-amt,null],k);}
+    const s=step(s0,12);assert.deepEqual([s.players[0].pos,s.players[0].cash,s.players[1].cash,s.drops[10]],k==='bowl'?[13,2000-amt,2000+amt,null]:[12,2000+amt,2000-amt,null],k);}
 });
 test('大富翁：濟公劫富濟貧，三太子踢飛找麻煩的路人',()=>{
   let s=base();s.players[1].god={k:'monk',left:3};s.players[3].cash=5000;s.players[0].pos=9;s=step(s,11);assert.deepEqual([s.players[1].cash,s.players[3].cash],[2300,4700]);
@@ -692,7 +692,7 @@ test('大富翁：突發新聞每一種的效果',()=>{
   assert.deepEqual(lv(raw('typhoon',guard,z)),[2,1,3],'小昕、大福神擋得住');
   assert.deepEqual(lv(raw('quake',built)),[2,1,2]);assert.equal(X.NEWS.quake.when(raw('rain')).length,0,'沒有高樓就不地震');
   s=raw('flood',built,z);assert.deepEqual([X.toll(s,s.players[0],z[0]),X.toll(s,s.players[0],far)?.to],[null,3]);s.round++;assert.equal(X.toll(s,s.players[0],z[0]).to,1,'下一輪就退水');
-  s=raw('crowd',built);const twice=X.rent(s,far);s.round++;assert.equal(twice,X.rent(s,far)*2);
+  s=raw('crowd',built);const twice=X.rent(s,far);s.round++;assert.equal(twice,2700);assert.equal(X.rent(s,far),1800);
   s=raw('meteor',s=>{built(s);s.players.forEach(p=>{p.pos=far;});s.players[0].god=god('mazu');});assert.equal(s.events.filter(e=>e.k==='blast').length,3);assert(!s.players[0].stay,'媽祖擋得住');assert(s.lots[far].lv<3===s.players.slice(1).every(p=>p.stay));
   s=raw('flu');assert.equal(s.players.filter(p=>p.stay?.k==='hospital').length,2);
   s=raw('alien',s=>{s.players[2].cash=9000;});assert.deepEqual(s.players.map(p=>p.cash),[2400,2400,7800,2400]);assert.notEqual(s.players[2].pos,M.START);
@@ -957,11 +957,11 @@ test('大富翁：有人投降為止，第五輪起輪到自己才能舉白旗�
   s.players[0].cash=99999;const n=X.act(s,'yield'),e=n.events.find(e=>e.k==='final');assert.deepEqual([n.ask.k,n.ask.to,n.bust,e.why,X.rank(n).at(-1).i],['crown',0,0,'yield',0],'再有錢，投降就是最後一名');assert.notEqual(n.ask.i,0);
   assert.equal(X.act(n,X.cpu(n)).ask.k,'over');
   s.lots[10]={owner:1,lv:3,wrap:null};s.players[0].pos=9;s.players[0].cash=100;s.players[1].pos=30;const m=X.act(ask(s,10),'pay');assert.deepEqual([m.bust,m.players[0].cash,m.turn],[null,0,1]);
-  assert.deepEqual([7,8,9].map(r=>{s.round=r;return X.hike(s);}),[1,1.5,2]);
+  assert.deepEqual([9,10,12,13,22,40].map(r=>{s.round=r;return X.hike(s);}),[1,1.2,1.2,1.4,2,2]);
 });
-test('大富翁：破產為止，第六輪起過路費越來越貴，付不出來當場結束',()=>{
+test('大富翁：破產為止，第十輪起每三輪調漲，延長賽才加速，付不出來當場結束',()=>{
   const s=base();s.mode='bust';s.lots[10]={owner:1,lv:3,wrap:null};s.round=5;const was=X.rent(s,10);
-  assert.deepEqual([5,6,7,8].map(n=>{s.round=n;return X.rent(s,10)/was;}),[1,1.5,2,2.5]);s.mode='quick';assert.equal(X.rent(s,10),was,'其他玩法不漲');
+  assert.deepEqual([6,9,10,12,13,16,17,18].map(n=>{s.round=n;return X.rent(s,10)/was;}),[1,1,1.2,1.2,1.4,1.6,2,2.5]);s.mode='quick';assert.equal(X.rent(s,10),was,'其他玩法不漲');
   s.mode='bust';s.players[0].pos=9;s.players[0].cash=100;s.players[1].pos=30;let n=ask(s,10);assert.equal(n.ask.k,'toll');n=X.act(n,'pay');
   assert.deepEqual([n.ask.k,n.bust,n.ask.to],['crown',0,0]);assert.equal(n.events.at(-1).why,'bust');
   s.mode='quick';n=X.act(ask(s,10),'pay');assert.equal(n.bust,null);assert.equal(n.turn,1,'十五輪快打付光還能玩');
@@ -1281,6 +1281,10 @@ test('多人同時押注和出拳：收到最後一份才公開、平手只重�
   timeout.late();assert.equal(timeout.log.length,4);assert.doesNotThrow(()=>timeout.log.reduce(X.act,s));
   // 法院 5 秒極速猜拳逾時：旁觀者全員可押注或跳過、5000ms 代打、不標記 AFK（lazy[0]）、四人決策送出後可正常結算
   const cs=X.act(visit('court'),'court:jail:1:indecent');
+  const pass=room(cs);pass.send(0,'rps:pass');pass.send(1,'rps:pass');pass.send(2,'bet:pass');pass.send(3,'bet:pass');
+  assert.deepEqual(pass.log,[]);pass.send(0,'rps:1');
+  assert.deepEqual(pass.log,['bet:pass','bet:pass','rps:1','rps:pass']);
+  assert.equal(pass.log.reduce(X.act,cs).players[1].stay.k,'jail');
   const court=room(cs);court.collect();assert.equal(court.due(),X.COURT_RPS_MS);
   assert.match(court.late(),/電腦代打/);assert(!court.lazy[0]);assert.equal(court.log.length,0);
   court.late();assert.equal(court.log.length,4);assert.deepEqual(court.log.slice(0,2),['bet:pass','bet:pass']);assert.doesNotThrow(()=>court.log.reduce(X.act,cs));
@@ -1340,7 +1344,7 @@ test('同角色組合技只在配對時生效，九人的強化與大招各自�
   s=paired('niu');s.players[1].pos=10;
   assert(ask(s,11).events.some(e=>e.why==='bump'&&e.amt===250));
   assert(ask(X.act(s,'ult'),11).events.some(e=>e.why==='ram'&&e.amt===700));
-  s=paired('xin');own([19,1,2])(s);assert(X.act(s,'ult').events.some(e=>e.why==='film'&&e.amt===650));
+  s=paired('xin');own([19,1,2])(s);assert(X.act(s,'ult:19').events.some(e=>e.why==='film'&&e.amt===650));
   s=paired('kai');s.gifts[0]=10;const gifts=X.act(s,'ult').events.filter(e=>e.k==='gain').map(e=>e.amt);
   assert(gifts.includes(150)&&gifts.includes(600));
   s=paired('geng');const t=M.tiles.findIndex(x=>['chance','fate'].includes(x.kind));
@@ -1379,8 +1383,8 @@ test('買房及兩次加蓋都能顯示按鈕，預覽餘額與小昕退款結�
   }
 });
 
-test('稱號：門檻 3/5/7 次，1–2 次無稱號無能力且不覆蓋 last，路過與自炸不算',()=>{
-  assert.deepEqual(X.TIERS,[3,5,7]);
+test('稱號：門檻 2/4/6 次，第 1 次無稱號無能力且不覆蓋 last，路過與自炸不算',()=>{
+  assert.deepEqual(X.TIERS,[2,4,6]);
   let s=base();s.players[0].pos=9;s.players[1].pos=10;s.drops[10]={k:'mine',by:1};
   s=ask(s,12);
   assert.equal(s.players[0].medals.hospital,1);
@@ -1401,25 +1405,25 @@ test('稱號：門檻 3/5/7 次，1–2 次無稱號無能力且不覆蓋 last�
     assert.equal(s.players[0].medals,undefined);
   }
   // 驗證第 1..8 次升階時機與 up 旗標，以及跨棟不覆蓋既有 last
-  const counts=[0,0,0,1,1,2,2,3,3],ups=[false,false,false,true,false,true,false,true,false];
+  const counts=[0,0,1,1,2,2,3,3,3],ups=[false,false,true,false,true,false,true,false,false];
   for(let prev=0;prev<8;prev++){
-    const next=play('card:missile:1',r=>{r.players[1].pos=at('hospital');r.players[0].pos=M.prev(at('hospital'));if(prev)r.players[1].medals={hospital:prev,ready:99,...(prev>=3?{last:'hospital'}:{})};});
+    const next=play('card:missile:1',r=>{r.players[1].pos=at('hospital');r.players[0].pos=M.prev(at('hospital'));if(prev)r.players[1].medals={hospital:prev,ready:99,...(prev>=2?{last:'hospital'}:{})};});
     assert.equal(next.players[1].medals.hospital,prev+1);
     assert.equal(X.level(next.players[1],'hospital'),counts[prev+1]);
     assert.equal(next.events.find(e=>e.k==='badge'&&e.how==='visit').up,ups[prev+1]);
-    assert.equal(next.players[1].medals.last,prev+1>=3?'hospital':undefined);
+    assert.equal(next.players[1].medals.last,prev+1>=2?'hospital':undefined);
   }
   const cross=play('card:missile:1',r=>{r.players[1].pos=at('clinic');r.players[0].pos=M.prev(at('clinic'));r.players[1].medals={hospital:3,last:'hospital'};});
   assert.equal(cross.players[1].medals.clinic,1);
   assert.equal(cross.players[1].medals.last,'hospital');
   s=play('card:frame:1',r=>{r.players[1].cards=['pardon'];});
   assert.equal(s.players[1].medals,undefined);
-  // 1–2 次仍無免疫與無縮短住院回合
-  const lowJinx=base();lowJinx.players[0].pos=9;lowJinx.players[0].medals={hospital:2};lowJinx.gods=[{k:'jinx',t:12,big:false}];
+  // 第 1 次仍無免疫與無縮短住院回合
+  const lowJinx=base();lowJinx.players[0].pos=9;lowJinx.players[0].medals={hospital:1};lowJinx.gods=[{k:'jinx',t:12,big:false}];
   assert.equal(ask(lowJinx,12).players[0].god?.k,'jinx');
-  const lowDog=base();lowDog.players[0].pos=9;lowDog.players[0].medals={jail:2};lowDog.folk=[{k:'dog',t:12}];
+  const lowDog=base();lowDog.players[0].pos=9;lowDog.players[0].medals={jail:1};lowDog.folk=[{k:'dog',t:12}];
   assert(!ask(lowDog,12).events.some(e=>e.k==='badge'&&e.how==='dog'));
-  const lowStay=play('card:missile:1',r=>{r.players[1].pos=at('hospital');r.players[0].pos=M.prev(at('hospital'));r.players[1].medals={hospital:1};});
+  const lowStay=play('card:missile:1',r=>{r.players[1].pos=at('hospital');r.players[0].pos=M.prev(at('hospital'));r.players[1].medals={hospital:0};});
   assert.equal(lowStay.events.find(e=>e.k==='detain'&&e.i===1).left,X.SICK);
   assert.equal(lowStay.events.find(e=>e.k==='badge'&&e.how==='visit').up,false);
 });
@@ -1441,7 +1445,7 @@ test('稱號：彰基避免大小衰神與死神、急救三輪冷卻不保房�
     if(!s.players[1].stay)blocks++;
   }
   assert(blocks>96&&blocks<160,'整人卡應約一半失效 '+blocks);
-  assert(t1===3&&t2===5&&t3===7);
+  assert(t1===2&&t2===4&&t3===6);
 });
 test('稱號：員基助跑三回合、路障穿越、車子彈回，傳送不開店',()=>{
   const [t1,t2,t3]=X.TIERS;
@@ -1592,10 +1596,10 @@ test('法院：上訴成功分級賠償、全員押注與不押注、平手重�
   q=X.act(q,'rps:0');q=X.act(q,'rps:0');
   assert.equal(q.events.find(e=>e.k==='rps')?.charm,true);
   assert.equal(q.events.find(e=>e.k==='verdict')?.outcome,'appeal');
-  // CPU 逆向心理戰：對手監獄 2 次時避開監獄，三棟都差 1 次升階時判無罪
-  const c1=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:2};});
+  // CPU 逆向心理戰：對手監獄 1 次時避開監獄，三棟都差 1 次升階時判無罪
+  const c1=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:1};});
   for(let k=0;k<20;k++){const id=X.cpu({...c1,rng:k*7919+13});assert(!id.startsWith('court:jail:'),id);}
-  const c2=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:2,hospital:2,clinic:2};});
+  const c2=visit('court',r=>{r.players[1].cash=9000;r.players[1].medals={jail:1,hospital:1,clinic:1};});
   assert.equal(X.cpu(c2),'court:acquit:1');
 });
 
@@ -1685,4 +1689,95 @@ test('聊天室：訊息含送出時間、輸入框置於對話底部、鍵盤�
   assert.deepEqual(norm(mapG(9.8, 0, 180, 1)), [9.8, 0]);
   // iOS（sgn = -1）90° 橫屏正拿 raw=(-9.8, 0) → gUp=+9.8
   assert.deepEqual(norm(mapG(-9.8, 0, 90, -1)), [0, 9.8]);
+});
+
+test('法院：只有被告可不上訴，三個目的地都要有押送；平手再審不重複入院',()=>{
+  for(const dest of ['jail','hospital','clinic'])for(const prev of [0,1,2,3,4,5,6])for(const pass of [true,false]){
+    let s=visit('court',r=>{r.players[2].medals={[dest]:prev};r.players[2].pos=11;});
+    s=X.act(s,'court:'+dest+':2:'+(dest==='jail'?'indecent':'dizzy'));
+    for(const action of ['bet:0','bet:pass','rps:1']){
+      assert(!X.options(s).includes('rps:pass'));
+      s=X.act(s,action);
+    }
+    assert(X.options(s).includes('rps:pass'));
+    if(!pass){s=X.act(X.act(s,'rps:1'),'rps:1');assert.equal(s.players[2].medals[dest],prev);}
+    const copy=structuredClone(s);
+    s=X.act(s,pass?'rps:pass':'rps:0');
+    const d=s.events.filter(e=>e.k==='detain'), badge=s.events.find(e=>e.k==='badge'&&e.how==='visit');
+    assert.equal(d.length,1);
+    assert.deepEqual([d[0].from,d[0].t,d[0].escort],[11,at(dest),dest]);
+    assert.equal(badge.up,[1,3,5].includes(prev));
+    assert.equal(s.events.some(e=>e.k==='rps'),!pass);
+    assert.equal(s.players[2].medals[dest],prev+1);
+    if(prev%2)assert(X.honor(s.players[2],dest)?.n);
+    for(const e of s.events)X.replay(copy,e);
+    assert.deepEqual(copy.players[2].medals,s.players[2].medals);
+    assert.equal(copy.players[2].pos,at(dest));
+  }
+});
+test('小閑：全載具含工程車和媽祖滑到直路底，只耗一份，停格結算一次',()=>{
+  for(const ride of [null,...Object.keys(X.RIDES),'dozer'])for(const target of [10,12,15]){
+    const s=base();Object.assign(s.players[0],{pos:9,ride:ride==='dozer'?null:ride,god:god('mazu')});
+    s.crush=ride==='dozer';s.drops[10]={k:'bowl',by:1,count:2,n:150};
+    const n=ask(s,target),e=n.events.find(x=>x.k==='slide');
+    assert.deepEqual([e.path,e.ride,n.players[0].pos],[[11,12,13],ride,13]);
+    assert.equal(n.drops[10].count,1);
+    assert.equal(n.events.filter(x=>x.why==='bowl').length,1);
+    assert.equal(n.events.filter(x=>x.k==='step').length,1);
+    const copy=structuredClone(s);for(const x of n.events)X.replay(copy,x);
+    assert.equal(copy.players[0].pos,n.players[0].pos);assert.deepEqual(copy.drops,n.drops);
+  }
+  for(const k of ['cone','pit']){
+    const s=base();s.players[0].ride='boar';s.players[0].pos=9;s.drops[10]={k,by:1};
+    const n=ask(s,12);assert.deepEqual([n.players[0].pos,n.drops[10],n.players[0].cash],[12,null,2100]);
+  }
+});
+test('全場跟我嗨只拉自由對手，不收路過費；琪琪讓對方緩速並拿免付券',()=>{
+  const s=base(['wen','niu','qi','xin']);s.players[0].rage=X.RAGE;
+  Object.assign(s.players[1],{pos:at('jail'),stay:{k:'jail',left:1},ride:null});
+  s.players[2].pos=9;s.players[3].pos=18;
+  s.players[2].allies=['jing'];s.players[2].god=god('wealth');
+  const n=X.act(s,'ult:11'),c=n.events.filter(e=>e.k==='crowd');
+  assert.equal(n.players[2].pos,10);assert.deepEqual(n.players[2].allies,['jing']);assert.equal(n.players[2].god.k,'wealth');
+  assert.deepEqual(c.map(e=>[e.i,e.path.length]),[[2,1],[3,3]]);
+  assert.equal(n.players[1].pos,at('jail'));assert(!n.events.some(e=>e.why==='toll'));
+  const q=base(['qi','niu','geng','xin']);q.players[0].rage=X.RAGE;
+  const b=X.act(q,'ult');assert.equal(b.players[0].free,1);assert(b.players.slice(1).every(p=>p.slow===1));
+});
+test('小昕：能指定所有有主房；屋主三次扣點，重擲不多扣，售屋不解除，保底一步',()=>{
+  const s=base(['xin','ami','qi','niu']);s.players[0].rage=X.RAGE;
+  for(const [t,owner,lv] of [[3,0,1],[11,1,1],[19,2,3]])s.lots[t]={owner,lv,wrap:null};
+  assert.deepEqual(X.options(s).filter(k=>k.startsWith('ult')),['ult:3','ult:11','ult:19']);
+  assert.throws(()=>X.act(s,'ult:4'));
+  const self=X.act(s,'ult:3');assert.deepEqual([self.lots[3].lv,self.players[0].film,self.players[0].cash],[2,3,2000]);
+  let n=X.act(s,'ult:11');assert.equal(n.lots[11].wrap.by,0);assert.equal(n.players[1].film,3);
+  n.lots[11]={owner:null,lv:0,wrap:null};
+  for(let i=0;i<4;i++){
+    n.turn=1;n.ask={k:'turn',i:1};n.rolled=0;n.players[1].pos=9;n.players[1].allies=['ami'];n.players[1].ride=null;n.rng=i===0?1:12345678;
+    n=X.act(n,'roll');const e=n.events.find(x=>x.k==='dice');
+    assert.equal(e.steps,Math.max(1,e.d[0]-(i<3?1:0)));assert.equal(n.players[1].film,Math.max(0,2-i));
+    n=X.act(n,'again');assert.equal(n.players[1].film,Math.max(0,2-i));
+    const re=n.events.find(x=>x.k==='dice');assert.equal(re.steps,Math.max(1,re.d[0]-(i<3?1:0)));
+  }
+});
+test('豆花：倒退跨起點滑回只發一份薪水，付不出錢先結算，岔路前煞停',()=>{
+  const s=base();s.rng=1;Object.assign(s.players[0],{pos:1,flip:true,ride:null});
+  s.drops[M.prev(M.START)]={k:'bowl',by:1};
+  const n=X.act(s,'roll');
+  assert(n.events.some(e=>e.k==='slide'&&e.path.includes(M.START)));
+  assert.equal(n.events.filter(e=>e.why==='salary').length,1);
+  const b=base();b.mode='bust';b.players[0].cash=0;b.players[0].pos=9;b.drops[10]={k:'bowl',by:1};
+  const out=ask(b,12);assert.equal(out.bust,0);assert.equal(out.ask.k,'crown');
+  assert(!out.events.some(e=>e.k==='slide'));
+  const f=base();f.players[0].pos=3;f.drops[4]={k:'bowl',by:1};
+  assert.equal(ask(f,5).players[0].pos,M.FORK);
+});
+test('場控不會把兩人的搭檔或神明送上台；病床不拉人，免付券不疊加',()=>{
+  const s=base(['wen','niu','geng','kai']);s.players[0].rage=X.RAGE;
+  Object.assign(s.players[1],{pos:9,allies:['xian'],god:god('wealth')});
+  Object.assign(s.players[2],{pos:13,allies:['jing'],god:god('luck')});
+  const n=X.act(s,'ult:11');
+  assert.deepEqual(n.players.slice(0,3).map(p=>[p.pos,p.allies,p.god?.k]),[[11,[],undefined],[10,['xian'],'wealth'],[12,['jing'],'luck']]);
+  const q=base(['qi','niu','geng','kai']);Object.assign(q.players[0],{rage:X.RAGE,free:1});
+  assert.equal(X.act(q,'ult').players[0].free,1);
 });

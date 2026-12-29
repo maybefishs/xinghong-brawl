@@ -1,0 +1,31 @@
+@media (orientation: portrait) and (max-width: 680px) {
+  #select.rich-pick .selPage { height: 100%; min-height: 520px; gap: var(--s1); grid-template-rows: auto auto auto minmax(152px, 1fr) auto; }
+  #select.rich-pick .selFocus { grid-template: 'kit fighter' minmax(0, 1.618fr) 'kit scene' minmax(0, 1fr) / minmax(0, 1.618fr) minmax(0, 1fr); }
+  #select.rich-pick #selectFighter { align-self: stretch; aspect-ratio: auto; container-type: size; }
+  #select.rich-pick .rich-doll { height: min(92%, 144cqw, 100cqh - 32px); }
+  #select.rich-pick .fighter-motion { min-height: var(--s3); }
+  #select.rich-pick .selScene { grid-template-rows: minmax(0, 1fr); border-radius: var(--s2); }
+  #select.rich-pick #mapPreview { aspect-ratio: auto; }
+  #select.rich-pick #mapPreview img { object-fit: cover; }
+  #select.rich-pick #mapPreviewName { padding: 0 var(--s1); font-size: .8rem; }
+  #select.rich-pick .kit { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  #select.rich-pick .kSkillInfo { display: flow-root; margin: 0; }
+  #select.rich-pick .kSkillInfo + .kSkillInfo { border-top: 4px solid #fff3; margin-top: var(--s1); padding-top: var(--s1); }
+  #select.rich-pick .kSkillInfo .skIc { float: left; width: 32px; height: 32px; margin-right: var(--s1); }
+  #select.rich-pick .kSkillInfo h4 { font-size: 1rem; line-height: 32px; }
+  #select.rich-pick .kSkillInfo p { clear: both; }
+  #select.rich-pick .selBar { padding: 0; border: 0; }
+  #select.rich-pick #btnFight { width: 100%; }
+  #select.rich-pick .selTop h2 { font-size: 1.25rem; }
+  #select.rich-pick .selHint { margin-left: 0; font-size: .8rem; padding-inline: var(--s1); }
+  #select.rich-pick .slot .rnd { inset: 0; display: grid; place-items: center; font-size: 1rem; }
+  #select.rich-pick .slots { margin-bottom: var(--s1); }
+}
+@media (orientation: portrait) and (max-width: 368px) {
+  #select.rich-pick .selTop h2 { font-size: 1rem; }
+  #select.rich-pick .selTop { column-gap: var(--s1); }
+  #select.rich-pick .selTop .back { padding-inline: var(--s1); }
+  #select.rich-pick .kSkillInfo h4 { font-size: .8rem; line-height: 24px; }
+  #select.rich-pick .kSkillInfo .skIc { width: 24px; height: 24px; }
+  #select.rich-pick #mapPreviewName { padding-inline: 4px; left: 0; max-width: 100%; }
+}

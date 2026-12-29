@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = '875faae7';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
+  const RULES = '4a229f41';   // 大富翁規則的指紋（party-map.js＋party.js，test/rich-rejoin.test.js 會算給你看）：一樣才接得回同一局。只改畫面不會變，玩到一半遇到更新也回得來
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
@@ -302,10 +302,16 @@
   function richKit(box, i) {
     if (i < 0) return box.replaceChildren();
     if (i === Q.RND) return box.replaceChildren(el('p', 'kRnd', '開局時從還沒人選的角色裡抽一位。'));
-    const id = Q.CHARS[i].id, P = Q.KPOWERS[id], ult = el('p', ''), tag = el('h4', ''), ally = el('p', '');
-    const part = (src, ...k) => { const ic = new Image(96, 96); ic.src = `art/${src}.webp`; ic.alt = ''; ic.className = 'skIc'; return el('div', 'kSkillInfo', ic, el('div', '', ...k)); };
-    richLib().then(() => { const R = Q.Party.ROLES[id]; ult.textContent = R.ult; tag.textContent = '搭檔技能・' + R.tag; ally.textContent = R.ally; }, () => { ult.textContent = '介紹載入失敗，不影響遊玩。'; });
-    box.replaceChildren(part('kart/powers/' + P.ic, el('h4', '', '必殺・' + P.n), el('q', '', P.q), ult), part('rich/pod0', tag, ally));
+    const id = Q.CHARS[i].id, ult = el('p', ''), tag = el('h4', ''), ally = el('p', '');
+    const part = (src, ...k) => { const ic = new Image(96, 96); if (src) ic.src = src; ic.alt = ''; ic.className = 'skIc'; return el('div', 'kSkillInfo', ic, el('div', '', ...k)); };
+    const label = el('h4', ''), quote = el('q', ''), skill = part('', label, quote, ult);
+    richLib().then(() => {
+      const R = Q.Party.ROLES[id], power = R.power || Q.KPOWERS[id];
+      skill.firstChild.src = power.src || 'art/kart/powers/' + power.ic + '.webp';
+      label.textContent = '必殺・' + power.n; quote.textContent = power.q;
+      ult.textContent = R.ult; tag.textContent = '搭檔技能・' + R.tag; ally.textContent = R.ally;
+    }, () => { ult.textContent = '介紹載入失敗，不影響遊玩。'; });
+    box.replaceChildren(skill, part('art/rich/pod0.webp', tag, ally));
   }
   const kitOf = (g) => ({ pop: popKit, kart: kartKit, rich: richKit })[g] || kitInfo;
   function popKit(box, i) {
@@ -389,6 +395,7 @@
     $('#selMode').textContent = `${MODES[selectedGame].name}・${cfg.vsCpu ? '單人' : '同機雙人'}`;
     $('#optLv').parentElement.hidden = kart || rich;
     $('#btnFight').textContent = rich ? '開始！' : '開戰！';
+    if (rich) richPickStyle();
     $('#select').classList.toggle('rich-pick', rich);
     $('#selHint').textContent = rich && !act ? '選你的角色・點電腦的卡片可以指定對手' : `正在幫 ${Q.label(cur)} 選角色` + (list.length > 1 ? '・點下面的卡片換人' : '');
     roster($('#roster'), list, cur, (i) => {   // 選完輪到下一位，畫面仍展示剛選的角色
@@ -456,7 +463,16 @@
   let richPage = null, richQueue = null, richLanes = 0;
   const richHtml = () => richPage || (richPage = fetch('js/richman/index.html?v=' + VER).then((r) => { if (!r.ok) throw new Error('rich'); return r.text(); }).catch((e) => { richPage = null; throw e; }));
   // 選單、選角、大廳就先下載進場要用的圖，一次三張；離開大富翁就停
+  function richPickStyle() {
+    if ($('#richPickStyle')) return;
+    const link = document.createElement('link');
+    link.id = 'richPickStyle'; link.rel = 'stylesheet'; link.crossOrigin = 'anonymous';
+    link.href = 'css/rich-pick.css' + (VER ? '?v=' + VER : '');
+    link.onerror = () => link.remove();
+    document.head.append(link);
+  }
   function richPreload() {
+    richPickStyle();
     richHtml().catch(() => {});
     richLib().then(() => {
       const A = Q.Party.art(Q.Party.COLLEAGUES);

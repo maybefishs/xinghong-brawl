@@ -1264,8 +1264,12 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-court-menu .pt-court-foes{margin:4px 0 8px;padding-top:20px}
 .pt-court-dests{display:flex;gap:6px;margin:8px 0 4px}
 .pt-on .pt-court-dests button{flex:1 1 0;min-width:0;min-height:44px;padding:4px 6px;font-size:14px;line-height:18px;display:grid;justify-items:center;align-content:center;gap:2px}
-.pt-warn-tier{display:block;font-style:normal;font-size:11px;line-height:15px;padding:1px 6px;border-radius:8px;background:#b5151f;color:#fff34d;margin-top:2px;white-space:nowrap}
-.pt-court-cases button em{white-space:nowrap;font-size:13px}
+.pt-hosting{display:block;width:min(40vw,192px);aspect-ratio:1;margin:-32px -16px -16px -24px;filter:drop-shadow(0 8px 8px #37103566)}
+.pt-concert .pt-band{background:linear-gradient(115deg,#16756b,#692573 66%,#b03262)}
+.pt-spotlight{animation:pt-signal .72s steps(1,end) infinite}
+@keyframes pt-signal{50%{background-position-x:100%}}
+.pt-skid,.pt-escort{filter:drop-shadow(0 8px 4px #35251866)}
+@media(prefers-reduced-motion:reduce){.pt-spotlight{animation:none}}
 .pt-court-menu .pt-who small{font-size:11px;line-height:14px;white-space:normal}
 
 .pt-arena.court{background:linear-gradient(#17110d88,#17110dcc),url('../art/rich/room-court.webp') center/cover}
