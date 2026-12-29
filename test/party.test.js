@@ -220,13 +220,36 @@ test('大富翁：想得美擋下整人卡，卡片用掉',()=>{
   assert.equal(s.lots[19].lv,2);assert.deepEqual(s.players[1].cards,[]);
   assert.equal(hit.lots[19].lv,1);assert.equal(hit.players[1].rage,1);
 });
-test('大富翁：包膜的租金改付給小昕，屋主自己踩到也要付',()=>{
-  const s=base(['xin','niu','qi','geng']);
-  s.lots[19]={owner:1,lv:2,wrap:null};s.players[0].rage=X.RAGE;
-  const w=X.act(s,'ult:19');
-  assert.equal(X.toll(w,w.players[1],19).to,0);
-  assert.equal(X.toll(w,w.players[2],19).to,0);
-  assert.equal(X.toll(w,w.players[0],19),null);
+test('小昕代收租金不先收費，窮屋主不會因此賣房，演出與實際結算一致',()=>{
+  for(const mode of ['quick','bust'])for(const duo of [false,true]){
+    const s=X.create(['xin','niu','qi','geng'],5,mode);
+    Object.assign(s.players[0],{rage:X.RAGE,allies:duo?['xin']:[]});
+    s.players[1].cash=1;s.lots[19]={owner:1,lv:2,wrap:null};
+    const n=X.act(s,'ult:19'), v=structuredClone(s);
+    for(const e of n.events)X.replay(v,e);
+    assert.deepEqual(n.players.map(p=>p.cash),s.players.map(p=>p.cash));
+    assert(!n.events.some(e=>e.k==='pay'||e.k==='gain'||e.k==='sell'));
+    assert.equal(n.bust,s.bust);assert.equal(n.players[0].free,s.players[0].free);
+    assert.deepEqual(n.lots[19],{owner:1,lv:2,wrap:{by:0,left:duo?4:3}});
+    assert.deepEqual(v.lots[19],n.lots[19]);assert.equal(v.players[1].film,3);
+    assert.equal(X.toll(n,n.players[1],19).to,0);
+    assert.equal(X.toll(n,n.players[2],19).to,0);
+    assert.equal(X.toll(n,n.players[0],19),null);
+  }
+});
+test('小昕包自家，快打直接升豪宅，其他模式加一級，原本滿級才送免付券',()=>{
+  for(const mode of Object.keys(X.MODES))for(const duo of [false,true])for(const lv of [1,2,3])for(const free of [0,1]){
+    const s=base(['xin','niu','qi','geng']);s.mode=mode;Object.assign(s.players[0],{rage:X.RAGE,free,allies:duo?['xin']:[]});
+    s.lots[19]={owner:0,lv,wrap:null};
+    const n=X.act(s,'ult:19'),v=structuredClone(s);
+    for(const e of n.events)X.replay(v,e);
+    assert.equal(n.players[0].cash,s.players[0].cash);
+    assert.equal(n.lots[19].lv,mode==='quick'?3:Math.min(lv+1,3));
+    assert.deepEqual(v.lots[19].wrap,n.lots[19].wrap);
+    assert.equal(v.players[0].film,3);assert.equal(n.players[0].film,3);
+    assert.equal(n.players[0].free,lv===3?free+1:free);
+    assert.equal(v.players[0].free,n.players[0].free);assert.equal(v.lots[19].lv,n.lots[19].lv);
+  }
 });
 test('大富翁：補件章讓別人收不到租，輪回靖雯就解除',()=>{
   let s=base();
@@ -246,7 +269,7 @@ test('大富翁：畫面照著 events 演，結果跟真正的狀態一樣',()=>
       const v=structuredClone(s), list=X.options(s), id=g%2?list[(g*31+steps*17)%list.length]:X.cpu(s);
       s=X.act(s,id);
       for(const e of s.events)X.replay(v,e);
-      const pic=z=>({p:z.players.map(q=>[q.cash,q.pos,q.rage,[...q.allies].sort(),q.god?.k??null,q.god?.big??null,q.slow,q.bomb,q.seal,q.stay,q.ride,q.boost,q.flip,q.dream,q.pal,q.dress?.k??null,q.god?.f??null,q.god?.n??null,q.god?.k==='poor'?q.god.left:null,q.alias,q.hair?.k??null,q.poop,q.ink,q.bloom,q.free,q.medals,[...q.cards].sort()]),l:z.lots.map(l=>[l.owner,l.lv,l.wrap?.by??null,l.mart??null,l.shut??null,l.wet??null]),gods:z.gods,folk:z.folk,roam:[...z.roam].sort((a,b)=>a.c<b.c?-1:1),drops:z.drops,gifts:z.gifts,hot:z.hot,hunt:z.hunt});
+      const pic=z=>({p:z.players.map(q=>[q.cash,q.pos,q.rage,[...q.allies].sort(),q.god?.k??null,q.god?.big??null,q.slow,q.bomb,q.seal,q.stay,q.ride,q.boost,q.flip,q.film,q.dream,q.pal,q.dress?.k??null,q.god?.f??null,q.god?.n??null,q.god?.k==='poor'?q.god.left:null,q.alias,q.hair?.k??null,q.poop,q.ink,q.bloom,q.free,q.medals,[...q.cards].sort()]),l:z.lots.map(l=>[l.owner,l.lv,l.wrap?.by??null,l.wrap?.left??null,l.mart??null,l.shut??null,l.wet??null]),gods:z.gods,folk:z.folk,roam:[...z.roam].sort((a,b)=>a.c<b.c?-1:1),drops:z.drops,gifts:z.gifts,hot:z.hot,hunt:z.hunt});
       assert.deepEqual(pic(v),pic(s),'第 '+steps+' 步「'+id+'」：'+s.events.map(e=>e.k).join(' '));
     }
   }
@@ -1344,7 +1367,7 @@ test('同角色組合技只在配對時生效，九人的強化與大招各自�
   s=paired('niu');s.players[1].pos=10;
   assert(ask(s,11).events.some(e=>e.why==='bump'&&e.amt===250));
   assert(ask(X.act(s,'ult'),11).events.some(e=>e.why==='ram'&&e.amt===700));
-  s=paired('xin');own([19,1,2])(s);assert(X.act(s,'ult:19').events.some(e=>e.why==='film'&&e.amt===650));
+  s=paired('xin');own([19,1,2])(s);assert.equal(X.act(s,'ult:19').lots[19].wrap.left,4);
   s=paired('kai');s.gifts[0]=10;const gifts=X.act(s,'ult').events.filter(e=>e.k==='gain').map(e=>e.amt);
   assert(gifts.includes(150)&&gifts.includes(600));
   s=paired('geng');const t=M.tiles.findIndex(x=>['chance','fate'].includes(x.kind));
@@ -1744,20 +1767,55 @@ test('全場跟我嗨只拉自由對手，不收路過費；琪琪讓對方緩�
   const q=base(['qi','niu','geng','xin']);q.players[0].rage=X.RAGE;
   const b=X.act(q,'ult');assert.equal(b.players[0].free,1);assert(b.players.slice(1).every(p=>p.slow===1));
 });
+test('小昕：代收期滿才歸還租金，每次換手都與畫面重播一致',()=>{
+  for(const duo of [false,true]){
+    let s=base(['xin','niu','qi','geng']);
+    s.rng=42;s.due=20;s.players[0].rage=X.RAGE;s.players[0].allies=duo?['xin']:[];
+    s.lots[19]={owner:1,lv:2,wrap:null};
+    s=X.act(s,'ult:19');
+    const v=structuredClone(s);
+    for(let left=duo?4:3;left>0;left--){
+      assert.equal(s.lots[19].wrap.left,left);
+      assert.equal(X.toll(s,s.players[2],19).to,0);
+      for(let i=0;i<4;i++){
+        s.ask={k:'lot',i,fee:300};
+        s=X.act(s,'skip');
+        for(const e of s.events)X.replay(v,e);
+        assert.deepEqual(v.lots[19].wrap,s.lots[19].wrap);
+      }
+    }
+    assert.equal(s.lots[19].wrap,null);
+    assert.equal(X.toll(s,s.players[2],19).to,1);
+    assert.equal(X.toll(s,s.players[1],19),null);
+  }
+});
+test('小昕：快打優先加蓋、破產模式看租金，避開已代收的房子',()=>{
+  const s=base(['xin','niu','qi','geng']);s.players[0].rage=X.RAGE;
+  assert.equal(X.cpu(s),'roll');
+  s.lots[19]={owner:1,lv:2,wrap:null};
+  s.lots[3]={owner:0,lv:1,wrap:null};
+  assert.equal(X.cpu(s),'ult:3');
+  s.mode='bust';assert.equal(X.cpu(s),'ult:19');
+  s.lots[19].wrap={by:0,left:1};assert.equal(X.cpu(s),'ult:3');
+  s.lots[3].lv=3;assert.equal(X.cpu(s),'roll');
+});
 test('小昕：能指定所有有主房；屋主三次扣點，重擲不多扣，售屋不解除，保底一步',()=>{
   const s=base(['xin','ami','qi','niu']);s.players[0].rage=X.RAGE;
   for(const [t,owner,lv] of [[3,0,1],[11,1,1],[19,2,3]])s.lots[t]={owner,lv,wrap:null};
   assert.deepEqual(X.options(s).filter(k=>k.startsWith('ult')),['ult:3','ult:11','ult:19']);
   assert.throws(()=>X.act(s,'ult:4'));
-  const self=X.act(s,'ult:3');assert.deepEqual([self.lots[3].lv,self.players[0].film,self.players[0].cash],[2,3,2000]);
-  let n=X.act(s,'ult:11');assert.equal(n.lots[11].wrap.by,0);assert.equal(n.players[1].film,3);
-  n.lots[11]={owner:null,lv:0,wrap:null};
-  for(let i=0;i<4;i++){
-    n.turn=1;n.ask={k:'turn',i:1};n.rolled=0;n.players[1].pos=9;n.players[1].allies=['ami'];n.players[1].ride=null;n.rng=i===0?1:12345678;
-    n=X.act(n,'roll');const e=n.events.find(x=>x.k==='dice');
-    assert.equal(e.steps,Math.max(1,e.d[0]-(i<3?1:0)));assert.equal(n.players[1].film,Math.max(0,2-i));
-    n=X.act(n,'again');assert.equal(n.players[1].film,Math.max(0,2-i));
-    const re=n.events.find(x=>x.k==='dice');assert.equal(re.steps,Math.max(1,re.d[0]-(i<3?1:0)));
+  const self=X.act(s,'ult:3');assert.deepEqual([self.lots[3].lv,self.players[0].film,self.players[0].cash],[3,3,2000]);
+  for(const duo of [false,true]){
+    s.players[0].allies=duo?['xin']:[];
+    let n=X.act(s,'ult:11');assert.equal(n.lots[11].wrap.by,0);assert.equal(n.players[1].film,3);
+    n.lots[11]={owner:null,lv:0,wrap:null};
+    for(let i=0;i<4;i++){
+      n.turn=1;n.ask={k:'turn',i:1};n.rolled=0;n.players[1].pos=9;n.players[1].allies=['ami'];n.players[1].ride=null;n.rng=i===0?1:12345678;
+      n=X.act(n,'roll');const e=n.events.find(x=>x.k==='dice');
+      assert.equal(e.steps,Math.max(1,e.d[0]-(i<3?1:0)));assert.equal(n.players[1].film,Math.max(0,2-i));
+      n=X.act(n,'again');assert.equal(n.players[1].film,Math.max(0,2-i));
+      const re=n.events.find(x=>x.k==='dice');assert.equal(re.steps,Math.max(1,re.d[0]-(i<3?1:0)));
+    }
   }
 });
 test('豆花：倒退跨起點滑回只發一份薪水，付不出錢先結算，岔路前煞停',()=>{

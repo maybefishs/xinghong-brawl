@@ -17,7 +17,7 @@
   // 依地價級：鄉、鎮、市區
   const COST = [[300, 500, 900], [500, 800, 1300], [800, 1200, 2000]];              // 買地、蓋大樓、蓋豪宅
   const TOLL = [[0, 300, 700, 1400], [0, 400, 900, 1800], [0, 700, 1400, 2600]];   // 空地、透天、大樓、豪宅
-  const PIT = 300, BOWL = 100, SPILL = 150, BUMP = 200, RAM = 600, FEE = 200, TIP = 150, MANY = 100, FILM = 500, WRAP = 3;   // FEE、TIP：四個人以下每個對手收多少；五個人以上都改收 MANY，不然人越多越好賺
+  const PIT = 300, BOWL = 100, SPILL = 150, BUMP = 200, RAM = 600, FEE = 200, TIP = 150, MANY = 100, WRAP = 3;   // FEE、TIP：四個人以下每個對手收多少；五個人以上都改收 MANY，不然人越多越好賺
   const EXTRA = 500, HALF = 1.5;   // 搭檔沛董每抽一次、搭檔琪琪每猜贏一次多拿多少；搭檔靖雯收的過路費乘幾倍
   const STAY = 3, BITE = 150, ALMS = 300, TAX = .2, BLAST = 6, FUSE = 3, BWEI = 1000;   // 神明待幾回合、虎爺經過一棟咬多少、濟公每回合摸多少、查稅和強盜的比例、沖天炮炸退幾格、定時炸彈第幾回合爆、聖筊獎金
   const SICK = 1, JAIL = 2, BAIL = 500, HOLY = 2, FOLK = 6, CLEAR = 12, SWEEP = 12, PHOTO = 200;   // 住院停幾回合、坐牢停幾回合、保釋金、路上同時有幾位好神明（歪神一樣多）、幾個路人、新紅包至少離開紅包的人幾格、機器人掃幾格、變裝被拍照的封口費
@@ -61,11 +61,12 @@
   const HOUSE = ['空地', '透天', '大樓', '豪宅'];
   const COLLEAGUES = ['wen', 'niu', 'geng', 'xin', 'xian', 'ami', 'jing', 'qi', 'kai'];   // 球裡可能是誰：九位都抽得到，跟場上的角色同一個人也沒關係
 
+  const wrapSkill = rounds => ({ rounds, ult: '包別人家，' + rounds + ' 輪內租金歸你。包自家免費加蓋，快打直接升豪宅。屋主擲骰 ' + WRAP + ' 次各少 1 步' });
   const ROLES = {
     wen:  { power: { n: '全場跟我嗨', q: '後面的朋友，往前站！', src: 'cine/party-mic.webp' }, ult: '選一格開趴，對手往台前靠近最多 3 格。你到場後再擲骰', ally: '擲完骰子，可以選要不要多走 1 步', tag: '可多走 1 步' },
     niu:  { ult: '擲三顆骰子，沿路撞到的人掉錢給你，另拿 $200 出場費', ally: '經過別人一拳打掉他 $' + BUMP + '，壞路人直接打飛', tag: '打人打壞人' },
     geng: { ult: '幫全場算命，當場應驗，自己必定抽到好籤', ally: '機會命運抽兩張選一張，再送你 $' + EXTRA, tag: '命運二選一' },
-    xin:  { ult: '選房收 $' + FILM + ' 和三輪租金，屋主擲骰三次各少 1 步。包自己家免費加蓋', ally: '房子拆不掉，颱風吹不倒', tag: '保護房子' },
+    xin:  { ...wrapSkill(WRAP), ally: '房子拆不掉，颱風吹不倒', tag: '保護房子' },
     xian: { ult: '擲三顆沿路灑豆花，踩到賠你 $' + SPILL + '，連車帶人滑到轉角', ally: '每回合在身後放一碗豆花，踩到的人賠你 $' + BOWL, tag: '放豆花' },
     ami:  { ult: '指定點數先走一趟，走完再擲骰', ally: '骰不滿意可重擲一次', tag: '骰子重擲' },
     jing: { ult: '對手各繳補件費，一輪收不到租', ally: '過路費少付一半，收的多一半', tag: '過路費少付多收' },
@@ -223,7 +224,7 @@
     wen:  { n: '再走兩步', steps: 2, travel: 100, tag: '多走 0～2 步', ally: '擲完能多走 1 或 2 步，也能照走', ult: '選一格開趴，對手往台前靠近最多 3 格。你到場領 $100 再擲骰' },
     niu:  { n: '雙牛衝鋒', bump: 250, ram: 700, tag: '撞人收 $250', ally: '經過對手收 $250，壞路人照樣打飛', ult: '領 $200 出場費，擲三顆骰子，每撞到一人收 $700' },
     geng: { n: '好運成雙', extra: 550, odds: 2, tag: '選牌送 $550', ally: '機會命運二選一，再領 $550', ult: '幫全場算命，自己一半機會大吉，另一半小吉' },
-    xin:  { n: '金牌工班', refund: 100, film: 650, tag: '加蓋退 $100', ally: '房子拆不掉，付錢加蓋再退 $100', ult: '選房收 $650 和三輪租金，屋主擲骰三次各少 1 步。包自己家免費加蓋' },
+    xin:  { n: '金牌工班', refund: 100, tag: '加蓋退 $100', ally: '房子拆不掉，付錢加蓋再退 $100', ...wrapSkill(WRAP + 1) },
     xian: { n: '端不住的他', bowls: 3, stack: 2, tag: '最多掉 3 碗', ally: '每回合沿路掉最多 3 碗豆花，踩到賠你 $' + BOWL, ult: '擲三顆骰子，每格放兩碗。踩到賠 $' + SPILL + ' 滑到轉角，還剩一碗' },
     ami:  { n: '再骰一次', rerolls: 2, range: 15, tag: '可重擲兩次', ally: '每回合最多重擲兩次', ult: '先選前方 15 步內一格，走完再擲骰' },
     jing: { n: '雙倍查帳', rent: 1.6, bonus: 40, tag: '收租多六成', ally: '過路費付一半，收租多六成', ult: '對手各多繳 $40 補件費，一輪收不到租' },
@@ -1410,20 +1411,36 @@
       case 'geng': s.players.forEach(q => q === p ? tell(s, p, +(rand(s, boost?.odds ?? 3) > 0), p.i) : cast(s, q, p.i)); break;
       case 'xin': {
         const l = s.lots[arg], owner = s.players[l.owner];
-        l.wrap = { by: p.i, left: WRAP };
+        const left = role(p).rounds;
+        l.wrap = { by: p.i, left };
         owner.film = WRAP;
-        ev(s, 'wrap', { i: p.i, j: owner.i, t: arg });
-        if (owner !== p) charge(s, owner.i, boost?.film ?? FILM, p.i, 'film');
-        else if (l.lv < 3) raise(s, arg);
-        else { p.free++; ev(s, 'ticket', { i: p.i }); }
+        ev(s, 'wrap', { i: p.i, j: owner.i, t: arg, left });
+        if (owner === p) {
+          if (l.lv === 3) { p.free++; ev(s, 'ticket', { i: p.i }); }
+          else {
+            const target = wrapLevel(s, l);
+            while (l.lv < target) raise(s, arg);
+          }
+        }
       } break;
       case 'jing': foes(s, p.i).forEach(q => charge(s, q.i, each(s, FEE) + (boost?.bonus || 0), p.i, 'fee')); s.stamp = p.i; break;
       case 'qi': if (!p.free) { p.free++; ev(s, 'ticket', { i: p.i }); } foes(s, p.i).forEach(q => { charge(s, q.i, each(s, TIP) + (boost?.bonus || 0), p.i, 'tip'); slow(s, q, 1); }); break;
     }
     ask(s);
   }
-  const wrapTarget = (s, i) => s.lots.map((l, t) => t).filter(t => s.lots[t].owner != null && s.lots[t].owner !== i && s.lots[t].wrap?.by !== i)
-    .sort((a, b) => s.lots[b].lv - s.lots[a].lv || a - b)[0];
+  const wrapLevel = (s, l) => s.mode === 'quick' ? 3 : Math.min(3, l.lv + 1);
+  // 快打比總資產，優先加蓋；其他模式更看重有機會收多少租金。平手照地圖順序。
+  const wrapTarget = (s, i) => {
+    let bestTile, bestValue = 0;
+    for (const t of LOTS) {
+      const l = s.lots[t];
+      if (l.owner == null) continue;
+      const value = l.owner === i ? (l.lv < 3 ? cost(t, l.lv) * (s.mode === 'quick' ? 4 : 1) : 0)
+        : l.wrap?.by === i ? 0 : rent(s, t);
+      if (value > bestValue) { bestTile = t; bestValue = value; }
+    }
+    return bestTile;
+  };
 
   // ===== 回合 =====
   const ask = s => { if (cur(s).stay) finish(s); else s.ask = { i: s.turn, k: 'turn' }; };   // 出的牌被媽祖丟回來，自己可能已經被抓走
@@ -1953,7 +1970,7 @@
       case 'dream': p.dream = e.n; break;
       case 'avenge': case 'pardon': out(p.cards, e.k); break;
       case 'rewind': restore(v, e.to); break;
-      case 'wrap': q.film = WRAP; l.wrap = { by: e.i, left: WRAP }; break;
+      case 'wrap': q.film = WRAP; l.wrap = { by: e.i, left: e.left }; break;
       case 'rage': p.rage = e.n; break;
       case 'ult': case 'calm': p.rage = 0; break;
       case 'bloom': p.bloom = true; break;
@@ -2021,6 +2038,6 @@
     return { first: list.slice(0, cut), rest: list.slice(cut + 1) };
   }
 
-  Q.Party = { MODES, WRAP, FILM, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
+  Q.Party = { MODES, WRAP, wrapLevel, wrapTarget, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
     HONORS, TIERS, level, honor, PRINT_MS, PRINT_MAX, HOSPITALS, BOWL, buildRefund, exchangeValue, art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
 })(window.Q);

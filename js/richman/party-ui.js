@@ -1868,13 +1868,17 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   // 先指哪一格：路障、地雷放最近的；自己要去的地方挑買得起的空地；其他挑過路費最高的，送別人就送到我家
   function lure(t) {
     const l = view.lots[t], fee = l.owner == null ? 0 : X.rent(view, t);
-    if (aim.ult && view.players[ME].c === 'xin') return l.owner === ME ? 0 : fee;
     if (['cone', 'mine'].includes(aim.card)) return -M.far(view.players[ME].pos, t);
     if (aim.card && aim.card !== 'warp') return fee;
     if ((aim.to ?? ME) !== ME) return l.owner === ME ? fee : 0;
     return l.owner === ME ? 1 : l.owner != null ? -fee : T[t].kind === 'lot' && X.cost(t, 0) <= view.players[ME].cash ? X.cost(t, 0) : 0;
   }
-  function pick() { aim.tiles.sort((a, b) => a - b); before ||= [full, mag]; choose(aim.tiles.reduce((a, b) => lure(b) > lure(a) ? b : a)); frameUp(); }
+  function pick() {
+    aim.tiles.sort((a, b) => a - b); before ||= [full, mag];
+    const target = aim.ult && view.players[ME].c === 'xin' ? X.wrapTarget(view, ME) : null;
+    choose(target ?? aim.tiles.reduce((a, b) => lure(b) > lure(a) ? b : a));
+    frameUp();
+  }
   function choose(t) {
     aim.at = t; aim.hit = AREA.includes(aim.card) ? X.zone(t).filter(x => view.lots[x].owner != null && (aim.card !== 'seize' || view.lots[x].owner !== ME)) : [t];
     $('.pt-view').classList.add('picking'); board(); panel();
@@ -2110,8 +2114,11 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       if (aim.at != null) {
         const t = aim.at, step = ['cone', 'mine'].includes(aim.card) && M.far(p.pos, t);
         const wrap = aim.ult && p.c === 'xin', stage = aim.ult && p.c === 'wen', l = view.lots[t];
-        const hint = wrap ? (l.owner === ME ? (l.lv < 3 ? '自家免費加蓋' : '自家豪宅送免付券') + '，你擲骰三次各少 1 步' : name(l.owner) + '擲骰三次各少 1 步，你收包膜費和三輪租金') : stage ? '對手往台前靠近最多 3 格，你到場後再擲骰' : '';
-        return show({ art: aim.card ? cardArt(aim.card, 'mid') : thumb(t), title: AREA.includes(aim.card) ? lineName(t) : T[t].name, text: (wrap ? name(l.owner) + '的' + X.HOUSE[l.lv] + (l.owner === ME ? '' : '，收包膜費 ' + money(X.combo(p)?.film ?? X.FILM)) : step ? '你前面第 ' + step + ' 格' : AREA.includes(aim.card) ? aim.hit.map(x => name(view.lots[x].owner) + '的' + T[x].name).join('、') : ['worker', 'mart'].includes(aim.card) ? '自己的' + X.HOUSE[view.lots[t].lv] : brief(t, aim.to ?? ME)) + '<small>' + (hint || aim.tip || '點地圖或按箭頭換一格') + '</small>' },
+        const hint = wrap ? (l.owner === ME
+          ? (l.lv === 3 ? '豪宅送一張免付券' : '免費升為' + X.HOUSE[X.wrapLevel(view, l)]) + '。你'
+          : X.role(p).rounds + ' 輪內租金歸你。' + name(l.owner)) + '擲骰 ' + X.WRAP + ' 次各少 1 步'
+          : stage ? '對手往台前靠近最多 3 格，你到場後再擲骰' : '';
+        return show({ art: aim.card ? cardArt(aim.card, 'mid') : thumb(t), title: AREA.includes(aim.card) ? lineName(t) : T[t].name, text: (wrap ? name(l.owner) + '的' + X.HOUSE[l.lv] : step ? '你前面第 ' + step + ' 格' : AREA.includes(aim.card) ? aim.hit.map(x => name(view.lots[x].owner) + '的' + T[x].name).join('、') : ['worker', 'mart'].includes(aim.card) ? '自己的' + X.HOUSE[view.lots[t].lv] : brief(t, aim.to ?? ME)) + '<small>' + (hint || aim.tip || '點地圖或按箭頭換一格') + '</small>' },
           row([exit, ...(aim.tiles.length > 1 ? [button('nudge:-1', '◀').replace('<button', '<button aria-label="上一格"'), button('nudge:1', '▶').replace('<button', '<button aria-label="下一格"')] : []), button('go', wrap ? '包這間' : stage ? '開趴！' : GO[aim.card] || '就去這裡', 'gold')]), 'pt-pick');
       }
       return show({ ...info, text: aim.text + (aim.why ? '<small>' + aim.why + '</small>' : '') }, row(!aim.go ? [exit] : [exit, button('go', aim.ult ? '放大招！' : '出牌', 'gold')]));
@@ -2442,7 +2449,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         '過路費　' + [1, 2, 3].map(n => X.HOUSE[n] + ' ' + money(X.TOLL[x.tier][n])).join('　')];
     if (l.mart) rows.push('連鎖店：' + name(l.owner) + '每多開一間，過路費就更貴。');
     if (l.shut >= view.round) rows.push(closed(l) + '，到第 ' + l.shut + ' 輪結束都收不到過路費。');
-    if (l.wrap) rows.push('被' + name(l.wrap.by) + '包膜，租金歸' + name(l.wrap.by) + '。');
+    if (l.wrap) rows.push('被' + name(l.wrap.by) + '包膜，租金歸' + name(l.wrap.by) + '，剩 ' + l.wrap.left + ' 輪。');
     if (view.gifts.includes(t)) rows.push('大紅包在這裡，先到先拿 ' + money(X.GIFT) + '。');
     if (d) rows.push(name(d.by) + '在這裡' + { pit: '挖了坑。', bowl: '放了豆花，還有 ' + (d.count || 1) + ' 碗。每踩一次賠 ' + money(d.n || X.BOWL) + '。', cone: '放了路障，經過就要停下來。', mine: '埋了地雷，踩到就住院。' }[d.k]);
     view.players.filter(p => p.pos === t).forEach(p => rows.push(name(p.i) + '在這裡' + (p.allies.length ? '，帶著' + p.allies.map(who).join('、') : '') + '。'));
