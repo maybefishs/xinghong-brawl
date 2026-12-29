@@ -1839,3 +1839,69 @@ test('場控不會把兩人的搭檔或神明送上台；病床不拉人，免�
   const q=base(['qi','niu','geng','kai']);Object.assign(q.players[0],{rage:X.RAGE,free:1});
   assert.equal(X.act(q,'ult').players[0].free,1);
 });
+test('法院：九人各九案，原判決與上訴共用指控，彰基和員基不可重複',()=>{
+  const fs=require('node:fs'),root=require('node:path').dirname(__dirname)+'/';
+  const ui=fs.readFileSync(root+'js/richman/party-ui.js','utf8');
+  const cases=ui.slice(ui.indexOf('const COURT_ACTS ='),ui.indexOf('const courtBench ='));
+  const frames=ui.slice(ui.indexOf('const sceneFile ='),ui.indexOf('const skid ='));
+  const replies=new Set(),clinic=new Set();
+  for(const c of ALL){
+    const start=visit('court',s=>{s.players[1].c=c;});
+    const describe=require('node:vm').runInNewContext(frames+cases+'\ncaseFor',{X,view:start});
+    const names=new Set(),pictures=new Set();
+    const ids=X.options(start).filter(id=>/^court:(jail|clinic|hospital):1:/.test(id));
+    assert.equal(ids.length,9);
+    for(const id of ids){
+      const s=X.act(start,id),e=s.events.find(e=>e.k==='trial'),act=describe(e);
+      assert.deepEqual(act,describe(s.duel.court,s.duel.b),id);
+      assert.equal(act.d,X.COURT_CASES[e.cat][e.charge].d);
+      assert.ok(act.reply&&act.n&&act.motion,id);
+      assert.equal(act.file,'cine/'+(e.dest==='clinic'?'skid':'court')+'-'+c+'.webp');
+      assert.equal(act.rows,e.dest==='clinic'?3:4);
+      assert.ok(Number.isInteger(act.cell)&&act.cell>=0&&act.cell<act.rows*3,id);
+      assert.ok(act.reaction>=6&&act.reaction<12,id);
+      assert.ok(fs.existsSync(root+act.file)&&fs.existsSync(root+'bgm/rich/'+act.sound+'.mp3'),id);
+      pictures.add(act.file+':'+act.cell);names.add(act.n);replies.add(act.reply);
+      if(e.dest==='clinic')clinic.add(act.n);
+    }
+    assert.equal(names.size,9,c);assert.equal(pictures.size,9,c);
+  }
+  assert.equal(replies.size,81);assert.equal(clinic.size,27);
+});
+
+test('法院：慢押送不擋指控，壞圖可重試，遲到的圖不寫回已離場的畫面',async()=>{
+  const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
+  const code=ui.slice(ui.indexOf('const courtBench ='),ui.indexOf('let courtTimer ='));
+  const pending=new Map(),nodes=[],player={c:'xian'},urls=[];
+  class Image {
+    decode(){urls.push(this.src);return new Promise((resolve,reject)=>pending.set(this.src.split('/').pop(),{resolve,reject}));}
+  }
+  const element=file=>({dataset:{film:file},style:{},isConnected:true,replaceChildren(){},classList:{add(){}}});
+  const stage={isConnected:true,style:{setProperty(){}},querySelectorAll:()=>nodes,remove(){this.isConnected=false;for(const el of nodes)el.isConnected=false;}};
+  const el={isConnected:true,firstElementChild:stage,classList:{remove(){}}};
+  const base='https://game.test/',ctx={Image,URL,document:{baseURI:base},parent:{location:{origin:'https://game.test',href:base}},window:{},
+    view:{players:[{c:'ami'},player]},courtFilm:c=>'cine/court-'+c+'.webp',sceneFile:(k,c)=>'cine/'+k+'-'+c+'.webp',
+    courtIndex:['ami','xian'],courtCell:()=>'',caseFor:()=>({file:'cine/court-xian.webp',motion:'dizzy'}),$:()=>el,
+    wait:async()=>{},hurry:false,judgeArt:()=>'',doll:()=>'',nick:()=>'',sfx(){},POSE:{}};
+  const {courtAct,showFilms,loadFilm}=require('node:vm').runInNewContext(code+'\n({courtAct,showFilms,loadFilm})',ctx);
+  const turn=courtAct({a:0,b:1,dest:'hospital',charge:'dizzy'});
+  await turn;
+  assert.match(el.innerHTML,/pt-performance/);assert.match(el.innerHTML,/pt-point/);
+  assert.ok(pending.has('escort-xian.webp'));
+  const live=element('cine/court-xian.webp'),gone=element('cine/court-xian.webp'),judge=element('art/rich/court-acts.webp');
+  nodes.push(live,gone,judge);showFilms(stage);gone.isConnected=false;
+  pending.get('court-acts.webp').resolve();pending.get('court-xian.webp').reject();
+  await new Promise(setImmediate);
+  assert.ok(judge.style.backgroundImage.includes('court-acts'));assert.equal(live.style.backgroundImage,undefined);
+  showFilms(stage);pending.get('court-xian.webp').resolve();await new Promise(setImmediate);
+  assert.ok(live.style.backgroundImage.includes('court-xian'));assert.equal(gone.style.backgroundImage,undefined);
+  assert.equal(urls.filter(x=>x.endsWith('court-xian.webp')).length,2);
+  assert.equal(await loadFilm('cine/court-xian.webp'),true);
+  ctx.document.baseURI='https://cdn.test/';
+  const backup=element('cine/court-ami.webp');
+  showFilms({querySelectorAll:()=>[backup]});
+  pending.get('court-ami.webp').reject();await new Promise(setImmediate);
+  assert.equal(urls.at(-1),base+'cine/court-ami.webp');
+  pending.get('court-ami.webp').resolve();await new Promise(setImmediate);
+  assert.equal(backup.style.backgroundImage,'url("https://game.test/cine/court-ami.webp")');
+});

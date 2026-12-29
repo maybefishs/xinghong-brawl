@@ -153,52 +153,129 @@
     xin:  ['工地規定要放三角錐！','我有照施工時間啊！','這是水泥，洗了就好！','我在試氣密啊！','我只想拆個膜啊！','雞是易碎品啊！'],
   };
   const courtIndex = Object.keys(COURT_PLEAS);
-  const courtReply = e => (COURT_PLEAS[view.players[e.b].c]?.[COURT_ACTS[e.charge].cell] || '冤枉啊！');
+  // 兩院共用處分等級與既有動作 ID。指控內容依去處、被告決定，重連不再抽一次。
+  // 彰基原圖的笑點直接放在案名裡，讓選案的人知道會演哪一件事。
+  const HOSPITAL_STORIES = {
+    ami: ['拿拖鞋接電話','坐馬桶等六點','幫錢包做急救'],
+    geng: ['用電鍋算命','抱籤筒找廁所','幫雞看手相'],
+    jing: ['把印泥當番茄醬','上廁所還在補件','替撲滿做健檢'],
+    kai: ['逼撲滿吞紅包','拿紅包擦屁股','向紅包求婚'],
+    niu: ['拿珍奶練臥推','喝微冰喝到腿軟','抱乳牛擠奶茶'],
+    qi: ['抓魚來合唱','憋尿跳安可曲','向鏡子求婚'],
+    wen: ['穿麵包去爬山','憋尿衝下山','幫包子量體溫'],
+    xian: ['戴碗騎機車','憋尿還端三碗','幫粉圓動手術'],
+    xin: ['幫磚頭打氣','把雙腿包在一起','幫雞貼保護膜'],
+  };
+  const CLINIC_CASES = {
+    dizzy: { pose: 'foot', sound: 'fall', reaction: 7, motion: 'tumble', stories: {
+      ami: ['睡著還練跨欄','我夢裡有跳過去！'], geng: ['跌倒也要算命','我算到會跌，沒算到今天！'],
+      jing: ['滑倒還在蓋章','這張先蓋，等等再扶我！'], kai: ['假摔討紅包','這包是慰問金！'],
+      niu: ['摔倒先救珍奶','人有健保，珍奶沒有！'], qi: ['假摔還找鏡頭','跌倒也有我的好看角度！'],
+      wen: ['帶頭示範滑倒','我說跟著走，沒說跟著摔！'], xian: ['拿豆花拖地','地板自己要加糖的！'],
+      xin: ['吹泡泡摔進工地','我有戴隱形安全帽！'],
+    } },
+    nervous: { sound: 'car', reaction: 8, motion: 'race', stories: {
+      ami: ['夢遊騎機車','是枕頭叫的車！','scooter'], geng: ['騎野豬去收驚','牠比我還需要收驚！','boar'],
+      jing: ['騎車追著人補件','你簽完我就煞車！','scooter'], kai: ['坐花轎搶紅包','我只說要紅的車！','pink'],
+      niu: ['騎野豬送珍奶','牠自己勾選急件的！','boar'], qi: ['開跑車躲粉絲','後面那個是我經紀人！','car'],
+      wen: ['帶團飆機車','最後一台記得關燈！','scooter'], xian: ['開怪手送豆花','他說要超大碗的！','dozer'],
+      xin: ['開怪手搶車位','我只是把格子挖大一點！','dozer'],
+    } },
+    mental: { sound: 'hop', reaction: 9, motion: 'balance', stories: {
+      ami: ['拿肉圓當水床','誰把我的床淋醬油！','ufo'], geng: ['坐貢丸練打坐','師父說心要圓！','ball'],
+      jing: ['坐肉圓去催件','這件今天一定要送達！','ufo'], kai: ['拿貢丸當坐騎','這顆有保第三責任險！','ball'],
+      niu: ['坐貢丸練核心','教練說要用瑜伽球！','ball'], qi: ['踩肉圓走秀','伸展台怎麼還有餡！','ufo'],
+      wen: ['爬貢丸當攻頂','山友都在山腳等我！','ball'], xian: ['把貢丸當粉圓','我就多煮了兩分鐘！','ball'],
+      xin: ['坐肉圓驗防水','醬汁沒滲進去，合格！','ufo'],
+    } },
+  };
   const courtCell = (i, rows = 4) => i % 3 * 50 + '% ' + Math.floor(i / 3) * 100 / (rows - 1) + '%';
   const courtFilm = c => 'cine/court-' + c + '.webp';
-  const filmCache = new Map();
-  function prepareCourt(c) {
-    const files = [courtFilm('sets'),'art/rich/court-acts.webp'];
-    if (c) files.push(courtFilm(c), sceneFile('escort', c));
-    return preloadScenes(files);
+  function courtCase(dest, charge, c) {
+    const info = X.COURT_CASES[dest === 'jail' ? 'jail' : 'hospital'][charge];
+    if (dest === 'clinic') {
+      const { stories, pose, sound, reaction, motion } = CLINIC_CASES[charge];
+      const [n, reply, ride = pose] = stories[c];
+      return { n, reply, sound, reaction, motion, file: sceneFile('skid', c), cell: skidCells.indexOf(ride), rows: 3, d: info.d };
+    }
+    const act = COURT_ACTS[charge];
+    const n = dest === 'hospital' ? HOSPITAL_STORIES[c][act.cell - COURT_ACTS.dizzy.cell] : info.n;
+    return { ...act, n, reply: COURT_PLEAS[c][act.cell], motion: charge, file: courtFilm(c), rows: 4, d: info.d };
   }
-  function preloadScenes(files) {
-    return Promise.all(files.map(file => {
-      if (!filmCache.has(file)) {
-        const im = new Image();
-        im.src = file;
-        filmCache.set(file, im.decode().then(() => true, () => { filmCache.delete(file); return false; }));
-      }
-      return filmCache.get(file);
-    }));
+  const caseFor = (e, b = e.b) => courtCase(e.dest, e.charge, view.players[b].c);
+  const courtBench = 'art/rich/court-acts.webp';
+  const filmCache = new Map();
+  function loadFilm(path) {
+    const file = new URL(path, document.baseURI).href;
+    if (!filmCache.has(file)) {
+      const im = new Image();
+      im.src = file;
+      filmCache.set(file, im.decode().then(() => true, () => { filmCache.delete(file); return false; }));
+    }
+    return filmCache.get(file);
+  }
+  const preloadScenes = files => Promise.all(files.map(loadFilm));
+  // CDN 單檔失敗時改向遊戲本站取原圖，成功的圖層不必跟著重抓。
+  async function courtSource(file) {
+    const url = new URL(file, document.baseURI);
+    if (await loadFilm(url.href)) return url.href;
+    if (parent === window || url.origin === parent.location.origin) return null;
+    const backup = new URL(file, parent.location.href);
+    return await loadFilm(backup.href) ? backup.href : null;
+  }
+  function prepareCourt(c) {
+    loadFilm(courtFilm('sets'));
+    loadFilm(courtBench);
+    if (c) loadFilm(courtFilm(c));
+  }
+  // 選案、演出、上訴共用同一格。各層獨立換圖，慢到的圖只能更新原本那一場。
+  function courtSprite(cls, file, cell, rows, fallback = '') {
+    return '<i class="' + cls + '" data-film="' + file + '" style="background-position:' + courtCell(cell,rows) +
+      ';background-size:300% ' + rows * 100 + '%">' + fallback + '</i>';
+  }
+  const courtHero = (act, cls, fallback) => courtSprite(cls, act.file, act.cell, act.rows, fallback);
+  function showFilms(root) {
+    for (const el of root.querySelectorAll('[data-film]')) {
+      const file = el.dataset.film;
+      courtSource(file).then(url => {
+        if (!url || !el.isConnected) return;
+        el.replaceChildren();
+        el.style.backgroundImage = 'url("' + url + '")';
+        el.classList.add('loaded');
+      });
+    }
   }
   async function courtAct(e) {
-    const el = $('.pt-cut'), act = COURT_ACTS[e.charge];
-    if (!el || !act || hurry) return;
-    const a = view.players[e.a].c, b = view.players[e.b].c, j = courtIndex.indexOf(a), place = courtIndex.indexOf(b);
-    const [scene, bench, lead] = await Promise.race([prepareCourt(b), wait(800).then(() => [])]);
+    const el = $('.pt-cut');
+    if (!el || hurry) return;
+    const a = view.players[e.a].c, b = view.players[e.b].c, act = caseFor(e);
+    const j = courtIndex.indexOf(a), place = courtIndex.indexOf(b), sets = courtFilm('sets');
+    // 押送在上訴之後才需要，不能讓它或場景圖拖掉整場指控。
+    prepareCourt(b);
+    const ready = loadFilm(act.file);
+    loadFilm(sceneFile('escort', b));
+    await Promise.race([ready, wait(800)]);
     if (hurry || !el.isConnected) return;
-    const info = X.COURT_CASES[e.cat][e.charge];
-    const judge = bench && j >= 0 ? '<i class="pt-point" style="background-position:' + courtCell(j,3) + '"></i>' : judgeArt(e.a);
-    const hero = lead ? '<i class="pt-performance" style="background-position:' + courtCell(act.cell) + '"></i>' : doll(b,'',e.charge === 'order' ? POSE.joy : POSE.cry);
+    const judge = courtSprite('pt-point', courtBench, j, 3, judgeArt(e.a));
+    const hero = courtHero(act, 'pt-performance', doll(b,'',e.charge === 'order' ? POSE.joy : POSE.cry));
+    const proof = e.charge === 'fraud';
+    const witness = courtSprite(proof ? 'pt-photo' : 'pt-witness', courtFilm(b), act.reaction, 4);
     const extra = {
       order: '<div class="pt-echo"><i></i><i></i><i></i></div>',
-      fraud: lead ? '<div class="pt-proof"><i style="background-position:' + courtCell(act.reaction) + '"></i></div>' : '',
       dizzy: '<i class="pt-ring"></i>',
     };
-    el.innerHTML = '<section class="pt-court-act act-' + e.charge + '" data-accused="' + b + '">' +
-      '<div class="pt-shot-bg"></div>' +
-      '<div class="pt-shot-scene">' +
-        (lead && e.charge !== 'fraud' ? '<i class="pt-witness" style="background-position:' + courtCell(act.reaction) + '"></i>' : '') +
-        '<div class="pt-star">' + hero + '</div>' + (extra[e.charge] || '') +
+    el.innerHTML = '<section class="pt-court-act act-' + act.motion + '" data-accused="' + b + '" data-dest="' + e.dest + '">' +
+      '<div class="pt-shot-bg"></div><div class="pt-shot-scene">' +
+        (proof ? '<div class="pt-proof">' + witness + '</div>' : witness) +
+        '<div class="pt-star">' + hero + '</div>' + (extra[act.motion] || '') +
         '<div class="pt-preside">' + judge + '</div>' +
-      '</div>' +
-      '<strong>' + info.n + '</strong>' +
+      '</div><strong>' + act.n + '</strong>' +
       '<footer><b>' + nick(e.a) + '</b><em>指控</em><b>' + nick(e.b) + '</b></footer></section>';
     const stage = el.firstElementChild;
-    const url = c => 'url("' + new URL(courtFilm(c),document.baseURI).href + '")';
-    if (scene && place >= 0) stage.style.setProperty('--scene', url('sets') + ' ' + courtCell(place,3) + '/300% 300%');
-    if (lead) stage.style.setProperty('--actor',url(b));
+    showFilms(stage);
+    courtSource(sets).then(url => {
+      if (url && stage.isConnected) stage.style.setProperty('--scene', 'url("' + url + '") ' + courtCell(place,3) + '/300% 300%');
+    });
     el.className = 'pt-cut on court-act';
     try {
       sfx(act.sound);
@@ -1509,8 +1586,8 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     async trial(e) {
       sfx('gavel'); say('');
       await courtAct(e);
-      const info = X.COURT_CASES[e.cat][e.charge];
-      arena({ a: e.a, b: e.b, court: e, title: '開庭審判！', text: '【' + info.n + '】→ ' + COURT_DESTS[e.dest], shout: courtReply(e) });
+      const info = caseFor(e);
+      arena({ a: e.a, b: e.b, court: e, title: '開庭審判！', text: '【' + info.n + '】→ ' + COURT_DESTS[e.dest], shout: info.reply });
       await wait(880);
     },
     async verdict(e) {
@@ -1553,17 +1630,18 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     const el = $('.pt-arena'); if (!el) return;
     if (!o) { stopCourtClock(); el.classList.remove('on', 'court'); return; }
     foe = { a: o.a, b: o.b };
-    const isCourt = !!o.court;
+    const isCourt = !!o.court, exhibit = isCourt && o.x == null && caseFor(o.court, o.b);
     el.classList.toggle('court', isCourt);
     const side = (i, h, cls) => {
       const won = o.win === i, lost = o.win != null && !won;
-      const artHtml = isCourt && cls === 'a' ? judgeArt(i, !!o.wigFly) + (o.win === i ? sprite('fx-gavel', 'pt-gavel-win') : '') : chest(i, '', won ? POSE.joy : lost ? POSE.cry : POSE.stand);
+      const artHtml = isCourt && cls === 'a' ? judgeArt(i, !!o.wigFly) + (o.win === i ? sprite('fx-gavel', 'pt-gavel-win') : '') : exhibit ? courtHero(exhibit, 'pt-exhibit', chest(i)) : chest(i, '', won ? POSE.joy : lost ? POSE.cry : POSE.stand);
       const role = isCourt ? '<em class="pt-role-tag' + (cls === 'b' ? ' foe' : '') + '">' + (cls === 'a' ? '審判長' : '被告') + '</em>' : '';
       const q = cls === 'b' && o.shout ? '<q>' + o.shout + '</q>' : o.talk?.[i] != null ? '<q>我這把出' + X.HANDS[o.talk[i]] + '，信不信？</q>' : '';
       return '<div class="pt-side-' + cls + (won ? ' won' : lost ? ' lost' : '') + '" style="--player:' + colors[i] + '">' + role + artHtml + '<b class="pt-name">' + nick(i) + '</b>' +
         (o.charm && won ? '<span class="pt-charm">' + hatch('qi') + '</span>' : '') + (h != null ? ui(HANDART[h], 'pt-fist') : q) + '</div>';
     };
     el.innerHTML = side(o.a, o.x, 'a') + side(o.b, o.y, 'b') + ui('vs', 'pt-vs') + '<div class="pt-duel-title"><strong>' + o.title + '</strong>' + (o.text ? '<p>' + o.text + '</p>' : '') + '</div>';
+    if (exhibit) showFilms(el);
     el.classList.add('on');
   }
   const board4 = () => X.rank({ ...s, players: view.players, lots: view.lots });
@@ -2000,18 +2078,24 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     const update = () => { counter.textContent = Math.max(0,Math.ceil((b.end-Date.now())/1000)) + ' 秒'; if (!counter.isConnected || Date.now() >= b.end) clearInterval(penTimer); };
     penTimer = setInterval(update,200); update();
   }
-  function courtroom(a, p, list) {
+  function courtroom(list) {
     const up = view.players.filter(q => q.i !== ME && !q.stay);
-    const host = '<div class="pt-host pt-court-host">' + judgeArt(ME, false, 'pt-judge-host') + '<q>' + X.SPOTS.court.q + '</q><b>審判長・' + nick(ME) + '</b></div>';
+    const prompt = !up.length ? '今天休庭！' : aim?.courtTo == null ? '今天要告誰？' : '這次要告什麼？';
+    const host = '<div class="pt-host pt-court-host">' + judgeArt(ME, false, 'pt-judge-host') + '<q>' + prompt + '</q><b>審判長・' + nick(ME) + '</b></div>';
     if (!up.length) return host + '<div class="pt-panel pt-court-menu"><h2>彰化地方法院</h2><p>所有對手都在監獄或醫院裡，沒人可審！</p>' + row([button('do:court:acquit', '純過法官癮<small>無罪・領 ' + money(X.COURT_FUN) + '</small>', 'gold')]) + '</div>';
     if (aim?.courtTo == null) {
       return host + '<div class="pt-panel pt-court-menu"><h2>彰化地方法院<small>挑一位被告</small></h2><div class="pt-row pt-court-foes">' +
         up.map(q => button('courtTo:' + q.i, chest(q.i) + '<span><b>' + nick(q.i) + '</b></span>', 'pt-who').replace('<button', '<button style="--player:' + colors[q.i] + '"')).join('') +
         '</div>' + row([button('do:court:acquit:' + up[0].i, '純過法官癮<small>無罪・領 ' + money(X.COURT_FUN) + '</small>')]) + '</div>';
     }
-    const q = view.players[aim.courtTo], dest = aim.courtDest || 'jail', cat = dest === 'jail' ? 'jail' : 'hospital';
+    const q = view.players[aim.courtTo], dest = aim.courtDest || 'jail';
     const destBtns = Object.entries(COURT_DESTS).map(([k, n]) => button('courtDest:' + k, '<b>' + n + '</b>', k === dest ? 'gold' : ''));
-    const cases = Object.entries(X.COURT_CASES[cat]).map(([ck, cv]) => button('do:court:' + dest + ':' + q.i + ':' + ck, '<span><b>【' + cv.n + '】</b><small>' + cv.d + '</small></span>'));
+    const cases = list.filter(id => id.startsWith('court:' + dest + ':' + q.i + ':')).map(id => {
+      const ck = id.split(':')[3];
+      const act = courtCase(dest, ck, q.c);
+      return button('do:' + id, courtHero(act, 'pt-case-thumb', chest(q.i)) +
+        '<span><b>' + act.n + '</b><small>' + act.d + '</small></span>');
+    });
     return host + '<div class="pt-panel pt-court-menu"><h2>審判' + nick(q.i) + '</h2><div class="pt-court-dests">' + destBtns.join('') + '</div><div class="pt-goods pt-court-cases">' + cases.join('') + '</div>' +
       row([button('back', '換被告'), button('do:court:acquit:' + q.i, '純過法官癮<small>無罪・領 ' + money(X.COURT_FUN) + '</small>')]) + '</div>';
   }
@@ -2020,7 +2104,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     shownAt = Date.now();
     const local = decision(s, ME), a = local.ask, p = view.players[ME], list = a.i === ME ? X.options(local) : [], d = s.duel, mine = a.i === ME && !busy && !sent && !resting(), inside = mine && a.k === 'spot' && !aim?.tiles.length, ring = mine && a.k === 'prank' && !!a.only, inCourt = mine && a.k === 'court';   // ring：在擂臺上動手，背景留在店裡
     store.classList.toggle('on', inside || ring || inCourt); store.dataset.room = ring ? 'arena' : inCourt ? 'court' : a.id; if (ring) { store.style.backgroundImage = 'url(art/rich/room-arena.webp)'; store.innerHTML = ''; aim ||= { tiles: [], who: [], prank: a.only }; }   // data-id 只給地圖上的人物，這裡用了的話按鈕會被當成看介紹
-    if (inCourt) { store.style.backgroundImage = 'url(art/rich/room-court.webp)'; store.innerHTML = courtroom(a, p, list); el.innerHTML = ''; return; }
+    if (inCourt) { store.style.backgroundImage = 'url(art/rich/room-court.webp)'; store.innerHTML = courtroom(list); showFilms(store); el.innerHTML = ''; return; }
     if (inside) { store.style.backgroundImage = 'url(art/rich/room-' + a.id + '.webp)'; store.innerHTML = shop(a, p, list); el.innerHTML = ''; return; }
     if (!busy && ['ring', 'fish'].includes(a.k)) {
       if (sent && !resting()) { el.innerHTML = ''; return; }   // 已經丟出去了，等房主回覆，攤子不動
@@ -2029,6 +2113,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     }
     if (!mine) { el.innerHTML = lounge(); return; }
     if (a.k !== 'rps' && a.k !== 'bet') arena(null);
+    const exhibit = d?.court && caseFor(d.court, d.b);
     const stake = () => {
       if (d?.court) return (d.ties ? '再平手就定案' : '被告猜贏就無罪') + '，輸了送' + COURT_DESTS[d.court.dest];
       const loss = X.quote(s, d.a, d.fee * 2);
@@ -2083,8 +2168,8 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: where + saleNote(pay, loss) },
           row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳<small>贏了免付，' + loseText(loss) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
       }
-      case 'bet': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: '押誰會贏？', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】5 秒內決定，逾時視為不押注', shout: courtReply({ b: d.b, charge: d.court.charge }) } : { a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) + '，也可不押注' }, row([...[d.a, d.b].map(i => face(i, 'do:bet:' + i)), button('do:bet:pass', '不押注<small>先觀戰</small>')]));
-      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '最後一次猜拳' : '猜拳上訴', text: '【' + X.COURT_CASES[d.court.cat][d.court.charge].n + '】逾時代出拳', shout: d.ties ? '再來一次！' : courtReply({ b: d.b, charge: d.court.charge }) } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')).concat(list.includes('rps:pass') ? [button('do:rps:pass', '不上訴')] : []), 'pt-fists'));
+      case 'bet': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: '押誰會贏？', text: exhibit.n + ' → ' + COURT_DESTS[d.court.dest], shout: exhibit.reply } : { a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) + (d.court ? '，逾時不押' : '，也可不押注') }, row([...[d.a, d.b].map(i => face(i, 'do:bet:' + i)), button('do:bet:pass', '不押注<small>先觀戰</small>')]));
+      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '最後一次猜拳' : '猜拳上訴', text: exhibit.n, shout: d.ties ? '再來一次！' : exhibit.reply } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, row([0, 2, 1].map(k => button('do:rps:' + k, ui(HANDART[k]) + '<span>' + X.HANDS[k] + '</span>')).concat(list.includes('rps:pass') ? [button('do:rps:pass', '不上訴')] : []), 'pt-fists'));
       case 'greed': {
         const loss = X.quote(s, ME, a.fee * 2);
         return show({ art: npc(ME, POSE.joy) + thumb(a.t), title: '贏了，免付！', text: '再贏一次，' + lot(a.t) + '就歸你。' + saleNote({ sales: [] }, loss) },
