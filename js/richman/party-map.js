@@ -15,7 +15,7 @@
   const chance = { id: 'chance', name: '機會', kind: 'chance' }, fate = { id: 'fate', name: '命運', kind: 'fate' }, card = { id: 'card', name: '抽卡', kind: 'card' };
   const MAIN = [
     { id: 'hq', name: '公司', kind: 'start', art: 'hq', yard: 'W' }, spot('arena', '分手擂臺', 'arena', 'N'), spot('garage', '載具店', 'garage', 'N'), lot('xihu', '溪湖', 'yuanlin', 1, 'xihu_market', 'N'),
-    spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), lot('puxin', '埔心', 'yuanlin', 0, 'luocuo_church', 'N'), chance, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'E'),
+    spot('stable', '坐騎店', 'stable', 'N'), lot('puxin', '埔心', 'yuanlin', 0, 'luocuo_church', 'N'), chance, lot('yuanlin', '員林', 'yuanlin', 2, 'tra_yuanlin', 'E'),
   ];
   // 北圈：台1線往北，過了大村靠著八卦山腳上彰化市，再走和美、伸港，沿海邊的台17線下鹿港，從秀水、埔鹽繞回來
   const NORTH = [
@@ -31,7 +31,7 @@
     spot('clinic', '員基', 'clinic', 'E'), lot('yongjing', '永靖', 'foot', 0, 'chengmei_garden', 'W'), lot('shetou', '社頭', 'foot', 0, 'taiwan_socks_museum', 'W'), sight('spring', '社頭清水岩寺甘露泉', 'spring', 'N'), spot('hsr', '高鐵站', 'hsr', 'E'),
     lot('tianzhong', '田中', 'foot', 1, 'tra_tianzhong', 'E'), lot('ershui', '二水', 'foot', 0, 'steam_loco', 'E'), chance, spot('canal', '八堡圳', 'babao_canal_park', 'N'), spot('tools', '道具店', 'tools', 'N'),
     lot('xizhou', '溪州', 'flower', 0, 'xizhou_park', 'W'), lot('beidou', '北斗', 'flower', 1, 'beidou_redbrick_mkt', 'W'), spot('flower', '公路花園', 'flower-garden', 'E'), lot('tianwei', '田尾', 'flower', 0, 'tenway_glasshouse', 'N'),
-    lot('pitou', '埤頭', 'flower', 0, 'rice_castle', 'N'), spot('stable', '坐騎店', 'stable', 'N'), spot('jail', '二林監獄', 'jail', 'N'), card, lot('zhutang', '竹塘', 'erlin', 0, 'zhutang_banyan', 'N'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
+    lot('pitou', '埤頭', 'flower', 0, 'rice_castle', 'N'), spot('sugar', '溪湖糖廠', 'sugar-factory', 'N'), spot('jail', '二林監獄', 'jail', 'N'), card, lot('zhutang', '竹塘', 'erlin', 0, 'zhutang_banyan', 'N'), lot('erlin', '二林', 'erlin', 1, 'erlin_cane_hall', 'N'),
     lot('dacheng', '大城', 'erlin', 0, 'xigang_harbor', 'W'), lot('fangyuan', '芳苑', 'erlin', 0, 'fangyuan_skywalk', 'W'), spot('lighthouse', '王功燈塔', 'lighthouse', 'W'), sight('merit', '芳苑普天宮', 'putian', 'N'),
     chance, fate,
   ];

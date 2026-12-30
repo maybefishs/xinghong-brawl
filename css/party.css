@@ -318,6 +318,33 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-sedan{0%{background-position:0 0}16.67%{background-position:50% 0}33.33%{background-position:100% 0}50%{background-position:0 100%}66.67%{background-position:50% 100%}83.33%{background-position:100% 100%}}
 @keyframes pt-fare{0%{transform:translate(35.7%,44.1%) rotate(1.4deg)}16.67%{transform:translate(38%,44.9%) rotate(11.9deg)}33.33%{transform:translate(36.9%,33.9%) rotate(3.3deg)}50%{transform:translate(35.5%,42.3%) rotate(2.2deg)}66.67%{transform:translate(38.4%,45.2%) rotate(-4.1deg)}83.33%{transform:translate(40.3%,44.1%) rotate(7.5deg)}}
 @keyframes pt-fare2{0%{transform:translate(88.3%,39.3%) rotate(-1.4deg)}16.67%{transform:translate(84.8%,40%) rotate(-14.7deg)}33.33%{transform:translate(86.7%,27.8%) rotate(-4.2deg)}50%{transform:translate(88.3%,36.3%) rotate(-1.4deg)}66.67%{transform:translate(85.6%,39.9%) rotate(5.5deg)}83.33%{transform:translate(86.5%,32.2%) rotate(-5.9deg)}}
+/* 肚子痛的轎班只有三格：右歪、正、左歪，輪流播就是夾著腿左搖右晃 */
+.pt-sedan.sick>i{background:url('../art/rich/pink-sf.webp') 100% 0/300% 100%}
+.pt-sedan.sick.rear>i{background-image:url('../art/rich/pink-sb.webp')}
+.pt-sedan.sick>.pt-fare{transform:translate(38.4%,45.2%) rotate(-4.1deg)}
+.pt-sedan.sick.rear>.pt-fare{transform:translate(85.6%,39.9%) rotate(5.5deg)}
+.pt-token:is(.on,.go)>.pt-sedan.sick>i{animation-name:pt-sick}
+.pt-token:is(.on,.go)>.pt-sedan.sick>.pt-fare{animation-name:pt-sickfare}
+.pt-token:is(.on,.go)>.pt-sedan.sick.rear>.pt-fare{animation-name:pt-sickfare2}
+@keyframes pt-sick{0%{background-position:0 0}25%,75%{background-position:50% 0}50%{background-position:100% 0}}
+@keyframes pt-sickfare{0%{transform:translate(38%,40.2%) rotate(11.9deg)}25%,75%{transform:translate(36.9%,33.9%) rotate(3.3deg)}50%{transform:translate(38.4%,45.2%) rotate(-4.1deg)}}
+@keyframes pt-sickfare2{0%{transform:translate(84.8%,40%) rotate(-14.7deg)}25%,75%{transform:translate(86.7%,27.8%) rotate(-4.2deg)}50%{transform:translate(85.6%,39.9%) rotate(5.5deg)}}
+.pt-token.lame.on-pink.go>.pt-sedan{animation:pt-stagger 1.12s ease-in-out infinite}   /* 肚子痛：忽左忽右，不走直線 */
+@keyframes pt-stagger{0%,to{translate:-56px 8px;rotate:-6deg}50%{translate:56px -8px;rotate:6deg}}
+.pt-token.lame.go:is(.on-scooter,.on-car)>.pt-body{animation:pt-judder .16s linear infinite}   /* 輪胎沒氣：一路顛 */
+@keyframes pt-judder{0%,to{transform:translate(0,0) rotate(-2deg)}25%{transform:translate(4px,-8px) rotate(1deg)}50%{transform:translate(-4px,0) rotate(3deg)}75%{transform:translate(4px,-4px) rotate(-1deg)}}
+.pt-dust.gas{--dust:#fff!important;scale:1.6}
+.pt-drop.tall{width:88px;height:104px}
+.pt-cord{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;z-index:480;pointer-events:none;fill:none;stroke-linecap:round}
+.pt-cord>path{stroke:#7d0a14;stroke-width:12}
+.pt-cord>path+path{stroke:#f03a44;stroke-width:8;stroke-dasharray:12 12}
+.pt-beam{position:absolute;left:0;right:0;bottom:0;height:128%;background:linear-gradient(#fffbd0e6,#ffe97a80);clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:pt-beam .24s linear infinite alternate}
+@keyframes pt-beam{to{opacity:.64}}
+.pt-shout{position:absolute;left:50%;bottom:calc(100% - 8px);translate:-50%;width:max-content;padding:8px 16px;border-radius:20px;background:#fff;color:#b5151f;box-shadow:0 0 0 4px #ffcc33,0 4px 8px #0006;font-size:28px;font-weight:900;line-height:36px;text-align:center;quotes:none}
+.pt-fund{display:grid;gap:4px;margin:4px 0 0;text-align:left}
+.pt-fund>i{display:grid;place-items:center;height:24px;border-radius:12px;font-style:normal;background:linear-gradient(#fff 0 0) calc(var(--m)*100%) 0/4px 100% no-repeat,linear-gradient(90deg,#ffcc33,#f0923a) 0 0/calc(var(--n)*100%) 100% no-repeat,#d9c3a0}
+.pt-fund b{font-size:16px;line-height:24px;color:#6d1512}
+.pt-choices .pt-fund>small{font-size:16px;line-height:24px}
 .pt-token.on-pink{--dy:-72px}
 .pt-token.on-pink:before{left:-32px;right:-32px;bottom:-24px;height:48px}
 .pt-token.on-pink>.pt-tag{top:calc(100% + 24px)}
@@ -1133,7 +1160,16 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-host q:after{left:24px;top:-16px;border-color:#0000 #0000 var(--brown)}
 .pt-room .pt-panel{max-height:calc(100% - 16px)}
 .pt-room .pt-who .pt-bust{width:64px;margin-top:-20px}
-.pt-goods:has(>:nth-child(5)){padding-bottom:24px;-webkit-mask:linear-gradient(#000 calc(100% - 24px),#0000);mask:linear-gradient(#000 calc(100% - 24px),#0000)}   /* 放不下五樣：下緣淡掉，看得出還能往下捲 */
+/* 五樣以上：面板放寬成黃金比例的大半邊，兩欄排開，一眼看完 */
+.pt-room:has(.pt-goods:not(.pt-court-cases)>:nth-child(5)) .pt-panel{width:61.8%}
+.pt-room:has(.pt-goods:not(.pt-court-cases)>:nth-child(5)) .pt-host{right:calc(61.8% + 24px)}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)){grid-template-columns:1fr 1fr;gap:8px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) button{display:grid;grid-template:"i n p" auto "i d d" 1fr/40px 1fr auto;gap:0 8px;padding:4px 8px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) img{grid-area:i;width:40px;height:40px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) span{display:contents}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) b{grid-area:n;line-height:24px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) small{grid-area:d;align-self:start}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(5)) em{grid-area:p;padding:0 8px;line-height:24px}
 .pt-goods{gap:4px;margin-top:4px}
 .pt-on .pt-goods button{min-height:52px;padding:0 12px 0 8px}
 .pt-goods img{width:48px;height:48px}
@@ -1524,6 +1560,9 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-plate>.pt-aura{position:absolute;left:0;bottom:0;width:40px;height:100%;border-radius:12px;background:radial-gradient(#fff3a6,#ffd23c80 48%,#ffd23c00 72%);opacity:calc(.48 + var(--m)*.52)}
 @media(min-width:900px) and (min-height:600px){   /* 平板、電腦：字跟著放大一級 */
 .pt-offer>.gold{min-height:80px;font-size:24px;line-height:32px}
+.pt-goods b{font-size:20px;line-height:28px}
+.pt-goods small{font-size:16px;line-height:20px}
+.pt-choices .pt-fund>small{font-size:20px;line-height:28px}
 .pt-offer small{font-size:16px;line-height:24px}
 .pt-choices{padding:24px}
 .pt-choices h2{font-size:32px;line-height:40px}
