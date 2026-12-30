@@ -46,7 +46,7 @@
   // ===== 小工具 =====
   const who = c => Q.CHARS.find(x => x.id === c).def;
   const alias = i => (view || s).players[i].alias;   // 猜拳輸了被改的怪名字
-  const called = i => alias(i) || H.seats[i].n || (i === ME ? '你' : who((view || s).players[i].c)), nick = i => safe(called(i));   // 掛在人身上、名牌、排名用的：連線時是玩家自己取的名字
+  const called = i => alias(i) || H.seats[i]?.n || (i === ME ? '你' : who((view || s).players[i].c)), nick = i => safe(called(i));   // 掛在人身上、名牌、排名用的：連線時是玩家自己取的名字
   const name = i => i === ME ? '你' : nick(i);   // 旁白用的，講到自己就說「你」
   const safe = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');   // 暱稱是別人打的字
   const money = n => '$' + Math.abs(n).toLocaleString('en-US');
@@ -518,6 +518,7 @@
   function tally(e) {
     const add = (k, n = 1) => { stats[k][e.i] += n; };
     switch (e.k) {
+      case 'join': for (const k of ['grabs', 'stole', 'unlucky', 'paid', 'gifts']) stats[k][e.i] = 0; break;
       case 'pay':
         if (e.why === 'toll' || e.why === 'lose') {
           add('paid', e.amt);
@@ -1203,6 +1204,11 @@
   }
 
   const SHOW = {
+    async join(e) {   // 有人中途加入、開了新角色
+      const need = X.art([e.p.c]); await Promise.race([preload(need.first), wait(4000)]); preload(need.rest).then(() => SOUND.preload(clips([e.p.c])));
+      set(e); paint(); lens(spotOf(e.i)); sfx('win');
+      await cut({ art: chest(e.i, '', POSE.joy), title: name(e.i) + '中途加入！', text: '帶著 ' + money(e.p.cash) + ' 和兩張卡，' + (e.p.late ? '下一輪' : '這一輪') + '開始玩' });
+    },
     wheel: e => stopWheel(e), wish: e => tossWish(e), souls: e => trade(e), merit: e => donate(e), grace: e => miracle(e),
     async hearts(e) { set(e); paint(); sfx('win'); await curtain(stage('pond', pilgrim(e.i, 'vow') + sprite('fx-knot', 'pt-knot') + pilgrim(e.j, 'vow'), '綁好了，甩不掉囉！', name(e.i) + '和' + name(e.j) + '綁在一起三回合：過路費收付都對半，炸傷一起送醫院。'), 3200); },
     async heartHit(e) { sfx('hit'); await curtain(stage('pond', pilgrim(e.i, 'hurt') + sprite('fx-knot', 'pt-knot') + pilgrim(e.j, 'hurt'), '一起掛急診！', name(e.i) + '被炸傷，紅線另一頭的' + name(e.j) + '也跟著送醫院。'), 2800); },
@@ -2156,6 +2162,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   let talk = null, shown = [];   // 上一次的總資產，變多變少名牌會閃一下
   function hud() {
     const el = $('.pt-hud'); if (!el) return;
+    $('.pt-game').classList.toggle('many', view.players.length > 4);   // 中途加入會多人
     const sum = view.players.map(p => X.total(view, p.i)), top = Math.max(...sum), alone = sum.filter(n => n === top).length === 1;
     el.innerHTML = view.players.map(p => '<div data-key="folk:' + p.i + '" class="pt-plate' + (p.i === ME || [s.duel?.a, s.duel?.b, s.ask.to].includes(p.i) || mood[p.i] ? ' active' : '') + (p.i === view.turn ? ' on' : '') + (gone(p.i) ? ' away' : '') + (aim?.who.includes(p.i) ? ' aim' : '') + (shown[p.i] != null && shown[p.i] !== sum[p.i] ? sum[p.i] > shown[p.i] ? ' up' : ' down' : '') + '" style="--player:' + colors[p.i] + '">' + (p.rage >= X.RAGE ? ui('fire', 'pt-mad') : '') + (p.merit ? '<i class="pt-aura" role="img" aria-label="' + holy(p) + '" style="--m:' + p.merit / X.MERITS + '"></i>' : '') +
       chest(p.i, '', mood[p.i] || POSE.stand) + (alone && sum[p.i] === top ? '<em aria-label="目前第一">' + ui('crown') + '</em>' : '') + '<b>' + (p.i + 1) + ' ' + nick(p.i) + '</b>' +
@@ -2186,7 +2193,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     if (wasDown && !H.down && !H.end) talk?.note(H.host ? '網路接回來了' : '接回來了，換你自己玩');
     if (wasDown && !H.down && !H.end && !H.host && sent && outgoing?.n === log.length) H.send(outgoing.id);
     if (H.down && inbox) inbox.start = null;
-    wasDown = H.down;
+    wasDown = H.down; talk?.show();   // 邀請分頁開著的話，房主開關中途加入要跟著變
     if (wish != null && !H.down && !H.end && !H.over && wish !== (H.off?.[ME] === 'rest')) H.nap(ME, wish ? 2 : 0);
     if (!H.over) settle();
     bulletin.textContent = H.end || { cut: '連線中斷，正在接回去…', me: '你的網路斷了，正在接回去…\n' + (H.host ? '大家先停在這裡等你' : '這段時間由電腦接管'), host: '房主斷線了，等他回來就接著玩' }[H.down] || (gone(ME) === 'idle' ? '你一直沒動，電腦先幫你玩\n點一下畫面就換你' : '');
@@ -2366,8 +2373,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   // 房主只把最後的成品寫進動作清單。草稿以局、玩家、決定序號隔開，重整不補時。
   let sleeveDraft, penTimer, pendingInk;
   const imprint = b => 'imprint:~' + b.d + '~' + b.label;
+  const nth = (n = at) => n - log.slice(0, n).filter(x => x.startsWith('join:')).length;   // 第幾個決定。有人中途加入不算，正在畫的、時間才不會重來
   function draft(st, n) {
-    const key = 'qsj.print.' + [H.game.seed,st.ask.i,n,st.ask.place].join('.');
+    n = nth(n); const key = 'qsj.print.' + [H.game.seed,st.ask.i,n,st.ask.place].join('.');
     if (sleeveDraft?.key === key) return sleeveDraft;
     clearTimeout(pendingInk); pendingInk = null;
     let old;
@@ -2380,7 +2388,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     try { sessionStorage.setItem(b.key, JSON.stringify({ d:b.d, label:b.label, end:b.end })); } catch {}
     if (push && !H.host && !pendingInk) pendingInk = setTimeout(() => {
       pendingInk = null;
-      if (!busy && !sent && !H.down && !H.end && b === sleeveDraft && at === b.n && log.length === at) H.send('!' + imprint(b));
+      if (!busy && !sent && !H.down && !H.end && b === sleeveDraft && nth() === b.n && log.length === at) H.send('!' + imprint(b));
     }, 160);
   }
   function studio(el, a) {
@@ -2426,7 +2434,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     pad.onpointermove = draw; pad.onlostpointercapture = () => { b.ptr = null; };
     label.oninput = () => { b.label = label.value.replace(/[^\u3400-\u9fff♥a-zA-Z0-9]/gu,'').slice(0,4); paintInk(); };
     el.querySelector('.pt-studio').onclick = e => {
-      const btn = e.target.closest('[data-key]'); if (!btn || b.n !== at || Date.now() >= b.end) return;
+      const btn = e.target.closest('[data-key]'); if (!btn || b.n !== nth() || Date.now() >= b.end) return;
       const [verb,x] = btn.dataset.key.split(':');
       if (verb === 'brush') {
         b.pen = +x;
@@ -2716,7 +2724,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     }
     if (H.host) collect();
   }
-  const auto = () => { if (s.ask.k === 'imprint' && sleeveDraft?.n === at) return imprint(sleeveDraft); const a = X.cpu(s); return a === 'yield' && (H.seats[s.ask.i].n || s.ask.i === ME) ? 'roll' : a; };   // 真人只是放著沒動或斷線，不能替他投降
+  const auto = () => { if (s.ask.k === 'imprint' && sleeveDraft?.n === nth()) return imprint(sleeveDraft); const a = X.cpu(s); return a === 'yield' && (H.seats[s.ask.i].n || s.ask.i === ME) ? 'roll' : a; };   // 真人只是放著沒動或斷線，不能替他投降
   const step = () => {
     const old = s;
     s = X.act(s, log[at++]);
@@ -2727,6 +2735,11 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   async function pump() {
     if (!view || busy || H.over || partial()) return;   // 圖還在載（載好會把清單補完再開演），或正在演（演完自己會接著看清單）
     if (at === log.length && (joint(s) || !H.drives(s.ask.i))) return rest();
+    if (at < log.length && s.ask.i === ME && !sent && (aim || s.ask.k === 'imprint') && nth() === nth(log.length)) {   // 我正在挑人、畫臉、打字，有人加入：手上的留著
+      while (at < log.length) step();
+      const need = X.art([s.players.at(-1).c]); preload([...need.first, ...need.rest]);
+      view = fresh(s); paint(); talk?.note(nick(s.players.length - 1) + '加入'); return tick();
+    }
     busy = true; sent = false; if (aim) drop(); stopCourtClock(); clearTimeout(clock); $('.pt-clock')?.classList.remove('on');
     while (s.ask.k !== 'over') {
       if (partial()) break;
@@ -2752,7 +2765,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     say(mine ? '' : '等' + name(i) + (s.ask.k === 'mode' ? '挑玩法…' : '決定…'), i);
     tick();
   }
-  function extend() { if (more === at) return; more = at; tick(); if (!H.host) H.send('~'); }   // 房主那邊的鐘也要一起放慢
+  function extend() { if (more === nth()) return; more = nth(); tick(); if (!H.host) H.send('~'); }   // 房主那邊的鐘也要一起放慢
   function tick() {
     if (joint(s)) return collect();
     stopCourtClock(); clearTimeout(clock); const i = s.ask.i, mine = i === ME, bar = $('.pt-clock');
@@ -2766,13 +2779,13 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       const b = draft(s,at);
       saveInk(b);
       clock = setTimeout(() => {
-        if (busy || sent || H.end || at !== b.n || at !== log.length) return;
+        if (busy || sent || H.end || nth() !== b.n || at !== log.length) return;
         if (mine) run(imprint(b)); else { H.put(imprint(b)); pump(); }
       }, Math.max(0,b.end - Date.now()));
       return;
     }
     if (!H.online || H.end || (mine ? resting() : !H.host)) return;
-    const ms = (more === at ? TIME * 2 : lazy[i] ? SLOW : TIME) + (mine ? 0 : 15000), no = at;   // 房主多等 15 秒：對方的手機可能還在演
+    const ms = (more === nth() ? TIME * 2 : lazy[i] ? SLOW : TIME) + (mine ? 0 : 15000), no = at;   // 房主多等 15 秒：對方的手機可能還在演
     if (mine) { bar.style.animationDuration = ms + 'ms'; bar.classList.remove('on'); void bar.offsetWidth; bar.classList.add('on'); }
     clock = setTimeout(() => { if (H.down) return tick(); if (H.end || busy || at !== no || at !== log.length) return; lazy[i] = true; H.nap?.(i, true); if (mine) run(aim?.ink ? penned() : typed() || auto()); else { H.put(auto()); pump(); } }, ms);
   }
@@ -2808,21 +2821,33 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     // 同一批會分成數則通知。客戶端收齊才重播，避免中間一瞬間又開放出拳。
     if (at !== log.length || H.host) pump();
   };
+  const latest = () => { let now = s; for (let k = at; k < log.length; k++) now = X.act(now, log[k]); return now; };   // 畫面還在演，清單可能已經往前走了
+  H.door = () => {   // 房主：開打後才來的人能坐哪裡。哪些位子有真人由 main.js 濾掉
+    if (!view) return null;
+    const now = latest(); if (['crown', 'over'].includes(now.ask.k)) return { hold: 'over' }; if (joint(now)) return { hold: 'duel' };
+    return { n: now.players.length, seats: X.rank(now).map((r, k) => ({ i: r.i, c: now.players[r.i].c, t: r.total, r: k + 1 })), fresh: X.guests(now), cash: X.stake(now) };
+  };
+  H.sat = (i, how) => {   // 有人坐進來了
+    talk?.sit(H.seats); lazy[i] = false; if (!view || i === ME) return;
+    if (how === 'bot') { talk?.note(nick(i) + '加入，接手' + who(s.players[i].c)); bubble(i, '換我來！'); }
+    if (view.players[i]) { hud(); tokens(); }
+  };
   H.ask = (i, m) => {   // 房主：別人要做的動作，用最新的局面核對過才寫進清單
-    if (!H.host || m.n !== log.length || typeof m.id !== 'string' || H.end) return;
-    let now = s; for (let k = at; k < log.length; k++) now = X.act(now, log[k]);
-    if (joint(now)) return receive(now, m.n, i, m.id);
+    let n = log.length; while (n > m.n && log[n - 1].startsWith('join:')) n--;   // 他按下去的同時剛好有人加入：還是同一個決定
+    if (!H.host || m.n !== n || typeof m.id !== 'string' || H.end) return;
+    const now = latest();
+    if (joint(now)) return receive(now, log.length, i, m.id);
     if (now.ask.i !== i) return;
     if (now.ask.k === 'imprint') {
       const incoming = m.id.startsWith('!') ? m.id.slice(1) : m.id;
       if (!X.can(now,incoming)) return;
-      const b = draft(now,m.n);
+      const b = draft(now,log.length);
       if (Date.now() >= b.end) { H.put(imprint(b)); pump(); return; }
       if (incoming !== m.id) {
         [,b.d,b.label] = incoming.split('~'); saveInk(b); return;
       }
     }
-    if (m.id === '~') { if (more !== m.n) { more = m.n; lazy[i] = false; if (!busy && at === more) tick(); } return; }   // 他在畫臉、打字
+    if (m.id === '~') { const n = nth(log.length); if (more !== n) { more = n; lazy[i] = false; if (!busy && at === log.length) tick(); } return; }   // 他在畫臉、打字
     if (!X.can(now, m.id)) return;
     lazy[i] = false; H.put(m.id); pump();
   };
@@ -2852,7 +2877,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         [sprite('pod0'), '停下來才算', '神明、路人、搭檔球、店家，停在那一格才碰得到。大紅包和陷阱，路過就會碰到。'],
         [sprite('nantian'), '店家和景點', '停在門口那格就進去，每一間做的事都不一樣，看「店家景點」那頁。'],
         [ui('fire'), '放大招', '被整、付過路費、猜拳輸都會加火，燒滿三格就能放。'],
-        ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按右上角離開鍵下面的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。']] : []),
+        ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按右上角離開鍵下面的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。'], [ui('people'), '朋友想加入', '打開聊天室按「邀請」，或把房號 ' + safe(H.code || '') + ' 告訴他，玩到一半也能進來：接手電腦的角色，或開一個新角色。斷線、暫離的人，位子都會留著。']] : []),
       ]) + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
       gods: () => '<p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位。</p>' + tiles(Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(god)) +
         '<h3>窮神</h3><p>第 ' + X.COMES + ' 輪起自己走路來抓人，平常追第一名，附近有連買兩回合或懶得走路的人就先抓他。停在同一格才會被纏上，每回合搞一次破壞，鬧滿 ' + X.WOES + ' 次才走。</p><p>想甩掉他：停到別人那格丟給對方、停在好神明那格、去大佛拜拜，或用送神符。跟著媽祖就不怕。</p>' + tiles([null, ...Object.keys(X.POOR)].map(f => god({ k: 'poor', f }))),
@@ -3015,14 +3040,15 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     help(); guide.ready(); return;
   }
   stats = Object.fromEntries(['grabs', 'stole', 'unlucky', 'paid', 'gifts'].map(k => [k, H.game.chars.map(() => 0)])); stats.album = []; stats.got = 0; stats.rivals = {};
-  const need = X.art(H.game.chars);
+  while (at < log.length) step();   // 中途加入的人也要算進來，才知道要載哪些角色
+  const need = X.art(s.players.map(p => p.c));
   preloadScenes([sceneFile('escort', 'fx')]);
   Promise.race([preload(need.first), new Promise(done => setTimeout(done, 9000))]).then(() => {
     while (at < log.length) step();
     view = fresh(s); document.body.classList.add('pt-on'); sing(); H.ready?.();
     talk = Q.RichTalk(H, { img: ui, color: i => colors[i], name: called, changed: hud, bubble, knobs });
     if (s.ask.k === 'over') return over();
-    game(); H.news(); pump(); preload(need.rest).then(() => SOUND.preload(clips(H.game.chars)));
+    game(); H.news(); pump(); if (H.came) talk.note(H.came === '接手' ? '你接手' + who(s.players[ME].c) + '，輪到就能玩' : s.players[ME].late === s.round ? '下一輪就輪到你' : '歡迎加入'); preload(need.rest).then(() => SOUND.preload(clips(s.players.map(p => p.c))));
     SOUND.preload(['roll', 'clink', 'hop', 'coin', 'pay', 'say-turn', 'say-go']);
   });
 })(window.Q);

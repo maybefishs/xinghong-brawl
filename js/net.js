@@ -43,7 +43,7 @@ window.Q = window.Q || {};
   });
 
   Q.net = {
-    // h: { ready(code, k), join(conn, re, 名字)→slot|-1, key(slot), data(slot,msg), leave(slot), error(text),
+    // h: { ready(code, k), join(conn, re, 名字, 第一句)→slot|-1|訊息（先別入座，每秒再問；t:'full' 不收）, key(slot), data(slot,msg), leave(slot), error(text),
     //      link(通不通) 房主自己的線斷了／接回來、stay()→真的話房主斷線再久都一直重連 }
     // o：{ code, k, relay } 回到遊戲時沿用原房號；relay：原本開在中繼上，就只等中繼，不改直連（大家都在中繼上找他）
     host(h, o) { Q.net.close(); if (Q.NET && Q.NET.relay) relayHost(h, gen, o); else peerHost(h, o); },
@@ -52,7 +52,7 @@ window.Q = window.Q || {};
     sendTo(slot, m) { send(conns[slot], m); },
     broadcast(m) {
       const s = str(m);
-      if (ws && ws.host) { if (ws.readyState === 1 && Object.keys(conns).length) ws.send('*|' + s); return; }   // 中繼：送一次，中繼幫忙發給每個人
+      if (ws && ws.host) { if (ws.readyState === 1 && (m.t === 'bye' || Object.keys(conns).length)) ws.send('*|' + s); return; }   // 中繼：送一次，中繼幫忙發給每個人
       for (const c of Object.values(conns)) send(c, s);
     },
     send(m) { send(hostConn, m); },
@@ -68,13 +68,19 @@ window.Q = window.Q || {};
   // ===== 房主：兩種連線共用的玩家處理與心跳 =====
   // 新連線先等第一句：{t:'hi', re:{slot,key}}＝回到遊戲（接回原位子）；舊版客戶端不會講，收到心跳或 1.5 秒後照新玩家處理
   function accept(h, c) {
-    const take = (re, name) => {
+    const take = (re, name, first) => {
       if (c.slot != null || c.dead) return;
       clearTimeout(c.tw);
-      const slot = h.join(c, re, name);
-      if (slot < 0) { c.dead = true; send(c, { t: 'full' }); setTimeout(() => c.close(), 500); return; }
+      const slot = h.join(c, re, name, first);
+      if (slot < 0 || slot.t === 'full') { c.dead = true; send(c, slot.t ? slot : { t: 'full' }); setTimeout(() => c.close(), 500); return; }
+      if (slot.t) {   // 開打後才來：先挑位子。剛挑過就一定回；要等一下的（hold）記著他挑的
+        if (!c.hi) { c.menu = ' '; return; }   // 網路慢，第一句還沒到
+        const s = str(slot); if (s !== c.menu || first?.want && !slot.hold) send(c, c.menu = s);
+        if (!slot.hold && c.hi) c.hi.want = '';
+        return;
+      }
       const old = conns[slot];
-      if (old && old !== c) { old.slot = null; old.dead = true; send(old, { t: 'moved' }); setTimeout(() => { try { old.close(); } catch (e) { /* 已關閉 */ } }, 500); }   // 舊連線還沒逾時就回來了：換成新的，不算離開。那頭要是還活著（開了兩個分頁），跟它說別再搶
+      if (old && old !== c) { old.slot = null; old.dead = true; send(old, { t: 'moved' }); setTimeout(() => { try { old.close(); } catch (e) { /* 已關閉 */ } }, 500); }   // 舊連線還沒逾時就回來了：換成新的，不算離開。那頭還活著（開了兩個分頁）就叫它別再搶
       c.slot = slot; c.last = performance.now(); conns[slot] = c;
       send(c, { t: 'you', slot, key: h.key && h.key(slot) });
       if (h.back) setTimeout(() => h.back(slot, !!re), 50);
@@ -83,7 +89,8 @@ window.Q = window.Q || {};
     c.on('data', (d) => {
       c.last = performance.now();
       let m; try { m = JSON.parse(d); } catch (e) { return; }
-      if (c.slot == null) { take(m && m.t === 'hi' && m.re && typeof m.re === 'object' ? m.re : null, m && typeof m.n === 'string' ? m.n : ''); if (c.slot == null || m?.t === 'hi') return; }
+      if (c.menu && m?.t !== 'hi') { if (c.slot == null) { send(c, '{"t":"p"}'); take(null, performance.now() - c.hiT < 12000 && typeof c.hi?.n === 'string' ? c.hi.n : '', c.hi); } if (c.slot == null || m?.t === 'p') return; }   // 還在挑位子
+      if (c.slot == null) { const hi = m?.t === 'hi' ? m : undefined; if (hi) { c.hi = m; c.hiT ??= performance.now(); } take(hi?.re && typeof m.re === 'object' ? m.re : null, typeof hi?.n === 'string' ? m.n : '', hi); if (c.slot == null || hi) return; }
       if (m && typeof m === 'object') h.data(c.slot, m);
     });
     c.on('close', () => { clearTimeout(c.tw); drop(h, c); });

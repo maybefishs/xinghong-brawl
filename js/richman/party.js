@@ -1686,7 +1686,7 @@
       return;
     }
     note(s, cur(s)); track(s);   // 每個人走完，窮神都重看一次要追誰
-    if (++s.turn === s.players.length) {
+    if (++s.turn === s.players.length || s.players[s.turn].late === s.round) {   // 這一輪才中途加入的人都排在最後面，下一輪才輪到他們
       s.turn = 0;
       if (s.round === MODES[s.mode].last) return close(s, 'last');
       prowl(s);
@@ -1751,10 +1751,24 @@
   const throws = (s, p) => p.slow ? 1 : Math.min(MOST, (s.ram || s.spill ? 3 : Math.max(s.crush && p.i === s.turn ? 2 : 1, diceOf(p))) + is(p, 'prince') + (p.i === s.turn ? s.extra : 0));   // 這回合擲幾顆
 
   // 開新的一局，先讓房主（第一位）挑玩法
+  // ===== 中途加入（Jeremy 2026-12-31）：開新角色是清單裡的一步 'join:角色'，每台照同樣順序算才會一樣。接手電腦的角色只是換人坐，不用動規則 =====
+  const SEATS = 8, LATE = 3, STAKE = CASH / 2;   // 最多幾個人；有輪數的玩法最後幾輪不收新角色；本錢最少給多少，不然最後一名快破產時一進來就輸
+  const rookie = (c, i, cash) => ({ i, c, cash, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, merit: 0, gave: 0, god: null, bomb: null, seal: null, stay: null, ride: null, lame: false, boost: 0, flip: false, dream: 0, pal: null, dress: null, alias: null, hair: null, poop: false, ink: null, lag: 9, spree: 0, vice: null });
+  // 現在還能開哪些角色。猜拳、頒獎時先不收
+  const guests = s => ['bet', 'rps', 'crown', 'over'].includes(s.ask.k) || s.players.length >= SEATS || s.round > MODES[s.mode].last - LATE ? [] : COLLEAGUES.filter(c => !s.players.some(p => p.c === c));
+  const stake = s => Math.max(STAKE, Math.min(...s.players.map(p => total(s, p.i))));   // 本錢＝目前最後一名的總資產
+  function admit(s, c) {
+    const p = rookie(c, s.players.length, stake(s)), n = s.events.length;
+    if (s.ask.k !== 'mode') p.late = s.round;   // 還在挑玩法就當成一開始就在
+    s.players.push(p);
+    draw(s, p.i); draw(s, p.i); s.events.length = n;
+    for (const was of [s.past, s.now]) was?.players.push(structuredClone(p));   // 時光倒流用的舊照片也要有他，不然倒回去人就不見了
+    ev(s, 'join', { i: p.i, p: structuredClone(p) });
+  }
   function open(chars, seed) {
     const s = { v: 16, pot: 0, alms: 0, offered: [], mode: 'quick', bust: null, gifts: [], gods: [], hunt: null, due: COMES, folk: [], rng: seed >>> 0, round: 1, turn: 0, forms: [], why: null, drops: Array(N).fill(null), stamp: null, hot: null, told: [], duel: null, play: null, events: [],
       lots: T.map(() => ({ owner: null, lv: 0, wrap: null })), roam: [],
-      players: chars.map((c, i) => ({ i, c, cash: CASH, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, merit: 0, gave: 0, god: null, bomb: null, seal: null, stay: null, ride: null, lame: false, boost: 0, flip: false, dream: 0, pal: null, dress: null, alias: null, hair: null, poop: false, ink: null, lag: 9, spree: 0, vice: null })) };
+      players: chars.map((c, i) => rookie(c, i, CASH)) };
     s.pod = {}; s.bag = [];   // 搭檔裝在球裡，踩到才知道是誰。每局重新排順序，看顏色猜不到
     for (const left = [...COLLEAGUES]; left.length;) s.bag.push(left.splice(rand(s, left.length), 1)[0]);
     fillPods(s);
@@ -1848,12 +1862,13 @@
     const ink = id.split('~')[1];
     return !ink || ink.split('.').every(t => /^[0126]2(?:[a-zA-Z0-9]{2})+$/.test(t));
   };
-  const can = (s, id) => s.ask.k === 'imprint' ? printOK(id) : options(s).includes(id.startsWith('name:~') && id.length > 6 && tidy(id.slice(6)) === id.slice(6) ? 'name:0' : id.replace(PEN, '$1:0'));
+  const can = (s, id) => id.startsWith('join:') ? guests(s).includes(id.slice(5)) : s.ask.k === 'imprint' ? printOK(id) : options(s).includes(id.startsWith('name:~') && id.length > 6 && tidy(id.slice(6)) === id.slice(6) ? 'name:0' : id.replace(PEN, '$1:0'));
 
   function act(state, id) {
     if (!can(state, id)) throw new Error('現在不能這樣做：' + id);
     const s = structuredClone(state), a = s.ask, [k, x, y, z] = id.split(':');
     s.events = [];
+    if (k === 'join') { admit(s, x); return s; }   // 有人中途加入：不算任何人的決定，原本等誰還是等誰
     rand(s, 2);   // 每個決定都推進亂數，電腦連續出拳才不會一直同一拳
     const sold = (s, shop, o, to) => { ev(s, HIRES[o.k] ? 'hire' : 'deal', { i: shop.i, id: shop.id, who: o.k, to: o.who ? to : null }); if (o.fee) charge(s, shop.i, o.fee, null, 'shop'); };
     if (a.shop && k !== 'cancel') { const o = picks(a.shop).find(q => q.k === a.only); sold(s, a.shop, o, a.to); o.go(s, cur(s), s.players[a.to]); }   // 擂臺：動手了才收錢、惹毛對方
@@ -2127,6 +2142,7 @@
     const out = (list, c) => { const k = list.indexOf(c); if (k >= 0) list.splice(k, 1); };
     switch (e.k) {
       case 'mode': setMode(v, e.id); break;
+      case 'join': v.players.push(structuredClone(e.p)); break;
       case 'turn': v.turn = e.i; v.round = e.round; v.crush = false; p.bloom = false; if (e.plain) p.dress = null; if (e.neat) p.hair = null; peel(v, e.i); break;
       case 'dice': v.dice = e.d; if (e.filmed) p.film = e.film; p.flip = false; if (e.slow) p.slow--; break;
       case 'step': case 'slide': case 'crowd': case 'fly': p.pos = e.t; break;
@@ -2231,6 +2247,6 @@
     return { first: list.slice(0, cut), rest: list.slice(cut + 1) };
   }
 
-  Q.Party = { CARD, LURES, ALTAR, TEMPLE, altar, smell, SHRINES, FATES, COINS, WISH, ALMSBOX, MERITS, GRACE, TITHE, SAVES, mercy, TOGETHER, LIMIT, MODES, WRAP, wrapLevel, wrapTarget, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
+  Q.Party = { SEATS, LATE, guests, stake, CARD, LURES, ALTAR, TEMPLE, altar, smell, SHRINES, FATES, COINS, WISH, ALMSBOX, MERITS, GRACE, TITHE, SAVES, mercy, TOGETHER, LIMIT, MODES, WRAP, wrapLevel, wrapTarget, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
     HONORS, TIERS, level, honor, PRINT_MS, PRINT_MAX, HOSPITALS, BOWL, buildRefund, exchangeValue, art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
 })(window.Q);

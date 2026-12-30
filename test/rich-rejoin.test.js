@@ -133,3 +133,51 @@ test('客端漏掉末筆會主動補齊，同步不會重開出拳、重設倒�
   g.log.push('rps:2');assert(!vm.runInNewContext('partial()',env));H.poke();assert.equal(pumps,1);
   H.down='cut';interval();assert.equal(calls.length,0);
 });
+
+// 中途加入：main.js 真正的收人程式，配上真正的 net.js 和規則
+function table(o = {}) {
+  const main = read('js/main.js'), cut = (a, b) => { const i = main.indexOf(a); assert(i > 0, a); return main.slice(i, main.indexOf(b, i)); };
+  const win = { Q: { CHARS: ['xin', 'niu', 'geng', 'jing', 'ami', 'xian', 'wen', 'qi', 'kai'].map(id => ({ id })), RND: 9, CAST: [0] }, structuredClone }; win.window = win;
+  const E = vm.createContext(win); for (const f of ['js/richman/party-map.js', 'js/richman/party.js']) vm.runInContext(read(f), E);
+  const X = win.Q.Party, game = { chars: ['xin', 'niu', 'geng', 'jing'], seed: 11, log: ['mode:quick'] }, L = lab(), told = [];
+  const state = () => game.log.reduce((s, id) => X.act(s, id), X.open(game.chars, game.seed));
+  const Qx = { CHARS: win.Q.CHARS, RND: 9, CAST: [0], net: L.net, prof: { badge: () => ({ n: '房主' }) } };
+  Qx.rich = { game, over: false, off: {}, seats: ['房主', '小美', '', ''].map(n => ({ n })), put(id) { game.log.push(id); L.net.broadcast({ t: 'ra', n: game.log.length - 1, id }); }, poke() {}, sat: (i, how) => told.push(i + ':' + how),
+    door: () => { const s = state(); return o.hold?.() ? { hold: o.hold() } : { n: s.players.length, seats: X.rank(s).map((r, k) => ({ i: r.i, c: s.players[r.i].c, t: r.total, r: k + 1 })), fresh: X.guests(s), cash: X.stake(s) }; } };
+  const box = vm.createContext({ Q: Qx, assert, console, setTimeout() {}, Math, Number, String, Object, Date: { now: () => 1e6 }, window: { Q: Qx }, room: { host: true, max: 8, phase: 'battle', game: 'rich', keys: { 1: 'k1' }, startMsg: { t: 'start', rich: game, seats: { 0: '房主', 1: '小美' } }, players: [{ slot: 0, c: 0 }, { slot: 1, c: 1, nick: '小美' }] } });
+  vm.runInContext(cut("const RULES = '", '\n') + '\n' + cut('const cast = (g)', '\n') + '\n' + cut('const HOLD = 8000', 'let seatT') + cut('const seated = (p)', '\n') + '\n' + cut('function seatNames()', '  // 進多人房先填名字') + read('js/richman/door.js') + cut('function walkIn(hi, back)', '\n') + '\n' + cut('function richSat(m)', '  function richEnd(t)') +
+    'function renderLobby(){} function pushLobby(){} function richSeats(){} const freeSlot = () => 1; var on = {' + cut('join(c, re, name, hi) {', '      data(slot, m) {') + '};', box);
+  L.net.host({ ready() {}, key: s => box.room.keys[s], back(s) { L.net.sendTo(s, box.room.startMsg); }, join: box.on.join, data() {}, leave() {}, error() {}, link() {} }, { code: '1234', k: 'me', relay: 1 }); L.last().ok();
+  const w = L.last(), v = vm.runInContext('RULES', box), got = i => w.sent.filter(m => m.startsWith(i + '|') || m.startsWith('*|')).map(m => JSON.parse(m.slice(m.indexOf('|') + 1)));
+  return { ...L, w, X, game, state, told, room: box.room, H: Qx.rich, v, got, menu: i => got(i).filter(m => m.t === 'seats').at(-1), come: (i, n, x = {}) => { w.say('o' + i); w.say('d' + i + '|' + JSON.stringify({ t: 'hi', re: null, n, v, ...x })); }, want: (i, n, want) => w.say('d' + i + '|' + JSON.stringify({ t: 'hi', want, n, v })), beat: i => w.say('d' + i + '|{"t":"p"}') };
+}
+test('打到一半有人用房號進來：先看到空位，接手電腦或開新角色，真人的位子不能坐', () => {
+  const T = table(); T.come(2, '阿明'); const m = T.menu(2);
+  assert.deepEqual(m.bots.map(b => b.i).sort(), [2, 3], '只有兩台電腦能接手'); assert.equal(m.fresh.length, 5); assert(!T.got(2).some(x => x.t === 'you'));
+  T.want(2, '阿明', 'bot:1'); T.w.say('d2|' + JSON.stringify({ t: 'hi', want: 'back:1', c: 'niu', slot: 1, n: '阿明', v: T.v })); assert(!T.got(2).some(x => x.t === 'you'), '小美的位子不能搶，訊息裡多寫什麼都一樣'); assert.equal(T.got(2).filter(x => x.t === 'seats').length, 3, '沒坐到也要回他');
+  T.want(2, '阿明', 'bot:2'); const you = T.got(2).find(x => x.t === 'you'); assert.equal(you.slot, 2); assert(you.key); assert.equal(T.H.seats[2].n, '阿明'); assert.deepEqual(T.told, ['2:bot']); assert.equal(T.game.log.length, 1, '接手不用動清單');
+  T.run(200); assert.equal(T.got(2).at(-1).t, 'start'); assert.equal(T.got(2).at(-1).seats[2], '阿明');
+  T.come(3, '阿明'); T.want(3, '阿明', 'new:qi'); assert.equal(T.got(3).find(x => x.t === 'you').slot, 4); assert.equal(T.game.log.at(-1), 'join:qi'); assert.equal(T.H.seats[4].n, '阿明5', '撞名加號碼');
+  const two = T.got(2), seat = two.findIndex(x => x.t === 'seat'), ra = two.findIndex(x => x.t === 'ra'); assert(seat >= 0 && seat < ra, '名字要比進場先到'); assert.equal(T.state().players.length, 5);
+});
+test('還在挑位子的人：位子有變就更新，兩個人搶同一個只有一個坐到；猜拳時挑了，猜完自動進去', () => {
+  let hold = ''; const T = table({ hold: () => hold }); T.come(2, '甲'); T.come(3, '乙'); T.want(2, '甲', 'bot:3'); T.beat(3); assert.deepEqual(T.menu(3).bots.map(b => b.i), [2]);
+  const n = T.got(3).filter(x => x.t === 'seats').length; T.beat(3); assert.equal(T.got(3).filter(x => x.t === 'seats').length, n, '沒變就不重送'); assert(T.got(3).some(x => x.t === 'p'), '要回平安，不然他會以為斷線');
+  T.want(3, '乙', 'bot:3'); assert(!T.got(3).some(x => x.t === 'you')); assert.equal(T.got(3).filter(x => x.t === 'seats').length, n + 1);
+  hold = 'duel'; T.want(3, '乙', 'bot:2'); assert.equal(T.menu(3).hold, 'duel'); assert(!T.got(3).some(x => x.t === 'you')); hold = ''; T.beat(3); assert.equal(T.got(3).find(x => x.t === 'you').slot, 2);
+});
+test('網路慢、心跳比第一句先到：先等他，不會說版本不一樣', () => {
+  const T = table(); T.w.say('o2'); T.beat(2); T.beat(2); assert(!T.got(2).some(x => x.t !== 'p'), '第一句還沒到，什麼都不說'); T.w.say('d2|' + JSON.stringify({ t: 'hi', n: '甲', v: T.v })); assert.equal(T.menu(2).bots.length, 2);
+});
+test('進不去的時候講得出原因；斷線、離開的人位子留著，用原本的名字就回得來', () => {
+  const full = T => T.got(2).find(x => x.t === 'full')?.why; let T = table(); T.come(2, '甲', { v: 'old' }); assert.match(full(T), /版本不一樣/); T = table(); T.come(2, '甲', { v: undefined }); assert.match(full(T), /版本不一樣/);
+  T = table(); T.room.shut = true; T.come(2, '甲'); assert.match(full(T), /關起來/); T = table(); T.room.players.push({ slot: 2, c: 2, nick: '丙', away: 1 }, { slot: 3, c: 3, nick: '丁', away: 5 }); T.H.seats[3].n = '丁'; T.come(2, '甲'); assert.deepEqual(T.menu(2).bots, [], '離開和斷線的人位子都留著'); assert.equal(T.menu(2).fresh.length, 5);
+  T.come(3, '丁'); assert.equal(T.got(3).find(x => x.t === 'you').slot, 3, '同名接回原位');
+  T = table(); for (const c of ['ami', 'xian', 'wen', 'qi']) T.game.log.push('join:' + c); for (let k = 2; k < 8; k++) T.room.players.push({ slot: k, c: k, nick: 'p' + k }); T.come(2, '甲'); assert.match(full(T), /坐滿 8 個人/);
+  T = table(); T.room.shut = true; T.room.players[1].away = 5; T.come(2, '小美'); assert.equal(T.got(2).find(x => x.t === 'you').slot, 1, '關起來了，原本的人還是回得來');
+});
+test('遊戲中看得到大廳的未讀，邀請分頁大家都能用', () => {
+  const talk = read('js/richman/party-talk.js'), chat = read('js/chat.js'), ui = read('js/richman/party-ui.js');
+  assert.match(read('js/main.js'), /room\.you < 0 && !\['you', 'full', 'seats', 'bye'\]\.includes\(m\.t\)\) return;/, '廣播也會送到還沒入座的人，不能讓他用沒有位子的身分開局');
+  assert.match(chat, /onMsg\(cb\)/); assert.match(talk, /hallNew\+\+/); assert.match(talk, /count\(badge, unread \+ hallNew\)/); assert.match(talk, /offMsg\?\.\(\)/); assert.match(talk, /data\.ask = 'link'|dataset\.ask = 'link'/); assert.match(ui, /朋友想加入/);
+});

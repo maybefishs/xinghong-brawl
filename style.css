@@ -890,12 +890,8 @@ body:has(.cine) #hud, body:has(.cine) #tags, body:has(.cine) #touch, body:has(.c
 #roomCode { font-size: 3.052rem; line-height: 1.25; font-weight: 900; color: var(--yellow); letter-spacing: 8px; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); }
 #btnShare { font-size: 1rem; min-height: var(--s6); padding: 0 var(--s2); }
 .invite { flex: 1 1 0; min-width: 0; flex-flow: column nowrap; align-items: stretch; margin: 0; padding: var(--s1) var(--s2); background: #fff4d6; border: 4px solid var(--ink); border-radius: 16px; }
-.invHead { display: flex; align-items: center; justify-content: space-between; min-height: var(--s4); font-weight: 900; white-space: nowrap; }
-.invHead small { font-size: .8rem; color: #5b5a6b; }
 .invite button { min-height: var(--s5); padding: 0 var(--s2); font-size: .8rem; border-radius: 12px; box-shadow: 0 4px 0 var(--ink); white-space: nowrap; }
-.invHead #btnInvAll { min-height: var(--s4); background: linear-gradient(var(--yellow), var(--yellow2)); }
 .invList { flex-wrap: wrap; overflow: auto; max-height: 96px; padding-bottom: 4px; }
-.invList button:not(:disabled) { background: #e3f2fd; }
 #qr { width: 160px; height: 160px; margin-left: auto; padding: var(--s1); background: #fff; border: 4px solid var(--ink); border-radius: 16px; flex: none; }
 #qr svg { width: 100%; height: 100%; }
 #lobbyPick { grid-template-columns: repeat(var(--n, 9), minmax(48px, 96px)); justify-content: safe center; overflow-x: auto; margin-top: var(--s2); }

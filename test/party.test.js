@@ -942,6 +942,9 @@ test('大富翁：搭檔每次幫上忙，畫面都演得出來',()=>{
   for(const [set,id] of [[s=>{s.players[0].cards=['missile'];s.players[1].pos=11;},s=>X.act(s,'card:missile:1')],[s=>{s.players[0].god={k:'devil',left:3};},s=>ask(s,12)],[s=>{s.crush=true;},s=>ask(s,12)]])did('xin',()=>guard(set,id));
   const ch=M.tiles.findIndex(x=>x.kind==='chance');did('geng',()=>ask(w('geng',s=>{s.players[0].pos=M.prev(ch);}),ch));
 });
+test('簽名、畫臉的草稿一律用「第幾個決定」比對：有人中途加入過，按鈕才不會失效',()=>{
+  const path=require('path'),ui=require('fs').readFileSync(path.join(path.dirname(__dirname),'js/richman/party-ui.js'),'utf8');assert.doesNotMatch(ui,/\bb\.n\s*[!=]==\s*at\b|\bat\s*[!=]==\s*b\.n\b|\bmore\s*[!=]==\s*(?:at|log\.length)\b/);assert.equal(ui.match(/\bb\.n\b/g).length,3);
+});
 test('大富翁：多人房最多八個人，每個人的顏色都不同；遊戲中隨時按得到離開',()=>{
   const fs=require('fs'),path=require('path'),read=f=>fs.readFileSync(path.join(path.dirname(__dirname),f),'utf8'),ui=read('js/richman/party-ui.js'),main=read('js/main.js');
   const colors=eval(ui.match(/const colors = (\[.+?\]);/)[1]);assert.deepEqual([colors.length,new Set(colors).size],[8,8]);
@@ -949,7 +952,7 @@ test('大富翁：多人房最多八個人，每個人的顏色都不同；遊�
   assert.match(main,/seatMax = \(\) => selectedGame === 'rich' \? 8 : 4;/);assert.match(main,/on\('#btnHost4', \(\) => hostRoom\(seatMax\(\)\)\)/);
   const Q={PCOLORS:['a','b','c','d','e']},seat=eval(main.match(/const seatColor = (.+?);\r?\n/)[1]);assert.equal(new Set([0,1,2,3,4,5,6,7].map(seat)).size,8,'房間裡的顏色');
   // 收到別人傳來的對局：四到八個人才收
-  const richOk=eval('(Q)=>'+main.match(/const richOk = (.+?);\r?\n/)[1].replace(/^/,''))({CHARS:X.COLLEAGUES.map(id=>({id}))});
+  const richOk=eval('(Q)=>{const cast='+main.match(/const cast = (.+?);   \/\//)[1]+';return '+main.match(/const richOk = (.+?);\r?\n/)[1]+'}')({CHARS:X.COLLEAGUES.map(id=>({id}))});
   for(const n of [3,4,8,9])assert.equal(richOk({chars:[...X.COLLEAGUES,'niu'].slice(0,n),seed:1,log:[]}),n===4||n===8,n+' 個人');
   const key=k=>ui.indexOf("if (key === '"+k+"')"),busy=ui.indexOf('if (busy && !modal.open)');
   assert.match(ui,/button\('leave', ui\('exit'\), 'pt-exit'\)/);assert(key('leave')>0&&key('leave')<busy,'演出中也要按得到離開');
@@ -1290,7 +1293,7 @@ test('大富翁：每張看得到臉的人物圖都知道臉在哪，塗鴉才�
 test('多人同時押注和出拳：收到最後一份才公開、平手只重出拳、斷線與逾時可接續',()=>{
   const ui=require('node:fs').readFileSync(require.resolve('../js/richman/party-ui.js'),'utf8');
   const section=(start,end)=>ui.slice(ui.indexOf(start),ui.indexOf(end,ui.indexOf(start)));
-  const code=section('const joint = st','const auto = ()')+section('H.ask = (i, m) =>','function popup(');
+  const code=section('const joint = st','const auto = ()')+section('const latest = () =>','H.door = () =>')+section('H.ask = (i, m) =>','function popup(');
   function room(st){
     let now=0, timer, label='';
     const log=[],off=new Set(),lazy={}, H={host:true,online:true,drives:i=>off.has(i),put:id=>log.push(id)};
@@ -2155,4 +2158,33 @@ test('雙心池塘：要付的過路費另一頭也出一半，出不起就出�
   assert.deepEqual([0,1,2].map(i=>n.players[i].cash-a.players[i].cash),[rent,half-rent,-half]);
   [a,n]=due(0,10);assert.equal(n.events.find(e=>e.why==='shareToll').amt,10);assert.equal(n.players[2].cash,0);
   [a,n]=due(2,2000);assert(!n.events.some(e=>e.why==='shareToll'));
+});
+
+test('中途加入：從起點出發、本錢等於最後一名、兩張卡，下一輪才輪到；畫面重播跟規則算的一樣',()=>{
+  let s=X.create(ALL.slice(0,4),4242);const to=r=>{while(s.round<r&&!['crown','over'].includes(s.ask.k))s=X.act(s,X.cpu(s));};to(4);
+  while(['bet','rps'].includes(s.ask.k))s=X.act(s,X.cpu(s));
+  const c=X.guests(s)[0],low=X.stake(s),was=structuredClone(s),v=structuredClone(s),turn=s.turn;
+  assert.equal(X.guests(s).length,ALL.length-4);assert(X.can(s,'join:'+c));assert(!X.can(s,'join:'+s.players[0].c),'場上已經有的角色不行');assert(!X.options(s).some(o=>o.startsWith('join:')),'不是任何人的選項');
+  s=X.act(s,'join:'+c);const p=s.players[4];
+  assert.deepEqual(was.ask,s.ask,'原本等誰還是等誰');assert.equal(p.cash,low);assert(low>=1000);assert.equal(p.cards.length,2);assert.equal(p.c,c);assert.equal(p.pos,X.START??p.pos);
+  for(const e of s.events)X.replay(v,e);assert.deepEqual(v.players,s.players,'畫面上的人');
+  const played=[];while(s.round===4){s=X.act(s,X.cpu(s));if(!played.includes(s.turn)&&s.round===4)played.push(s.turn);}
+  assert(!played.includes(4),'這一輪還沒輪到他：'+played);while(s.round===5&&s.ask.k!=='crown'){if(!played.includes(s.turn))played.push(s.turn);s=X.act(s,X.cpu(s));}assert(played.includes(4),'下一輪輪到他');
+  assert(turn<4);
+});
+test('中途加入：最多八個人，十五輪快打最後三輪、猜拳、頒獎時不收新角色；倒帶以後人還在',()=>{
+  let s=X.create(ALL.slice(0,4),77);for(let k=0;k<4;k++)s=X.act(s,'join:'+X.guests(s)[0]);assert.equal(s.players.length,8);assert.deepEqual(X.guests(s),[]);
+  assert.equal(s.now.players.length,8);
+  const q=X.create(ALL.slice(0,4),9);q.round=12;assert(X.guests(q).length);q.round=13;assert.deepEqual(X.guests(q),[]);q.mode='yield';assert(X.guests(q).length,'不限輪數的都能進');
+  for(const k of ['bet','rps','crown','over'])assert.deepEqual(X.guests({...q,ask:{k}}),[],k);
+  let t=X.create(ALL.slice(0,4),5);while(!t.past)t=X.act(t,X.cpu(t));while(['bet','rps'].includes(t.ask.k))t=X.act(t,X.cpu(t));t=X.act(t,'join:'+X.guests(t)[0]);
+  t.ask={i:t.turn,k:'roll'};t.players[t.turn].cards=['rewind'];t.played=false;const n=X.act(t,'card:rewind');assert.equal(n.players.length,5);
+  let m=X.open(ALL.slice(0,4),6);m=X.act(m,'join:'+X.guests(m)[0]);assert.equal(m.players[4].late,undefined,'還在挑玩法就來的，第一輪就能玩');
+});
+test('中途加入：各種玩法從頭打到尾都不會卡住，每個人都有輪到',()=>{
+  for(const mode of Object.keys(X.MODES))for(const seed of [3,8,21]){
+    let s=X.create(ALL.slice(0,4),seed*7919,mode),n=0;const seen=new Set();
+    while(s.ask.k!=='crown'){if(++n%37===0){const g=X.guests(s);if(g.length)s=X.act(s,'join:'+g[n%g.length]);}s=X.act(s,X.cpu(s));for(const e of s.events)if(e.k==='turn')seen.add(e.i);check(s);assert(n<40000,mode);}
+    assert(s.players.every(p=>seen.has(p.i)||p.late>=s.round-1),mode+' 有人沒輪到');assert.equal(X.rank(s).length,s.players.length);
+  }
 });

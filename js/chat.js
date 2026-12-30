@@ -4,7 +4,7 @@ window.Q = window.Q || {};
   const $ = s => document.querySelector(s);
   const dev = !location.hostname.endsWith('github.io');
   let ws = null, sent = 0, wait = 5000, unread = 0, last = null, playedQ = false, myId = 0, where = '', said = '', invCb = null;
-  const statCbs = new Set();
+  const statCbs = new Set(), msgCbs = new Set();
   const nick = () => Q.store.get('qsj.nick') || '';
   const send = o => ws && ws.readyState === 1 ? (ws.send(JSON.stringify(o)), true) : false;
   const sayMe = () => { const k = nick() + '|' + where; if (k !== said && send({ t: 'me', n: nick(), p: where })) said = k; };
@@ -16,7 +16,7 @@ window.Q = window.Q || {};
       let o; try { o = JSON.parse(e.data); } catch { return; }
       if (o.t === 'you' && Number.isInteger(o.id)) myId = o.id;
       if (o.t === 'hist' && Array.isArray(o.m)) { $('#chatList').replaceChildren(); o.m.forEach(m => add(m, false)); }
-      if (o.t === 'msg') add(o, true);
+      if (o.t === 'msg') { add(o, true); if (typeof o.n === 'string' && typeof o.s === 'string') for (const f of msgCbs) f(o); }
       if (o.t === 'stat') { last = o; status(); for (const f of statCbs) f(o); }
       if (o.t === 'inv' && /^\d{4}$/.test(o.r) && invCb) invCb({ n: typeof o.n === 'string' ? o.n.slice(0, 8) : '', r: o.r });
     };
@@ -87,7 +87,7 @@ window.Q = window.Q || {};
   $('#chatInput').addEventListener('blur', () => body.classList.remove('chatTyping', 'chatTight'));
   $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });
   Q.chat = {
-    say, onStat(cb) { statCbs.add(cb); cb(last); return () => statCbs.delete(cb); }, played: sendPlayed,
+    say, onMsg(cb) { msgCbs.add(cb); return () => msgCbs.delete(cb); }, seen() { unread = 0; badge(); }, onStat(cb) { statCbs.add(cb); cb(last); return () => statCbs.delete(cb); }, played: sendPlayed,
     where(p) { where = p; sayMe(); }, title: x => x.n || '訪客' + x.id % 1000,
     doing: x => ({ play: '對戰中', lobby: '在房間' })[x.p] || '逛首頁',
     others() { return last && Array.isArray(last.ppl) ? last.ppl.filter(x => x.id !== myId) : null; },

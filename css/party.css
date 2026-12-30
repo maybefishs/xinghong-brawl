@@ -517,14 +517,23 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-on .pt-talk-box header [data-talk=who]{position:relative;margin-left:auto;padding:8px}
 .pt-talk-box [data-talk=who] img{display:block;width:28px;height:28px;object-fit:contain}
 .pt-talk-box [data-talk=who] i{position:absolute;right:-4px;top:-4px;min-width:20px;padding:0 4px;border-radius:12px;background:#0d7a43;color:#fff;box-shadow:0 0 0 2px #fff;font-size:12px;line-height:20px;font-style:normal}
+.pt-talk-box [data-talk=table],.pt-talk-box [data-talk=hall]{position:relative}
+.pt-talk-box header button>i{position:absolute;right:-4px;top:-4px;min-width:20px;padding:0 4px;border-radius:12px;background:#d3222a;color:#fff;box-shadow:0 0 0 2px #fff;font-size:12px;line-height:20px;font-style:normal}
+.pt-talk-box .pt-invite{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:8px;padding:0 4px}
+.pt-invite p{margin:0;flex:1;font-size:16px;line-height:24px;white-space:nowrap}
+.pt-invite p b{font-size:24px;line-height:32px;letter-spacing:2px}
+.pt-on .pt-talk-box .pt-invite .on{--c1:#7dffb4;--c2:#2fc46f;--c3:#0d7a43}
+.pt-invite small{width:100%;line-height:20px}
+.pt-on .pt-online li:has(button){padding:0 0 0 8px}
+.pt-on .pt-online li button{flex:none}
 .pt-talk-box .pt-online{display:grid;align-content:start;gap:4px}
 .pt-talk-box .pt-online[hidden]{display:none}
 .pt-online li{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:8px;background:#fff}
 .pt-online li:before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 2px #bbf0cd}
 .pt-online li b{flex:1;min-width:0}
 .pt-online li small{flex:none;padding:0 8px;border-radius:8px;background:#ffe2a0;line-height:20px}
-.pt-online li:not(:has(small)){background:none;text-align:center}
-.pt-online li:not(:has(small)):before{display:none}
+.pt-online li:not(:has(small,button)){background:none;text-align:center}
+.pt-online li:not(:has(small,button)):before{display:none}
 .pt-talk-box form{display:flex;flex:none;gap:8px;margin-top:auto}
 .pt-talk-box [hidden]{display:none}
 .pt-knobs{overflow:auto;padding:0 8px}
