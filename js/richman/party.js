@@ -64,7 +64,7 @@
   const wrapSkill = rounds => ({ rounds, ult: '包別人家，' + rounds + ' 輪內租金歸你。包自家免費加蓋，快打直接升豪宅。屋主擲骰 ' + WRAP + ' 次各少 1 步' });
   const ROLES = {
     wen:  { power: { n: '全場跟我嗨', q: '後面的朋友，往前站！', src: 'cine/party-mic.webp' }, ult: '選一格開趴，對手往台前靠近最多 3 格。你到場後再擲骰', ally: '擲完骰子，可以選要不要多走 1 步', tag: '可多走 1 步' },
-    niu:  { ult: '擲三顆骰子，沿路撞到的人掉錢給你，另拿 $200 出場費', ally: '經過別人一拳打掉他 $' + BUMP + '，壞路人直接打飛', tag: '打人打壞人' },
+    niu:  { ult: '自己先乾一口，領 $200 出場費，再擲三顆骰子沿路抓人灌酒，每人收 $' + RAM + ' 酒錢', ally: '經過別人一拳打掉他 $' + BUMP + '，壞路人直接打飛', tag: '打人打壞人' },
     geng: { ult: '幫全場算命，當場應驗，自己必定抽到好籤', ally: '機會命運抽兩張選一張，再送你 $' + EXTRA, tag: '命運二選一' },
     xin:  { ...wrapSkill(WRAP), ally: '房子拆不掉，颱風吹不倒', tag: '保護房子' },
     xian: { ult: '擲三顆沿路灑豆花，踩到賠你 $' + SPILL + '，連車帶人滑到轉角', ally: '每回合在身後放一碗豆花，踩到的人賠你 $' + BOWL, tag: '放豆花' },
@@ -231,7 +231,7 @@
   const has = (p, c) => p.allies.includes(c);
   const COMBOS = {
     wen:  { n: '再走兩步', steps: 2, travel: 100, tag: '多走 0～2 步', ally: '擲完能多走 1 或 2 步，也能照走', ult: '選一格開趴，對手往台前靠近最多 3 格。你到場領 $100 再擲骰' },
-    niu:  { n: '雙牛衝鋒', bump: 250, ram: 700, tag: '撞人收 $250', ally: '經過對手收 $250，壞路人照樣打飛', ult: '領 $200 出場費，擲三顆骰子，每撞到一人收 $700' },
+    niu:  { n: '雙牛衝鋒', bump: 250, ram: 700, tag: '撞人收 $250', ally: '經過對手收 $250，壞路人照樣打飛', ult: '自己先乾一口，領 $200 出場費，再擲三顆骰子沿路抓人灌酒，每人收 $700 酒錢' },
     geng: { n: '好運成雙', extra: 550, odds: 2, tag: '選牌送 $550', ally: '機會命運二選一，再領 $550', ult: '幫全場算命，自己一半機會大吉，另一半小吉' },
     xin:  { n: '金牌工班', refund: 100, tag: '加蓋退 $100', ally: '房子拆不掉，付錢加蓋再退 $100', ...wrapSkill(WRAP + 1) },
     xian: { n: '端不住的他', bowls: 3, stack: 2, tag: '最多掉 3 碗', ally: '每回合沿路掉最多 3 碗豆花，踩到賠你 $' + BOWL, ult: '擲三顆骰子，每格放兩碗。踩到賠 $' + SPILL + ' 滑到轉角，還剩一碗' },
@@ -2226,7 +2226,7 @@
       ...T.map(x => x.art || x.kind), ...COINS.flatMap(c => ['coin-' + c, 'coin-' + c + '-b']), 'yama', ...Array.from({ length: PODS }, (_, k) => 'pod' + k), ...COLLEAGUES.map(c => 'doll-' + c), ...gods, ...folk, ...Object.keys(RIDES).map(k => 'fx-' + k), ...Object.keys(CARDS).map(c => 'card-' + c),
       'honors', 'court-acts', 'gag-backoff', 'home2b', 'home3b', 'fx-lamp', 'fx-lamp-flag', 'fx-toll', ...chars.map(c => 'act-' + c), 'pit', 'bowl', 'versus', ...['vs', 'up', 'rock', 'paper', 'scissors'].map(n => 'ui-' + n), ...gods.map(n => n + '2'), ...folk.map(n => n + '2'), ...fx.map(n => 'fx-' + n), ...Array.from({ length: PODS }, (_, k) => 'pod' + k + 'x'),
       ...['chance', 'fate'].flatMap(k => EVENTS[k].map((_, i) => 'ev-' + k + i)), ...Object.keys(NEWS).map(k => 'ev-' + k), ...hired.flatMap(n => [n, n + '2']), ...chars.flatMap(c => ['doll-' + c + '-x', 'ride-' + c + '-x', 'doll-' + c + '-h', 'ride-' + c + '-h', 'judge-' + c]), ...shop, ...Object.keys(SPOTS).map(k => 'room-' + k), 'room-ring', 'room-fish', ...Object.keys(SHRINES).map(k => 'room-' + k), 'room-grace', 'grace-mazu', 'fx-plaque', 'fx-stele', 'fx-boulder', 'gag-yama', 'fx-dud', 'fx-release', 'fx-cutbill', 'fate-wheel', 'fx-knot', 'putian2', 'putian3', 'gag-farmer', 'gag-love', 'gag-morph', 'gag-tyre', 'gag-jab', 'pink-sf', 'pink-sb', ...chars.flatMap(c => ['gag-prank-' + c, 'gag-sad-' + c]), ...['ring', 'net', 'torn', ...Object.keys(RING), ...FISH.map((_, k) => 'fish' + k)].map(n => 'fair-' + n), 'stage', 'ui-confetti', 'poor-dance', 'poor-pose', 'poor-walk', 'poor-hero', 'poor-stage', 'pink-f', 'pink-b', 'punk-ride', 'fx-flag',
-      ...['niu', 'dogpull', ...ROGUES, 'cop', ...chars.flatMap(c => ['hit-' + c, 'bite-' + c, 'rite-' + c])].map(n => 'gag-' + n), ...(chars.includes('xin') ? ['home1bw', 'home2bw', 'home3bw', 'fx-film'] : []), ...(chars.includes('wen') ? ['fly-wen', 'fly-wen-x', 'fly-wen-h'] : [])]);
+      ...['niu', 'dogpull', ...ROGUES, 'cop', ...chars.flatMap(c => ['hit-' + c, 'bite-' + c, 'rite-' + c])].map(n => 'gag-' + n), ...(chars.includes('niu') ? ['fx-bottle', 'gag-booze-niu', ...chars.filter(c => c !== 'niu').map(c => 'gag-pour-' + c)] : []), ...(chars.includes('xin') ? ['home1bw', 'home2bw', 'home3bw', 'fx-film'] : []), ...(chars.includes('wen') ? ['fly-wen', 'fly-wen-x', 'fly-wen-h'] : [])]);
     const list = [...all].map(pic), cut = list.indexOf('|');
     return { first: list.slice(0, cut), rest: list.slice(cut + 1) };
   }

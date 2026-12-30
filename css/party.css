@@ -815,6 +815,7 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-reel.wide{width:200%;margin-left:-50%}
 .pt-actor.flip>*{scale:-1 1}
 .pt-reel>i{position:absolute;left:12%;top:20%;width:76%;height:76%}
+.pt-reel>.pt-bottle{position:absolute;width:32%;height:32%;object-fit:contain}
 .pt-reel.wide>i{left:14%;top:16%;width:38%}
 .pt-reel>i>.pt-doll.pt-doll{position:absolute;inset:0;display:block;width:100%;height:100%}
 .pt-reel>.pt-reel{position:absolute;left:46%;top:0;width:50%}

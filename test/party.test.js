@@ -1922,9 +1922,9 @@ test('九角一般與組合大招皆保留讀招時間，招式、文字跟著�
   const slice=(a,b)=>ui.slice(ui.indexOf(a),ui.indexOf(b,ui.indexOf(a)));
   const code=slice('const showcase =','let beat =')+slice('async function duo(','const spotOf =')+
     slice('const skillOf =','const powerIcon =')+'({'+slice('async ult(e)','async duel(e)')+'}).ult';
-  const noop=()=>'',calls=[],view=X.create(ALL.slice(0,2),5);
+  const noop=()=>'',calls=[],toasts=[],view=X.create(ALL.slice(0,2),5);
   const ult=require('node:vm').runInNewContext(code,{X,Q:window.Q,view,POSE:{},set:noop,hud:noop,body:noop,
-    doll:noop,powerIcon:noop,spotlight:noop,sfx:noop,say:noop,cut:(o,ms)=>calls.push({o,ms})});
+    doll:noop,powerIcon:noop,spotlight:noop,sfx:noop,say:noop,rited:()=>true,reel:noop,toast:i=>toasts.push(view.players[i].c),cut:(o,ms)=>calls.push({o,ms})});
   for(const c of ALL)for(const ally of [false,true]){
     const p=view.players[0];p.c=c;p.allies=ally?[c]:[];
     await ult({i:0});assert.equal(calls.length,1);
@@ -1933,6 +1933,7 @@ test('九角一般與組合大招皆保留讀招時間，招式、文字跟著�
     assert.equal(o.title,ally?X.COMBOS[c].n:(X.ROLES[c].power||window.Q.KPOWERS[c]).n);
     assert.ok(ms>=4400&&ms<=5600,c+' '+ms);
   }
+  assert.deepEqual(toasts,['niu','niu'],'只有牛牛開大先乾一口，合體時也要');
 });
 
 test('選格圖示、座號與提示一致，屋主和代收人分開，零號與空地不混淆',()=>{
@@ -2097,6 +2098,15 @@ test('地圖：每棟建築一格一塊地，不壓到道路、別棟建築和�
   M.tiles.forEach((x,t)=>{if(!x.art)return;const d=M.at.map(p=>Math.hypot(p[0]-M.plot[t][0],p[1]-M.plot[t][1]));assert.equal(d.indexOf(Math.min(...d)),t,x.name+' 要離自己那格最近');});
   assert.equal(new Set(M.at.map(String)).size,M.tiles.length,'兩格不能疊在一起');
 });
+test('大富翁：牛牛大招先自己喝再抓人灌酒，收費不變；搭檔牛牛照樣揮拳',()=>{
+  const fs=require('node:fs'),root=require('node:path').join(__dirname,'..')+'/',ui=fs.readFileSync(root+'js/richman/party-ui.js','utf8').replace(/\r/g,''),fn=n=>ui.slice(ui.indexOf('async function '+n+'('),ui.indexOf('\n  }',ui.indexOf('async function '+n+'(')));
+  assert.match(fn('crash'),/if \(ult\) return scene\(e\.i, t, ts => pour\(e, ts\)\)/);assert.match(fn('crash'),/slug\(/,'搭檔牛牛照樣揮拳');
+  const s=base(['niu','jing','qi','geng']);s.players[0].rage=X.RAGE;s.players[0].pos=9;s.players[1].pos=M.next(M.next(9,0),0);let v=X.act(s,'ult');const had=v.players[1].cash,mad=v.players[1].rage;
+  v=ask(v,M.next(v.players[1].pos,0));const e=v.events.find(x=>x.why==='ram');assert.deepEqual([e.i,e.to,e.amt],[1,0,600]);assert.equal(v.players[1].cash,had-600);assert.equal(v.players[1].rage,mad+1);assert.match(X.ROLES.niu.ult,/先乾一口.*灌酒.*\$600/);
+  const all=X.art(ALL).rest;for(const n of ['fx-bottle','gag-booze-niu',...ALL.filter(c=>c!=='niu').map(c=>'gag-pour-'+c)]){assert(all.includes(n),n);assert(fs.existsSync(root+'art/rich/'+n+'.webp'),'缺圖 '+n);}
+  assert(!X.art(['ami','geng','wen','xin']).rest.some(n=>/pour|booze|bottle/.test(n)),'場上沒有牛牛就不用下載');
+});
+
 // 載具店、坐騎店、功德箱、紅線（1230d）。echo：照著 events 重播，結果要跟真的一樣
 const echo=(was,n)=>{const v=structuredClone(was);v.events=[];n.events.forEach(e=>X.replay(v,e));const f=z=>[z.alms,z.drops,z.players.map(p=>[p.cash,p.pos,p.ride,p.lame,p.merit,p.gave,p.stay,p.god?.k??null])];assert.deepEqual(f(v),f(n));return n;};
 const rolled=n=>n.events.find(e=>e.k==='dice').d.length;

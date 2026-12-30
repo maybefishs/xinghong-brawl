@@ -303,7 +303,7 @@
     const tickCd = () => { if (!cd?.isConnected) return stopCourtClock(); const left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); cd.textContent = left + ' 秒'; cd.classList.toggle('hot', left <= 2); };
     tickCd(); courtCd = setInterval(tickCd, 120);
   }
-  const clips = chars => [...new Set(['roll', 'clink', 'hop', 'coin', 'pay', 'cash', 'up', 'lose', 'whoosh', 'poof', 'win', 'boom', 'door', 'card', 'pick', 'build', 'bless', 'evil', 'curse', 'gong', 'wreck', 'fall', 'hit', 'slip', 'ambulance', 'police', 'cell', 'monitor', 'dog', 'scooter', 'car', 'boar', 'bounce', 'ufo',
+  const clips = chars => [...new Set(['roll', 'clink', 'gulp', 'hop', 'coin', 'pay', 'cash', 'up', 'lose', 'whoosh', 'poof', 'win', 'boom', 'door', 'card', 'pick', 'build', 'bless', 'evil', 'curse', 'gong', 'wreck', 'fall', 'hit', 'slip', 'ambulance', 'police', 'cell', 'monitor', 'dog', 'scooter', 'car', 'boar', 'bounce', 'ufo',
     ...chars.flatMap(c => [0, 1, 2, 3].map(n => 'talk-' + c + '-' + n)), ...X.COLLEAGUES.map(c => 'talk-' + c + '-2'), 'say-turn', 'say-go', ...Object.keys(X.SPOTS).filter(k => k !== 'court').map(k => 'spot-' + k), ...Object.keys(X.GODS).flatMap(k => X.GODS[k].one ? ['god-' + k] : ['god-' + k, 'god-' + k + '-s']), ...['cop', 'crew', 'beggar', 'stylist', 'seer', 'thief', 'punk', 'punk-go', 'punk-no'].map(k => 'npc-' + k), ...['thief', 'robber', 'spy', 'thug', 'nurse'].map(k => 'hire-' + k), 'npc-farmer', 'npc-ball', 'elope',
     ...chars.flatMap(c => ['ult-' + c, ...X.LOOKS[c].map((x, n) => 'look-' + c + '-' + (x[2] || n))]), ...['half', 'last', 'duel', 'more', 'grab', 'gift', 'yes', 'laugh', 'no', 'zone', 'nope', 'pact', 'betray', 'avenge', 'rewind', 'nuke', 'dream', 'prank', 'name', 'hair', 'poop', 'ink'].map(n => 'say-' + n), ...['s', 'baby', 'court', 'king', 'truck', 'morph', 'enter', 'lock'].map(n => 'god-poor-' + n), ...Object.keys(X.NEWS).map(k => 'news-' + k), 'god-mazu-back', 'god-mazu-no',
     'nuke', 'missile', 'mine', 'fuse', 'cuffs', 'tiger', 'ghost', 'temple', 'crackers', 'camera', 'laugh', 'cheer', 'train', 'water', 'rooster', 'robot', 'dozer', 'gas', 'snore', 'bwei', 'gavel', 'shuffle', 'warp', 'rewind', 'scissors', 'down', 'heart', 'lock', 'shield', 'turtle', 'storm', 'taxi', 'injection', 'ice', 'firework', 'broke', 'shop', 'stamp', 'gasp', 'morph', 'ink', 'film'])];
@@ -799,6 +799,11 @@
   const star = (i, kind) => { const p = view.players[i]; return style(p) || p.ink ? k => '<span class="pt-reel' + (kind === 'bite' ? ' wide' : '') + '"><i style="rotate:' + LEAN[kind][k] + 'deg">' + (kind === 'bite' && k === 4 ? rider(p) : body(i, '', POSE.cry)) + '</i>' + (kind === 'bite' ? reel('dogpull', k % 4) : '') + '</span>' : k => reel(kind + '-' + p.c, k); };
   // 使壞（prank）：溜過去、放氣、偷笑｜加料、加更多、送便當｜被野豬拖著跑兩格、野豬吃肉。傷心（sad）：跪地、捶地、舉手投降、上銬走兩格。每人各一張，變裝的人拿現在的樣子演
   const stunt = (i, kind) => { const p = view.players[i]; return rited(p) ? k => reel(kind + '-' + p.c, k) : k => '<span class="pt-reel"><i>' + (kind === 'prank' && k > 5 ? rider({ ...p, ride: 'boar' }) : body(i, '', kind === 'sad' ? POSE.cry : POSE.joy)) + '</i></span>'; };
+  // 牛牛的大招灌酒。booze 她自己：舉瓶、灌、灌滿、哈～、衝過去抓人、大笑。pour 兩個人畫在一起：揪住、灌、灌到臉鼓起來，再來是對方自己：往左晃、往右晃、醉倒
+  // 兩個人只要有一個換了樣子，就拿現在的樣子加一支酒瓶來演
+  const tipsy = (p, face, at, lean, tip) => '<i style="left:' + at + '%;rotate:' + lean + 'deg">' + body(p.i, '', face) + '</i>' + (tip ? sprite('fx-bottle', 'pt-bottle').replace('<img', '<img style="left:' + tip[0] + '%;top:' + tip[1] + '%;rotate:' + tip[2] + 'deg"') : '');
+  const swig = i => { const p = view.players[i]; return rited(p) ? k => reel('booze-niu', k) : k => '<span class="pt-reel">' + tipsy(p, k === 4 ? POSE.mad : POSE.joy, 12, [0, -16, -20, 8, 12, -8][k], [[55, 26, 12], [42, 24, -128], [42, 21, -144], [56, 42, 12], [55, 20, 24], [52, 24, 176]][k]) + '</span>'; };
+  const soak = (i, by) => { const p = view.players[i], q = view.players[by]; return rited(p) && rited(q) && p.c !== 'niu' ? k => reel('pour-' + p.c, k) : k => '<span class="pt-reel">' + (k < 3 ? tipsy(q, POSE.joy, k ? 0 : -16, 8) + tipsy(p, POSE.cry, 40, [12, 16, 20][k], [[22, 20, 24], [52, 38, 112], [59, 28, 136]][k]) : tipsy(p, POSE.cry, 12, [-16, 16, 88][k - 3])) + '</span>'; };
   const pose = (el, k) => { const now = el.firstElementChild, t = document.createElement('template'); t.innerHTML = el.shot(k); const next = t.content.firstElementChild; if (now?.matches('.pt-reel:empty') && next.matches('.pt-reel:empty')) now.style.background = next.style.background; else el.replaceChildren(next); };   // 同一張圖只換位置，才不會閃
   const loop = (el, ks, ms) => { let n = 0; pose(el, ks[0]); const id = setInterval(() => el.isConnected ? pose(el, ks[++n % ks.length]) : clearInterval(id), hurry ? ms / 4 : ms); return () => clearInterval(id); };
   const floor = t => { const [x, y] = flat(M.at[t]); return [x, y + 24]; };   // 這一格的地面，演員的腳踩在這裡
@@ -850,13 +855,33 @@
   let lead = null;   // 正在演的那個人，跟對手一起放大一點
   // 一段戲：鏡頭先過去，演完再回來。走到一半碰上的，走路的鏡頭先放手
   async function scene(i, t, play) { await gaze(t); say(said[0], said[1]); cam.held = true; lead = i; tokens(); await play(trail(t)); cam.held = false; lead = null; tokens(); look(t); }
-  async function crash(e) {
-    const t = spotOf(e.i), ult = e.why === 'ram', p = view.players[e.to]; mood[e.to] = POSE.joy; mood[e.i] = POSE.cry; tokens(); say(ult ? name(e.to) + '一拳揍飛' + name(e.i) : '牛牛一拳揍飛' + name(e.i), e.i);
-    await scene(e.i, t, async ts => {
-      if (ult) man(e.to)?.classList.add('away');   // 大招是本人揍的，動手的時候站到前面來
-      await slug(floor(t), toward(t, ts[1]), ult && (style(p) || p.ink) ? k => '<span class="pt-reel"><i>' + body(e.to, '', k > 4 ? POSE.joy : POSE.mad) + '</i></span>' : k => reel('niu', k), () => floored(e.i, ts));
-      man(e.to)?.classList.remove('away');
+  // 大招開場：牛牛先自己乾一口
+  async function toast(i) {
+    const t = spotOf(i); say(name(i) + '先乾為敬！', i);
+    await scene(i, t, async () => {
+      const at = floor(t), el = cast(swig(i), 0, at); man(i)?.classList.add('away'); sfx('up'); await move(el, [[at, .9], [up1(at, 16), 1.04], [at]], 480);
+      const stop = loop(el, [1, 2], 240); sfx('gulp'); await shiver(el, at, 1200); stop();
+      pose(el, 3); sfx('laugh'); await move(el, [[at], [at, 1.08], [at]], 320); await wait(640); el.remove(); man(i)?.classList.remove('away');
     });
+  }
+  // 沿路抓人灌：衝過去揪住領子，瓶口塞進嘴裡灌到臉鼓起來。對方晃兩下醉倒，她在旁邊笑
+  async function pour(e, ts) {
+    const at = floor(ts[0]), d = toward(ts[0], ts[1]), x = n => [at[0] - d * n, at[1]], flip = el => { el.classList.toggle('flip', d < 0); return el; };
+    man(e.to)?.classList.add('away');
+    const she = flip(cast(swig(e.to), 4, x(320))); sfx('whoosh'); await move(she, [[x(320), 1, 0, 0], [up1(x(256), 24)], [x(192)], [up1(x(136), 24)], [x(80)]], 480, 'linear');
+    she.style.visibility = 'hidden'; man(e.i)?.classList.add('away');
+    const both = flip(cast(soak(e.i, e.to), 0, x(40), 184)); sfx('hit'); await move(both, [[x(40), 1.08], [x(40)]], 160); await wait(480);
+    const stop = loop(both, [1, 2], 240); sfx('gulp'); await shiver(both, x(40), 1200); stop(); both.remove();
+    pose(she, 5); she.style.visibility = ''; move(she, [[x(80)], [x(104)]], 240); sfx('laugh');
+    const he = flip(cast(soak(e.i, e.to), 3, at)), sway = loop(he, [3, 4], 320); await move(he, [[at], [x(-16)], [x(8)], [x(-16)], [at]], 1120); sway();
+    pose(he, 5); sfx('hit'); shake(); await move(he, [[at], [up1(at, 16)], [at]], 200); await wait(960);
+    await Promise.all([move(she, [[x(104)], [x(104), .9, 0, 0]], 160), move(he, [[at], [at, .9, 0, 0]], 160)]); she.remove(); he.remove();
+    for (const i of [e.i, e.to]) man(i)?.classList.remove('away');
+  }
+  async function crash(e) {
+    const t = spotOf(e.i), ult = e.why === 'ram'; mood[e.to] = POSE.joy; mood[e.i] = POSE.cry; tokens(); say(ult ? name(e.to) + '抓住' + name(e.i) + '灌酒！' : '牛牛一拳揍飛' + name(e.i), e.i);
+    if (ult) return scene(e.i, t, ts => pour(e, ts));
+    await scene(e.i, t, ts => slug(floor(t), toward(t, ts[1]), k => reel('niu', k), () => floored(e.i, ts)));
   }
   // 狗咬人：退兩步助跑，一口咬住腿，一路拖過三格，丟下他叼著褲管跑掉。騎車的先被扯下車。人就躺在被拖到的地方等救護車
   async function mauled(e, ts) {
@@ -1255,7 +1280,7 @@
       sfx(big && e.amt >= 1000 ? 'broke' : 'pay');
       if (e.deposit && e.why !== 'wish') { board(); return tell(name(e.i) + '的 ' + money(e.deposit) + ' 進獎金池，累積 ' + money(view.pot), e.i); }
       const text = { shareRent: () => '紅線分租，' + name(e.to) + '分到 ' + money(e.amt), shareToll: () => '紅線分攤，' + name(e.i) + '幫' + name(e.to) + '出一半 ' + money(e.amt), tax: () => name(e.i) + '被查稅，課走 ' + money(e.amt), purse: () => name(e.to) + '套走' + name(e.i) + '的錢包 ' + money(e.amt), incense: () => name(e.i) + '包紅包給' + name(e.to), water: () => name(e.i) + '繳水費 ' + money(e.amt) + ' 給' + name(e.to), tiger: () => '虎爺咬走' + name(e.i) + ' ' + money(e.amt) + '，叼給' + name(e.to), alms: () => '濟公從' + name(e.i) + '口袋摸走 ' + money(e.amt) + '，塞給' + name(e.to),
-        bump: () => name(e.i) + '被牛牛揍飛，賠' + name(e.to) + ' ' + money(e.amt), ram: () => name(e.i) + '被' + name(e.to) + '揍飛，賠 ' + money(e.amt),
+        bump: () => name(e.i) + '被牛牛揍飛，賠' + name(e.to) + ' ' + money(e.amt), ram: () => name(e.i) + '被' + name(e.to) + '灌醉，付酒錢 ' + money(e.amt),
         alias: () => name(e.i) + '付 ' + money(e.amt) + ' 改名費', rob: () => '強盜搶走' + name(e.i) + ' ' + money(e.amt) + '，全給' + name(e.to),
         photo: () => name(e.to) + '拍到' + name(e.i) + '的' + X.LOOKS[s.players[e.i].c][view.players[e.i].dress?.k ?? 0][0] + '造型，收封口費 ' + money(e.amt) }[e.why];
       if (text) return tell(text(), e.i);
@@ -1858,9 +1883,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         const art = '<span class="pt-hosting">' + spotlight(c === 'wen' ? 0 : 1) + '</span>';
         return showcase({ art, title: combo?.n || k.n, text: X.role(p).ult, quote: k.q, clip: c === 'qi' ? 'ult-qi' : null, tone: 'ult pt-concert' });
       }
-      if (combo) return duo(e.i, true);
-      sfx('win'); say('');
-      await showcase({ art: powerIcon(c, 'pt-power') + body(e.i, 'pt-face', POSE.mad), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' });
+      if (combo) await duo(e.i, true);
+      else { sfx('win'); say(''); await showcase({ art: powerIcon(c, 'pt-power') + (c === 'niu' && rited(p) ? '<span class="pt-doll pt-face" style="background:none">' + reel('booze-niu', 0) + '</span>' : body(e.i, 'pt-face', POSE.mad)), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' }); }
+      if (c === 'niu') await toast(e.i);
     },
     async duel(e) { sfx('gong'); speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
     async trial(e) {
