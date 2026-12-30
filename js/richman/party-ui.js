@@ -37,7 +37,7 @@
   };
   // 本機直接開這一頁：自己跟三台電腦玩，測試用。?c=niu,kai,ami,wen 指定角色、?seed=1 固定亂數，重新整理接著玩
   function solo() {
-    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1230b', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    const q = new URLSearchParams(location.search), KEY = 'qsj.richman.solo.1230c', old = q.has('seed') ? null : JSON.parse(sessionStorage.getItem(KEY) || 'null');
     const game = old || { chars: (q.get('c') || 'ami,geng,wen,niu').split(','), seed: +(q.get('seed') || Math.random() * 4294967296) >>> 0, log: [] };
     return { game, me: 0, seats: game.seats || game.chars.map(() => ({})), host: true, drives: i => i !== 0, put(id) { game.log.push(id); sessionStorage.setItem(KEY, JSON.stringify(game)); }, done() { sessionStorage.removeItem(KEY); location.reload(); } };
   }
@@ -953,7 +953,6 @@
   const verse = k => '<p class="pt-verse ' + k + '">' + X.SHRINES[k].verse.map(x => '<span>' + x + '</span>').join('') + '</p>';
   const dial = () => '<div class="pt-dial"><div class="pt-disc">' + sprite('fate-wheel') + X.FATES.map((f, k) => '<b style="--turn:' + k * 120 + 'deg">' + f.n + '</b>').join('') + '</div>' + keeper('yama', 0, 'pt-yama') + '</div>';
   const bosses = () => '<div class="pt-flips">' + X.COINS.map(c => '<i>' + sprite('coin-' + c) + sprite('coin-' + c + '-b') + '</i>').join('') + '</div>';
-  const shrineHint = t => T[t].site === 'spring' ? '獎金池 ' + money(view.pot) : X.SHRINES[T[t].site]?.tag;
   const rite = (k, art, title, text, foot = '') => '<section class="pt-rite ' + k + '" style="background-image:url(art/rich/room-' + k + '.webp)"><div class="pt-tableau">' + art + '</div><div class="pt-choices"><h2>' + title + '</h2><p>' + text + '</p>' + foot + '</div></section>';
   const perform = el => { el.querySelectorAll('.pt-pilgrim').forEach(m => direct(m)); tend(el); };
   let wheelAngle = 0;
@@ -972,6 +971,7 @@
     el.innerHTML = a.k === 'wheel' ? rite('wheel', dial() + pilgrim(a.i, 'scare'), '閻羅王生死簿', '「' + x.q + '」', '<ul class="pt-fates">' + X.FATES.map(f => '<li><b>' + f.n + '</b>' + f.d + '</li>').join('') + '</ul>' + (mine ? button('do:spin', '停！', 'gold') : wait('喊停')))
       : a.k === 'pond' ? rite('pond', verse('pond') + pilgrim(a.i, 'vow'), mine ? '要跟誰綁在一起？' : '雙心池塘', '三回合內，兩人收到的過路費對半分。一個被炸傷，兩個一起送醫院。', mine ? '<div class="pt-oath">' + view.players.filter(q => q.i !== a.i).map(q => face(q.i, 'do:bind:' + q.i, X.mine(view, q.i).length + ' 棟')).join('') + '</div>' : wait('挑人'))
       : a.k === 'merit' ? rite('merit', verse('merit') + pilgrim(a.i, 'pray'), mine ? '要添香油錢嗎？' : '積陰德功德箱', '<b>' + (mine ? '你' : name(a.i)) + holy(view.players[a.i]) + '</b><br>' + X.SAVES, mine ? '<div class="pt-offer">' + X.options(s).slice(1).map(id => +id.slice(5)).map(n => button('do:alms:' + n, money(n) + '<small>功德 +' + n / 100 + '</small>', 'gold')).join('') + '</div>' + button('do:alms:0', a.left ? '不捐，再走 ' + a.left + ' 步' : '這次不捐', 'pt-pass-by') : wait('添香油錢'))
+      : a.again ? rite('spring', bosses() + verse('spring') + pilgrim(a.i, 'pray'), mine ? '再賭一次？' : '獎金池 ' + money(view.pot), '獎金池現在有 ' + money(view.pot) + '。再擲一次，沒中就再投 ' + money(X.WISH) + '。只能加碼這一次。', mine ? button('do:wish', '再擲一次', 'gold') + button('do:enough', '不擲了', 'pt-pass-by') : wait('想要不要再擲'))
       : rite('spring', bosses() + verse('spring') + pilgrim(a.i, 'pray'), '獎金池 ' + money(view.pot), '四枚硬幣全是頭像，或全是名字，整池拿走。沒中投 ' + money(X.WISH) + ' 進池。', mine ? button('do:wish', '擲硬幣', 'gold') : wait('擲硬幣'));
     perform(el); return true;
   }
@@ -1862,16 +1862,14 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     const danger = due && due.fee >= Math.min(1000, view.players[ME].cash / 2);
     const cls = ['pt-stand', 'pt-' + x.kind, own ? 'owned lv' + l.lv : '', l.wrap ? 'wrapped' : '', hot ? 'hot2' : '', on ? 'aim' : '', shut && l.wet === l.shut ? 'wet' : ''].filter(Boolean).join(' ');
     return '<div aria-hidden="true">' +
-      '<span class="' + cls + '" data-key="town:' + t + '" style="' + pin(at, built ? 72 : 16) + depth(at) + paintOf(l) + '">' + img(own ? house(l) : x.kind === 'lot' ? 'rich/plot.webp' : art(t), 'pt-build b-' + (own ? 'home' : x.kind === 'lot' ? 'plot' : x.art || x.kind)) + (x.kind === 'lot' && !own ? img(art(t), 'pt-mark') : '') + (own ? owner(l) : '') + (l.mart ? sprite('fx-mart', 'pt-sign') : '') + (shut && l.wet !== l.shut ? sprite('fx-tape', 'pt-tape') : '') + '</span>' +
+      '<span class="' + cls + '" data-key="town:' + t + '" style="' + pin(at, built ? 72 : 16) + depth(at) + paintOf(l) + '">' + img(own ? house(l) : x.kind === 'lot' ? 'rich/plot.webp' : art(t), 'pt-build b-' + (own ? 'home' : x.kind === 'lot' ? 'plot' : x.art || x.kind)) + (x.kind === 'lot' && !own ? img(art(t), 'pt-mark') : '') + (own ? owner(l) : '') + (l.mart ? sprite('fx-mart', 'pt-sign') : '') + (shut && l.wet !== l.shut ? sprite('fx-tape', 'pt-tape') : '') + (x.id === 'spring' ? '<b class="pt-pot">獎金池 ' + money(view.pot) + '</b>' : '') + '</span>' +
       (own ? '<span class="pt-chip ' + cls + (danger ? ' danger' : '') + '" style="' + pin(at, 84) + paintOf(l) + '"><b>' + (l.owner + 1) + '</b>' + (predicted || (danger ? money(due.fee) : foot)) + '</span>' : '') +   // 有主人的只掛過路費，地名點一下或長按再看
-      (x.bank ? '<span class="pt-stand pt-shrine-lot" data-key="town:' + t + '" style="' + pin(M.bank[t], 64) + depth(M.bank[t]) + '">' + sprite(X.SHRINES[x.site].art, 'pt-build') + '<b>' + shrineHint(t) + '</b></span>' : '') +
       (view.gifts.includes(t) ? '<span class="pt-prop" style="' + spot(t) + '">' + GIFT + '</span>' : '') +
       (d ? '<span class="pt-prop" style="' + pin(M.at[t], 20) + depth(M.at[t], 2) + '">' + dropArt(d) + (d.count > 1 ? '<b class="pt-stack">×' + d.count + '</b>' : '') + '</span>' : '') + '</div>';
   }
   // 選格與落點提示共用同一份路面資訊。房子的標記跟著建地，物件跟著道路。
   function landmarks(t) {
     const d = view.drops[t], here = x => x.t === t, marks = [];
-    if (T[t].site) marks.push([shrineHint(t), sprite(X.SHRINES[T[t].site].art), 'shrine']);
     if (view.gifts.includes(t)) marks.push(['大紅包 ' + money(X.GIFT), GIFT, 'gift']);
     if (d) marks.push([dropNames[d.k] + (d.count > 1 ? '×' + d.count : ''), dropArt(d), 'trap']);
     if (view.hunt?.t === t) marks.push(['窮神', idol({ k: 'poor', f: view.hunt.f }), 'bad']);
@@ -2085,7 +2083,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   }
   function ground(t, i) {
     const k = T[t].kind, l = view.lots[t], due = X.toll(view, view.players[i], t);
-    if (k === 'night') return X.SHRINES.wheel.d;
+    if (k === 'sight') return X.SHRINES[T[t].id].d;
     if (k === 'spot') return X.SPOTS[T[t].id].d;
     if (l.shut >= view.round) return name(l.owner) + '的' + X.HOUSE[l.lv] + '，' + closed(l) + '免租';
     if (k !== 'lot') return { start: '回公司', chance: '翻機會', fate: '翻命運', card: '抽一張卡' }[k];
@@ -2211,7 +2209,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   }
   function snap(e) {   // 手指點不準沒關係：找最近的那一格
     const far = at => { const [x, y] = seat(at); return Math.hypot(x - e.clientX, y - e.clientY); };
-    const [d, t] = aim.tiles.map(t => [Math.min(far(M.at[t]), far(M.plot[t]), far(M.bank[t])), t]).sort((a, b) => a[0] - b[0])[0];
+    const [d, t] = aim.tiles.map(t => [Math.min(far(M.at[t]), far(M.plot[t])), t]).sort((a, b) => a[0] - b[0])[0];
     if (d < 96 && t !== aim.at) { SOUND.play('pick'); choose(t); }
   }
   function drop() {   // 選完或反悔：鏡頭回到原本的樣子
@@ -2699,7 +2697,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   // 音量拉桿：放在聊天室的喇叭裡。大家說話只有多人房才有
   const knobs = () => !H.vol ? '' : [['music', '音樂'], ['sfx', '音效'], ...(H.online ? [['voice', '大家說話']] : [])].map(([k, n]) => '<label class="pt-vol"><span>' + n + '</span><input type="range" min="0" max="100" step="5" data-vol="' + k + '" value="' + H.vol(k) + '"></label>').join('');
   // 說明：先看得懂怎麼玩，其他的分頁查
-  const TABS = { play: '玩法', honors: '稱號', gods: '神明', folk: '路人坐騎', card: '卡片道具', shop: '店家' };
+  const TABS = { play: '玩法', honors: '稱號', gods: '神明', folk: '路人坐騎', card: '卡片道具', shop: '店家景點' };
   function help(tab = 'play') {
     const tile = (cls, art, n, d) => '<div class="' + cls + '">' + art + '<b>' + n + '</b><small>' + d + '</small></div>', tiles = list => '<div class="pt-gods">' + list.join('') + '</div>', god = g => { const x = X.god(g); return tile(x.bad ? 'bad' : 'good', idol(g), x.n, x.d); };
     const list = rows => '<ul class="pt-help">' + rows.map(([pic, n, d]) => '<li>' + pic + '<span><b>' + n + '</b>' + d + '</span></li>').join('') + '</ul>', m = X.MODES[s.mode];
@@ -2715,10 +2713,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         [img(house({ lv: 3 })), '隔壁連線', '沿著路走，隔壁那塊也是你的就連線，中間的路會變成你的顏色，兩邊收租都有加成。連線、花季、人潮各加一份底租，合計超過 $2,400 的部分只算四分之一，最後才乘當輪倍率。'],
         [ui('rock'), '不想付錢就猜拳', (H.online ? '雙方同時出拳，旁觀者都能押注。' : '') + '贏了免付，再贏一次整棟搶走，輸了付兩倍。猜贏還可以整對方：改怪名字、剪怪髮型、頭上放大便、在臉上塗鴉。'],
         [sprite('pod0'), '停下來才算', '神明、路人、搭檔球、店家，停在那一格才碰得到。大紅包和陷阱，路過就會碰到。'],
-        [sprite('twin-pond'), X.SHRINES.pond.n, X.SHRINES.pond.d + ' 兩邊實收租金各分一半。換人綁，原本那組就解開。'],
-        [sprite('yama'), X.SHRINES.wheel.n, X.FATES.map(f => f.n + '：' + f.d).join('。<br>') + '。換魂不換房子。'],
-        [sprite('coin-gordon'), X.SHRINES.spring.n, '罰款、敗訴及事件損失會存進獎金池。' + X.SHRINES.spring.d + ' 中獎率 12.5%。'],
-        [sprite('putian'), X.SHRINES.merit.n + '積陰德功德箱', X.SHRINES.merit.d + ' 免罪卡、媽祖這些先擋，都沒有才花功德。'],
+        [sprite('nantian'), '店家和景點', '停在門口那格就進去，每一間做的事都不一樣，看「店家景點」那頁。'],
         [ui('fire'), '放大招', '被整、付過路費、猜拳輸都會加火，燒滿三格就能放。'],
         ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按右上角離開鍵下面的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。']] : []),
       ]) + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
@@ -2727,7 +2722,8 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       folk: () => '<h3>搭檔</h3><p>停在彩色球那格就打開，只能帶一位搭檔。抽到跟自己一樣的角色，搭檔能力和大招都會變強。停在別人站的那格，他的搭檔和好神明歸你，你身上的歪神丟給他。</p><h3>同角色組合技</h3>' + list(X.COLLEAGUES.map(c => { const skill = X.COMBOS[c]; return [powerIcon(c), who(c) + '・' + skill.n, skill.ally + '<br>大招｜' + skill.ult]; })) + '<h3>路人</h3>' + tiles(Object.entries(X.FOLKS).map(([k, f]) => tile(NICE.includes(k) ? 'good' : 'bad', folkArt(k), f.n, f.d))) +
         '<h3>坐騎</h3><p>走路擲 1 顆骰子，騎得越快擲越多顆，要用幾顆自己選。住院、坐牢就沒了。</p>' + tiles(Object.entries(X.RIDES).map(([k, r]) => tile('good', sprite('fx-' + k), r.n, r.d))),
       card: () => '<p>一回合出一張，手上最多 ' + X.HAND + ' 張。經過公司或停在抽卡格可以抽卡。每次進店最多買 ' + X.LIMIT + ' 張，兩張交換卡只在黑市賣。現金不到 ' + money(X.CARD) + '，卡片店或道具店每輪可免費挑一件。</p>' + [['cards', '卡片'], ['tools', '道具'], ['shop', '黑市']].map(([id, n]) => '<h3>' + n + '</h3>' + tiles(X.stock(id).map(c => tile('good', sprite('card-' + c, 'card'), X.CARDS[c].n, X.CARDS[c].d + '<br>' + money(X.price(c)))))).join(''),
-      shop: () => '<p>停下才能進店。卡片和道具最多買兩件，其他服務挑一項。</p>' + tiles(T.flatMap((x, t) => x.kind === 'spot' ? [tile('good', img(art(t)), x.name, X.SPOTS[x.id].d)] : [])) +
+      shop: () => '<h3>四個景點</h3>' + list(T.filter(x => x.kind === 'sight').map(x => [img('rich/' + x.art + '.webp'), x.name, { pond: () => X.SHRINES.pond.d + '換人綁，原本那組就解開。', wheel: () => '按停生死簿，三種結果抽一種。<br>' + X.FATES.map(f => f.n + '：' + f.d).join('。<br>') + '。換魂不換房子。', spring: () => '罰款、敗訴和事件扣的錢都會存進獎金池。' + X.SHRINES.spring.d + '每擲一次的中獎率是 12.5%。', merit: () => X.SHRINES.merit.d + '免罪卡、媽祖這些先擋，都沒有才花功德。' }[x.id]()])) +
+        '<h3>店家</h3><p>停下才能進店。卡片和道具最多買兩件，其他服務挑一項。</p>' + tiles(T.flatMap((x, t) => x.kind === 'spot' ? [tile('good', img(art(t)), x.name, X.SPOTS[x.id].d)] : [])) +
         '<h3>住院和坐牢</h3><p>住院停 ' + X.SICK + ' 回合。坐牢停 ' + X.JAIL + ' 回合，關著的時候收不到過路費，可以花 ' + money(X.BAIL) + ' 保釋。</p>',
     }[tab]());
   }
@@ -2765,10 +2761,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   function town(t) {
     const l = view.lots[t], d = view.drops[t], x = T[t], k = x.kind, own = l.owner != null;
     const rows = k === 'start' ? ['經過公司領 ' + money(X.SALARY) + '、抽一張卡，最好的房子免費加蓋。'] : k === 'card' ? ['停下來抽一張整人卡。'] : k === 'chance' ? ['停下來翻一張機會，好事壞事都只算自己的。'] : k === 'fate' ? ['停下來抽一支命運籤，全場一起中。']
-      : k === 'night' ? [] : k === 'spot' ? ['停在這格就進去。' + X.SPOTS[x.id].d + '。'] : [own ? name(l.owner) + '的' + X.HOUSE[l.lv] + '，過路費 ' + money(X.rent(view, t)) + '。' : '空地，停下來可以花 ' + money(X.cost(t, 0)) + ' 買。',
+      : k === 'sight' ? [(x.id === 'merit' ? '' : '停在這格才算。') + X.SHRINES[x.id].d, x.id === 'spring' && '獎金池現在有 ' + money(view.pot) + '。'].filter(Boolean) : k === 'spot' ? ['停在這格就進去。' + X.SPOTS[x.id].d + '。'] : [own ? name(l.owner) + '的' + X.HOUSE[l.lv] + '，過路費 ' + money(X.rent(view, t)) + '。' : '空地，停下來可以花 ' + money(X.cost(t, 0)) + ' 買。',
         own && X.linked(view, t).length ? '正在跟隔壁' + X.linked(view, t).map(y => T[y].name).join('、') + '連線，收租加成。' : '隔壁是' + M.beside(t).map(y => T[y].name).join('、') + '。兩塊都是同一個人的就連線，收租加成。',
         '過路費　' + [1, 2, 3].map(n => X.HOUSE[n] + ' ' + money(X.TOLL[x.tier][n])).join('　')];
-    if (x.site) rows.unshift(shrineHint(t) + '。' + X.SHRINES[x.site].d);
     if (l.mart) rows.push('連鎖店：' + name(l.owner) + '每多開一間，過路費就更貴。');
     if (l.shut >= view.round) rows.push(closed(l) + '，到第 ' + l.shut + ' 輪結束都收不到過路費。');
     if (l.wrap) rows.push('被' + name(l.wrap.by) + '包膜，租金歸' + name(l.wrap.by) + '，剩 ' + l.wrap.left + ' 輪。');

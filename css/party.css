@@ -120,7 +120,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 走路的格子是漆在路面上的框線，跟路是同一片。顏色只代表一件事：這是誰的。店家跟空地一樣是米色 */
 .pt .tile{position:absolute;width:128px;height:128px;min-height:0;padding:0;border-radius:16px;transform:none;background:none;box-shadow:none}
 .pt .tile:before{content:"";position:absolute;inset:16px;border-radius:12px}
-.pt .tile.pt-spot:before{border:8px solid #f3ead0;background:#d8c79c;box-shadow:0 0 0 4px #7d6b4159}
+.pt .tile:is(.pt-spot,.pt-sight):before{border:8px solid #f3ead0;background:#d8c79c;box-shadow:0 0 0 4px #7d6b4159}
 .pt .tile:is(.pt-chance,.pt-fate,.pt-card):before{border:4px solid #fffbeeb3;background:#fffbee33}
 .pt .tile.owned:before{border:8px solid var(--player);background:color-mix(in srgb,var(--player),transparent 56%);box-shadow:0 0 0 4px #fffc}
 .pt .tile.wrapped:before{border-color:var(--film);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--player),transparent 32%) 0 12px,color-mix(in srgb,var(--film),transparent 32%) 12px 24px)}
@@ -134,7 +134,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt .tile:after{content:"";position:absolute;inset:8px;border-radius:16px;background:#fff8c4;opacity:0;pointer-events:none}   /* 踩到的那一格亮一下 */
 @keyframes pt-aim{to{filter:brightness(1.28)}}
 .pt-stand,.pt-chip,.pt-prop{position:absolute;transform:translate(-50%,-100%)}
-.pt-stand.pt-lot,.pt-stand.pt-spot,.pt-stand.pt-start{pointer-events:auto;cursor:pointer}
+.pt-stand:is(.pt-lot,.pt-spot,.pt-sight,.pt-start){pointer-events:auto;cursor:pointer}
 .pt-build{display:block;width:200px;height:auto}
 .pt-build.b-plot{width:184px}
 .pt-owner{position:absolute;aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:var(--player) 0 0/300% 100% no-repeat;box-shadow:0 0 0 4px var(--player)}
@@ -192,7 +192,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 .pt-token.aim:before{background:#fff34d;box-shadow:0 0 0 8px #fff34d}
 .pt-plate.aim{box-shadow:0 0 0 4px #fff34d,0 0 16px 4px #ffd23c}
 .pt-view.full .pt-world>*{translate:-592px -544px}
-.pt-spot .pt-build{width:272px}
+:is(.pt-spot,.pt-sight) .pt-build{width:272px}
 .pt-start .pt-build,.pt-build.b-buddha{width:304px}
 .pt-build.b-lighthouse{width:216px}
 .pt-chance .pt-build,.pt-fate .pt-build,.pt-card .pt-build{width:64px;animation:pt-bob 1.2s ease-in-out infinite alternate}
@@ -1435,11 +1435,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 /* 四個景點（雙心池塘、甘露泉、十八層地獄、普天宮）：左邊場景和人、右邊說明和按鈕，兩邊照 61.8 比 38.2 分。手機橫的也放得下 */
 .pt-guide main[hidden]{display:none}
 .pt-guide.pt-on{background:transparent}
-.pt-stand.pt-night,.pt-stand.pt-shrine-lot{pointer-events:auto;cursor:pointer}
-.pt-stand.pt-night .pt-build{width:272px}
-.pt-stand.pt-shrine-lot .pt-build{width:240px}
-.pt-shrine-lot>b{position:absolute;bottom:0;left:50%;transform:translateX(-50%);padding:4px 16px;border-radius:16px;background:#0a514c;color:#fff2bb;font-size:24px;white-space:nowrap;box-shadow:0 0 0 4px #ffcc71}
-.pt .tile.pt-night:before{background:#893033;border:8px solid #f7bf64}
+.pt-pot{position:absolute;bottom:0;left:50%;transform:translateX(-50%);padding:4px 16px;border-radius:16px;background:#0a514c;color:#fff2bb;font-size:24px;white-space:nowrap;box-shadow:0 0 0 4px #ffcc71}
 .pt-panel .pt-quota{font-size:16px;line-height:24px;margin:0;color:#863013}
 .pt-shrine{position:absolute;inset:0;z-index:11}
 .pt-shrine:empty{display:none}
