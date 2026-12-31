@@ -120,3 +120,13 @@ test('居民：每幀計算全部居民不超過預算', () => {
   const ms = (performance.now() - t0) / N;
   assert.ok(ms < BUDGET.lifeFrame, `每幀算居民平均 ${ms.toFixed(3)} ms，超過 ${BUDGET.lifeFrame} ms：遠處居民改成降頻更新`);
 });
+
+// 總空間放得下，不代表玩家下載得快：一局大富翁真的會抓的圖另外設上限。罕見的圖（像病患服）用到才抓，不放進 X.art
+test('大富翁：8 人局開場圖不超過 2 MB，整局不超過 24 MB', () => {
+  global.window = global;
+  for (const f of ['data', 'richman/party-map', 'richman/party']) require('../js/' + f + '.js');
+  const fs = require('node:fs'), path = require('node:path'), X = window.Q.Party, size = n => fs.statSync(path.join(__dirname, '../art/rich', n + '.webp')).size;
+  const need = X.art(X.COLLEAGUES.slice(0, X.SEATS)), mb = list => list.reduce((a, n) => a + size(n), 0) / 1048576;
+  assert.ok(mb(need.first) <= 2, `開場圖 ${mb(need.first).toFixed(2)} MB`);
+  assert.ok(mb([...need.first, ...need.rest]) <= 24, `整局 ${mb([...need.first, ...need.rest]).toFixed(2)} MB`);
+});

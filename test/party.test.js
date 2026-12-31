@@ -750,7 +750,8 @@ test('大富翁：清單裡的每張圖都在，資料夾也沒有用不到的�
   assert.deepEqual(want.filter(n=>!fs.existsSync(path.join(dir,n+'.webp'))),[]);
   assert.equal(new Set(want).size,want.length);
   // 這兩張只有畫面會用到，開場不用先載；其他換下來的舊圖要刪掉（刪圖要換 data-av）
-  const extra=['fx-cuffs','god-poor-s'];
+  const extra=['fx-cuffs','god-poor-s','fly-wen-g',...ALL.flatMap(c=>['doll-'+c+'-g','ride-'+c+'-g'])];   // 住院才下載的圖也算
+  assert.deepEqual(extra.filter(n=>!fs.existsSync(path.join(dir,n+'.webp'))),[]);
   assert.deepEqual(fs.readdirSync(dir).filter(f=>!want.includes(f.replace('.webp',''))&&!extra.includes(f.replace('.webp',''))&&!['cover.webp','cover-s.webp'].includes(f)),[]);
 });
 test('大富翁：連線只傳動作清單，照著重播一定得到同一局',()=>{
@@ -1328,7 +1329,7 @@ test('大富翁：重新整理補清單的時候畫面還沒有，統計不能�
 test('大富翁：每張看得到臉的人物圖都知道臉在哪，塗鴉才貼得上去',()=>{   // 凱哥舞獅坐飛碟那格整張臉都遮住了
   const fs=require('node:fs');(0,eval)(fs.readFileSync(require('node:path').join(__dirname,'..','js/richman/party-faces.js'),'utf8'));const F=window.Q.PartyFaces;
   for(const c of ALL){
-    const n=X.LOOKS[c].length*3,want={['doll-'+c]:[0,1,2,3,4,5],['bust-'+c]:[0,1,2],['doll-'+c+'-x']:[...Array(n).keys()],['doll-'+c+'-h']:[...Array(9).keys()],['ride-'+c]:[0,1,2,6,8],['ride-'+c+'-x']:[...Array(n/3*4).keys()],['ride-'+c+'-h']:[...Array(12).keys()],['stay-'+c]:[0,1],['sleep-'+c]:[0],['dozer-'+c]:[0]};
+    const n=X.LOOKS[c].length*3,want={['doll-'+c]:[0,1,2,3,4,5],['bust-'+c]:[0,1,2],['doll-'+c+'-x']:[...Array(n).keys()],['doll-'+c+'-h']:[...Array(9).keys()],['ride-'+c]:[0,1,2,6,8],['doll-'+c+'-g']:[0,1,2,3,4,5],['ride-'+c+'-g']:[0,1,2,3],['ride-'+c+'-x']:[...Array(n/3*4).keys()],['ride-'+c+'-h']:[...Array(12).keys()],['stay-'+c]:[0,1],['sleep-'+c]:[0],['dozer-'+c]:[0]};
     for(const [k,l] of Object.entries(want))for(const i of l){if(k==='ride-kai-x'&&i===3)continue;const f=F[k]?.[i];assert(f&&f.length===4&&f[0]>0&&f[0]<1000&&f[1]>0&&f[1]<1000&&f[2]>80&&f[2]<1000&&Math.abs(f[3])<=60,k+' 第 '+i+' 格');}
   }
   for(const k of ['fly-wen','fly-wen-x','fly-wen-h'])for(const i of [0,1,2])assert.equal(F[k][i].length,4,'飛天車 '+k+i);
@@ -1530,7 +1531,7 @@ test('稱號：員基助跑三回合、路障穿越、車子彈回，傳送不�
   const [t1,t2,t3]=X.TIERS;
   let s=base();s.players[0].pos=9;
   const a=s.players[1];a.pos=at('clinic');a.medals={hospital:t1,clinic:t3};a.stay={k:'hospital',left:1};a.ride=null;
-  s=step(s,11);assert.equal(s.ask.k,'outfit');
+  s=step(s,11);assert.equal(s.ask.k,'ward');s=X.act(s,'sit');assert.equal(s.ask.k,'outfit');
   assert.equal(s.players[1].medals.run,3);assert.equal(s.players[1].cash,a.cash+100);
   s=X.act(s,'outfit:pink');assert.equal(s.ask.k,'imprint');
   s=X.act(s,'imprint:~02aaBB.62Xx88~♥');assert.equal(s.ask.k,'portal');
@@ -2378,4 +2379,22 @@ test('群魔亂舞：兩個壞人同一格放合體技；大招一局一次；�
   const s=evilGame(6,[4,5],['punk','poor']),n=mirrored(s,go(s,s.players[5].pos));assert.equal(n.events.find(e=>e.k==='gangup').n,'討債集團');assert.equal(n.players[4].cash,4*X.PALS);
   const z=evilGame(4,[3],['poor']);z.players[3].cash=X.SLAM;z.players[1].cash=4000;const m=mirrored(z,X.act(z,'slam:1'));assert.equal(m.players[3].cash,2000);assert.equal(m.players[3].evil.slam,false);assert.equal(m.players[3].pos,m.players[1].pos);
   const w=evilGame(4,[3],['poor']);w.players[3].cash=w.goal-100;w.players[0].cash=2000;let e=go(w,w.players[0].pos);for(let k=0;e.ask.k!=='crown'&&k<3;k++)e=X.act(e,X.cpu(e));assert.equal(e.why,'evil');assert.deepEqual([X.board(e)[0].i,X.board(e)[0].evil],[3,true]);
+});
+// 逃院：成功馬上走、穿病患服三回合、直接付打 8 折；猜拳和擲骰照原價；沒逃掉就跟躺著一樣
+test('大富翁：住院可以逃，逃出來穿病患服，直接付過路費打 8 折',()=>{
+  const sick=seed=>{const s=base();s.rng=seed;s.players[1].stay={k:'hospital',left:1};s.players[1].ride=null;s.players[1].pos=at('hospital');s.players[0].pos=9;return step(s,11);};
+  let win,lose;for(let n=1;n<60&&!(win&&lose);n++){const s=sick(n);assert.deepEqual([s.ask.k,s.ask.i,X.options(s)],['ward',1,['sit','flee']]);const r=X.act(s,'flee');if(r.players[1].gown)win??=r;else lose??=r;}
+  assert.deepEqual([win.ask.k,win.turn,win.players[1].stay,win.players[1].gown],['turn',1,null,X.GOWN],'逃掉就換他擲骰子');
+  assert.deepEqual([lose.players[1].stay,lose.players[1].gown,lose.turn],[null,0,2],'沒逃掉，這回合躺掉就出院');
+  let ok=0;const all=2000;for(let n=1;n<=all;n++){const s=structuredClone(win);s.ask={i:1,k:'ward',left:1};s.players[1].stay={k:'hospital',left:1};s.rng=n*2654435;if(X.act(s,'flee').players[1].stay===null&&X.act(s,'flee').ask.k==='turn'&&X.act(s,'flee').turn===1)ok++;}
+  assert(Math.abs(ok/all-X.FLEE)<.04,'成功率 '+ok/all);
+  const pays=(gown,id)=>{const s=structuredClone(win);s.players[1].gown=gown;s.players[1].cash=5000;s.lots[11]={owner:0,lv:3,wrap:null};s.ask={i:1,k:'toll',t:11,to:0,fee:1000};const r=X.act(s,id);return id==='pay'?5000-r.players[1].cash:r.duel.fee;};
+  assert.deepEqual([pays(3,'pay'),pays(0,'pay'),pays(3,'duel'),pays(3,'duel:dice')],[800,1000,1000,1000]);
+  // 功德打 1 折看原價付不付得起，病患服不能害他付更多
+  {const t=structuredClone(win);Object.assign(t.players[1],{cash:1260,merit:9});t.lots[11]={owner:0,lv:3,wrap:null};t.ask={i:1,k:'toll',t:11,to:0,fee:1400};const r=X.act(t,'pay');assert.deepEqual([1260-r.players[1].cash,r.players[1].merit,X.mercy(t.players[1],1400)],[140,9-X.TITHE,140]);}
+  // 換上病患服，變裝和惡搞髮型就沒了；逃出來那回合照樣要結算身上的炸彈
+  let odd=0;for(let n=1;n<60&&odd<2;n++){const t=structuredClone(sick(n));Object.assign(t.players[1],{dress:{k:0,left:3},hair:{k:0,left:3},bomb:1});const r=X.act(t,'flee'),v=structuredClone(t);for(const e of r.events)X.replay(v,e);if(!r.events.find(e=>e.k==='flee').ok)continue;odd++;assert.deepEqual([r.players[1].dress,r.players[1].hair,r.players[1].bomb,v.players[1].dress,v.players[1].hair],[null,null,null,null,null]);assert(r.events.some(e=>e.k==='boom'));}
+  assert.equal(odd,2);
+  let s=structuredClone(win),turns=0;for(let r=s.round,n=0;s.players[1].gown&&n<400;n++){const was=s.turn;s=X.act(s,X.cpu(s));if(s.turn===1&&was!==1&&s.players[1].gown)turns++;}
+  assert(turns<=X.GOWN-1,'病患服只穿 '+X.GOWN+' 回合，含逃出來那回合');
 });

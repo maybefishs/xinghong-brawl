@@ -23,6 +23,10 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 /* 角色：一張圖 3×3 個姿勢，data-pose 0～8 選一格 */
 .pt-doll{display:block;flex-shrink:0;aspect-ratio:1;background-repeat:no-repeat;background-size:300% 300%}
 .pt-doll.pt-act{background-size:300% 200%}
+.pt-flee{animation:pt-flee .32s steps(1) infinite}
+@keyframes pt-flee{0%{background-position:0 100%}50%{background-position:50% 100%}}
+.pt-nab{animation:pt-nab .8s ease-in-out infinite alternate;transform-origin:50% 0}
+@keyframes pt-nab{from{rotate:-6deg}to{rotate:6deg}}
 .pt-doll.champ{animation:pt-champ .96s step-end infinite!important}
 @keyframes pt-champ{0%{background-position:50% 100%}50%{background-position:100% 100%}}
 .pt-doll[data-pose="1"]{background-position:50% 0}

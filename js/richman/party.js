@@ -310,7 +310,7 @@
   }
   function swapSoul(p, q) {
     // 手上道具和卡片是同一副牌；角色造型跟本人，房產、暱稱、身份與位置留在原座位。
-    for (const key of ['c', 'cash', 'cards', 'dress']) [p[key], q[key]] = [q[key], p[key]];
+    for (const key of ['c', 'cash', 'cards', 'dress', 'gown']) [p[key], q[key]] = [q[key], p[key]];
   }
   function spin(s) {
     const p = cur(s), i = p.i, result = rand(s, FATES.length);
@@ -380,11 +380,14 @@
     return { sales, paid, left: cash - paid, bust: paid < amt && !!MODES[s.mode].bust };
   }
   const spare = (s, p, why, o, n = GRACE) => p.merit >= n && (p.merit -= n, ev(s, 'grace', { i: p.i, why, n: p.merit, ...o }), true);   // 神明顯靈，擋一次
-  const mercy = (p, fee) => p.merit >= TITHE && fee > p.cash ? ten(fee / 10) : fee;   // 真的要付多少過路費；畫面和電腦也看這個
+  // 逃院：成功率、病患服穿幾回合（含逃出來的這回合）、屋主看他可憐打幾折。只有直接付才打折，要比猜拳、比骰子就照原價
+  const FLEE = .4, GOWN = 3, PITY = .8;
+  const holy = (p, fee) => p.merit >= TITHE && fee > p.cash;   // 付不起原價，神明打 1 折。先看這個，病患服才不會害他付更多
+  const mercy = (p, fee) => holy(p, fee) ? ten(fee / 10) : p.gown ? ten(fee * PITY) : fee;   // 直接付過路費真的要付多少；畫面和電腦也看這個
   function charge(s, i, amt, to, why) {
     const p = s.players[i];
     if (why === 'event' && safe(p)) { perk(s, i, { g: p.god.k }, '不用付！'); return 0; }
-    if (why === 'toll' && mercy(p, amt) < amt) { const full = amt; amt = mercy(p, amt); spare(s, p, 'toll', { full, amt }, TITHE); }
+    if (why === 'toll') { const full = amt; amt = mercy(p, full); if (holy(p, full)) spare(s, p, 'toll', { full, amt }, TITHE); }
     const { sales, paid, left, bust } = quote(s, i, amt);
     for (const { t } of sales) {
       s.lots[t] = { owner: null, lv: 0, wrap: null };
@@ -1715,6 +1718,14 @@
     ev(s, 'stay', { i: p.i, where: k, left, ...(left && stayRent != null && { rent: stayRent }) });
     if (left) finish(s); else discharge(s, p);
   }
+  // 逃院：逃掉了這回合照常走，沒逃掉就回去躺
+  const escape = p => Object.assign(p, { stay: null, gown: GOWN, dress: null, hair: null });   // 換上病患服，身上的變裝和髮型就沒了；之後再被換裝、剪頭髮照樣看得到
+  function flee(s, p) {
+    const ok = rand(s, 100) < FLEE * 100;
+    if (ok) escape(p);
+    ev(s, 'flee', { i: p.i, ok });
+    if (ok) rouse(s, p); else sit(s, p);
+  }
   // 包膜每輪回本人少一輪，到期就撕掉
   const peel = (s, i) => {
     const link = s.players[i].heart;
@@ -1726,15 +1737,20 @@
     p.bloom = false;
     if (p.dress && p.dress.left-- <= 0) p.dress = null;
     if (p.hair && p.hair.left-- <= 0) p.hair = null;
-    ev(s, 'turn', { i: p.i, round: s.round, plain: !p.dress, neat: !p.hair });
+    if (p.gown) p.gown--;
+    ev(s, 'turn', { i: p.i, round: s.round, plain: !p.dress, neat: !p.hair, gown: p.gown });
     if (s.stamp === p.i) s.stamp = null;
     peel(s, p.i);
     if (p.evil) { s.woe = true; s.ask = { i: p.i, k: 'evil', n: DICE }; return; }
     if (p.out) { s.woe = true; if (spooks(s).length) s.ask = { i: p.i, k: 'spook' }; else finish(s); return; }
     if (p.stay) {
       if (p.stay.k === 'jail') { s.ask = { i: p.i, k: 'jail', fee: BAIL, left: p.stay.left }; return; }
-      return sit(s, p);
+      s.ask = { i: p.i, k: 'ward', left: p.stay.left }; return;
     }
+    rouse(s, p);
+  }
+  // 沒被關著的人，擲骰子以前要結算的事。逃院成功的人也從這裡接著走
+  function rouse(s, p) {
     if (p.god && !is(p, 'poor') && p.god.left-- <= 0) {   // 窮神鬧夠了才走，看 haunt
       const { k } = p.god;
       leave(s, p);
@@ -1989,7 +2005,7 @@
   // 開新的一局，先讓房主（第一位）挑玩法
   // ===== 中途加入（Jeremy 2026-12-31）：開新角色是清單裡的一步 'join:角色'，每台照同樣順序算才會一樣。接手電腦的角色只是換人坐，不用動規則 =====
   const SEATS = 8, LATE = 3, STAKE = CASH / 2;   // 最多幾個人；有輪數的玩法最後幾輪不收新角色；本錢最少給多少，不然最後一名快破產時一進來就輸
-  const rookie = (c, i, cash) => ({ i, c, cash, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, merit: 0, gave: 0, god: null, bomb: null, seal: null, stay: null, ride: null, lame: false, boost: 0, flip: false, dream: 0, pal: null, dress: null, alias: null, hair: null, poop: false, ink: null, lag: 9, spree: 0, vice: null, team: null, evil: null });
+  const rookie = (c, i, cash) => ({ i, c, cash, pos: START, cards: [], rage: 0, allies: [], free: 0, slow: 0, bloom: false, merit: 0, gave: 0, god: null, bomb: null, seal: null, stay: null, ride: null, lame: false, boost: 0, flip: false, dream: 0, pal: null, dress: null, alias: null, hair: null, poop: false, ink: null, gown: 0, lag: 9, spree: 0, vice: null, team: null, evil: null });
   // 現在還能開哪些角色。猜拳、頒獎時先不收
   const guests = s => ['bet', 'rps', 'crown', 'over'].includes(s.ask.k) || s.players.length >= SEATS || s.last && s.round > s.last - LATE || MODES[s.mode].knock && s.round > 2 ? [] : COLLEAGUES.filter(c => !s.players.some(p => p.c === c));
   const stake = s => Math.max(STAKE, Math.min(...live(s).map(p => total(s, p.i))));   // 本錢＝目前最後一名的總資產
@@ -2065,6 +2081,7 @@
       case 'greed': return ['stop', 'more'];
       case 'prank': return [...a.names.map((_, n) => 'name:' + n), ...HAIRS.map((_, n) => 'hair:' + n), ...(s.players[a.to].poop ? [] : ['poop']), ...(s.players[a.to].ink ? [] : DOODLES.map((_, n) => 'ink:' + n))].filter(id => !a.only || id.split(':')[0] === a.only).concat(a.only ? 'cancel' : []);
       case 'jail': return ['sit', ...(p.cash >= a.fee ? ['bail'] : [])];
+      case 'ward': return ['sit', 'flee'];
       case 'nope': return ['nope', 'take'];
       case 'pick': return ['pick:0', 'pick:1'];
       case 'ring': return Array.from({ length: a.row.length * 2 + 1 }, (_, k) => 'ring:' + k);
@@ -2182,6 +2199,7 @@
         on(s, a);
       } break;
       case 'sit': sit(s, cur(s)); break;
+      case 'flee': flee(s, cur(s)); break;
       case 'bail': cur(s).stay = null; ev(s, 'free', { i: a.i }); charge(s, a.i, a.fee, null, 'bail'); discharge(s, cur(s), true); break;
       case 'look': dress(s, s.players[+x], +y, a.i); land(s); break;
       case 'cast': cast(s, s.players[+x], a.i); land(s); break;
@@ -2326,6 +2344,7 @@
       }
       case 'lot': return p.cash - a.fee >= 200 || chance(.6) ? 'build' : 'skip';
       case 'jail': return list.includes('bail') && p.cash > a.fee * 2 && chance(.6) ? 'bail' : 'sit';
+      case 'ward': return chance(.8) ? 'flee' : 'sit';
       case 'greed': return chance(s.lots[a.t].lv > 1 ? .7 : .5) ? 'more' : 'stop';
       case 'nope': return chance(.7) ? 'nope' : 'take';
       case 'fish': return a.n < 2 || a.n < 4 && chance(.4) ? 'scoop' : 'net';
@@ -2438,7 +2457,7 @@
       case 'tape': l.wrap = { by: e.i, left: 0, seal: true }; break;
       case 'tear': l.wrap = null; break;
       case 'join': v.players.push(structuredClone(e.p)); if (v.goal) v.goal += JOINED; if (v.cut) v.cut = cuts(v.players.length)[0]; break;
-      case 'turn': v.turn = e.i; v.round = e.round; v.crush = false; if (v.stamp === e.i) v.stamp = null; p.bloom = false; if (e.plain) p.dress = null; if (e.neat) p.hair = null; peel(v, e.i); break;
+      case 'turn': v.turn = e.i; v.round = e.round; v.crush = false; if (v.stamp === e.i) v.stamp = null; p.bloom = false; if (e.plain) p.dress = null; if (e.neat) p.hair = null; p.gown = e.gown; peel(v, e.i); break;
       case 'dice': v.dice = e.d; if (e.filmed) p.film = e.film; p.flip = false; if (e.slow) p.slow--; break;
       case 'step': case 'slide': case 'crowd': case 'fly': p.pos = e.t; break;
       case 'swap': e.at.forEach((t, i) => { v.players[i].pos = t; }); break;
@@ -2530,6 +2549,7 @@
       case 'detain': Object.assign(p, { stay: { k: e.where, left: e.left, ...(e.rent != null && { rent: e.rent }) }, pos: e.t, ride: null, lame: false, slow: 0, seal: null, bomb: null }); break;
       case 'stay': p.stay = e.left ? { k: e.where, left: e.left, ...(e.rent != null && { rent: e.rent }) } : null; break;
       case 'free': p.stay = null; break;
+      case 'flee': if (e.ok) escape(p); break;
     }
   }
 
@@ -2550,6 +2570,6 @@
     return { first: list.slice(0, cut), rest: list.slice(cut + 1) };
   }
 
-  Q.Party = { EVILS, GANGS, evils, haul, villains, goalOf, skins, saint, raids, rubble, spoils, MORE, SKIN, SLAM, HEAD, PALS, usable, detail, growth, rounds, cuts, live, foe, foes, sides, board, SPOOKS, aside, crowd, lap, evArt, PIETY, SEATS, LATE, guests, stake, CARD, LURES, ALTAR, TEMPLE, altar, smell, SHRINES, FATES, COINS, WISH, ALMSBOX, MERITS, GRACE, TITHE, SAVES, mercy, TOGETHER, LIMIT, MODES, WRAP, wrapLevel, wrapTarget, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
+  Q.Party = { EVILS, GANGS, evils, haul, villains, goalOf, skins, saint, raids, rubble, spoils, MORE, SKIN, SLAM, HEAD, PALS, usable, detail, growth, rounds, cuts, live, foe, foes, sides, board, SPOOKS, aside, crowd, lap, evArt, PIETY, SEATS, LATE, guests, stake, CARD, LURES, ALTAR, TEMPLE, altar, smell, SHRINES, FATES, COINS, WISH, ALMSBOX, MERITS, GRACE, TITHE, SAVES, mercy, TOGETHER, LIMIT, MODES, WRAP, wrapLevel, wrapTarget, hike, open, RAGE, HAND, GIFT, SALARY, BET, FARE, SHOT, STAY, BWEI, RING, FISH, HANDS, HOUSE, CARDS, ROLES, COMBOS, combo, role, GODS, POOR, JUNK, NAMES, tidy, HAIRS, DOODLES, GRID, INKMAX, HAIR, RENAME, COMES, WOES, CALM, REST, LAZY, SNIFF, GOOD, BAD, HIRES, FOLKS, RIDES, throws, LOOKS, pic, PHOTO, OMENS, SEER, SICK, JAIL, BAIL, COURT_FUN, COURT_FINE, COURT_RPS_MS, COURT_CASES, FLEE, GOWN, PITY, holy, COLLEAGUES, EVENTS, NEWS, SPOTS, picks, price, stock, zone, pals, SITES, NUKE, TOLL,
     HONORS, TIERS, level, honor, PRINT_MS, PRINT_MAX, HOSPITALS, BOWL, buildRefund, exchangeValue, art, kind, god, idol, replay, create, act, can, options, cpu, toll, rent, cost, quote, linked, total, rank, mine, best, worth };
 })(window.Q);
