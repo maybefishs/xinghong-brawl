@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = '207839cf';   // 大富翁規則的指紋，test/rich-rejoin.test.js 會算給你看：一樣才接得回同一局
+  const RULES = '65668b81';   // 大富翁規則的指紋，test/rich-rejoin.test.js 會算給你看：一樣才接得回同一局
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
@@ -887,7 +887,7 @@
           if (m.v !== RULES) { dropTicket(); leaveRoom(); show('online'); return msg('遊戲剛更新，跟房主的版本不一樣，這一局接不回去。電腦會幫你打完'); }   // 規則不同會算得不一樣
           room.phase = 'battle'; mode = 'client';
           const old = Q.rich?.game;
-          if (old && old.seed === m.rich.seed && old.log.every((x, i) => x === m.rich.log[i])) { for (const i in m.seats) if (Q.rich.seats[i]?.n !== m.seats[i]) richSat({ i: +i, n: m.seats[i] }); old.log.push(...m.rich.log.slice(old.log.length)); return Q.rich.poke?.(); }   // 漏了幾步：補上就好
+          if (old && old.seed === m.rich.seed && old.log.every((x, i) => x === m.rich.log[i])) { for (const i in m.seats) if (Q.rich.seats[i]?.n !== m.seats[i]) richSat({ i: +i, n: m.seats[i] }); old.log.push(...m.rich.log.slice(old.log.length)); old.spent = m.rich.spent; return Q.rich.poke?.(); }   // 漏了幾步：補上就好
           return richOpen(m.rich, m.seats || {}, room.you);
         }
         if (m.t === 'ra' && Q.rich && typeof m.id === 'string') {

@@ -21,7 +21,7 @@
     if (door.hold) return { t: 'seats', hold: door.hold };
     const human = i => room.players.some(p => p.slot === i && !p.cpu);   // 斷線、暫離、按離開的人都還在名單上：位子留給他
     const { n, fresh, cash } = door, bots = door.seats.filter(x => !human(x.i));
-    if (!bots.length && !fresh.length) return no(n < 8 ? '這局只剩最後幾輪，又沒有電腦可以接手。等他們打完再來' : '這局已經坐滿 8 個人了，等他們打完再來');
+    if (!bots.length && !fresh.length) return no(n < 8 ? '這局現在不收新角色，也沒有電腦可以接手。等他們打完再來' : '這局已經坐滿 8 個人了，等他們打完再來');
     const bot = how === 'bot' && bots.find(b => String(b.i) === x), slot = bot ? bot.i : how === 'new' && fresh.includes(x) ? n : -1;
     if (slot < 0) return { t: 'seats', bots, fresh, cash };
     sit(slot, bot ? bot.c : x, bot ? 'bot' : 'new');
@@ -59,7 +59,7 @@
       };
       return [b];
     }, cash = n => '$' + (+n || 0).toLocaleString('en-US');
-    $('#doorBots').replaceChildren(...m.bots.flatMap(x => card(x.c, 'bot:' + x.i, '接手', '第 ' + +x.r + ' 名', cash(x.t))));
+    $('#doorBots').replaceChildren(...m.bots.flatMap(x => card(x.c, 'bot:' + x.i, '接手', ...(x.out ? ['已經出局', '當鬼整人'] : ['第 ' + +x.r + ' 名', cash(x.t)]))));
     $('#doorNew').replaceChildren(...m.fresh.filter(id => Q.kaiOpen() || !Q.CHARS.find(C => C.id === id)?.hidden).flatMap(id => card(id, 'new:' + id, '新加入', '帶兩張卡', cash(m.cash))));
     for (const q of ['#doorBots', '#doorNew']) $(q).parentElement.hidden = !$(q).children.length;
   }
