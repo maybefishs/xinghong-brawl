@@ -1070,7 +1070,7 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-talk-note:not(:has(+section:not([hidden]))){left:0;top:52px}   /* 收著的時候放在鍵的下面，不蓋名牌 */
 .pt-on .pt-exit,.pt-game.many .pt-exit{top:var(--t)}
 .pt-on .pt-brb,.pt-game.many .pt-brb{top:calc(var(--t) + 52px)}
-.pt-game:has(.pt-modes) .pt-brb{display:none}   /* 開局選玩法的面板比較高，會碰到 */
+.pt-game:has(.pt-modes,.pt-squads) .pt-brb{display:none}   /* 開局選玩法的面板比較高，會碰到 */
 .pt-hud{grid-template-columns:repeat(4,minmax(0,184px));justify-content:center;gap:16px 12px;padding:4px 0 0}
 .pt-plate{height:48px;padding:4px 8px 0 56px}
 .pt-plate .pt-bust{width:56px}
@@ -1601,6 +1601,20 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-modes small{line-height:16px;text-wrap:wrap}
 .pt-modes i{left:auto;right:8px;top:4px}
 }
-@media(max-width:699px) and (max-aspect-ratio:1/1) and (max-height:740px){.pt-panel:has(.pt-modes) .pt-info{display:none}.pt-modes button{grid-template-columns:80px minmax(0,1fr)}.pt-modes img{width:80px;height:48px}}
-@media(min-aspect-ratio:1/1){.pt-deck .pt-panel:has(.pt-modes){width:min(960px,100%)}}
+@media(max-width:699px) and (max-aspect-ratio:1/1) and (max-height:740px){.pt-panel:has(.pt-modes) .pt-info{display:none}.pt-row.pt-modes{gap:4px}.pt-modes button{grid-template-columns:80px minmax(0,1fr)}.pt-modes img{width:80px;height:48px}}
+@media(min-aspect-ratio:1/1){.pt-deck .pt-panel:has(.pt-modes){width:min(1120px,100%)}}
 @media(prefers-reduced-motion:reduce){.pt-token.ghost>.pt-body{animation:none}}
+.pt-keep{display:inline-block}
+.pt-modes button:disabled{opacity:.56}
+@media(min-width:700px) and (max-aspect-ratio:1/1){.pt-modes button:last-child:nth-child(odd) img{aspect-ratio:4}}
+@media(min-aspect-ratio:1/1){.pt-deck .pt-panel:has(.pt-squads){width:min(720px,100%)}}
+@media(min-aspect-ratio:1/1) and (max-width:960px){.pt-modes b{font-size:16px}}
+/* 分隊對抗：名牌角落寫紅、藍；分隊的面板左右兩欄 */
+.pt-plate .pt-team{position:absolute;z-index:2;left:0;top:0;width:16px;border-radius:12px 0 8px;font-size:12px;line-height:16px;font-weight:700;font-style:normal;text-align:center;background:#fff;color:var(--player)}
+.pt-squads{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.pt-squads>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));align-content:start;gap:8px;padding:8px;border-radius:16px;background:color-mix(in srgb,var(--player),white 80%);box-shadow:inset 0 0 0 2px var(--player)}
+.pt-squads>div>b{grid-column:1/-1;font-size:20px;line-height:24px;color:var(--player)}
+.pt-squads button{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:8px;min-height:48px;padding:0 8px 0 4px;text-align:left}
+.pt-squads .pt-bust{width:40px}
+.pt-squads span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-ranking h2 small{display:block;font-size:16px;line-height:24px}

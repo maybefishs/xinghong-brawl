@@ -59,7 +59,7 @@
       };
       return [b];
     }, cash = n => '$' + (+n || 0).toLocaleString('en-US');
-    $('#doorBots').replaceChildren(...m.bots.flatMap(x => card(x.c, 'bot:' + x.i, '接手', ...(x.out ? ['已經出局', '當鬼整人'] : ['第 ' + +x.r + ' 名', cash(x.t)]))));
+    $('#doorBots').replaceChildren(...m.bots.flatMap(x => card(x.c, 'bot:' + x.i, '接手', ...(x.out ? ['已經出局', '當鬼整人'] : [(['紅隊', '藍隊'][x.team] || '第 ' + +x.r + ' 名'), cash(x.t)]))));
     $('#doorNew').replaceChildren(...m.fresh.filter(id => Q.kaiOpen() || !Q.CHARS.find(C => C.id === id)?.hidden).flatMap(id => card(id, 'new:' + id, '新加入', '帶兩張卡', cash(m.cash))));
     for (const q of ['#doorBots', '#doorNew']) $(q).parentElement.hidden = !$(q).children.length;
   }

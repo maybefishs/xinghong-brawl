@@ -970,7 +970,7 @@ test('大富翁：搭檔球的介紹不透露還有誰沒被抽到',()=>{
 const ended=(mode,seed,n=4)=>{let s=X.create(ALL.slice(0,n),seed*7919,mode),e;while(s.ask.k!=='crown'){s=X.act(s,s.round>8&&X.can(s,'bell')?'bell':X.cpu(s));check(s);e=s.events.find(x=>x.k==='final');}return {s,e};};
 test('大富翁：開局先挑玩法，挑完才開始；電腦代挑限輪快打',()=>{
   const s=X.open(['niu','geng','wen','xian'],3);
-  assert.deepEqual(X.options(s),['quick','bust','yield','goal','time:20','time:30','time:45','knock'].map(k=>'mode:'+k));assert.equal(X.cpu(s),'mode:quick');assert.throws(()=>X.act(s,'roll'));assert.throws(()=>X.act(s,'mode:nope'));
+  assert.deepEqual(X.options(s),['quick','bust','yield','goal','time:20','time:30','time:45','knock',...['0011','0101','0110','1001','1010','1100'].map(x=>'team:'+x)].map(k=>'mode:'+k));assert.equal(X.cpu(s),'mode:quick');assert.throws(()=>X.act(s,'roll'));assert.throws(()=>X.act(s,'mode:nope'));
   for(const [mode,M_] of Object.entries(X.MODES)){
     const n=X.act(s,X.options(s).filter(id=>id.split(':')[1]===mode).at(-1));assert.equal(n.mode,mode);assert.equal(n.mins,mode==='time'?45:null);assert.equal(n.ask.k,'turn');assert(n.players.every(p=>p.cash===(M_.cash||2000)),mode+' 開局的錢');
     const v=structuredClone(s);for(const e of n.events)X.replay(v,e);assert.deepEqual([v.mode,v.mins,v.cut,v.last],[mode,n.mins,n.cut,n.last]);assert.deepEqual(v.players.map(p=>p.cash),n.players.map(p=>p.cash),'畫面上的錢');
@@ -983,7 +983,7 @@ test('大富翁：六種玩法照自己的條件結束，贏家都對',()=>{
   for(const [mode,R] of Object.entries(X.MODES))for(let seed=1;seed<=16;seed++){
     const {s,e}=ended(mode,seed,[4,6,8][seed%3]),r=X.board(s);(why[mode]||=new Set()).add(e.why);
     assert.deepEqual([e.i,e.to],[r[0].i,r.at(-1).i]);assert.equal(s.why,e.why,'結算畫面寫的原因');
-    assert.equal(e.why,{quick:'last',bust:'bust',yield:'yield',goal:'goal',time:'time',knock:'knock'}[mode],mode+' 只能照自己寫的條件結束，不能偷偷設回合上限');
+    assert.equal(e.why,{quick:'last',bust:'bust',yield:'yield',goal:'goal',time:'time',knock:'knock',team:'last'}[mode],mode+' 只能照自己寫的條件結束，不能偷偷設回合上限');
     if(e.why==='last')assert.equal(s.round,X.rounds(mode,s.players.length),mode+' 提早結束');
     if(e.why==='bust'){assert(R.bust);assert.equal(r.at(-1).i,s.bust,'破產的人墊底');assert.equal(X.mine(s,s.bust).length,0,'房子都賣光了');}
     if(e.why==='yield'){assert(s.round>=R.yield);assert(s.round<80,'電腦也要知道認輸，不能永遠打不完：'+s.round+' 輪');assert.equal(r.at(-1).i,s.bust,'投降的人墊底');}
@@ -991,7 +991,7 @@ test('大富翁：六種玩法照自己的條件結束，贏家都對',()=>{
     if(e.why==='time')assert.equal(s.round,9,'鈴響那一輪打完就結束');
     if(e.why==='knock'){assert.equal(s.round,X.cuts(s.players.length).at(-1));assert.deepEqual(r.map(x=>x.out).slice(1),X.cuts(s.players.length).reverse(),'越晚出局名次越前面');}
   }
-  assert.deepEqual(Object.values(X.MODES).map(m=>m.last),[[15,12,10],undefined,undefined,undefined,undefined,undefined]);
+  assert.deepEqual(Object.values(X.MODES).map(m=>m.last),[[15,12,10],undefined,undefined,undefined,undefined,undefined,[15,12,10]]);
 });
 test('計時局：鈴響打完那一輪才結算，不換人、不動亂數；猜拳中不響，也不會響兩次',()=>{
   let s=X.act(X.open(ALL.slice(0,4),5),'mode:time:30');assert(!X.can(X.open(ALL.slice(0,4),5),'bell'));assert(!X.can(X.create(ALL.slice(0,4),5),'bell'),'別的玩法沒有鈴');
@@ -2275,4 +2275,34 @@ test('大富翁：綁紅線的兩個人一起被炸，兩個都算一次住院',
   assert(v.players[0].stay&&v.players[1].stay);const n=i=>Object.values(v.players[i].medals).filter(Number.isInteger).reduce((a,b)=>a+b,0);assert(n(0)>=1&&n(1)>=1,JSON.stringify(v.players.map(p=>p.medals)));
   // 一個有功德：擋一次就夠，不會被紅線再拖一次
   const w=structuredClone(s);w.turn=0;w.ask={i:0,k:'roll'};w.players[0].pos=9;w.players[1].merit=X.GRACE*2;w.drops[11]={k:'mine',by:3};const z=ask(w,11);assert.deepEqual([!!z.players[0].stay,!!z.players[1].stay,z.players[1].merit],[true,false,X.GRACE]);
+});
+test('分隊對抗：分隊要平均；隊友不收錢、招式選不到，停在隊友的地可以出錢加蓋',()=>{
+  assert(!X.options(X.open(ALL.slice(0,3),5)).some(id=>id.startsWith('mode:team')),'三個人不能分隊');
+  const o=X.open(ALL.slice(0,5),5),ids=X.options(o).filter(id=>id.startsWith('mode:team'));assert.equal(ids.length,20);assert(ids.every(id=>[2,3].includes([...id.split(':')[2]].filter(c=>c==='1').length)));assert.throws(()=>X.act(o,'mode:team:00001'));
+  const m=X.act(o,'mode:team:01101'),w=structuredClone(o);for(const e of m.events)X.replay(w,e);assert.deepEqual(m.players.map(p=>p.team),[0,1,1,0,1]);assert.deepEqual(w.players.map(p=>p.team),[0,1,1,0,1]);assert.equal(m.last,12);
+  const s=base(ALL.slice(0,4));s.mode='team';s.last=15;s.players.forEach((p,k)=>{p.team=k%2;p.cash=2000;p.pos=30+k;p.cards=[];});s.lots[11]={owner:2,lv:1,wrap:null};s.lots[12]={owner:1,lv:2,wrap:null};
+  assert.deepEqual(X.foes(s,0).map(p=>p.i),[1,3]);assert.equal(X.toll(s,s.players[0],11),null);assert.equal(X.toll(s,s.players[0],12).to,1);assert.equal(X.toll(s,s.players[1],11).to,2);
+  s.stamp=2;assert.equal(X.toll(s,s.players[0],12),null,'靖雯是隊友，全場都不用付');s.stamp=null;
+  s.players[0].cards=['steal','wreck','switch','nuke'];s.players[2].cards=['dress'];assert(!X.options(s).some(id=>/^card:(steal|wreck|switch|nuke):2/.test(id)),'選得到隊友');
+  s.ask={i:0,k:'lot',t:11,lv:1,fee:X.cost(11,1)};s.players[0].pos=11;const n=X.act(s,'build'),v=structuredClone(s);for(const e of n.events)X.replay(v,e);
+  assert.deepEqual([n.lots[11].owner,n.lots[11].lv,n.players[0].cash,n.players[2].cash],[2,2,2000-X.cost(11,1),2000]);assert.deepEqual([v.lots[11].lv,v.players[0].cash,v.players[2].cash],[2,2000-X.cost(11,1),2000]);
+});
+test('分隊對抗：比平均，贏的那隊全部排前面；中途加入補人少或比較窮的那隊',()=>{
+  const s=X.act(X.open(ALL.slice(0,5),5),'mode:team:00011');[9000,100,200,4000,4100].forEach((n,k)=>{s.players[k].cash=n;});
+  assert.deepEqual(X.sides(s),[3100,4050]);assert.deepEqual(X.board(s).map(r=>r.i),[4,3,0,2,1],'最有錢的人在輸的那隊，也排後面');assert.equal(X.rank(s)[0].i,0,'遊戲中的首富只看個人');
+  let n=X.act(s,'join:'+X.guests(s)[0]);assert.equal(n.players[5].team,1,'補到人少的');const v=structuredClone(s);for(const e of n.events)X.replay(v,e);assert.equal(v.players[5].team,1);
+  const poor=X.sides(n);n=X.act(n,'join:'+X.guests(n)[0]);assert.equal(n.players[6].team,+(poor[0]>poor[1]),'一樣多就補比較窮的');
+});
+test('時光倒流：第 2 輪倒回去，隊伍和開局現金都要在',()=>{
+  for(const [id,cash,team] of [['mode:team:0110',2000,[0,1,1,0]],['mode:goal',3000,[null,null,null,null]]]){
+    let s=X.act(X.open(ALL.slice(0,4),5),id);while(s.round<2)s=X.act(s,X.cpu(s));
+    assert.deepEqual(s.past.players.map(p=>p.team),team);assert(s.past.players.every(p=>p.cash===cash),id);
+  }
+});
+test('分隊對抗：隊友的房子被對手包膜，要付錢，但占不走也搶不走',()=>{
+  for(const god of [null,{k:'earth',left:2}]){
+    const s=base(ALL.slice(0,4));s.mode='team';s.last=15;s.players.forEach((p,k)=>{p.team=k%2;p.cash=3000;p.cards=[];p.pos=30+k;});s.players[0].pos=11;s.players[0].god=god;s.lots[11]={owner:2,lv:2,wrap:{by:1,left:2}};
+    const due=X.toll(s,s.players[0],11);assert.equal(due.to,1);s.ask={i:0,k:'toll',t:11,...due};
+    for(let seed=1;seed<60;seed++){let n=structuredClone(s);n.rng=seed;n=X.act(n,'duel');for(let k=0;k<20&&n.duel;k++)n=X.act(n,X.cpu(n));assert.equal(n.lots[11].owner,2);assert.notEqual(n.ask.k,'greed');}
+  }
 });
