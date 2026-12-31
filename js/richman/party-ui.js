@@ -485,6 +485,9 @@
     look(t, true); mini();
   }
   addEventListener('resize', () => { if (!view || H.over) return; if (aim?.tiles.length) { gap.r = gap.b = 0; frameUp(); } else lens(); });
+  // 面板裡還有東西要往下捲才看得到：底部淡出
+  const peek = () => root.querySelectorAll('.pt-room .pt-goods,.pt-room .pt-row:has(.pt-who),.pt-choices>:is(p,.pt-fates,.pt-oath)').forEach(e => e.classList.toggle('more', e.scrollHeight - e.scrollTop - e.clientHeight > 8));
+  new MutationObserver(peek).observe(root, { childList: true, subtree: true }); root.addEventListener('scroll', peek, true); addEventListener('resize', peek);
   // 地圖左上角現在在螢幕的哪裡。鏡頭還在滑就用滑到底的位置算
   function corner() {
     const v = $('.pt-view'); if (!full) return cam.on ? [-cam.x, -cam.y] : [-v.scrollLeft, -v.scrollTop];

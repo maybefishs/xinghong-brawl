@@ -1618,3 +1618,63 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-squads .pt-bust{width:40px}
 .pt-squads span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-ranking h2 small{display:block;font-size:16px;line-height:24px}
+@media(min-aspect-ratio:1/1){.pt-game>.pt-shrine:not(:empty)~.pt-exit{left:calc(var(--l) + 52px);right:auto}}
+/* 面板放不下時，縮的是說明，不是按鈕：說明自己捲，按鈕永遠留在畫面上。還有東西沒看到就在底部淡出 */
+.pt-choices{display:flex;flex-direction:column;overflow:hidden}
+.pt-choices>*{flex:none}
+.pt-choices>:is(p,.pt-fates,.pt-oath){flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
+.pt-choices>.pt-oath{margin-top:4px;padding-top:28px;row-gap:28px;min-height:96px}
+.more{-webkit-mask:linear-gradient(#000 calc(100% - 32px),#0003);mask:linear-gradient(#000 calc(100% - 32px),#0003)}
+.pt-ways small:not(.pt-far){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* 在 LINE 裡玩：上下都被 LINE 佔掉，橫放高度剩不到 400，直拿的手機也一起收緊 */
+@media(max-aspect-ratio:1/1) and (max-width:699px){
+.pt-tableau{bottom:48%}
+.pt-choices{max-height:44%}
+.pt-dial{width:min(100%,44dvh)}
+}
+@media(min-aspect-ratio:1/1) and (max-height:400px){
+.pt-rite{--side:clamp(264px,44%,400px)}
+.pt-choices{max-height:calc(100% - 16px)}
+}
+@media(min-aspect-ratio:1/1) and (max-height:400px),(max-aspect-ratio:1/1) and (max-width:699px){
+.pt-choices{padding:8px 16px}
+.pt-choices h2{font-size:20px;line-height:24px}
+.pt-choices p,.pt-fates,.pt-choices .pt-fund>small{font-size:14px;line-height:20px}
+.pt-choices p{margin:0}
+.pt-fates{margin-top:4px}
+.pt-choices>.gold,.wheel .pt-fates~.gold{min-height:44px;margin-top:8px;padding:4px 8px;font-size:20px;line-height:28px}
+.pt-choices>.pt-pass-by{min-height:40px;padding:4px 8px}
+.pt-offer{margin-top:8px}
+.pt-offer>.gold{min-height:48px;padding:4px;font-size:16px;line-height:20px}
+.pt-oath{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pt-choices>.pt-oath{padding-top:16px;gap:20px 8px}
+.pt-on .pt-oath .pt-who{min-height:0;padding:0 4px 4px;font-size:14px;line-height:16px}
+.pt-oath .pt-who .pt-bust{width:48px;margin-top:-16px}
+.pt-oath .pt-who small{font-size:12px;line-height:16px}
+}
+@media(min-aspect-ratio:1/1) and (max-height:400px){
+.pt-who small{font-size:12px;line-height:16px}
+.pt-room .pt-panel,.pt-ask .pt-panel{border-width:16px;border-image-width:16px}
+.pt-room:has(.pt-goods:not(.pt-court-cases)>:nth-child(3)) .pt-panel,.pt-room:has(.pt-who:nth-child(5)) .pt-panel{width:61.8%}
+.pt-room:has(.pt-goods:not(.pt-court-cases)>:nth-child(3)) .pt-host{right:calc(61.8% + 24px)}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)){grid-template-columns:1fr 1fr;gap:8px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) button{display:grid;grid-template:"i n p" auto "i d d" 1fr/32px minmax(0,1fr) auto;gap:0 8px;padding:4px 8px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) img{grid-area:i;width:32px;height:32px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) span{display:contents}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) b{grid-area:n;line-height:20px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) small{grid-area:d;align-self:start;line-height:16px}
+.pt-goods:not(.pt-court-cases):has(>:nth-child(3)) em{grid-area:p;padding:0 8px;font-size:14px;line-height:20px}
+.pt-room p{margin:0;font-size:14px;line-height:20px}
+.pt-on .pt-room .pt-row button,.pt-on .pt-room .pt-row button:last-child:first-child{min-height:40px;padding:4px 8px}
+.pt-row:has(.pt-who){margin-top:20px}
+.pt-room .pt-row:has(.pt-who){margin-top:0;padding-top:20px}
+.pt-row:has(.pt-who:nth-child(5)){flex-wrap:nowrap;gap:4px}
+.pt-row:has(.pt-who:nth-child(5))>*{flex:1 1 0}
+.pt-on .pt-row .pt-who{min-height:0;padding:0 4px 4px;font-size:14px;line-height:20px}
+.pt-row .pt-who span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-row .pt-who .pt-bust{width:48px;margin-top:-16px}
+.pt-ask .pt-row:not(:has(.pt-who)){margin-top:4px}
+.pt-ask .pt-row button{min-height:44px;padding:4px 8px;line-height:20px}
+.pt-ways .pt-thumb{height:32px;margin:0}
+.pt-ways b{font-size:16px;line-height:20px}
+}
