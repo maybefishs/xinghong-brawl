@@ -1331,7 +1331,7 @@
       if (text) return tell(text(), e.i);
       if (e.why === 'evil') { say(name(e.to) + '搶走' + name(e.i) + ' ' + money(e.amt), e.i); return wait(e.i === ME || e.to === ME ? 960 : 640); }   // 合體技一次好幾個人繳錢，帶過就好
       if (!big) return wait(700);
-      const words = name(e.i) + (e.why === 'lose' ? '猜輸，付' : '付') + name(e.to) + ' ' + money(e.amt) + (e.why === 'lose' ? '（雙倍）' : ' 過路費') + (e.broke ? '，錢全部付光了' : '');
+      const words = name(e.i) + (e.why === 'lose' ? '輸了，付' : '付') + name(e.to) + ' ' + money(e.amt) + (e.why === 'lose' ? '（雙倍）' : ' 過路費') + (e.broke ? '，錢全部付光了' : '');
       const after = X.rank(view).findIndex(r => r.i === ME);
       const shift = before === after ? '' : ' ・ 你從第 ' + (before + 1) + ' 名變第 ' + (after + 1) + ' 名';
       react(e.i, false); react(e.to, true);
@@ -1450,8 +1450,8 @@
     },
     async scold(e) { const p = onTile(e.t), g = { k: 'mazu' }; mood[e.i] = POSE.cry; await visit({ a: idol(g), b: idol(g, true), from: p, to: p, title: '敢惹媽祖！', text: name(e.i) + '被教訓一頓，吐出三成髒錢', tone: 'good', sound: 'temple', clip: 'god-mazu' }); },
     async fist(e) {
-      say(''); sfx('scissors'); const n = X.god(e.god).n;
-      arena({ a: e.i, b: 'g', saint: e.god, x: e.x, y: e.y, win: e.win == null ? null : e.win ? e.i : 'g', title: e.win == null ? '平手，再來' : e.win ? '綁走' + n + '！' : '被' + n + '教訓！', text: e.win == null ? '' : e.win ? '下一招威力 ×2' : '吐出三成髒錢' });
+      say(''); const n = X.god(e.god).n; await firstThrow({ a: e.i, b: 'g', saint: e.god, x: e.x });
+      arena({ a: e.i, b: 'g', saint: e.god, x: e.x, y: e.y, win: e.win == null ? null : e.win ? e.i : 'g', title: e.win == null ? '平手，再擲一次' : e.win ? '綁走' + n + '！' : '被' + n + '教訓！', text: e.win == null ? '' : e.win ? '下一招威力 ×2' : '吐出三成髒錢' });
       if (e.win != null) sfx(e.win ? 'evil' : 'bless'); await wait(2200); set(e); paint();
     },
     async justice(e) {
@@ -1998,7 +1998,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       else { sfx('win'); say(''); await showcase({ art: powerIcon(c, 'pt-power') + (c === 'niu' && rited(p) ? '<span class="pt-doll pt-face" style="background:none">' + reel('booze-niu', 0) + '</span>' : body(e.i, 'pt-face', POSE.mad)), title: k.n, text: X.ROLES[c].ult, quote: k.q, clip: 'ult-' + c, tone: 'ult' }); }
       if (c === 'niu') await toast(e.i);
     },
-    async duel(e) { sfx('gong'); speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
+    async duel(e) { sfx('gong'); if (!e.dice) speak('say-duel'); say(''); arena({ a: e.a, b: e.b, title: e.dice ? '比大小！' : '猜拳對決！', text: '賭' + T[e.t].name }); await wait(e.a === ME ? 900 : 1800); },
     async trial(e) {
       sfx('gavel'); say('');
       await courtAct(e);
@@ -2020,9 +2020,9 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     },
     async bet() { },
     async rps(e) {
-      sfx('scissors'); say('');
+      say(''); if (e.dice) await firstThrow(e); else sfx('scissors');
       if (e.court) {
-        arena({ a: e.a, b: e.b, x: e.x, y: e.y, win: e.win, court: e.court, wigFly: e.win === e.b, title: e.win == null ? '平手，再猜一次' : e.rehearFail ? '再平手，上訴駁回' : e.charm ? '琪琪：平手算' + name(e.win) + '贏！' : e.win === e.b ? '上訴成功！' : '上訴駁回！', charm: e.charm });
+        arena({ a: e.a, b: e.b, x: e.x, y: e.y, win: e.win, court: e.court, wigFly: e.win === e.b, title: e.win == null ? '平手，再比一次' : e.rehearFail ? '再平手，上訴駁回' : e.charm ? '琪琪：平手算' + name(e.win) + '贏！' : e.win === e.b ? '上訴成功！' : '上訴駁回！', charm: e.charm });
         if (e.win != null) {
           react(e.win, true, $('.pt-arena .won .pt-bust,.pt-arena .won .pt-judge-art'));
           react(e.win === e.a ? e.b : e.a, false, $('.pt-arena .lost .pt-bust,.pt-arena .lost .pt-judge-art'));
@@ -2037,10 +2037,15 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       await wait(2200);
     },
     async more(e) { arena({ ...foe, title: '再賭一把！', text: name(e.i) + '賭整棟房子' }); sfx('gong'); speak('say-more'); await wait(1500); },
-    async stop(e) { await tell(name(e.i) + (e.only ? '猜贏了，過路費免付' : '見好就收'), e.i); },
+    async stop(e) { await tell(name(e.i) + (e.only ? '贏了，過路費免付' : '見好就收'), e.i); },
     async over() { },
   };
-  // 對決畫面：猜拳從頭到尾都在這一層，選拳的按鈕疊在上面
+  // 擲骰子比大小：先看左邊擲多少，再換右邊
+  const pips = d => d[0] + d[1];
+  async function firstThrow(e) {   // e.a 永遠是玩家
+    sfx('roll'); arena({ a: e.a, b: e.b, saint: e.saint, court: e.court, x: e.x, title: name(e.a) + '擲出 ' + pips(e.x) + ' 點' }); await wait(1300); sfx('roll');
+  }
+  // 對決畫面：猜拳、擲骰子從頭到尾都在這一層，選拳的按鈕疊在上面
   let foe = null;   // 這場對決的雙方
   function arena(o) {
     const el = $('.pt-arena'); if (!el) return;
@@ -2054,7 +2059,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       const role = isCourt ? '<em class="pt-role-tag' + (cls === 'b' ? ' foe' : '') + '">' + (cls === 'a' ? '審判長' : '被告') + '</em>' : '';
       const q = cls === 'b' && o.shout ? '<q>' + o.shout + '</q>' : o.talk?.[i] != null ? '<q>我這把出' + X.HANDS[o.talk[i]] + '，信不信？</q>' : '';
       return '<div class="pt-side-' + cls + (won ? ' won' : lost ? ' lost' : '') + '" style="--player:' + (holy ? '#c46200' : colors[i]) + '">' + role + artHtml + '<b class="pt-name">' + (holy ? holy.n : nick(i)) + '</b>' +
-        (o.charm && won ? '<span class="pt-charm">' + hatch('qi') + '</span>' : '') + (h != null ? ui(HANDART[h], 'pt-fist') : q) + '</div>';
+        (o.charm && won ? '<span class="pt-charm">' + hatch('qi') + '</span>' : '') + (h == null ? q : Array.isArray(h) ? '<span class="pt-fist pt-throw">' + h.map(n => '<i class="pt-die" style="background-position:' + cellOf(n - 1) + '"></i>').join('') + '<b>' + pips(h) + '</b></span>' : ui(HANDART[h], 'pt-fist')) + '</div>';
     };
     el.innerHTML = side(o.a, o.x, 'a') + side(o.b, o.y, 'b') + ui('vs', 'pt-vs') + '<div class="pt-duel-title"><strong>' + o.title + '</strong>' + (o.text ? '<p>' + o.text + '</p>' : '') + '</div>';
     if (exhibit) showFilms(el);
@@ -2477,7 +2482,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     const places = rows => rows.map(r => T[r.t].name).join('、').replace(/、([^、]+)$/, '和$1');
     const extra = loss.sales.slice(pay.sales.length), notes = [];
     if (pay.sales.length) notes.push('現金不夠，得賣掉' + places(pay.sales) + '的房子。');
-    if (extra.length) notes.push('猜輸' + (pay.sales.length ? '還' : '就') + '得賣掉' + places(extra) + '的房子。');
+    if (extra.length) notes.push('輸了' + (pay.sales.length ? '還' : '就') + '得賣掉' + places(extra) + '的房子。');
     return notes.length ? '<small class="pt-risk">' + notes.join('<br>') + '</small>' : '';
   }
   const loseText = q => q.bust ? '輸了就破產' : !q.paid ? '輸了也沒錢可付' : (q.left ? '輸了付 ' : '輸了付光 ') + money(q.paid);
@@ -2587,7 +2592,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   const skins = () => row(X.skins(s).map(k => button('do:skin:' + k, sprite(X.EVILS[k].art, 'icon') + '<b>' + X.EVILS[k].n + '</b><small>' + X.EVILS[k].d + '</small>')), 'pt-modes pt-skins');
   const prowl = t => {
     const g = s.gods.find(x => x.t === t), f = s.folk.find(x => x.t === t), pal = X.evils(s).find(q => q.i !== ME && q.pos === t), l = s.lots[t], can = X.raids(s, t), mob = X.foes(s, ME).filter(q => q.pos === t && !q.stay);
-    return [pal && '跟' + name(pal.i) + '合體，全場每人繳 ' + money(X.PALS), mob.length && mob.map(q => name(q.i)).join('、') + '在這裡，' + X.EVILS[s.players[ME].evil.id].d, g && (g.k === 'mazu' ? '媽祖在這裡，過去會被教訓' : X.god(g).bad ? '收' + X.god(g).n + '當小弟' : '跟' + X.god(g).n + '猜拳，贏了綁走'), f && (f.k === 'cop' ? '警察在這裡，會被罰錢' : '收' + X.FOLKS[f.k].n + '當小弟'),
+    return [pal && '跟' + name(pal.i) + '合體，全場每人繳 ' + money(X.PALS), mob.length && mob.map(q => name(q.i)).join('、') + '在這裡，' + X.EVILS[s.players[ME].evil.id].d, g && (g.k === 'mazu' ? '媽祖在這裡，過去會被教訓' : X.god(g).bad ? '收' + X.god(g).n + '當小弟' : '跟' + X.god(g).n + '擲骰比大小，贏了綁走'), f && (f.k === 'cop' ? '警察在這裡，會被罰錢' : '收' + X.FOLKS[f.k].n + '當小弟'),
       can.length && name(l.owner) + '的' + X.HOUSE[l.lv] + '，可以' + can.map(x => ({ smash: '砸店', tape: '貼封條' })[x]).join('或')].filter(Boolean).join('。') || '這格沒有東西可以下手';
   };
   const packed = () => { const n = s.players.length, k = X.villains(n), bad = [...aim.pack]; for (let i = n - 1; bad.length < k; i--) if (!bad.includes(i)) bad.unshift(i); return bad.slice(-k); };   // 還沒點過就從最後面的座位補
@@ -2608,7 +2613,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     if (!['rps', 'bet', 'fist'].includes(a.k)) arena(null);
     const exhibit = d?.court && caseFor(d.court, d.b);
     const stake = () => {
-      if (d?.court) return d.b === ME ? '猜贏就無罪，' + (p.merit >= X.GRACE ? '猜輸會花 ' + X.GRACE + ' 點功德擋下' : '猜輸' + (d.court.charge === 'fraud' ? '' : '加付 ' + money(X.WISH) + ' 訴訟費，') + '送' + COURT_DESTS[d.court.dest]) : (d.ties ? '再平手就定案' : '被告猜贏就無罪') + '，輸了送' + COURT_DESTS[d.court.dest];
+      if (d?.court) return d.b === ME ? '贏了就無罪，' + (p.merit >= X.GRACE ? '輸了會花 ' + X.GRACE + ' 點功德擋下' : '輸了' + (d.court.charge === 'fraud' ? '' : '加付 ' + money(X.WISH) + ' 訴訟費，') + '送' + COURT_DESTS[d.court.dest]) : (d.ties ? '再平手就定案' : '被告贏了就無罪') + '，輸了送' + COURT_DESTS[d.court.dest] + '。他也能改擲骰子，你這拳就不算';
       const loss = X.quote(s, d.a, d.fee * 2);
       if (d.a !== ME) return '贏了收 ' + money(loss.paid) + (d.stage === 1 ? '，輸了收不到錢' : '，輸了就失去' + lot(d.t));
       return (d.stage === 1 ? '贏了免付' : '贏了就搶到' + lot(d.t)) + '，' + loseText(loss) + saleNote({ sales: [] }, loss);
@@ -2647,7 +2652,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         return show({ title: T[o.t].name + '<em class="pt-hop">' + (o.way < 0 ? '往回' : '往前') + ' ' + o.n + ' 步</em>', text: prowl(o.t) + '<small>擲出 ' + s.dice.join('、') + '，用一顆或加起來都行。點地圖換一格</small>' },
           row([button('nudge:-1', '◀').replace('<button', '<button aria-label="上一格"'), button('nudge:1', '▶').replace('<button', '<button aria-label="下一格"'), button('go', '就去這裡', 'gold')]), 'pt-pick');
       }
-      case 'fist': { const n = X.god(a.g).n; arena({ a: ME, b: 'g', saint: a.g, title: '跟' + n + '猜拳' }); return show({ text: '贏了綁走' + n + '，下一招威力 ×2；輸了吐出三成髒錢' }, fists('fist'), ''); }
+      case 'fist': { const n = X.god(a.g).n; arena({ a: ME, b: 'g', saint: a.g, title: '比大小！', text: '對手是' + n }); return show({ text: '點數大的贏。贏了綁走' + n + '，下一招威力 ×2；輸了吐出三成髒錢' }, row([button('do:fist', '擲骰子', 'gold')])); }
       case 'raid': {
         const l = s.lots[a.t], n = Math.min(l.lv, p.evil.hold ? 2 : 1), then = { ...s, lots: s.lots.map((x, t) => t === a.t ? { ...x, wrap: { by: ME, left: 0, seal: true } } : x) };
         return show({ art: thumb(a.t), title: name(l.owner) + '在' + T[a.t].name + '的' + X.HOUSE[l.lv], text: '要怎麼弄？' }, row([
@@ -2693,15 +2698,15 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         const where = s.lots[a.t].owner === a.to ? '你踩到' + name(a.to) + '在' + T[a.t].name + '的' + X.HOUSE[s.lots[a.t].lv] : '你在' + T[a.t].name + '，' + (s.lots[a.t].wrap?.seal ? '這間被貼了封條，雙倍' : '') + '過路費要付給' + name(a.to);
         const label = fee < a.fee ? '神明打 1 折，' + (pay.bust ? '還是會破產' : '花 ' + X.TITHE + ' 點功德') : pay.bust ? '會破產' : !pay.paid ? '沒錢可付' : pay.paid < a.fee ? '付光現金' : '剩 ' + money(pay.left);
         const payButton = pay.paid ? '付 ' + money(pay.paid) : '結算';
-        return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: where + saleNote(pay, loss) },
-          row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳<small>贏了免付，' + loseText(loss) + '</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
+        return show({ art: npc(a.to, POSE.joy) + thumb(a.t), title: '過路費 <em>' + money(a.fee) + '</em>', text: where + '。不想付就比一場，贏了免付，' + loseText(loss) + saleNote(pay, loss) },
+          row([button('do:pay', payButton + '<small>' + label + '</small>'), button('do:duel', '猜拳', 'gold'), button('do:duel:dice', '擲骰子<small>比誰大</small>', 'gold'), ...(list.includes('free') ? [button('do:free', cardArt('free'), 'pt-pass')] : [])]) + (list.some(x => x.startsWith('treat:')) ? '<p class="pt-treat">出「嫁禍卡」，叫誰付？</p>' + row(list.filter(x => x.startsWith('treat:')).map(x => face(+x.slice(6), 'do:' + x))) : ''), 'has-npc');
       }
       case 'bet': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: '押誰會贏？', text: exhibit.n + ' → ' + COURT_DESTS[d.court.dest], shout: exhibit.reply } : { a: d.a, b: d.b, talk: d.talk, title: '押誰會贏？' }); return show({ title: '押誰會贏？', text: '押中拿 ' + money(X.BET) + (d.court ? '，逾時不押' : '，也可不押注') }, row([...[d.a, d.b].map(i => face(i, 'do:bet:' + i)), button('do:bet:pass', '不押注<small>先觀戰</small>')]));
-      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '最後一次猜拳' : '猜拳上訴', text: exhibit.n, shout: d.ties ? '再來一次！' : exhibit.reply } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, fists('rps', list.includes('rps:pass') ? [button('do:rps:pass', '不上訴')] : []));
+      case 'rps': arena(d.court ? { a: d.a, b: d.b, court: d.court, title: d.ties ? '最後一次機會' : d.b === ME ? '怎麼上訴？' : '猜拳上訴', text: exhibit.n, shout: d.ties ? '再來一次！' : exhibit.reply } : { a: d.a, b: d.b, talk: { [d.a === ME ? d.b : d.a]: d.talk[d.a === ME ? d.b : d.a] }, title: '你要出什麼？' }); return show({ text: stake() }, fists('rps', list.includes('rps:pass') ? [button('do:rps:dice', '<i class="pt-die"></i><span>擲骰子</span>'), button('do:rps:pass', '不上訴')] : []));
       case 'greed': {
         const loss = X.quote(s, ME, a.fee * 2);
         return show({ art: npc(ME, POSE.joy) + thumb(a.t), title: '贏了，免付！', text: '再贏一次，' + lot(a.t) + '就歸你。' + saleNote({ sales: [] }, loss) },
-          row([button('do:stop', '見好就收'), button('do:more', '再猜一次<small>' + loseText(loss) + '</small>', 'gold')]), 'has-npc');
+          row([button('do:stop', '見好就收'), button('do:more', (s.duel.dice ? '再擲' : '再猜') + '一次<small>' + loseText(loss) + '</small>', 'gold')]), 'has-npc');
       }
       case 'prank': {   // 猜拳贏了：改名、換髮型、頭上放大便，挑一種
         const it = name(a.to), c = s.players[a.to].c, exit = a.only ? button('do:cancel', '取消，換別的') : button('back', '返回'), again = row([exit]), choice = (key, art, n, d) => button(key, art + '<b>' + n + '</b><small>' + d + '</small>');
@@ -2773,7 +2778,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
     } catch { games = [row]; }
     const losses = X.COLLEAGUES.map(c => ({ c, sum: games.reduce((n, g) => n + (Number.isSafeInteger(g.rivals[c]) ? g.rivals[c] : 0), 0) })).sort((a, b) => b.sum - a.sum);
     const rival = losses[0], wins = games.filter(x => x.place === 1).length;
-    return '<div class="pt-history"><b>' + (s.mode === 'team' ? '你這隊' + (won(order) ? '贏了' : '輸了') : '你這局第 ' + row.place + ' 名') + ' ・ 過路費含猜拳</b>收進 ' + money(row.got) + '　付出 ' + money(row.paid) +
+    return '<div class="pt-history"><b>' + (s.mode === 'team' ? '你這隊' + (won(order) ? '贏了' : '輸了') : '你這局第 ' + row.place + ' 名') + ' ・ 過路費含對決</b>收進 ' + money(row.got) + '　付出 ' + money(row.paid) +
       '<small>' + (saved ? '本機' + (H.online ? '連線' : '單機') + '近 ' + games.length + ' 局，奪冠 ' + wins + ' 次' : '本機無法儲存，只顯示這局') +
       (rival.sum ? '<br>付最多給「' + who(rival.c) + '」這個角色，共 ' + money(rival.sum) : '') + '</small></div>';
   }
@@ -2814,7 +2819,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   const joint = st => H.online && (st.ask.k === 'bet' || st.ask.k === 'rps');
   const seatsFor = st => {
     const d = st.duel;
-    return [...(d.stage === 1 ? d.fans.filter(i => d.bets[i] == null) : []), ...[d.a, d.b].filter(i => d.pick[i] == null)];
+    return [...(d.stage === 1 ? d.fans.filter(i => d.bets[i] == null) : []), ...(d.dice ? [] : [d.a, d.b].filter(i => d.pick[i] == null))];
   };
   function decision(st, i) {
     if (!joint(st)) return st;
@@ -2869,7 +2874,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   function waitDuel() {
     const mine = decision(s, ME), choosing = mine.ask.i === ME && !sent && !resting();
     if (!choosing) {
-      arena({ a: s.duel.a, b: s.duel.b, ...(s.duel.court && { court: s.duel.court }), title: sent ? '已鎖定，等大家決定' : '大家同時押注與出拳中…' });
+      arena({ a: s.duel.a, b: s.duel.b, ...(s.duel.court && { court: s.duel.court }), title: sent ? '已鎖定，等大家決定' : s.duel.dice ? '等大家押注…' : '大家同時押注與出拳中…' });
       say('');
     }
     if (choosing) {
@@ -3026,7 +3031,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
   // 音量拉桿：放在聊天室的喇叭裡。大家說話只有多人房才有
   const knobs = () => !H.vol ? '' : [['music', '音樂'], ['sfx', '音效'], ...(H.online ? [['voice', '大家說話']] : [])].map(([k, n]) => '<label class="pt-vol"><span>' + n + '</span><input type="range" min="0" max="100" step="5" data-vol="' + k + '" value="' + H.vol(k) + '"></label>').join('');
   // 說明：先看得懂怎麼玩，其他的分頁查
-  const RAID = () => '<p>3 到 5 個人玩有 1 個壞人，6 到 8 個人有 2 個' + (s.goal ? '，這局要存到 ' + money(s.goal) : '') + '。壞人不買地、不付過路費，搶來的髒錢是分數，也能拿來花。</p><p><b>壞人</b>：擲完骰子，用一顆或加起來都行，往前往後自己選。停在玩家那格就發動身分的招；停在玩家的房子可以砸店拿錢，或貼封條收雙倍過路費；遇到好神就猜拳，贏了綁走祂，下一招威力加倍，輸了吐三成髒錢；遇到壞神和路人就收成小弟。兩個壞人停在同一格會合體，全場都要繳錢。</p><p><b>玩家</b>：停到壞人那格，搶回他一半髒錢。房子被貼封條，自己停上去就撕掉。媽祖、功德擋得住壞人對你動手，房子擋不住。</p><div class="pt-gods">' + Object.values(X.EVILS).map(f => '<div class="bad">' + sprite(f.art) + '<b>' + f.n + '</b><small>' + f.d + '<br>大招｜' + f.slam + '</small></div>').join('') + '</div>';
+  const RAID = () => '<p>3 到 5 個人玩有 1 個壞人，6 到 8 個人有 2 個' + (s.goal ? '，這局要存到 ' + money(s.goal) : '') + '。壞人不買地、不付過路費，搶來的髒錢是分數，也能拿來花。</p><p><b>壞人</b>：擲完骰子，用一顆或加起來都行，往前往後自己選。停在玩家那格就發動身分的招；停在玩家的房子可以砸店拿錢，或貼封條收雙倍過路費；遇到好神就擲骰子比大小，贏了綁走祂，下一招威力加倍，輸了吐三成髒錢；遇到壞神和路人就收成小弟。兩個壞人停在同一格會合體，全場都要繳錢。</p><p><b>玩家</b>：停到壞人那格，搶回他一半髒錢。房子被貼封條，自己停上去就撕掉。媽祖、功德擋得住壞人對你動手，房子擋不住。</p><div class="pt-gods">' + Object.values(X.EVILS).map(f => '<div class="bad">' + sprite(f.art) + '<b>' + f.n + '</b><small>' + f.d + '<br>大招｜' + f.slam + '</small></div>').join('') + '</div>';
   const TABS = { play: '玩法', honors: '稱號', gods: '神明', folk: '路人坐騎', card: '卡片道具', shop: '店家景點' };
   function help(tab = 'play') {
     const tile = (cls, art, n, d) => '<div class="' + cls + '">' + art + '<b>' + n + '</b><small>' + d + '</small></div>', tiles = list => '<div class="pt-gods">' + list.join('') + '</div>', god = g => { const x = X.god(g); return tile(x.bad ? 'bad' : 'good', idol(g), x.n, x.d); };
@@ -3041,10 +3046,10 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
         [ui('crown'), '這局怎麼贏', guide ? Object.values(X.MODES).map(mode => mode.n + '：' + mode.d).join('<br>') + '<br>' + X.detail + '。快打不漲價，只看人數' : '「' + m.n + '」：' + (s.mins ? '這局 ' + s.mins + ' 分鐘，' : '') + m.d + '。' + (m.knock ? knocks(s.players.length) + '。鬼不能買房也不會被整，輪到就挑一個人嚇；跟著媽祖的人嚇不動。' : '') + (m.team ? '招式、卡片、店家都不會整到隊友，颱風、核彈和掉在路上的陷阱照樣會中。' : '') + '總資產是現金加房子。' + (m.hike ? X.detail + '。' : X.crowd(view) > 1 ? '人多，過路費 ×' + Math.round(X.crowd(view) * 100) / 100 + '。' : '') + (m.yield ? '第 ' + m.yield + ' 輪起，輪到自己就能投降。' : '')],
         [img(house({ lv: 1 })), '買地蓋房子', '停在空地可以買，停在自己的房子可以加蓋。別人停在你的房子就要付過路費。' + (view.mode === 'quick' ? '前三輪還沒房子，正常擲骰路過空地有一次補買機會。' : '')],
         [img(house({ lv: 3 })), '隔壁連線', '沿著路走，隔壁那塊也是你的就連線，中間的路會變成你的顏色，兩邊收租都有加成。連線、花季、人潮各加一份底租，合計超過 $2,400 的部分只算四分之一，最後才乘當輪倍率。'],
-        [ui('rock'), '不想付錢就猜拳', (H.online ? '雙方同時出拳，旁觀者都能押注。' : '') + '贏了免付，再贏一次整棟搶走，輸了付兩倍。過路費被靖雯收走的那一輪，贏她只能免付。猜贏還可以整對方：改怪名字、剪怪髮型、頭上放大便、在臉上塗鴉。'],
+        [ui('rock'), '不想付錢就比一場', '猜拳或擲骰子比大小，付錢的人自己挑。' + (H.online ? '旁觀者都能押注。' : '') + '贏了免付，再贏一次整棟搶走，輸了付兩倍。過路費被靖雯收走的那一輪，贏她只能免付。贏了還可以整對方：改怪名字、剪怪髮型、頭上放大便、在臉上塗鴉。'],
         [sprite('pod0'), '停下來才算', '神明、路人、搭檔球、店家，停在那一格才碰得到。大紅包和陷阱，路過就會碰到。'],
         [sprite('nantian'), '店家和景點', '停在門口那格就進去，每一間做的事都不一樣，看「店家景點」那頁。'],
-        [ui('fire'), '放大招', '被整、付過路費、猜拳輸都會加火，燒滿三格就能放。'],
+        [ui('fire'), '放大招', '被整、付過路費、對決輸都會加火，燒滿三格就能放。'],
         ...(H.online ? [[sprite('fx-robo'), '臨時有事', '按右上角離開鍵下面的「暫離」，電腦先幫你玩，回來按「我回來了」。名牌寫「代打」是暫離或沒動，寫「接管」是斷線或離開。'], [ui('people'), '朋友想加入', '打開聊天室按「邀請」，或把房號 ' + safe(H.code || '') + ' 告訴他，玩到一半也能進來：接手電腦的角色，或開一個新角色。斷線、暫離的人，位子都會留著。']] : []),
       ]) + (guide || m.evil ? '<h3>群魔亂舞</h3>' + RAID() : '') + '<p class="pt-tip">不知道是什麼，按住它就有介紹。地圖可以兩指放大縮小，點小地圖看全彰化。</p>',
       gods: () => '<p>停在神明那格，就跟著你 ' + X.STAY + ' 回合，一次只跟一位。</p>' + tiles(Object.entries(X.GODS).filter(([k]) => k !== 'poor').flatMap(([k, x]) => x.one ? [{ k }] : [{ k }, { k, big: true }]).map(god)) +

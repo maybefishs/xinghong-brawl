@@ -19,7 +19,8 @@ const BUDGET = {
   townArt: 2 * MB,       // art/town＋art/world 合計（約 1.45 MB）
   kartArt: 18 * MB,      // art/kart 合計（2026-12-20 約 14.7 MB）
   kartImg: 512 * KB,     // art/kart 單張非 .bin 圖片（目前最大 skyline.webp 約 400 KB）
-  totalMedia: 80 * MB,   // art/＋maps/＋bgm/ 全站靜態媒體 R2 遷移門檻（2026-12-20 約 45.5 MB）
+  richArt: 48 * MB,      // art/rich 合計：玩大富翁的人才會下載（2026-12-31 約 25 MB）
+  totalMedia: 200 * MB,  // art/＋maps/＋bgm/ 全站靜態媒體（2026-12-31 約 80 MB）。GitHub Pages 整站上限 1 GB
   file: 10 * MB,         // repo 裡任何一個檔案（目前最大 art/kart/scene/changhua.bin 約 8.5 MB）
   lifeFrame: 0.5,        // 每幀算全部居民的平均毫秒數（目前約 0.035）
 };
@@ -85,13 +86,15 @@ test('狂飆美術：單張圖與合計不超過預算', () => {
   assert.ok(total <= BUDGET.kartArt, `art/kart 共 ${kb(total)}，超過 ${kb(BUDGET.kartArt)}：檢查是否混入高面數或重複貼圖`);
 });
 
-test('全站靜態媒體與獨立資源版號：總量不超過 R2 遷移門檻且美術音訊版號與程式解耦', () => {
+test('全站靜態媒體與獨立資源版號：總量不超過上限且美術音訊版號與程式解耦', () => {
   const walk = (d) => fs.existsSync(path.join(root, d))
     ? fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name])
     : [];
   const files = [...walk('art'), ...walk('maps'), ...walk('bgm')];
   const total = files.reduce((s, f) => s + size(f), 0);
-  assert.ok(total <= BUDGET.totalMedia, `靜態媒體（art/+maps/+bgm/）共 ${(total / MB).toFixed(1)} MB，超過 R2 遷移門檻 ${BUDGET.totalMedia / MB} MB`);
+  assert.ok(total <= BUDGET.totalMedia, `靜態媒體（art/+maps/+bgm/）共 ${(total / MB).toFixed(1)} MB，超過 ${BUDGET.totalMedia / MB} MB`);
+  const rich = walk('art/rich').reduce((s, f) => s + size(f), 0);
+  assert.ok(rich <= BUDGET.richArt, `art/rich 共 ${(rich / MB).toFixed(1)} MB，超過 ${BUDGET.richArt / MB} MB：玩家進大富翁要等太久`);
   const av = (/<base[^>]*\sdata-av="([^"]+)"/.exec(html) || [])[1];
   assert.match(av || '', /^\d{4}[a-z]+$/, 'index.html 的 <base> 必須有合法的 data-av 資源版號（例如 1220o）');
   assert.match(html, /window\.Q_ASSET_V\s*=/, 'index.html 必須設定 window.Q_ASSET_V');

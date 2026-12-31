@@ -754,6 +754,12 @@ body:has(.pt-arena.on,.pt-room.on) .pt-net{top:calc(var(--t) + 8px)}
 .pt-arena .pt-fist{position:absolute;width:52%;height:auto;animation:pt-punch .48s ease-in-out 1}
 .pt-side-a .pt-fist{right:-36%;top:20%}
 .pt-side-b .pt-fist{left:-36%;top:20%;scale:-1 1}
+.pt-arena .pt-throw{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;scale:1;animation:none}
+.pt-throw .pt-die{flex:0 0 calc(50% - 4px);height:auto;aspect-ratio:1;animation:pt-tumble .64s var(--ease)}
+.pt-throw b{font-size:40px;line-height:48px;color:#fff34d;text-shadow:0 2px #3a1b0c,0 -2px #3a1b0c,2px 0 #3a1b0c,-2px 0 #3a1b0c;animation:pt-pop2 .24s .56s var(--ease) backwards}
+@media(max-aspect-ratio:1/1) and (min-width:700px){.pt-side-b .pt-throw{left:-28%;top:48%}}
+@keyframes pt-tumble{from{transform:translateY(-120%) rotate(-540deg)}60%{transform:translateY(16%) rotate(24deg)}}
+.pt-fists .pt-die{width:64px;height:64px;margin:0 auto}
 @keyframes pt-punch{0%,50%{transform:translateY(-32px)}25%,75%{transform:translateY(16px)}}
 .pt-arena .won .pt-fist{filter:drop-shadow(0 0 16px #fff34d)}
 .pt-arena q{position:absolute;z-index:2;width:132px;padding:8px 12px;border-radius:16px;background:#fff;color:var(--brown);box-shadow:0 0 0 4px var(--brown);font-size:16px;line-height:24px;animation:pt-pop2 .24s .24s var(--ease) backwards}
@@ -1688,6 +1694,8 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-row .pt-who span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-row .pt-who .pt-bust{width:48px;margin-top:-16px}
 .pt-ask .pt-row:not(:has(.pt-who)){margin-top:4px}
+.pt-ask .pt-pass img{height:32px;object-fit:contain}
+.pt-ask .pt-treat{margin:8px 0 0;line-height:16px}
 .pt-ask .pt-row button{min-height:44px;padding:4px 8px;line-height:20px}
 .pt-ways .pt-thumb{height:32px;margin:0}
 .pt-ways b{font-size:16px;line-height:20px}

@@ -30,7 +30,7 @@
   }
 
   // ===== 挑位子的畫面。位子的現況由房主每秒看一次，有變才送來 =====
-  const HOLDS = { gone: '房主暫時不在，等他回來就能挑', over: '這局剛打完，等房主開下一局', duel: '他們正在猜拳，猜完就能進去', load: '房主的畫面還在載入，等一下就好' };
+  const HOLDS = { gone: '房主暫時不在，等他回來就能挑', over: '這局剛打完，等房主開下一局', duel: '他們正在對決，比完就能進去', load: '房主的畫面還在載入，等一下就好' };
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   let box = null;
   function build() {

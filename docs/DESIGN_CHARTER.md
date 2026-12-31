@@ -169,7 +169,7 @@ AI 規劃器：執行期一律規則引擎，不呼叫任何模型。生成式 A
 ### 2. 效能護欄與真機驗收基準（建議 2）
 - 數字護欄寫死在 `test/perf-budget.test.js` 與 `test/asset-cache.test.js`，CI 超標即擋：
   - 狂飆美術 `art/kart/` 合計 **≤ 18 MB**，單張非 `.bin` 圖片 **≤ 512 KB**。
-  - 全站靜態媒體 `art/ + maps/ + bgm/` 合計 **≤ 80 MB**（控制 repo clone 與玩家下載量；Cloudflare CDN 單檔上限 25 MiB；超過前先評估拆包或遷出 repo）。
+  - 全站靜態媒體 `art/ + maps/ + bgm/` 合計 **≤ 200 MB**，其中大富翁 `art/rich/` **≤ 48 MB**（2026-12-31 Jeremy 要求騰出空間，由 80 MB 調高：玩家只下載玩到的那個遊戲，總量不等於下載量。免費額度的天花板是 Cloudflare 每版 20,000 個檔、單檔 25 MiB，GitHub Pages 整站 1 GB；不用 R2）。
 - **iPhone LINE WebView** 列為全專案最嚴格的真機驗收基準（記憶體、安全區、音訊 Range、Service Worker 快取、斷線重連）；桌面模擬不能替代真機。
 
 ### 3. 程式與美術／音訊快取版號解耦

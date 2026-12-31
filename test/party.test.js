@@ -617,12 +617,21 @@ test('大富翁：定時炸彈爆炸，同一格的人一起送醫院，媽祖�
   let s=base();s.players[1].bomb=1;s.players[0].pos=9;s.players.slice(1).forEach(p=>{p.pos=20;});s.players[3].god={k:'mazu',left:3};s=step(s,11);
   assert.deepEqual(s.events.filter(e=>e.k==='detain').map(e=>e.i),[1,2]);assert(s.events.some(e=>e.k==='perk'&&e.g==='mazu'));
 });
+test('大富翁：不想付過路費可以改擲骰子，點數大的贏、平手重擲，不問出什麼拳；法院由被告挑',()=>{
+  const sum=d=>d[0]+d[1],all=Array.from({length:80},(_,r)=>{let s={...landed(),rng:r+1};const cash=s.players[0].cash,fee=s.ask.fee;s=X.act(s,'duel:dice');assert.equal(s.ask.k,'bet');s=X.act(X.act(s,'bet:0'),'bet:1');
+    const rolls=s.events.filter(e=>e.k==='rps'),e=rolls.at(-1);assert(rolls.every(x=>x.dice&&[...x.x,...x.y].every(n=>n>=1&&n<=6)));assert(rolls.slice(0,-1).every(x=>x.win==null&&sum(x.x)===sum(x.y)));
+    assert.equal(e.win,sum(e.x)>sum(e.y)?0:1);assert.equal(s.ask.k,e.win?'prank':'greed');assert.equal(s.players[0].cash,cash-(e.win?fee*2:0));
+    if(!e.win){const m=X.act(s,'more');assert.notEqual(m.ask.k,'rps');assert(m.events.filter(x=>x.k==='rps').every(x=>x.dice));}return rolls;});
+  assert(all.some(r=>r.length>1),'要遇過平手');const wins=all.filter(r=>!r.at(-1).win).length;assert(wins>20&&wins<60);
+  let c=X.act(visit('court'),'court:jail:1:indecent');while(c.ask.k==='bet')c=X.act(c,'bet:pass');assert(!X.options(c).includes('rps:dice'),'審判長不能挑');c=X.act(c,'rps:1');assert(X.options(c).includes('rps:dice'));
+  const e=(c=X.act(c,'rps:dice')).events.filter(e=>e.k==='rps').at(-1);assert(e.dice);assert.equal(c.duel,null);assert.equal(!!c.players[1].stay,e.win===0);
+});
 test('大富翁：他請客，過路費換人付；被想得美擋掉就回到原本的選擇',()=>{
   const go=nope=>{const s=base();s.lots[3]={owner:1,lv:2,wrap:null};s.players[2].cards=nope?['nope']:[];const n=step(s,3);n.players[0].cards=['treat'];return X.act(n,'treat:2');};
   let s=go(false);const fee=X.rent({...s},3);
   assert.deepEqual(s.players.map(p=>p.cash),[2000,2000+fee,2000-fee,2000]);assert.equal(s.turn,1);
   s=go(true);assert.equal(s.ask.k,'nope');s=X.act(s,'nope');
-  assert.deepEqual([s.ask.k,s.ask.i,s.ask.t],['toll',0,3]);assert.deepEqual(X.options(s),['pay','duel']);
+  assert.deepEqual([s.ask.k,s.ask.i,s.ask.t],['toll',0,3]);assert.deepEqual(X.options(s),['pay','duel','duel:dice']);
 });
 
 test('大富翁：坐騎決定骰子數，也決定怕不怕野狗、警察、陷阱',()=>{
@@ -2348,9 +2357,9 @@ test('群魔亂舞：玩家停到壞人那格搶回一半；封條讓過路費�
   const a=mirrored(n,X.act(n,'smash'));assert.equal(a.lots[h].lv,1);assert.equal(a.players[3].cash,X.rubble(n,h,1));
   const b=mirrored(n,X.act(n,'tape'));assert.equal(X.rent(b,h),fee*2);assert.deepEqual([X.toll(b,b.players[1],h).to,X.toll(b,b.players[0],h)],[3,null]);
 });
-test('群魔亂舞：好神要猜拳，贏了綁走、輸了吐三成；媽祖綁不走，直接被教訓',()=>{
+test('群魔亂舞：好神要擲骰子比大小，贏了綁走、輸了吐三成；媽祖綁不走，直接被教訓',()=>{
   const s=evilGame(4,[3],['imp']),t=LOTS[20];s.players[3].cash=1000;s.gods=[{k:'wealth',big:false,t}];const n=mirrored(s,go(s,t));assert.equal(n.ask.k,'fist');
-  const all=Array.from({length:60},(_,r)=>mirrored({...n,rng:r},X.act({...n,rng:r},'fist:'+r%3))),by=w=>all.filter(m=>m.events[0].win===w);
+  const all=Array.from({length:60},(_,r)=>mirrored({...n,rng:r},X.act({...n,rng:r},'fist'))),by=w=>all.filter(m=>m.events[0].win===w);
   assert(by(true).length&&by(false).length&&by(null).length);assert(by(true).every(m=>m.players[3].evil.hold==='wealth'));assert(by(false).every(m=>m.players[3].cash===700));assert(by(null).every(m=>m.ask.k==='fist'));
   const z=evilGame(4,[3],['imp']);z.players[3].cash=1000;z.gods=[{k:'mazu',big:false,t}];const m=mirrored(z,go(z,t));assert(m.events.some(e=>e.k==='scold'));assert.equal(m.players[3].cash,700);assert.equal(m.players[3].evil.hold,null);
 });

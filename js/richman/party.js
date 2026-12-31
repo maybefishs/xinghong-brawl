@@ -77,7 +77,7 @@
     xian: { ult: '擲三顆沿路灑豆花，踩到賠你 $' + SPILL + '，連車帶人滑到轉角', ally: '每回合在身後放一碗豆花，踩到的人賠你 $' + BOWL, tag: '放豆花' },
     ami:  { ult: '指定點數先走一趟，走完再擲骰', ally: '骰不滿意可重擲一次', tag: '骰子重擲' },
     jing: { ult: '對手各繳補件費。到你下回合為止，全場的過路費都進你口袋，你也不用付', ally: '過路費少付一半，收的多一半', tag: '過路費少付多收' },
-    qi:   { ult: '對手各付打賞，下次只能走 1 步。手上沒免付券就補一張', ally: '猜拳平手算你贏，猜贏再拿 $' + EXTRA, tag: '猜拳平手贏' },
+    qi:   { ult: '對手各付打賞，下次只能走 1 步。手上沒免付券就補一張', ally: '猜拳、擲骰平手算你贏，贏了再拿 $' + EXTRA, tag: '對決平手贏' },
     kai:  { ult: '瞬移到最近的紅包，再照常擲骰', ally: '搶到大紅包，再多拿半包', tag: '紅包多半包' },
   };
   // 神明：停在那格就跟著你三回合，一個人只能跟一位，每位全場只有一尊。停在別人那格，可以搶他的好神明、把歪神丟給他。
@@ -246,7 +246,7 @@
     xian: { n: '端不住的他', bowls: 3, stack: 2, tag: '最多掉 3 碗', ally: '每回合沿路掉最多 3 碗豆花，踩到賠你 $' + BOWL, ult: '擲三顆骰子，每格放兩碗。踩到賠 $' + SPILL + ' 滑到轉角，還剩一碗' },
     ami:  { n: '再骰一次', rerolls: 2, range: 15, tag: '可重擲兩次', ally: '每回合最多重擲兩次', ult: '先選前方 15 步內一格，走完再擲骰' },
     jing: { n: '雙倍查帳', rent: 1.6, bonus: 40, tag: '收租多六成', ally: '過路費付一半，收租多六成', ult: '對手各多繳 $40 補件費。到你下回合為止，全場的過路費都進你口袋，你也不用付' },
-    qi:   { n: '雙人應援', extra: 600, bonus: 40, tag: '贏拳送 $600', ally: '猜拳平手算贏，贏了再拿 $600', ult: '每人多付 $40，下次只能走 1 步。手上沒免付券就補一張' },
+    qi:   { n: '雙人應援', extra: 600, bonus: 40, tag: '贏了送 $600', ally: '猜拳、擲骰平手算贏，贏了再拿 $600', ult: '每人多付 $40，下次只能走 1 步。手上沒免付券就補一張' },
     kai:  { n: '紅包加碼', gift: 600, bonus: 150, tag: '紅包加 $600', ally: '搶到紅包再拿 $600', ult: '飛到最近的紅包，加碼 $150 後再擲骰' },
   };
   const combo = p => has(p, p.c) ? COMBOS[p.c] : null;
@@ -1120,7 +1120,7 @@
       { k: 'mirror', n: '照鏡子', art: 'svc-mirror', d: '跟他交換位置', who: (s, p, q) => !q.stay && q.pos !== p.pos, go: (s, p, q) => { [p.pos, q.pos] = [q.pos, p.pos]; ev(s, 'swap', { at: s.players.map(x => x.pos) }); } },
       { k: 'magic', n: '魔鏡', art: 'fx-booth', fee: 300, d: '照出他最丟臉的樣子，穿 ' + STAY + ' 回合', who: (s, p, q) => !q.dress, go: (s, p, q) => dress(s, q, rand(s, LOOKS[q.c].length), p.i) }] },
     jail:   { host: '典獄長', q: '想保誰出去？出事我不負責。', d: '保一位惡人出來，去整你的對手', picks: Object.keys(HIRES).filter(k => !HIRES[k].at).map(hire) },
-    court:  { host: '審判長', q: '開庭！被告站出來，有冤快喊！', d: '換裝開庭：指定對手判進二林監獄或彰基／員基（5 秒猜拳上訴），或純過法官癮領 $' + COURT_FUN, picks: [] },
+    court:  { host: '審判長', q: '開庭！被告站出來，有冤快喊！', d: '換裝開庭：指定對手判進二林監獄或彰基／員基（5 秒內上訴，被告挑猜拳或擲骰子），或純過法官癮領 $' + COURT_FUN, picks: [] },
     hsr:    { host: '站務員', q: '列車即將進站，請問要去哪裡？', d: '付 $' + FARE + '，搭到任何一格，也賣野豬和貢丸', picks: [
       { k: 'ticket', n: '買車票', art: 'svc-ticket', fee: FARE, d: '搭到任何一格', tile: true, go: (s, p, t) => { fly(s, p, t, 'train'); land(s); return true; } }, ...sell('hsr')] },
     canal:  { host: '管水阿伯', q: '這個閥門一轉，下面就慘了喔。', d: '放水沖走對手，或收水費。路過就會洗掉大便和塗鴉', picks: [
@@ -1169,34 +1169,36 @@
   function stroll(s) { const a = s.browse; s.browse = null; if (a && !cur(s).stay && s.bust == null && deals(s, cur(s), a).length) s.ask = a; else finish(s); }
   const on = (s, a) => T[cur(s).pos].id !== a.id ? land(s) : finish(s);   // 跟黑市商人買完，還要處理腳下那一格
 
-  // ===== 猜拳 =====
+  // ===== 對決：猜拳，或擲骰子比大小（d.dice，一人兩顆比總和）=====
+  const pairOf = s => [0, 1].map(() => [1 + rand(s, 6), 1 + rand(s, 6)]), versus = ([a, b], [c, d]) => Math.sign(a + b - c - d);   // 1 前面那位大、-1 後面那位大、0 平手
   function duel(s) {
     const d = s.duel, bettor = s.players.find(p => d.fans.includes(p.i) && d.bets[p.i] == null);
     if (d.stage === 1 && bettor) s.ask = { i: bettor.i, k: 'bet' };
+    else if (d.dice) settle(s);   // 擲骰子沒有東西要選，押完直接擲
     else if (d.pick[d.a] == null) s.ask = { i: d.a, k: 'rps' };
     else if (d.pick[d.b] == null) s.ask = { i: d.b, k: 'rps' };
     else settle(s);
   }
-  const boast = s => { const d = s.duel; d.pick = {}; d.talk = { [d.a]: rand(s, 3), [d.b]: rand(s, 3) }; };
+  const boast = s => { const d = s.duel; d.pick = {}; d.talk = d.dice ? {} : { [d.a]: rand(s, 3), [d.b]: rand(s, 3) }; };
   function settle(s) {
-    const d = s.duel, a = s.players[d.a], b = s.players[d.b], x = d.pick[d.a], y = d.pick[d.b];
-    const tie = x === y;
+    const d = s.duel, a = s.players[d.a], b = s.players[d.b], declined = d.pick[d.b] === 'pass';
+    if (d.pick[d.b] === 'dice') d.dice = true;   // 法院由被告決定怎麼比，法官先出的拳不算
+    const [x, y] = d.dice ? pairOf(s) : [d.pick[d.a], d.pick[d.b]], beat = d.dice ? versus(x, y) : [0, 1, -1][(x - y + 3) % 3], tie = !declined && !beat, dice = d.dice && { dice: true };
     if (d.court) {
       const qa = has(a, 'qi'), qb = has(b, 'qi');
       let win, charm = false, rehearFail = false;
-      const declined = y === 'pass';
       if (declined) win = d.a;
       else if (tie) {
         if (qa !== qb) { win = qa ? d.a : d.b; charm = true; }
         else if (!d.ties) {
           d.ties = 1;
-          ev(s, 'rps', { a: d.a, b: d.b, x, y, win: null, stage: 1, charm: false, rehear: true, court: d.court });
+          ev(s, 'rps', { a: d.a, b: d.b, x, y, win: null, stage: 1, charm: false, rehear: true, court: d.court, ...dice });
           boast(s);
           return duel(s);
         } else { win = d.a; rehearFail = true; }
-      } else win = (x - y + 3) % 3 === 1 ? d.a : d.b;
+      } else win = beat > 0 ? d.a : d.b;
       const c = d.court;
-      if (!declined) ev(s, 'rps', { a: d.a, b: d.b, x, y, win, stage: 1, charm, rehearFail, court: c });
+      if (!declined) ev(s, 'rps', { a: d.a, b: d.b, x, y, win, stage: 1, charm, rehearFail, court: c, ...dice });
       if (!declined && has(s.players[win], 'qi')) { perk(s, win, { c: 'qi' }, '贏了有賞！'); gain(s, win, combo(s.players[win])?.extra ?? EXTRA, 'extra'); }
       for (const [i, on] of Object.entries(d.bets)) if (on === win) gain(s, +i, BET, 'bet');
       s.duel = null;
@@ -1229,8 +1231,8 @@
       rage(s, d.b);
       return finish(s);
     }
-    const win = tie ? (has(a, 'qi') ? d.a : has(b, 'qi') ? d.b : null) : (x - y + 3) % 3 === 1 ? d.a : d.b;
-    ev(s, 'rps', { a: d.a, b: d.b, x, y, win, stage: d.stage, charm: tie && win != null });
+    const win = tie ? (has(a, 'qi') ? d.a : has(b, 'qi') ? d.b : null) : beat > 0 ? d.a : d.b;
+    ev(s, 'rps', { a: d.a, b: d.b, x, y, win, stage: d.stage, charm: tie && win != null, ...dice });
     if (win == null) { boast(s); return duel(s); }
     if (has(s.players[win], 'qi')) { perk(s, win, { c: 'qi' }, '贏了有賞！'); gain(s, win, combo(s.players[win])?.extra ?? EXTRA, 'extra'); }
     if (d.stage === 1) for (const [i, on] of Object.entries(d.bets)) if (on === win) gain(s, +i, BET, 'bet');
@@ -1240,7 +1242,7 @@
       rage(s, d.a);
       return prank(s, d.b, d.a);
     }
-    if (b.evil) {   // 過路費是付給貼封條的壞人：猜贏就免付，封條還在（屋主自己停上去才撕），不能搶房子，也沒有臉可以畫
+    if (b.evil) {   // 過路費是付給貼封條的壞人：贏了就免付，封條還在（屋主自己停上去才撕），不能搶房子，也沒有臉可以畫
       s.duel = null; ev(s, 'stop', { i: d.a, only: true });
       return finish(s);
     }
@@ -1846,9 +1848,9 @@
     finish(s);
   }
   const smite = (s, p) => { if (p.cash) charge(s, p.i, Math.min(p.cash, Math.max(200, ten(p.cash * .3))), null, 'smite'); };
-  // 跟好神猜拳：平手再來一次；贏了綁走祂，輸了吐出三成髒錢
-  function fist(s, x) {
-    const p = cur(s), { g } = s.ask, y = rand(s, 3), win = x === y ? null : (x - y + 3) % 3 === 1;
+  // 神明不猜拳，跟好神一律擲骰子比大小：平手再擲一次；贏了綁走祂，輸了吐出三成髒錢
+  function fist(s) {
+    const p = cur(s), { g } = s.ask, [x, y] = pairOf(s), beat = versus(x, y), win = beat ? beat > 0 : null;
     ev(s, 'fist', { i: p.i, god: g, x, y, win, t: p.pos });
     if (win == null) return;
     if (win) { s.gods = s.gods.filter(o => o.k !== g.k); p.evil.hold = g.k; }
@@ -2048,7 +2050,7 @@
       case 'skin': return skins(s).map(k => 'skin:' + k);
       case 'evil': return ['prowl', ...(a.n === DICE && p.cash >= MORE ? ['die'] : []), ...(p.cash >= SKIN ? skins(s).map(k => 'skin:' + k) : []), ...(p.evil.slam && p.cash >= SLAM ? foes(s, p.i).filter(q => !q.stay).map(q => 'slam:' + q.i) : [])];
       case 'dir': return a.to.map(x => 'dir:' + x.t);
-      case 'fist': return ['fist:0', 'fist:1', 'fist:2'];
+      case 'fist': return ['fist'];
       case 'raid': return raids(s, a.t);
       case 'spook': return spooks(s);
       case 'crown': return LOOKS[s.players[a.to].c].map((_, n) => 'crown:' + n);
@@ -2059,7 +2061,7 @@
       case 'way': return ['way:0', 'way:1'];
       case 'spot': return ['leave', ...deals(s, p, a)];
       case 'lot': return ['skip', 'build'];
-      case 'toll': return ['pay', 'duel', ...(p.cards.includes('free') ? ['free'] : []), ...(p.cards.includes('treat') ? foes(s, a.i).filter(q => q.i !== a.to && q.i !== holder(s.lots[a.t])).map(q => 'treat:' + q.i) : [])];
+      case 'toll': return ['pay', 'duel', 'duel:dice', ...(p.cards.includes('free') ? ['free'] : []), ...(p.cards.includes('treat') ? foes(s, a.i).filter(q => q.i !== a.to && q.i !== holder(s.lots[a.t])).map(q => 'treat:' + q.i) : [])];
       case 'greed': return ['stop', 'more'];
       case 'prank': return [...a.names.map((_, n) => 'name:' + n), ...HAIRS.map((_, n) => 'hair:' + n), ...(s.players[a.to].poop ? [] : ['poop']), ...(s.players[a.to].ink ? [] : DOODLES.map((_, n) => 'ink:' + n))].filter(id => !a.only || id.split(':')[0] === a.only).concat(a.only ? 'cancel' : []);
       case 'jail': return ['sit', ...(p.cash >= a.fee ? ['bail'] : [])];
@@ -2068,7 +2070,7 @@
       case 'ring': return Array.from({ length: a.row.length * 2 + 1 }, (_, k) => 'ring:' + k);
       case 'fish': return ['scoop', ...(a.n ? ['net'] : [])];
       case 'bet': return ['bet:' + s.duel.a, 'bet:' + s.duel.b, 'bet:pass'];
-      case 'rps': return ['rps:0', 'rps:1', 'rps:2', ...(s.duel.court && a.i === s.duel.b ? ['rps:pass'] : [])];
+      case 'rps': return ['rps:0', 'rps:1', 'rps:2', ...(s.duel.court && a.i === s.duel.b ? ['rps:dice', 'rps:pass'] : [])];
       case 'court': {
         const up = foes(s, a.i).filter(q => !q.stay);
         if (!up.length) return ['court:acquit'];
@@ -2140,7 +2142,7 @@
       case 'prowl': { const p = cur(s), d = Array.from({ length: a.n }, () => 1 + rand(s, 6)), n = sum(d); s.dice = d; ev(s, 'dice', { i: p.i, d, steps: n, evil: true }); s.ask = { i: p.i, k: 'dir', to: strides(p, d) }; } break;
       case 'dir': sneak(s, a.to.find(o => o.t === +x)); break;
       case 'slam': { const p = cur(s), q = s.players[+x]; charge(s, p.i, SLAM, null, 'shop'); p.evil.slam = false; ev(s, 'slam', { i: p.i, j: q.i, id: p.evil.id, from: p.pos, t: q.pos }); p.pos = q.pos; lurk(s, 2); } break;
-      case 'fist': fist(s, +x); break;
+      case 'fist': fist(s); break;
       case 'smash': { const p = cur(s), n = force(p); p.evil.hold = null; ev(s, 'smash', { i: p.i, t: a.t, n }); const o = s.lots[a.t].owner; scrap(s, p, a.t, n); rage(s, o); finish(s); } break;
       case 'tape': { const l = s.lots[a.t]; l.wrap = { by: a.i, left: 0, seal: true }; ev(s, 'tape', { i: a.i, j: l.owner, t: a.t }); rage(s, l.owner); finish(s); } break;
       case 'spook': { const p = cur(s), q = s.players[+y]; s.eek.push(x + ':' + y); p.pos = q.pos; ev(s, 'spook', { i: p.i, to: q.i, what: x, t: q.pos }); SPOOKS[x].go(s, q); finish(s); } break;   // 鬼飄到他旁邊
@@ -2189,10 +2191,10 @@
       case 'ult': ult(s, x == null ? null : +x); break;
       case 'pay': charge(s, a.i, a.fee, a.to, 'toll'); rage(s, a.i); finish(s); break;
       case 'treat': { const p = cur(s); p.cards.splice(p.cards.indexOf('treat'), 1); ev(s, 'card', { i: p.i, c: 'treat', to: +x }); aim(s, { c: 'treat', by: p.i, to: +x, toll: a }); } break;
-      case 'duel': s.duel = { a: a.i, b: a.to, t: a.t, fee: a.fee, stage: 1, bets: {}, fans: live(s).map(p => p.i).filter(i => i !== a.i && i !== a.to) };   // 所有旁觀者皆可押注（也可不押）
-        boast(s); ev(s, 'duel', { a: a.i, b: a.to, t: a.t }); duel(s); break;
+      case 'duel': s.duel = { ...(x && { dice: true }), a: a.i, b: a.to, t: a.t, fee: a.fee, stage: 1, bets: {}, fans: live(s).map(p => p.i).filter(i => i !== a.i && i !== a.to) };   // 所有旁觀者皆可押注（也可不押）
+        boast(s); ev(s, 'duel', { a: a.i, b: a.to, t: a.t, ...(x && { dice: true }) }); duel(s); break;
       case 'bet': { const on = x === 'pass' ? -1 : +x; s.duel.bets[a.i] = on; ev(s, 'bet', { i: a.i, on }); duel(s); break; }
-      case 'rps': s.duel.pick[a.i] = x === 'pass' ? x : +x; duel(s); break;
+      case 'rps': s.duel.pick[a.i] = ['pass', 'dice'].includes(x) ? x : +x; duel(s); break;
       case 'court': {
         if (x === 'acquit') {
           ev(s, 'verdict', { i: a.i, to: y != null ? +y : null, outcome: 'acquit', dest: 'acquit' });
@@ -2313,9 +2315,9 @@
       }
       case 'toll': {
         if (list.includes('free') && a.fee >= 400) return 'free';
-        const j = list.length > 2 && a.fee >= 300 && rank(s).find(r => list.includes('treat:' + r.i));
+        const j = a.fee >= 300 && rank(s).find(r => list.includes('treat:' + r.i));
         if (j) return 'treat:' + j.i;
-        return mercy(p, a.fee) === a.fee && chance(p.cash < a.fee ? .8 : .5) ? 'duel' : 'pay';
+        return mercy(p, a.fee) === a.fee && chance(p.cash < a.fee ? .8 : .5) ? any(['duel', 'duel:dice']) : 'pay';
       }
       case 'stylist': return any(list.filter(id => id.startsWith('look:' + (rank(s).find(r => foe(s, p.i, r.i) && !s.players[r.i].dress)?.i ?? top(s, p.i)) + ':')));
       case 'seer': {
@@ -2355,7 +2357,7 @@
         return any(choices.filter(x => x.w === topW)).id;
       }
       case 'bet': return chance(.2) ? 'bet:pass' : any(list.slice(0, 2));
-      case 'rps': { const say = s.duel.talk[a.i]; return chance(.4) ? 'rps:' + say : any(list.slice(0, 3)); }   // 放話大約六成是真的
+      case 'rps': { if (list.includes('rps:dice') && chance(.4)) return 'rps:dice'; const say = s.duel.talk[a.i]; return chance(.4) ? 'rps:' + say : any(list.slice(0, 3)); }   // 放話大約六成是真的
       case 'turn': break;
       default: return any(list);
     }

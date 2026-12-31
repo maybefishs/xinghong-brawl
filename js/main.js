@@ -25,7 +25,7 @@
     pop: { name: '星鴻爆爆樂', side: 1 },
     rich: { name: '星鴻大富翁', side: 1, cover: 'art/rich/cover.webp' },
   };
-  const RULES = '2fbc3a0a';   // 大富翁規則的指紋，test/rich-rejoin.test.js 會算給你看：一樣才接得回同一局
+  const RULES = 'c4e92ada';   // 大富翁規則的指紋，test/rich-rejoin.test.js 會算給你看：一樣才接得回同一局
   const game = () => (room ? room.game : selectedGame);   // 線上以房間為準（客戶端收大廳訊息）
   const storyOn = () => game() === 'story' || !!room?.recruit;
   const kartOnly = () => game() === 'kart';
