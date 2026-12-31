@@ -27,6 +27,16 @@ dialog header{display:flex;align-items:center;justify-content:space-between;gap:
 @keyframes pt-flee{0%{background-position:0 100%}50%{background-position:50% 100%}}
 .pt-nab{animation:pt-nab .8s ease-in-out infinite alternate;transform-origin:50% 0}
 @keyframes pt-nab{from{rotate:-6deg}to{rotate:6deg}}
+/* 逃院：護理長在後面追，追不上就越離越遠，追到就抓著衣領 */
+.pt-chase{position:relative;flex:none;width:208px;height:144px}
+.pt-chase>*{position:absolute;bottom:0;width:128px;height:128px}
+.pt-chase>.pt-reel{left:0;height:144px;width:144px;animation:pt-chase .32s steps(1) infinite}
+.pt-chase>.pt-doll{right:0}
+.pt-chase.ok>.pt-reel{animation:pt-chase .32s steps(1) infinite,pt-lag 2.4s ease-in both}
+.pt-chase.no>.pt-reel{animation:none}.pt-chase.no>.pt-doll{right:16px}
+@media(max-width:480px){.pt-band:has(>.pt-chase){flex-direction:column;gap:8px;text-align:center}}
+@keyframes pt-chase{0%{background-position:0 0}50%{background-position:50% 0}}
+@keyframes pt-lag{0%,32%{translate:32px 0}to{translate:-72px 0;opacity:.4}}
 .pt-doll.champ{animation:pt-champ .96s step-end infinite!important}
 @keyframes pt-champ{0%{background-position:50% 100%}50%{background-position:100% 100%}}
 .pt-doll[data-pose="1"]{background-position:50% 0}
@@ -1600,9 +1610,19 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 @media(prefers-reduced-motion:reduce){.pt-shrine .pt-disc,.pt-disc b.hit,.pt-knot,.pt-flips.hit,.pt-pilgrim>span,.pt-parade .pt-idol,.pt-omen{animation:none!important}.pt-savior,.saved .pt-omen{transition:none}}
 /* 計時局、末位淘汰 */
 .pt-day>span.hot{background:#b3141d;color:#fff}
-.pt-token.ghost>.pt-body,.pt-spirit{opacity:.72;filter:grayscale(1) brightness(1.24) drop-shadow(0 0 8px #8fd3ff)}
-.pt-token.ghost>.pt-body{animation:pt-hover 1.6s ease-in-out infinite alternate}
-.pt-plate.ghost{filter:grayscale(.8) brightness(.8)}
+.pt-token.ghost>.pt-body{opacity:.92;filter:drop-shadow(0 0 8px #8fd3ff);animation:pt-hover 1.6s ease-in-out infinite alternate,pt-haze .96s steps(1) infinite}
+.pt-token.ghost:before{opacity:.48}
+@keyframes pt-haze{0%{background-position:0 0}50%{background-position:50% 0}}
+.pt-cel{display:block;aspect-ratio:1}
+.pt-ways .pt-cel{width:auto}.pt-folk .pt-cel{width:64px;flex:none}.pt-buffs .pt-cel{width:32px}
+.pt-rage.soul{gap:0}.pt-rage .pt-cel{width:12px;opacity:.32;filter:grayscale(1)}.pt-rage .pt-cel.on{opacity:1;filter:none}
+.pt-tag .pt-foe{color:#ffd91a}
+.pt-strings{position:absolute;left:16px;top:-56px;width:72px;height:72px;animation:pt-bob .8s ease-in-out infinite alternate}
+.pt-drop.pt-wisp{height:72px;animation:pt-flicker .72s steps(1) infinite}
+@keyframes pt-flicker{0%{background-position:0 0}33%{background-position:50% 0}66%{background-position:100% 0}}
+.pt-imp{position:absolute;z-index:2;left:-8px;top:0;width:64px;height:64px;animation:pt-bob .96s ease-in-out infinite alternate}
+.pt-imp.n1{left:auto;right:-8px;top:40px;width:48px;height:48px;animation-delay:-.48s}
+.pt-stand.spooked>.pt-build{filter:hue-rotate(120deg) saturate(.6) brightness(.72)}
 .pt-modes .icon{object-fit:contain;background:radial-gradient(#fff6c8,#e7a94a)}
 @media(max-width:699px) and (max-aspect-ratio:1/1){   /* 手機直拿：玩法排兩欄，圖在標題左邊，面板才不會蓋住聊天和離開 */
 .pt-game:has(.pt-modes) .pt-brb{display:none}
@@ -1614,7 +1634,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 }
 @media(max-width:699px) and (max-aspect-ratio:1/1) and (max-height:740px){.pt-panel:has(.pt-modes:not(.pt-skins)) .pt-info{display:none}}
 @media(min-aspect-ratio:1/1){.pt-deck .pt-panel:has(.pt-modes){width:min(1120px,100%)}}
-@media(prefers-reduced-motion:reduce){.pt-token.ghost>.pt-body{animation:none}}
+@media(prefers-reduced-motion:reduce){.pt-token.ghost>.pt-body,.pt-strings,.pt-wisp,.pt-imp{animation:none}}
 .pt-keep{display:inline-block}
 .pt-modes button:disabled{opacity:.56}
 @media(min-width:700px) and (max-aspect-ratio:1/1){.pt-modes button:last-child:nth-child(odd) img{aspect-ratio:4}}
