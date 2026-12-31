@@ -361,7 +361,7 @@ test('大富翁：特殊建築有老闆接待，每個選項各自的效果',()=
   assert.deepEqual([X.act(s,'leave').turn,cash(X.act(s,'leave'))],[1,[2000,2000,2000,2000]],'可以什麼都不要');
   s=X.act(visit('buddha',s=>{s.players[0].god={k:'devil',left:3};s.players[2].cash=9000;}),'buy:pray');assert.deepEqual([s.players[0].god,s.players[2].god.k],[null,'jinx']);
   s=X.act(visit('buddha'),'buy:lamp');assert(X.GOOD.includes(s.players[0].god.k));assert(cash(s)[0]>=1600);
-  s=X.act(visit('depot',s=>{s.players[1].pos=at('hemei');}),'buy:turn:1');assert.equal(s.players[1].pos,M.twin(at('hemei')));assert.equal(s.turn,1);
+  s=X.act(X.act(visit('depot',s=>{s.players[1].pos=at('hemei');}),'buy:turn:1'),'leave');assert.equal(s.players[1].pos,M.twin(at('hemei')));assert.equal(s.turn,1);
   // 醫院、診所、二林監獄各做各的事
   s=visit('hospital');assert.deepEqual(can(s),['leave','buy:nurse:1','buy:nurse:2','buy:nurse:3'],'沒病就沒有檢查可以做');
   s=X.act(s,'buy:nurse:2');assert.deepEqual([s.players[2].pos,s.players[2].stay,cash(s)[0]],[at('hospital'),{k:'hospital',left:1},2000-X.HIRES.nurse.fee]);
@@ -761,7 +761,7 @@ test('大富翁：大富翁4 的卡片（不含股票的兩張）和十三種道
   for(const [c,x] of Object.entries(X.CARDS))assert.equal(sold.has(c)&&!X.RIDES[c],!x.wild,c);
   const all=['cards','tools','shop'].flatMap(X.stock);assert.equal(new Set(all).size,all.length,'兩家店和黑市賣的都不一樣');
   for(let seed=1;seed<400;seed++)for(const p of X.create(['niu','geng','wen','xian'],seed).players)assert.ok(p.ride==null&&p.cards.every(c=>c==='scooter'||!X.RIDES[c]),'開局用走的，手上頂多有機車');
-  for(let g=1;g<=30;g++){let s=X.create(['niu','geng','wen','xian'],g*7919);while(s.ask.k!=='over'){s=X.act(s,X.cpu(s));for(const e of s.events)if(e.k==='ride'&&e.to&&e.to!=='scooter')assert(s.events.some(x=>x.k==='deal'&&x.i===e.i&&x.who===e.to&&x.id===X.RIDES[e.to].at),'機車以外的坐騎載具只有店裡買得到');}}
+  for(let g=1;g<=30;g++){let s=X.create(['niu','geng','wen','xian'],g*7919);while(s.ask.k!=='over'){s=X.act(s,X.cpu(s));for(const e of s.events)if(e.k==='ride'&&e.to&&e.to!=='scooter')assert(s.events.some(x=>x.k==='deal'&&x.i===e.i&&x.who===e.to&&X.RIDES[e.to].at.includes(x.id)),'機車以外的坐騎載具只有店裡買得到');}}
 });
 const own=(...a)=>s=>a.forEach(([t,owner,lv=1])=>{s.lots[t]={owner,lv,wrap:null};});
 const play=(id,set)=>{const s=base();s.players[0].cards=[id.split(':')[1]];s.players[1].pos=20;set?.(s);return X.act(s,id);};
@@ -2305,4 +2305,15 @@ test('分隊對抗：隊友的房子被對手包膜，要付錢，但占不走�
     const due=X.toll(s,s.players[0],11);assert.equal(due.to,1);s.ask={i:0,k:'toll',t:11,...due};
     for(let seed=1;seed<60;seed++){let n=structuredClone(s);n.rng=seed;n=X.act(n,'duel');for(let k=0;k<20&&n.duel;k++)n=X.act(n,X.cpu(n));assert.equal(n.lots[11].owner,2);assert.notEqual(n.ask.k,'greed');}
   }
+});
+
+test('扇形車庫和高鐵站也賣車，買完還能用原本的功能',()=>{
+  let s=visit('depot',s=>{s.players[0].ride=null;s.players[0].cash=5000;s.players[1].pos=at('hemei');});
+  assert.deepEqual(X.options(s).filter(o=>!o.startsWith('buy:turn')),['leave','buy:scooter','buy:car']);
+  s=X.act(s,'buy:car');assert.equal(s.players[0].ride,'car');assert.equal(s.ask.id,'depot');assert(!X.options(s).includes('buy:scooter'));
+  s=X.act(s,'buy:turn:1');assert.equal(s.players[1].pos,M.twin(at('hemei')));assert.equal(s.turn,1,'兩樣都做完就輪下一個人');
+  s=visit('hsr',s=>{s.players[0].ride=null;s.players[0].cash=5000;});
+  assert.deepEqual(X.options(s).filter(o=>!o.startsWith('buy:ticket')),['leave','buy:boar','buy:ball']);
+  s=X.act(X.act(s,'buy:boar'),'buy:ticket:20');assert.deepEqual([s.players[0].ride,s.players[0].pos],['boar',20]);
+  for(const id of ['ufo','pink'])assert.equal(X.RIDES[id].at.length,1);
 });
