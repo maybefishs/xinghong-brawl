@@ -1608,7 +1608,7 @@ body:has(.pt-arena.on) .pt-talk-note{top:auto!important;bottom:52px}
 .pt-dial{width:min(100%,52dvh)}
 }
 @media(prefers-reduced-motion:reduce){.pt-shrine .pt-disc,.pt-disc b.hit,.pt-knot,.pt-flips.hit,.pt-pilgrim>span,.pt-parade .pt-idol,.pt-omen{animation:none!important}.pt-savior,.saved .pt-omen{transition:none}}
-/* 計時局、末位淘汰 */
+/* 計時局、破產變鬼 */
 .pt-day>span.hot{background:#b3141d;color:#fff}
 .pt-token.ghost>.pt-body{opacity:.92;filter:drop-shadow(0 0 8px #8fd3ff);animation:pt-hover 1.6s ease-in-out infinite alternate,pt-haze .96s steps(1) infinite}
 .pt-token.ghost:before{opacity:.48}
