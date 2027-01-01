@@ -280,7 +280,7 @@ test('094 街景合圖、八大潮店配置不侵佔車道、無重複星鴻店�
   assert.ok(revBlock, '找不到 .kRev 倒車按鈕');
   assert.match(revBlock[0], /<svg[\s\S]*<\/svg>/, '.kRev 應使用內嵌 SVG');
   assert.doesNotMatch(revBlock[0], /k_brake\.webp/, '.kRev 不應殘留舊圖檔 k_brake.webp');
-  assert.match(html, /data-av="0101b"/, '大富翁加了壞人、警察的圖和配音，素材快取版本應為 0101b');
+  assert.match(html, /data-av="0101d"/, '大富翁加了狼人殺身分的圖和配音，素材快取版本應為 0101d');
 });
 
 test('097 三圈真實電音賽車 MP3 配樂：音檔預算、逐圈切換與 io.js 音量接線', () => {
