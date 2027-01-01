@@ -3394,7 +3394,7 @@ say('虎姑婆咬了' + name(e.i) + '一口', e.i); speak('god-aunt');
       case 'deal': case 'prank': aim = { tiles: [], who: [], [verb]: arg }; return panel();
       case 'clock': SOUND.play('pick'); aim = { tiles: [], who: [], clock: true }; return panel();
       case 'squad': case 'shuffle': {   // 隨機分：先排隊再一人一邊，人數一定平均
-        SOUND.play('pick'); 
+        SOUND.play('pick');
         const n = s.players.length, order = s.players.map((_, i) => i); if (verb === 'shuffle') for (let k = n; k > 1;) { const j = Math.floor(Math.random() * k--); [order[k], order[j]] = [order[j], order[k]]; }
         const teams = []; order.forEach((i, k) => { teams[i] = k % 2; }); aim = { tiles: [], who: [], teams }; extend(); return panel();
       }
